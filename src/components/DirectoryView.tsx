@@ -5,15 +5,14 @@ import {
   BellPlus,
   Building2,
   Check,
+  ChevronDown,
   Clock,
   Columns3,
   Heart,
-  HeartHandshake,
   Info,
   MapPin,
-  Maximize2,
-  MessageCircle,
   MessageSquare,
+  PlayCircle,
   Search,
   ShieldCheck,
   SlidersHorizontal,
@@ -21,15 +20,12 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import { BrandLogoMark } from './BrandLogo';
 import {
   AREAS_CATALOG,
-  HERO_IMAGE_URL,
   MACRO_ZONES,
   SPECIALTIES_CATALOG,
 } from '../data/seedData';
 import {
-  buildExplainerVideoWhatsAppShareUrl,
   CATEGORY_LABELS,
   COMPARE_MAX_PROFILES,
   computeMetrics,
@@ -46,7 +42,6 @@ import {
   SHIFT_FILTER_OPTIONS,
   sortProfessionalsByMatch,
   toggleCompareSelection,
-  validateExplainerVideoUrl,
 } from '../lib/carelinkRules';
 import type {
   AvailabilityAlert,
@@ -71,8 +66,12 @@ import {
   type CareMatchScenarioPreset,
   type RadarPoleId,
 } from '../lib/careMatchEngine';
+import {
+  resolveCardVisualFallback,
+  resolvePersonaFeedConfig,
+  type PersonaFeedConfig,
+} from '../lib/qualityMetrics';
 import { CareMatchPanel } from './CareMatchPanel';
-import { ExplainerVideoTrigger } from './ExplainerVideoModal';
 import { PjRosterBatchPanel } from './PjRosterBatchPanel';
 import { SpCoverageRadar } from './SpCoverageRadar';
 
@@ -105,6 +104,8 @@ interface DirectoryViewProps {
   onTrackReferralShare?: () => void;
   pjReferralBonusActive?: boolean;
   isCompanyPj?: boolean;
+  personaConfig?: PersonaFeedConfig;
+  onSwitchEntryMode?: () => void;
   engagementAlerts?: ProactiveEngagementAlert[];
   onActivatePjReferralBonus?: () => void;
   actor?: CurrentActor;
@@ -121,25 +122,6 @@ interface DirectoryViewProps {
   onOpenConversation?: (conversationId: string) => void;
   onOpenCheckoutPj?: () => void;
 }
-
-type CareContext = 'familia' | 'instituicao';
-
-const HERO_QUICK_ZONES: { id: 'todas' | MacroZoneId; label: string }[] = [
-  { id: 'todas', label: 'Toda SP' },
-  { id: 'zona_sul', label: 'Zona Sul' },
-  { id: 'zona_oeste', label: 'Zona Oeste' },
-  { id: 'centro', label: 'Centro' },
-  { id: 'zona_leste', label: 'Zona Leste' },
-  { id: 'zona_norte', label: 'Zona Norte' },
-  { id: 'grande_abc', label: 'Grande ABC' },
-];
-
-const QUICK_SHIFT_OPTIONS: { id: DirectoryShiftFilter; label: string }[] = [
-  { id: 'todos', label: 'Todos' },
-  { id: 'diurno', label: 'Diurno' },
-  { id: 'noturno', label: 'Noturno' },
-  { id: 'fim_de_semana', label: 'Fim de semana' },
-];
 
 function EditorialCardMedia({
   pro,
@@ -161,41 +143,51 @@ function EditorialCardMedia({
   const [imgFailed, setImgFailed] = useState(false);
   const availableToday = isProfessionalAvailable24h(pro);
   const fastReply = pro.tempoRespostaMin <= 20;
+  const visualFallback = resolveCardVisualFallback(pro);
+  const showPhoto = visualFallback.hasValidAvatar && !imgFailed;
 
   return (
-    <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#14141c]">
-      {pro.avatarUrl && !imgFailed ? (
-        <img
-          src={pro.avatarUrl}
-          alt={pro.nomePublico}
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={() => setImgFailed(true)}
-          className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
-        />
+    <div
+      className={`relative aspect-[4/3] w-full overflow-hidden ${
+        showPhoto ? 'bg-[#14141c]' : 'bg-[#f6eefc]'
+      }`}
+    >
+      {showPhoto ? (
+        <>
+          <img
+            src={pro.avatarUrl}
+            alt={pro.nomePublico}
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setImgFailed(true)}
+            className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/40 via-black/10 to-transparent"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/45 via-black/15 to-transparent"
+          />
+        </>
       ) : (
-        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#181822] via-[#2c1147] to-[#0d0d12] text-white px-4">
-          <div className="w-16 h-16 rounded-full border border-white/15 bg-white/[0.06] flex items-center justify-center font-display text-2xl font-bold tracking-tight">
-            {pro.iniciais}
+        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#f6eefc] via-[#fbf8fe] to-white text-[#0d0d12] px-4">
+          <div className="w-16 h-16 rounded-2xl border border-[#820ad1]/25 bg-white shadow-[0_8px_20px_rgba(130,10,209,0.12)] flex items-center justify-center font-display text-2xl font-extrabold text-[#820ad1] tracking-tight">
+            {visualFallback.iniciais}
           </div>
-          <span className="mt-2.5 text-[11px] font-medium text-white/70">
-            {CATEGORY_LABELS[pro.categoria]}
+          <span className="mt-2.5 text-xs font-semibold text-[#3a3a40]">
+            {visualFallback.categoriaLabel}
+          </span>
+          <span className="mt-0.5 text-[11px] font-medium text-[#6807aa]">
+            {visualFallback.credentialLabel}
           </span>
         </div>
       )}
 
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/40 via-black/10 to-transparent"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/45 via-black/15 to-transparent"
-      />
-
       {/* Top-left: Rating */}
-      <div className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full backdrop-blur-md bg-white/92 text-[#0d0d12] text-xs font-semibold tabular-nums shadow-[0_2px_10px_rgba(13,13,18,0.12)]">
+      <div className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full backdrop-blur-md bg-white/95 border border-black/[0.06] text-[#0d0d12] text-xs font-semibold tabular-nums shadow-[0_2px_10px_rgba(13,13,18,0.10)]">
         {totalAvaliacoes > 0 ? (
           <>
             <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
@@ -221,19 +213,21 @@ function EditorialCardMedia({
             e.stopPropagation();
             onToggleFavorite();
           }}
-          className={`absolute top-2 right-2 w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-md shadow-[0_2px_10px_rgba(13,13,18,0.16)] active:scale-[0.92] carelink-spring cursor-pointer ${
+          className={`absolute top-2 right-2 w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-md shadow-[0_2px_10px_rgba(13,13,18,0.14)] active:scale-[0.92] carelink-spring cursor-pointer ${
             isFavorite
-              ? 'bg-white text-[#820ad1]'
-              : 'bg-[#0d0d12]/60 text-white hover:bg-[#0d0d12]/80'
+              ? 'bg-white text-[#820ad1] border border-[#d9b8f1]'
+              : showPhoto
+              ? 'bg-[#0d0d12]/60 text-white hover:bg-[#0d0d12]/80'
+              : 'bg-white/95 text-[#3a3a40] border border-black/[0.08] hover:text-[#820ad1]'
           }`}
         >
           <Heart className={`w-4 h-4 ${isFavorite ? 'fill-[#820ad1] carelink-heart-pop' : ''}`} />
         </button>
       )}
 
-      {/* Bottom-left: Subtle activity indicator (zero decorative pulsing dot) */}
+      {/* Bottom-left: Subtle activity indicator */}
       {(availableToday || fastReply) && (
-        <div className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full backdrop-blur-md bg-white/92 text-[#0d0d12] text-[11px] font-semibold shadow-[0_2px_10px_rgba(13,13,18,0.12)]">
+        <div className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full backdrop-blur-md bg-white/95 border border-black/[0.06] text-[#0d0d12] text-[11px] font-semibold shadow-[0_2px_10px_rgba(13,13,18,0.10)]">
           <span
             aria-hidden="true"
             className={`w-2 h-2 rounded-full ${availableToday ? 'bg-emerald-600' : 'bg-[#820ad1]'}`}
@@ -251,16 +245,14 @@ function EditorialCardMedia({
           e.stopPropagation();
           onToggleCredentialPopover();
         }}
-        className="absolute bottom-2.5 right-3 min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full backdrop-blur-md bg-[#0d0d12]/80 text-white text-[11px] font-semibold hover:bg-[#0d0d12] transition-colors cursor-pointer after:content-[''] after:absolute after:-inset-2"
+        className={`absolute bottom-2.5 right-3 min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full backdrop-blur-md text-[11px] font-semibold transition-colors cursor-pointer after:content-[''] after:absolute after:-inset-2 ${
+          showPhoto
+            ? 'bg-[#0d0d12]/80 text-white hover:bg-[#0d0d12]'
+            : 'bg-white/95 border border-[#d9b8f1] text-[#4e0580] hover:bg-[#f6eefc]'
+        }`}
       >
-        <span>
-          {pro.statusVerificacao === 'verificado'
-            ? pro.categoria === 'cuidador'
-              ? 'Doc. Ativo'
-              : 'Coren Ativo'
-            : 'Em conferência'}
-        </span>
-        <Info className="w-3 h-3 text-[#d9b8f1]" />
+        <span>{visualFallback.credentialLabel}</span>
+        <Info className={`w-3 h-3 ${showPhoto ? 'text-[#d9b8f1]' : 'text-[#820ad1]'}`} />
       </button>
 
       {credentialPopoverOpen && (
@@ -296,30 +288,6 @@ function EditorialCardMedia({
   );
 }
 
-function StoryAvatar({ pro }: { pro: PublicProfessionalCard }) {
-  const [imgFailed, setImgFailed] = useState(false);
-
-  if (pro.avatarUrl && !imgFailed) {
-    return (
-      <img
-        src={pro.avatarUrl}
-        alt={pro.nomePublico}
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        onError={() => setImgFailed(true)}
-        className="w-16 h-16 rounded-full object-cover object-top bg-[#f0f0f4]"
-      />
-    );
-  }
-
-  return (
-    <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#1f1f2b] to-[#321254] text-white font-display font-bold text-base flex items-center justify-center">
-      {pro.iniciais}
-    </div>
-  );
-}
-
 export function DirectoryView({
   professionals,
   favoriteIds = [],
@@ -331,17 +299,11 @@ export function DirectoryView({
   onSelectProfile,
   onStartChat,
   onQuickShiftInvite,
-  onOpenNurseLanding,
-  onGoToOnboarding,
-  onSelectJourney,
   onOpenVideo,
-  explainerVideoUrl,
-  referralCode,
-  onTrackReferralShare,
   pjReferralBonusActive = false,
   isCompanyPj = false,
-  engagementAlerts = [],
-  onActivatePjReferralBonus,
+  personaConfig,
+  onSwitchEntryMode,
   actor,
   pjRosters,
   conversations = [],
@@ -350,26 +312,17 @@ export function DirectoryView({
   onOpenConversation,
   onOpenCheckoutPj,
 }: DirectoryViewProps) {
-  const safeExplainerVideoUrl = useMemo(
-    () => validateExplainerVideoUrl(explainerVideoUrl),
-    [explainerVideoUrl]
-  );
-  const videoShareBundle = useMemo(
+  const effectivePersona = useMemo(
     () =>
-      buildExplainerVideoWhatsAppShareUrl({
-        origin: typeof window !== 'undefined' ? window.location.origin : undefined,
-        refCode: referralCode,
-      }),
-    [referralCode]
+      personaConfig ??
+      resolvePersonaFeedConfig(null, isCompanyPj ? 'company_pj' : 'family_pf'),
+    [personaConfig, isCompanyPj]
   );
-  const isDirectExplainerVideo = Boolean(
-    safeExplainerVideoUrl && /\.(mp4|webm)(\?.*)?$/i.test(safeExplainerVideoUrl)
-  );
+
   const initialQuery = useMemo(
     () => parseDirectoryQuery(typeof window !== 'undefined' ? window.location.search : ''),
     []
   );
-  const [careContext, setCareContext] = useState<CareContext>('familia');
   const [zona, setZona] = useState<'todas' | MacroZoneId>(initialQuery.zona);
   const [areaId, setAreaId] = useState<string>(initialQuery.areaId);
   const [categoria, setCategoria] = useState<'todas' | ProfessionalCategory>(initialQuery.categoria);
@@ -390,13 +343,15 @@ export function DirectoryView({
   const [showCompareSheet, setShowCompareSheet] = useState(false);
   const [compareLimitNotice, setCompareLimitNotice] = useState(false);
   const [showQuickShiftSheet, setShowQuickShiftSheet] = useState(false);
+  const [unifiedRequestTab, setUnifiedRequestTab] = useState<'match' | 'rapido'>('match');
+  const [showRadarMatrix, setShowRadarMatrix] = useState(false);
+  const [showPjBatchAccordion, setShowPjBatchAccordion] = useState(false);
   const [quickAreaId, setQuickAreaId] = useState<string>(AREAS_CATALOG[0]?.id ?? 'moema');
   const [quickShift, setQuickShift] = useState<QuickShiftSlot>('diurno');
   const [quickSpecialtyId, setQuickSpecialtyId] = useState<string>(
     SPECIALTIES_CATALOG[0]?.id ?? 'home_care_nead'
   );
   const [openCredentialPopoverId, setOpenCredentialPopoverId] = useState<string | null>(null);
-  const [openMatchPopoverId, setOpenMatchPopoverId] = useState<string | null>(null);
   const [selectedPoleId, setSelectedPoleId] = useState<RadarPoleId | 'todas'>('todas');
   const [activePresetId, setActivePresetId] = useState<CareMatchScenarioPreset['id'] | null>(null);
   const [careMatchBriefing, setCareMatchBriefing] = useState<CareMatchBriefing>({
@@ -411,7 +366,6 @@ export function DirectoryView({
   });
   const [isShuffling, setIsShuffling] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(6);
-  const [heroError, setHeroError] = useState(false);
   const shuffleTimerRef = useRef<number | null>(null);
 
   const quickShiftResult = useMemo(
@@ -702,15 +656,6 @@ export function DirectoryView({
     [filteredPros, visibleLimit]
   );
 
-  // "Resposta Rápida" stories carousel: prioritize <= 15 min, then top up to 4 fastest <= 20 min
-  const fastResponders = useMemo(() => {
-    const sorted = [...publishedPros].sort((a, b) => a.tempoRespostaMin - b.tempoRespostaMin);
-    const under15 = sorted.filter((p) => p.tempoRespostaMin <= 15);
-    if (under15.length >= 4) return under15.slice(0, 6);
-    const under20 = sorted.filter((p) => p.tempoRespostaMin <= 20);
-    return (under20.length > 0 ? under20 : sorted).slice(0, 6);
-  }, [publishedPros]);
-
   const verifiedFilteredCount = useMemo(
     () => filteredPros.filter((p) => p.statusVerificacao === 'verificado').length,
     [filteredPros]
@@ -728,8 +673,6 @@ export function DirectoryView({
       ).length,
     [favoriteIds, publishedPros]
   );
-
-  const isPjEmergencyFavoritesActive = apenasFavoritos && disponivel24h;
 
   const hasActiveFilters =
     zona !== 'todas' ||
@@ -839,55 +782,52 @@ export function DirectoryView({
     );
   };
 
-  const handleSelectCareContext = (next: CareContext) => {
-    setCareContext(next);
-    triggerFilterShimmer();
-    if (next === 'instituicao') {
-      setEspecialidadeId('ilpi_demencias');
-      setCategoria('todas');
-    } else if (especialidadeId === 'ilpi_demencias') {
-      setEspecialidadeId('todas');
-    }
-  };
-
-  const handleQuickZoneTap = (nextZone: 'todas' | MacroZoneId) => {
-    triggerFilterShimmer();
-    setZona(nextZone);
-    setAreaId('todas');
-    setExpandNeighbors(false);
-  };
-
   return (
-    <div className="space-y-8 sm:space-y-12">
-      {/* Compact Editorial Health-Tech Hero */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center pt-1 sm:pt-3 carelink-hero-aura rounded-[32px]">
-        <div className="lg:col-span-7 space-y-5">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#5e5e66]">
-            <span>São Paulo e Grande ABC · Enfermagem e Cuidados</span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums text-[#820ad1] font-semibold">
-              {verifiedFilteredCount} verificados
+    <div className="space-y-6 sm:space-y-8">
+      {/* Clean First Fold: Discreet Mode Switcher + Search + Pedido em 3 toques + Filtros */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-2 text-xs text-[#5e5e66]">
+            <span className="font-semibold text-[#0d0d12]">
+              Modo: {effectivePersona.modeLabel}
             </span>
+            {onSwitchEntryMode && (
+              <button
+                type="button"
+                onClick={onSwitchEntryMode}
+                className="min-h-[36px] px-2.5 rounded-full bg-white border border-black/[0.08] text-[11px] font-semibold text-[#820ad1] hover:border-[#820ad1] cursor-pointer whitespace-nowrap"
+              >
+                Trocar modo
+              </button>
+            )}
           </div>
+          {onOpenVideo && (
+            <button
+              type="button"
+              onClick={onOpenVideo}
+              className="min-h-[36px] px-3 rounded-full bg-white border border-black/[0.08] text-xs font-semibold text-[#0d0d12] hover:border-[#820ad1] hover:text-[#820ad1] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <PlayCircle className="w-3.5 h-3.5 text-[#820ad1]" />
+              <span>Como funciona</span>
+            </button>
+          )}
+        </div>
 
-          <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-[#0d0d12] leading-[1.06] tracking-[-0.03em] text-balance max-w-2xl">
-            Cuidado verificado, perto de quem você ama.
+        <div className="space-y-1.5">
+          <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-[#0d0d12] leading-[1.1] tracking-[-0.03em] text-balance">
+            {effectivePersona.heroTitle}
           </h1>
-
-          <p className="text-sm sm:text-base text-[#5e5e66] leading-relaxed max-w-xl">
-            Coren conferido, recomendações reais de famílias e clínicas e conversa direta sem taxa por plantão.
+          <p className="text-xs sm:text-sm text-[#5e5e66] max-w-2xl">
+            {effectivePersona.heroSubtitle}{' '}
+            <span className="font-mono font-semibold text-[#820ad1] tabular-nums">
+              {verifiedFilteredCount} verificados · R$ 0 comissão
+            </span>
           </p>
+        </div>
 
-          <p className="text-xs font-semibold text-[#3a3a40] flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="text-[#820ad1]">Zero comissão</span>
-            <span aria-hidden="true" className="text-black/25">·</span>
-            <span>Verificação Coren-SP</span>
-            <span aria-hidden="true" className="text-black/25">·</span>
-            <span>60 dias grátis para profissionais</span>
-          </p>
-
-          {/* Airbnb-style Floating Search Pill */}
-          <div className="bg-white rounded-full p-1.5 pl-4 sm:pl-5 border border-black/[0.06] shadow-[0_8px_28px_rgba(13,13,18,0.06)] flex items-center gap-2.5 max-w-xl">
+        {/* Search Input + 2 Primary Actions (360px clean above-the-fold) */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <div className="flex-1 bg-white rounded-full p-1.5 pl-4 border border-black/[0.08] shadow-[0_6px_22px_rgba(13,13,18,0.05)] flex items-center gap-2.5">
             <Search className="w-4 h-4 text-[#820ad1] shrink-0" />
             <input
               type="text"
@@ -896,7 +836,7 @@ export function DirectoryView({
               onChange={(e) => setBusca(e.target.value)}
               aria-label="Qual bairro ou especialidade?"
               placeholder="Qual bairro ou especialidade?"
-              className="w-full min-h-[44px] bg-transparent text-sm text-[#0d0d12] placeholder:text-[#73737c] focus:outline-none"
+              className="w-full min-h-[42px] bg-transparent text-sm text-[#0d0d12] placeholder:text-[#73737c] focus:outline-none"
             />
             {busca && (
               <button
@@ -908,730 +848,115 @@ export function DirectoryView({
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setUnifiedRequestTab('match');
+                setShowQuickShiftSheet(true);
+              }}
+              className="flex-1 sm:flex-initial min-h-[46px] px-4 sm:px-5 rounded-full bg-[#820ad1] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-[0_6px_18px_rgba(130,10,209,0.22)] hover:bg-[#6807aa] active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap"
+            >
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <span>Pedido em 3 toques</span>
+              {isCareMatchCustomActive && (
+                <span className="w-2 h-2 rounded-full bg-white" aria-hidden="true" />
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => setShowFilterSheet(true)}
               aria-label="Abrir filtros rápidos"
               aria-expanded={showFilterSheet}
-              className="relative w-11 h-11 rounded-full bg-[#820ad1] text-white flex items-center justify-center hover:bg-[#6807aa] active:scale-[0.96] carelink-spring shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] focus-visible:ring-offset-2"
+              className="relative min-h-[46px] px-4 rounded-full bg-white border border-black/[0.09] text-[#0d0d12] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:border-[#820ad1] hover:text-[#820ad1] active:scale-[0.97] carelink-spring shrink-0 cursor-pointer whitespace-nowrap"
             >
-              <SlidersHorizontal className="w-4 h-4" />
+              <SlidersHorizontal className="w-4 h-4 text-[#820ad1]" />
+              <span>Filtros</span>
               {activeAdvancedCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#0d0d12] text-white font-mono text-[10px] font-bold tabular-nums flex items-center justify-center ring-2 ring-white">
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#0d0d12] text-white font-mono text-[10px] font-bold tabular-nums flex items-center justify-center">
                   {activeAdvancedCount}
                 </span>
               )}
             </button>
           </div>
-
-          {/* Quick Audience + Zone Chips */}
-          <div className="space-y-2.5 pt-0.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <div
-                className="inline-flex items-center p-1 rounded-full bg-white border border-black/[0.06]"
-                role="group"
-                aria-label="Para quem é o cuidado"
-              >
-                <button
-                  type="button"
-                  aria-pressed={careContext === 'familia'}
-                  onClick={() => handleSelectCareContext('familia')}
-                  className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
-                    careContext === 'familia'
-                      ? 'bg-[#0d0d12] text-white'
-                      : 'text-[#5e5e66] hover:text-[#0d0d12]'
-                  }`}
-                >
-                  <HeartHandshake className="w-3.5 h-3.5" />
-                  <span>Família e Casa</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={careContext === 'instituicao'}
-                  onClick={() => handleSelectCareContext('instituicao')}
-                  className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
-                    careContext === 'instituicao'
-                      ? 'bg-[#0d0d12] text-white'
-                      : 'text-[#5e5e66] hover:text-[#0d0d12]'
-                  }`}
-                >
-                  <Building2 className="w-3.5 h-3.5" />
-                  <span>ILPI ou Clínica</span>
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowQuickShiftSheet(true)}
-                className="min-h-[44px] px-4 rounded-full bg-[#820ad1] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-[0_6px_18px_rgba(130,10,209,0.24)] hover:bg-[#6807aa] active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Pedido Rápido de Plantão</span>
-              </button>
-
-              <button
-                type="button"
-                aria-pressed={disponivel24h}
-                onClick={() => {
-                  triggerFilterShimmer();
-                  setDisponivel24h((v) => !v);
-                }}
-                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap ${
-                  disponivel24h
-                    ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
-                    : 'bg-white border-black/[0.06] text-[#3a3a40] hover:border-black/15'
-                }`}
-              >
-                {disponivel24h && <Check className="w-3.5 h-3.5" />}
-                <span>Livre nas próximas 24h</span>
-              </button>
-
-              <button
-                type="button"
-                aria-pressed={apenasSelo}
-                onClick={() => {
-                  triggerFilterShimmer();
-                  setApenasSelo((v) => !v);
-                }}
-                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap ${
-                  apenasSelo
-                    ? 'bg-[#820ad1]/10 border-[#820ad1] text-[#6807aa]'
-                    : 'bg-white border-black/[0.06] text-[#3a3a40] hover:border-black/15'
-                }`}
-              >
-                {apenasSelo && <Check className="w-3.5 h-3.5" />}
-                <span>Apenas Selo</span>
-              </button>
-
-              {isCompanyPj && (
-                <button
-                  type="button"
-                  aria-pressed={isPjEmergencyFavoritesActive}
-                  onClick={() => {
-                    triggerFilterShimmer();
-                    const nextActive = !isPjEmergencyFavoritesActive;
-                    setApenasFavoritos(nextActive);
-                    setDisponivel24h(nextActive);
-                    onNotify?.(
-                      nextActive
-                        ? `Escala rápida PJ: ${savedAvailable24hCount} favorito(s) disponível(is) em 24h.`
-                        : 'Filtro rápido de escala PJ desativado.'
-                    );
-                  }}
-                  className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap ${
-                    isPjEmergencyFavoritesActive
-                      ? 'bg-[#820ad1] border-[#820ad1] text-white shadow-[0_4px_12px_rgba(130,10,209,0.22)]'
-                      : 'bg-[#f6eefc] border-[#d9b8f1] text-[#350458] hover:border-[#820ad1]'
-                  }`}
-                >
-                  <Heart
-                    className={`w-3.5 h-3.5 ${
-                      isPjEmergencyFavoritesActive
-                        ? 'fill-white text-white'
-                        : 'fill-[#820ad1] text-[#820ad1]'
-                    }`}
-                  />
-                  <span>Meus Favoritos + Disponíveis 24h</span>
-                  <span
-                    className={`font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded-full ${
-                      isPjEmergencyFavoritesActive
-                        ? 'bg-white/20 text-white'
-                        : 'bg-white text-[#6807aa]'
-                    }`}
-                  >
-                    {activeFavoriteCount} salvos · {savedAvailable24hCount} 24h
-                  </span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                aria-pressed={apenasFavoritos}
-                onClick={() => {
-                  triggerFilterShimmer();
-                  setApenasFavoritos((v) => !v);
-                }}
-                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap ${
-                  apenasFavoritos
-                    ? 'bg-[#f6eefc] border-[#820ad1] text-[#6807aa]'
-                    : 'bg-white border-black/[0.06] text-[#3a3a40] hover:border-black/15'
-                }`}
-              >
-                <Heart
-                  className={`w-3.5 h-3.5 ${apenasFavoritos ? 'fill-[#820ad1] text-[#820ad1]' : ''}`}
-                />
-                <span>
-                  Favoritos{activeFavoriteCount > 0 ? ` (${activeFavoriteCount})` : ''}
-                </span>
-              </button>
-
-              {pjReferralBonusActive ? (
-                <button
-                  type="button"
-                  aria-pressed={fastReply15Only}
-                  onClick={() => {
-                    triggerFilterShimmer();
-                    setFastReply15Only((v) => !v);
-                  }}
-                  className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap ${
-                    fastReply15Only
-                      ? 'bg-[#0d0d12] border-[#0d0d12] text-white'
-                      : 'bg-white border-black/[0.06] text-[#3a3a40] hover:border-[#820ad1]'
-                  }`}
-                >
-                  <Clock className="w-3.5 h-3.5 text-[#820ad1]" />
-                  <span>Resposta ≤ 15 min</span>
-                </button>
-              ) : (
-                isCompanyPj &&
-                onActivatePjReferralBonus && (
-                  <button
-                    type="button"
-                    onClick={onActivatePjReferralBonus}
-                    className="min-h-[44px] px-3.5 rounded-full text-xs font-semibold border border-[#d9b8f1] bg-[#f6eefc] text-[#6807aa] inline-flex items-center gap-1.5 hover:bg-[#ecdcf8] active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Liberar filtro ≤ 15 min</span>
-                  </button>
-                )
-              )}
-            </div>
-
-            <div
-              className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1"
-              role="group"
-              aria-label="Filtrar por região de São Paulo"
-            >
-              {HERO_QUICK_ZONES.map((item) => {
-                const active = zona === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => handleQuickZoneTap(item.id)}
-                    className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.97] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] ${
-                      active
-                        ? 'bg-[#820ad1] text-white shadow-[0_4px_12px_rgba(130,10,209,0.22)]'
-                        : 'bg-white border border-black/[0.06] text-[#3a3a40] hover:border-black/15'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Desktop Editorial Visual Frame */}
-        <div className="hidden lg:block lg:col-span-5 relative overflow-hidden rounded-[28px] bg-[#14141c] h-[360px] carelink-surface">
-          {!heroError ? (
-            <img
-              src={HERO_IMAGE_URL}
-              alt="Enfermeira brasileira atendendo paciente idosa em apartamento ensolarado em São Paulo"
-              fetchPriority="high"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              onError={() => setHeroError(true)}
-              className="w-full h-full object-cover object-center"
-            />
-          ) : (
-            <div className="w-full h-full flex items-end p-7 bg-gradient-to-br from-[#1f0235] via-[#4e0580] to-[#0d0d12]">
-              <p className="text-white font-display text-xl font-semibold">
-                Cuidado qualificado em São Paulo
-              </p>
-            </div>
-          )}
-          <div className="absolute top-4 left-4 inline-flex items-center gap-2 rounded-full bg-[#0d0d12]/70 backdrop-blur-md px-3 py-1.5 ring-1 ring-white/15">
-            <BrandLogoMark size="xs" className="!w-5 !h-5 !rounded-[6px] ring-white/25 shadow-none" />
-            <span className="font-display text-xs font-bold text-white tracking-tight">
-              CareLink SP
-            </span>
-          </div>
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-6 flex items-end justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold text-[#ecdcf8]">
-                Contato direto · Zero intermediação
-              </p>
-              <p className="text-sm text-white mt-0.5 leading-snug">
-                660 mil registros Coren-SP e 4.545 ILPIs atendidas na capital e ABC.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenNurseLanding}
-              className="px-3.5 py-2 rounded-full backdrop-blur-md bg-white/90 text-[#0d0d12] text-xs font-semibold whitespace-nowrap shrink-0 hover:bg-white cursor-pointer"
-            >
-              Saiba mais
-            </button>
-          </div>
         </div>
       </section>
 
-      {/* Camada 1 — Seletor de Jornada Claro (3 caminhos explícitos) */}
-      <section aria-label="Escolha como deseja usar o CareLink SP" className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        {[
-          {
-            id: 'familia' as const,
-            title: 'Sou Família',
-            subtitle: 'Busco cuidado para alguém com segurança e contato direto.',
-            action: 'Ver profissionais',
-            icon: HeartHandshake,
-            active: careContext === 'familia',
-            highlight: false,
-          },
-          {
-            id: 'instituicao' as const,
-            title: 'Sou Clínica / ILPI (PJ)',
-            subtitle: 'Quero contratar e gerenciar equipe por bairro e turno.',
-            action: 'Explorar perfis PJ',
-            icon: Building2,
-            active: careContext === 'instituicao',
-            highlight: false,
-          },
-          {
-            id: 'profissional' as const,
-            title: 'Sou Profissional',
-            subtitle: 'Criar perfil verificado e receber contatos sem comissão.',
-            action: 'Criar perfil (60d grátis)',
-            icon: ShieldCheck,
-            active: false,
-            highlight: true,
-          },
-        ].map((journey) => {
-          const Icon = journey.icon;
-          return (
+      {/* Collapsible PJ Batch Scale Accordion (ONLY in PJ Mode — hidden in Família mode) */}
+      {effectivePersona.showPjBatchPanel &&
+        actor &&
+        pjRosters &&
+        onToggleRosterMember &&
+        onDispatchBatchInvite && (
+          <section className="bg-white rounded-[24px] border border-[#d9b8f1] overflow-hidden carelink-surface">
             <button
-              key={journey.id}
               type="button"
-              onClick={() => {
-                if (journey.id === 'familia') {
-                  handleSelectCareContext('familia');
-                  onSelectJourney?.('familia');
-                  document.getElementById('diretorio')?.scrollIntoView({ behavior: 'smooth' });
-                } else if (journey.id === 'instituicao') {
-                  handleSelectCareContext('instituicao');
-                  onSelectJourney?.('instituicao');
-                  document.getElementById('diretorio')?.scrollIntoView({ behavior: 'smooth' });
-                } else {
-                  if (onSelectJourney) {
-                    onSelectJourney('profissional');
-                  } else {
-                    onOpenNurseLanding();
-                  }
-                }
-              }}
-              className={`group text-left rounded-[24px] p-4 sm:p-5 border transition-all min-h-[104px] flex flex-col justify-between gap-3 cursor-pointer active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] ${
-                journey.highlight
-                  ? 'bg-[#820ad1] border-[#820ad1] text-white shadow-[0_10px_28px_rgba(130,10,209,0.20)] hover:bg-[#6d08b0]'
-                  : journey.active
-                  ? 'bg-white border-[#820ad1]/50 text-[#0d0d12] shadow-[0_6px_20px_rgba(130,10,209,0.08)]'
-                  : 'bg-white border-black/[0.06] text-[#0d0d12] shadow-[0_2px_12px_rgba(17,17,17,0.04)] hover:border-[#820ad1]/35'
-              }`}
+              aria-expanded={showPjBatchAccordion}
+              onClick={() => setShowPjBatchAccordion((v) => !v)}
+              className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f6eefc]/45 transition-colors cursor-pointer"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1 min-w-0">
-                  <p className="font-display text-sm sm:text-base font-bold leading-snug">
-                    {journey.title}
-                  </p>
-                  <p
-                    className={`text-xs leading-relaxed ${
-                      journey.highlight ? 'text-[#f3e8fc]' : 'text-[#5e5e66]'
-                    }`}
-                  >
-                    {journey.subtitle}
-                  </p>
-                </div>
-                <span
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl ${
-                    journey.highlight
-                      ? 'bg-white/15 text-white'
-                      : journey.active
-                      ? 'bg-[#f6eefc] text-[#820ad1]'
-                      : 'bg-[#f7f7f9] text-[#3a3a40] group-hover:bg-[#f6eefc] group-hover:text-[#820ad1]'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-10 h-10 rounded-2xl bg-[#f6eefc] text-[#820ad1] flex items-center justify-center shrink-0">
+                  <Building2 className="w-4 h-4" />
                 </span>
+                <div className="min-w-0">
+                  <p className="font-display text-sm sm:text-base font-bold text-[#0d0d12] truncate">
+                    Escala Rápida &amp; Convite em Lote (PJ)
+                  </p>
+                  <p className="text-xs text-[#5e5e66] truncate">
+                    {activeFavoriteCount} favoritos salvos · {savedAvailable24hCount} disponíveis 24h
+                  </p>
+                </div>
               </div>
-              <span
-                className={`inline-flex items-center gap-1 text-xs font-semibold ${
-                  journey.highlight ? 'text-white' : 'text-[#820ad1]'
+              <ChevronDown
+                className={`w-4 h-4 text-[#820ad1] shrink-0 transition-transform duration-150 ${
+                  showPjBatchAccordion ? 'rotate-180' : ''
                 }`}
-              >
-                {journey.action}
-                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-              </span>
+              />
             </button>
-          );
-        })}
-      </section>
-
-      {/* Official Explainer Video Showcase (inline 16:9) + Proactive Insight */}
-      {(onOpenVideo || safeExplainerVideoUrl || engagementAlerts.length > 0) && (
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
-          {(onOpenVideo || safeExplainerVideoUrl) && (
-            <div className={engagementAlerts.length > 0 ? 'lg:col-span-7 min-w-0' : 'lg:col-span-12 min-w-0'}>
-              {safeExplainerVideoUrl && isDirectExplainerVideo ? (
-                <div className="flex h-full flex-col overflow-hidden rounded-[24px] border border-[#e6e6eb] bg-white shadow-[0_2px_12px_rgba(17,17,17,0.04)]">
-                  <div className="relative aspect-video w-full overflow-hidden bg-[#0d0d12]">
-                    <video
-                      src={safeExplainerVideoUrl}
-                      controls
-                      playsInline
-                      preload="metadata"
-                      aria-label="Vídeo oficial do CareLink SP: zero comissão por plantão, Radar SP e segurança LGPD"
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5 sm:py-3.5">
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#820ad1]">
-                        Vídeo oficial
-                      </p>
-                      <p className="mt-0.5 truncate font-display text-sm font-bold text-[#111111] sm:text-base">
-                        Como funciona sem comissão por plantão
-                      </p>
-                      <p className="mt-0.5 line-clamp-1 text-xs text-[#6E6E6B]">
-                        Radar SP, proposta direta, Coren conferido e segurança LGPD.
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <a
-                        href={videoShareBundle.whatsappUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => {
-                          onTrackReferralShare?.();
-                          onNotify?.('Abrindo vídeo oficial para compartilhar no WhatsApp.');
-                        }}
-                        aria-label="Compartilhar vídeo oficial no WhatsApp"
-                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-[#15803D] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#166534] active:scale-[0.98] whitespace-nowrap"
-                      >
-                        <MessageCircle className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">Compartilhar</span>
-                      </a>
-                      {onOpenVideo && (
-                        <button
-                          type="button"
-                          onClick={onOpenVideo}
-                          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-[#e6e6eb] bg-[#f7f7f9] px-3.5 text-xs font-semibold text-[#111111] transition-colors hover:border-[#820ad1]/40 hover:bg-[#f2e8fa] hover:text-[#820ad1] active:scale-[0.98] cursor-pointer whitespace-nowrap"
-                          aria-label="Expandir vídeo oficial e ver roteiro"
-                        >
-                          <Maximize2 className="h-3.5 w-3.5" />
-                          <span className="hidden sm:inline">Expandir</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ) : onOpenVideo ? (
-                <ExplainerVideoTrigger
-                  onClick={onOpenVideo}
-                  videoUrl={safeExplainerVideoUrl ?? undefined}
-                  label="Assista como funciona"
+            {showPjBatchAccordion && (
+              <div className="border-t border-black/[0.06] p-3 sm:p-5 bg-[#f7f7f9]/50">
+                <PjRosterBatchPanel
+                  actor={actor}
+                  professionals={professionals}
+                  favoriteIds={favoriteIds}
+                  rosters={pjRosters}
+                  conversations={conversations}
+                  onToggleRosterMember={onToggleRosterMember}
+                  onDispatchBatchInvite={onDispatchBatchInvite}
+                  onOpenConversation={onOpenConversation}
+                  onOpenCheckoutPj={onOpenCheckoutPj}
                 />
-              ) : null}
-            </div>
-          )}
-          {engagementAlerts.length > 0 && (
-            <div
-              className={`${
-                onOpenVideo || safeExplainerVideoUrl ? 'lg:col-span-5' : 'lg:col-span-12'
-              } min-w-0 rounded-[24px] border border-[#e6e6eb] bg-white p-5 sm:p-6 flex flex-col justify-between gap-4 shadow-[0_2px_12px_rgba(17,17,17,0.04)]`}
-            >
-              <div className="space-y-1.5">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
-                  {pjReferralBonusActive ? 'Bônus institucional ativo' : 'Movimento em SP hoje'}
-                </p>
-                <p className="font-display text-base sm:text-lg font-bold text-[#111111] leading-snug">
-                  {engagementAlerts[0].title}
-                </p>
-                <p className="text-xs sm:text-sm text-[#6E6E6B] leading-relaxed">
-                  {engagementAlerts[0].description}
-                </p>
               </div>
-              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#f0f0f4]">
-                <div>
-                  <p className="font-display text-sm font-bold text-[#111111] tabular-nums">R$ 0</p>
-                  <p className="text-[11px] text-[#6E6E6B]">Comissão</p>
-                </div>
-                <div>
-                  <p className="font-display text-sm font-bold text-[#111111] tabular-nums">60 dias</p>
-                  <p className="text-[11px] text-[#6E6E6B]">Grátis pro</p>
-                </div>
-                <div>
-                  <p className="font-display text-sm font-bold text-[#820ad1]">LGPD</p>
-                  <p className="text-[11px] text-[#6E6E6B]">CPF oculto</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onGoToOnboarding}
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#820ad1] px-4 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#6d08b0] active:scale-[0.98] cursor-pointer"
-              >
-                Criar perfil grátis (60d)
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* "Resposta Rápida" Horizontal Stories Carousel */}
-      {fastResponders.length > 0 && (
-        <section className="space-y-3" aria-label="Profissionais com resposta rápida">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display text-base sm:text-lg font-bold text-[#0d0d12] tracking-[-0.02em]">
-              Resposta rápida
-            </h2>
-            <span className="text-xs text-[#5e5e66]">Toque para abrir o perfil</span>
-          </div>
-
-          <div className="flex items-start gap-4 overflow-x-auto pb-2 -mx-1 px-1 snap-x">
-            {fastResponders.map((pro) => {
-              const firstName = pro.nomePublico.split(' ')[0] || pro.nomePublico;
-              return (
-                <button
-                  key={pro.id}
-                  type="button"
-                  onClick={() => onSelectProfile(pro)}
-                  className="snap-start flex flex-col items-center gap-1.5 w-[78px] shrink-0 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] rounded-2xl py-1"
-                >
-                  <div className="relative p-[2.5px] rounded-full story-ring-gradient transition-transform duration-200 group-hover:scale-[1.04]">
-                    <div className="p-[2px] rounded-full bg-white">
-                      <StoryAvatar pro={pro} />
-                    </div>
-                  </div>
-                  <span className="text-xs font-semibold text-[#0d0d12] truncate w-full text-center">
-                    {firstName}
-                  </span>
-                  <span className="text-[11px] font-mono text-[#5e5e66] tabular-nums leading-none">
-                    ~{pro.tempoRespostaMin}m
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Editorial Portrait Cards Directory + Unified CareMatch Panel */}
-      <section id="diretorio" className="space-y-5 scroll-mt-20">
-        <CareMatchPanel
-          briefing={careMatchBriefing}
-          activePresetId={activePresetId}
-          matchResult={careMatchResult}
-          onUpdateBriefing={(next, presetId) => {
-            triggerFilterShimmer();
-            setCareMatchBriefing(next);
-            if (presetId !== undefined) setActivePresetId(presetId);
-            if (next.modalidade !== undefined && next.modalidade !== modalidade) {
-              setModalidade(next.modalidade);
-            }
-            if (next.poleId && next.poleId !== selectedPoleId) {
-              setSelectedPoleId(next.poleId);
-              if (next.poleId === 'todas') {
-                setZona('todas');
-              } else {
-                setZona(getRadarPoleDefinition(next.poleId).macroZone);
-              }
-            }
-          }}
-          onSelectPreset={(preset) => {
-            triggerFilterShimmer();
-            const isSame = activePresetId === preset.id;
-            if (isSame) {
-              setActivePresetId(null);
-              setCareMatchBriefing((prev) => ({
-                ...prev,
-                turno: 'qualquer',
-                modalidade: 'todos',
-                exigeCoren: false,
-                especialidadesIds: [],
-                urgencia: 'normal',
-                textoLivre: '',
-              }));
-              setModalidade('todos');
-              return;
-            }
-            setActivePresetId(preset.id);
-            setCareMatchBriefing((prev) => ({
-              ...prev,
-              ...preset.briefing,
-            }));
-          }}
-          onResetBriefing={() => {
-            triggerFilterShimmer();
-            setActivePresetId(null);
-            setSelectedPoleId('todas');
-            setModalidade('todos');
-            setCareMatchBriefing({
-              poleId: 'todas',
-              turno: 'qualquer',
-              modalidade: 'todos',
-              exigeCoren: false,
-              categoriaMinima: 'todas',
-              especialidadesIds: [],
-              urgencia: 'normal',
-              textoLivre: '',
-            });
-          }}
-          onOpenQuickShiftSheet={() => setShowQuickShiftSheet(true)}
-        />
-
-        {isCompanyPj && actor && pjRosters && onToggleRosterMember && onDispatchBatchInvite && (
-          <PjRosterBatchPanel
-            actor={actor}
-            professionals={professionals}
-            favoriteIds={favoriteIds}
-            rosters={pjRosters}
-            conversations={conversations}
-            onToggleRosterMember={onToggleRosterMember}
-            onDispatchBatchInvite={onDispatchBatchInvite}
-            onOpenConversation={onOpenConversation}
-            onOpenCheckoutPj={onOpenCheckoutPj}
-          />
+            )}
+          </section>
         )}
 
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div>
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] tracking-[-0.02em]">
-              Profissionais em São Paulo e Grande ABC
-            </h2>
-            <p className="text-xs sm:text-sm text-[#5e5e66] mt-0.5">
-              Especialistas ordenados por compatibilidade de região, turno, credencial e elogios verificados.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+      {/* Editorial Portrait Cards Directory */}
+      <section id="diretorio" className="space-y-4 scroll-mt-20">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-lg sm:text-2xl font-bold text-[#0d0d12] tracking-[-0.02em]">
+            Profissionais em São Paulo e Grande ABC
+          </h2>
+          <div className="flex flex-wrap items-center gap-3">
             {(hasActiveFilters || isCareMatchCustomActive) && (
               <button
                 type="button"
                 onClick={resetFilters}
-                className="min-h-[44px] text-xs font-semibold text-[#820ad1] hover:underline cursor-pointer"
+                className="min-h-[36px] text-xs font-semibold text-[#820ad1] hover:underline cursor-pointer"
               >
                 Limpar filtros
               </button>
             )}
-            <span aria-live="polite" className="text-xs font-mono font-semibold text-[#5e5e66] tabular-nums">
+            <span
+              aria-live="polite"
+              className="text-xs font-mono font-semibold text-[#5e5e66] tabular-nums"
+            >
               {filteredPros.length} {filteredPros.length === 1 ? 'resultado' : 'resultados'}
             </span>
-          </div>
-        </div>
-
-        {/* Modality & Featured Specialties One-Tap Bar */}
-        <div className="space-y-2">
-          <div
-            className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1"
-            role="group"
-            aria-label="Filtrar por modalidade de atendimento"
-          >
-            {MODALITY_FILTER_OPTIONS.map((opt) => {
-              const active = modalidade === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    triggerFilterShimmer();
-                    setModalidade(opt.id);
-                    if (
-                      opt.id === 'procedimento_rapido' &&
-                      especialidadeId !== 'todas' &&
-                      SPECIALTIES_CATALOG.find((s) => s.id === especialidadeId)?.modalidade !==
-                        'procedimento_rapido'
-                    ) {
-                      setEspecialidadeId('todas');
-                    }
-                    if (
-                      opt.id === 'plantao' &&
-                      especialidadeId !== 'todas' &&
-                      SPECIALTIES_CATALOG.find((s) => s.id === especialidadeId)?.modalidade ===
-                        'procedimento_rapido'
-                    ) {
-                      setEspecialidadeId('todas');
-                    }
-                  }}
-                  className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.97] carelink-spring cursor-pointer ${
-                    active
-                      ? 'bg-[#820ad1] text-white shadow-[0_4px_12px_rgba(130,10,209,0.22)]'
-                      : 'bg-white border border-black/[0.06] text-[#3a3a40] hover:border-black/15'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-            <span aria-hidden="true" className="text-black/15 px-1 select-none">
-              |
-            </span>
-            {[
-              { id: 'pos_op_cirurgia_plastica', label: 'Pós-op Cirurgia Plástica', mod: 'plantao' as const },
-              { id: 'pos_op_transplante', label: 'Pós-op Transplante', mod: 'plantao' as const },
-              { id: 'proc_curativo', label: 'Curativo', mod: 'procedimento_rapido' as const },
-              {
-                id: 'proc_administracao_medicamentos',
-                label: 'Administração de medicamentos',
-                mod: 'procedimento_rapido' as const,
-              },
-              { id: 'proc_banho_assistido', label: 'Banho assistido', mod: 'procedimento_rapido' as const },
-            ].map((item) => {
-              const active = especialidadeId === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    triggerFilterShimmer();
-                    if (active) {
-                      setEspecialidadeId('todas');
-                    } else {
-                      setEspecialidadeId(item.id);
-                      setModalidade(item.mod);
-                    }
-                  }}
-                  className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.97] carelink-spring cursor-pointer ${
-                    active
-                      ? 'bg-[#f6eefc] border border-[#820ad1] text-[#4e0580]'
-                      : 'bg-white border border-black/[0.06] text-[#3a3a40] hover:border-[#820ad1]/40'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* One-tap Shift Segmented Control */}
-          <div
-            className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1"
-            role="group"
-            aria-label="Filtrar por turno"
-          >
-            {QUICK_SHIFT_OPTIONS.map((opt) => {
-              const active = turno === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    triggerFilterShimmer();
-                    setTurno(opt.id);
-                  }}
-                  className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.97] carelink-spring cursor-pointer ${
-                    active
-                      ? 'bg-[#0d0d12] text-white'
-                      : 'bg-white border border-black/[0.06] text-[#3a3a40] hover:border-black/15'
-                  }`}
-                >
-                  {opt.id === 'todos' ? 'Turno: Todos' : opt.label}
-                </button>
-              );
-            })}
           </div>
         </div>
 
@@ -1776,7 +1101,6 @@ export function DirectoryView({
                 onClick={() => {
                   triggerFilterShimmer();
                   setEspecialidadeId('todas');
-                  if (especialidadeId === 'ilpi_demencias') setCareContext('familia');
                 }}
                 className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
               >
@@ -1964,10 +1288,8 @@ export function DirectoryView({
                   .filter((label): label is string => Boolean(label));
                 const visibleSpecs = specLabels.slice(0, 3);
                 const extraSpecsCount = Math.max(0, specLabels.length - 3);
-                const latestReview = metrics.activeReviews[metrics.activeReviews.length - 1];
                 const isFavorite = favoriteIds.includes(pro.id);
                 const isCompared = compareIds.includes(pro.id);
-                const isMatchOpen = openMatchPopoverId === pro.id;
 
                 return (
                   <article
@@ -1975,14 +1297,12 @@ export function DirectoryView({
                     style={{ animationDelay: `${Math.min(cardIdx, 5) * 45}ms` }}
                     onClick={() => {
                       setOpenCredentialPopoverId(null);
-                      setOpenMatchPopoverId(null);
                       onSelectProfile(pro);
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
                         setOpenCredentialPopoverId(null);
-                        setOpenMatchPopoverId(null);
                         onSelectProfile(pro);
                       }
                     }}
@@ -2006,7 +1326,7 @@ export function DirectoryView({
                         }
                       />
 
-                      <div className="p-5 space-y-3">
+                      <div className="p-4 sm:p-5 space-y-2.5">
                         <div className="space-y-1">
                           <div className="flex items-start justify-between gap-2">
                             <h3 className="font-display text-lg font-bold text-[#0d0d12] tracking-[-0.02em] group-hover:text-[#820ad1] transition-colors truncate">
@@ -2015,9 +1335,9 @@ export function DirectoryView({
                                 · {areaPrincipal?.nome || 'SP'}
                               </span>
                             </h3>
-                            {matchEntry && (
+                            {isCareMatchCustomActive && matchEntry && (
                               <span className="font-mono text-xs font-bold tabular-nums px-2 py-0.5 rounded-lg bg-[#f6eefc] text-[#6807aa] shrink-0">
-                                {matchEntry.score}% compatível
+                                {matchEntry.score}%
                               </span>
                             )}
                           </div>
@@ -2039,59 +1359,6 @@ export function DirectoryView({
                           </div>
                         </div>
 
-                        {/* Explainable CareMatch Breakdown Toggle */}
-                        {matchEntry && (
-                          <div onClick={(e) => e.stopPropagation()} className="space-y-2">
-                            <div className="flex items-center justify-between gap-2 text-[11px]">
-                              <span className="text-[#5e5e66] truncate">
-                                {matchEntry.proximityLabel}
-                              </span>
-                              <button
-                                type="button"
-                                aria-expanded={isMatchOpen}
-                                onClick={() =>
-                                  setOpenMatchPopoverId((curr) => (curr === pro.id ? null : pro.id))
-                                }
-                                className="min-h-[32px] font-semibold text-[#820ad1] hover:underline cursor-pointer shrink-0"
-                              >
-                                {isMatchOpen ? 'Ocultar critérios' : 'Por que este match?'}
-                              </button>
-                            </div>
-                            {isMatchOpen && (
-                              <div className="rounded-2xl bg-[#f7f7f9] border border-black/[0.06] p-3 space-y-2 text-[11px]">
-                                <div className="flex items-center justify-between font-semibold text-[#0d0d12]">
-                                  <span>Composição da compatibilidade</span>
-                                  <span className="font-mono tabular-nums text-[#820ad1]">
-                                    {matchEntry.score}/100
-                                  </span>
-                                </div>
-                                {matchEntry.breakdown.map((item) => {
-                                  const barPct = Math.round((item.points / item.maxPoints) * 100);
-                                  return (
-                                    <div key={item.id} className="space-y-0.5">
-                                      <div className="flex items-center justify-between gap-2 text-[#3a3a40]">
-                                        <span className="truncate">{item.label}</span>
-                                        <span className="font-mono tabular-nums font-semibold text-[#0d0d12] shrink-0">
-                                          +{item.points}/{item.maxPoints}
-                                        </span>
-                                      </div>
-                                      <div className="h-1.5 w-full rounded-full bg-black/[0.06] overflow-hidden">
-                                        <div
-                                          className="h-full rounded-full bg-[#820ad1]"
-                                          style={{ width: `${barPct}%` }}
-                                        />
-                                      </div>
-                                      <p className="text-[10px] text-[#5e5e66] leading-snug">
-                                        {item.detail}
-                                      </p>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        )}
-
                         {/* Max 3 Specialty Micro-tags + +N indicator */}
                         {visibleSpecs.length > 0 && (
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -2110,26 +1377,13 @@ export function DirectoryView({
                             )}
                           </div>
                         )}
-
-                        {latestReview ? (
-                          <p className="text-xs italic text-[#4a4a55] line-clamp-1">
-                            “{latestReview.elogio}”
-                          </p>
-                        ) : (
-                          <p className="text-xs italic text-[#5e5e66] line-clamp-1">{pro.bio}</p>
-                        )}
                       </div>
                     </div>
 
-                    <div className="px-5 pb-4 pt-3 border-t border-black/[0.05] flex items-center justify-between gap-2 text-xs">
+                    <div className="px-4 sm:px-5 pb-4 pt-3 border-t border-black/[0.05] flex items-center justify-between gap-2 text-xs">
                       <span className="text-[#5e5e66] font-mono tabular-nums inline-flex items-center gap-1.5 truncate">
                         <Clock className="w-3.5 h-3.5 text-[#820ad1] shrink-0" />
                         <span>~{pro.tempoRespostaMin} min</span>
-                        {typeof pro.taxaConclusaoPlantoesPct === 'number' && (
-                          <span className="hidden sm:inline text-[#6E6E6B]">
-                            · {pro.taxaConclusaoPlantoesPct}% concluídos
-                          </span>
-                        )}
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
                         <button
@@ -2188,51 +1442,56 @@ export function DirectoryView({
         )}
       </section>
 
-      {/* Radar SP & Grande ABC — 10 Poles Interactive Matrix (Zero SVG, 100% live counts) */}
-      <SpCoverageRadar
-        professionals={publishedPros}
-        selectedPoleId={selectedPoleId}
-        onSelectPole={handleSelectRadarPole}
-        onSavePoleAlert={
-          onSaveAvailabilityAlert
-            ? (macroZone, poleLabel) => {
-                onSaveAvailabilityAlert({
-                  zona: macroZone,
-                  turno,
-                  disponivel24h,
-                });
-                onNotify?.(`Alerta salvo para ${poleLabel} e arredores.`);
+      {/* Expandable Regional Availability Chip — Radar SP & Grande ABC (10 polos) */}
+      <section className="bg-white rounded-[24px] border border-black/[0.07] overflow-hidden carelink-surface">
+        <button
+          type="button"
+          aria-expanded={showRadarMatrix}
+          onClick={() => setShowRadarMatrix((v) => !v)}
+          className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f7f7f9] transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-10 h-10 rounded-2xl bg-[#f6eefc] text-[#820ad1] flex items-center justify-center shrink-0">
+              <MapPin className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="font-display text-sm sm:text-base font-bold text-[#0d0d12] truncate">
+                Ver disponibilidade por região · 10 polos
+              </p>
+              <p className="text-xs text-[#5e5e66] truncate">
+                {selectedPoleId !== 'todas'
+                  ? `Polo selecionado: ${getRadarPoleDefinition(selectedPoleId).label}`
+                  : 'São Paulo (5 zonas) e Grande ABC (5 cidades)'}
+              </p>
+            </div>
+          </div>
+          <ChevronDown
+            className={`w-4 h-4 text-[#820ad1] shrink-0 transition-transform duration-150 ${
+              showRadarMatrix ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+        {showRadarMatrix && (
+          <div className="border-t border-black/[0.06] p-3 sm:p-5 bg-[#f7f7f9]/50">
+            <SpCoverageRadar
+              professionals={publishedPros}
+              selectedPoleId={selectedPoleId}
+              onSelectPole={handleSelectRadarPole}
+              onSavePoleAlert={
+                onSaveAvailabilityAlert
+                  ? (macroZone, poleLabel) => {
+                      onSaveAvailabilityAlert({
+                        zona: macroZone,
+                        turno,
+                        disponivel24h,
+                      });
+                      onNotify?.(`Alerta salvo para ${poleLabel} e arredores.`);
+                    }
+                  : undefined
               }
-            : undefined
-        }
-      />
-
-      {/* Quiet Nurse CTA Strip */}
-      <section className="bg-white rounded-[28px] p-6 sm:p-8 carelink-surface flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h3 className="font-display text-lg font-bold text-[#0d0d12] tracking-[-0.02em]">
-            Atua na enfermagem ou cuidado em SP?
-          </h3>
-          <p className="text-xs sm:text-sm text-[#5e5e66]">
-            Publique seu perfil em 2 minutos com 60 dias grátis e zero comissão por plantão.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenNurseLanding}
-            className="min-h-[44px] px-4 py-2 rounded-full bg-[#f7f7f9] text-[#0d0d12] text-xs font-semibold hover:bg-[#ececf2] cursor-pointer"
-          >
-            Como funciona
-          </button>
-          <button
-            type="button"
-            onClick={onGoToOnboarding}
-            className="min-h-[44px] px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer"
-          >
-            Criar perfil grátis
-          </button>
-        </div>
+            />
+          </div>
+        )}
       </section>
 
       {/* Quick Filter Bottom Sheet (Airbnb-style modal) */}
@@ -2699,17 +1958,17 @@ export function DirectoryView({
         </div>
       )}
 
-      {/* 3-Tap Hybrid Quick Shift Request Sheet (RN-09, A5, A8) */}
+      {/* Unified 3-Tap Request Sheet: CareMatch + Pedido Rápido (RN-09, A5, A8) */}
       {showQuickShiftSheet && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Pedido Rápido de Plantão"
+          aria-label="Pedido em 3 toques"
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0d0d12]/55 backdrop-blur-sm p-0 sm:p-4"
           onClick={() => setShowQuickShiftSheet(false)}
         >
           <div
-            className="w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white border border-black/[0.08] p-5 sm:p-7 shadow-[0_24px_60px_rgba(13,13,18,0.28)] space-y-5"
+            className="w-full sm:max-w-3xl max-h-[90vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white border border-black/[0.08] p-5 sm:p-7 shadow-[0_24px_60px_rgba(13,13,18,0.28)] space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -2718,21 +1977,130 @@ export function DirectoryView({
                   3 toques · R$ 0 de comissão
                 </p>
                 <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] tracking-tight mt-0.5">
-                  Pedido Rápido de Plantão
+                  Pedido em 3 toques
                 </h2>
                 <p className="text-xs text-[#5e5e66] mt-0.5">
-                  Escolha bairro, turno e especialidade para receber os perfis compatíveis e enviar convite direto no chat seguro.
+                  Compare compatibilidade por bairro e turno ou envie um pedido direto no chat protegido.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowQuickShiftSheet(false)}
-                aria-label="Fechar Pedido Rápido de Plantão"
+                aria-label="Fechar Pedido em 3 toques"
                 className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f7f7f9] cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            <div
+              role="tablist"
+              aria-label="Modo do pedido"
+              className="grid grid-cols-2 p-1 rounded-full bg-[#f2f2f6]"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={unifiedRequestTab === 'match'}
+                onClick={() => setUnifiedRequestTab('match')}
+                className={`min-h-[44px] rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                  unifiedRequestTab === 'match'
+                    ? 'bg-white text-[#0d0d12] shadow-sm'
+                    : 'text-[#5e5e66] hover:text-[#0d0d12]'
+                }`}
+              >
+                Busca inteligente
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={unifiedRequestTab === 'rapido'}
+                onClick={() => setUnifiedRequestTab('rapido')}
+                className={`min-h-[44px] rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                  unifiedRequestTab === 'rapido'
+                    ? 'bg-white text-[#0d0d12] shadow-sm'
+                    : 'text-[#5e5e66] hover:text-[#0d0d12]'
+                }`}
+              >
+                Convite direto
+              </button>
+            </div>
+
+            {unifiedRequestTab === 'match' ? (
+              <div className="space-y-4">
+                <CareMatchPanel
+                  briefing={careMatchBriefing}
+                  activePresetId={activePresetId}
+                  matchResult={careMatchResult}
+                  onUpdateBriefing={(next, presetId) => {
+                    triggerFilterShimmer();
+                    setCareMatchBriefing(next);
+                    if (presetId !== undefined) setActivePresetId(presetId);
+                    if (next.modalidade !== undefined && next.modalidade !== modalidade) {
+                      setModalidade(next.modalidade);
+                    }
+                    if (next.poleId && next.poleId !== selectedPoleId) {
+                      setSelectedPoleId(next.poleId);
+                      if (next.poleId === 'todas') {
+                        setZona('todas');
+                      } else {
+                        setZona(getRadarPoleDefinition(next.poleId).macroZone);
+                      }
+                    }
+                  }}
+                  onSelectPreset={(preset) => {
+                    triggerFilterShimmer();
+                    const isSame = activePresetId === preset.id;
+                    if (isSame) {
+                      setActivePresetId(null);
+                      setCareMatchBriefing((prev) => ({
+                        ...prev,
+                        turno: 'qualquer',
+                        modalidade: 'todos',
+                        exigeCoren: false,
+                        especialidadesIds: [],
+                        urgencia: 'normal',
+                        textoLivre: '',
+                      }));
+                      setModalidade('todos');
+                      return;
+                    }
+                    setActivePresetId(preset.id);
+                    setCareMatchBriefing((prev) => ({
+                      ...prev,
+                      ...preset.briefing,
+                    }));
+                  }}
+                  onResetBriefing={() => {
+                    triggerFilterShimmer();
+                    setActivePresetId(null);
+                    setSelectedPoleId('todas');
+                    setModalidade('todos');
+                    setCareMatchBriefing({
+                      poleId: 'todas',
+                      turno: 'qualquer',
+                      modalidade: 'todos',
+                      exigeCoren: false,
+                      categoriaMinima: 'todas',
+                      especialidadesIds: [],
+                      urgencia: 'normal',
+                      textoLivre: '',
+                    });
+                  }}
+                  onOpenQuickShiftSheet={() => setUnifiedRequestTab('rapido')}
+                />
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-black/[0.06]">
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickShiftSheet(false)}
+                    className="min-h-[44px] px-6 rounded-full bg-[#820ad1] text-white text-sm font-semibold hover:bg-[#6807aa] cursor-pointer"
+                  >
+                    Ver {filteredPros.length} {filteredPros.length === 1 ? 'profissional' : 'profissionais'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
 
             {/* Step 1: Bairro */}
             <div className="space-y-2">
@@ -2967,6 +2335,8 @@ export function DirectoryView({
                 </div>
               )}
             </div>
+              </>
+            )}
           </div>
         </div>
       )}

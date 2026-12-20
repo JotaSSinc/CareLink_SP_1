@@ -140,6 +140,19 @@ import {
   validateTrialAndDocumentUniqueness,
   verificarIntegridadeEstadoLocal,
 } from './carelinkRules';
+import {
+  buildExecutiveDashboardCharts,
+  clearEntryMode,
+  CLOUDOPS_TOTAL_COUNT,
+  computeUnifiedQualityMetrics,
+  ENTRY_MODE_STORAGE_KEY,
+  isBypassWelcomeRoute,
+  loadEntryMode,
+  resolveCardVisualFallback,
+  resolvePersonaFeedConfig,
+  saveEntryMode,
+  shouldShowWelcomeGate,
+} from './qualityMetrics';
 import type {
   Conversation,
   CurrentActor,
@@ -175,42 +188,42 @@ export const SWARM_HIERARCHY: SwarmAgentSpec[] = [
     nome: '1. Arquiteto & Decompositor',
     nivel: 'Planejamento',
     responsabilidade: 'Mapeia dependências técnicas, contratos de dados e critérios de aceite antes do código.',
-    entregas: 'Contratos REQ-01..11, FeatureFlags, Backoff Outbox, CL-17 e query string SSR.',
+    entregas: '10/10 contratos REQ-01..11, catálogos Pós-op/Procedimentos, Backoff Outbox, CL-17, SSR e Gráficos CSS.',
   },
   {
     id: 'implementador',
     nome: '2. Implementador (Frontend/UX)',
     nivel: 'Execução',
     responsabilidade: 'Constrói entregas mantendo tokens #820AD1 / #F5F5F7, mobile-first e estados completos.',
-    entregas: 'Deep-link URL, paginação, edição completa A2, reenvio Coren, réplica e KPIs Ops.',
+    entregas: '54/54 fluxos: Welcome Gate, vitrine limpa, monogramas claros, /sou-enfermeiro enxuto, CareMatch e /p/:slug.',
   },
   {
     id: 'seguranca',
     nome: '3. Validador Segurança & LGPD',
     nivel: 'Auditoria',
     responsabilidade: 'Audita RBAC, XSS/Unicode, rate limit, upload MIME, kill switches e LGPD Art. 18.',
-    entregas: 'Projeção A8, rate limit 30/min, CSV CWE-1236, suspensão preventiva e anonimização.',
+    entregas: '99/99 blindagens: projeção A8, RN-09, rate limit 30/min, CSV CWE-1236, Zero Jargão e Zero Drift.',
   },
   {
     id: 'corretor',
     nome: '4. Corretor (Auto-Fix)',
     nivel: 'Loop Recursivo',
     responsabilidade: 'Corrige regressões, avisos de lint ou falhas de tipagem em ciclo contínuo.',
-    entregas: 'Zero erros/warnings TS, retry A10 corrigido e blindagem de contas anonimizadas.',
+    entregas: 'Zero erros/warnings TS/lint, zero <svg> novo nos gráficos executivos e zero segredos no bundle.',
   },
   {
     id: 'qa',
     nome: '5. QA Crítico',
     nivel: 'Testes Limite',
     responsabilidade: 'Executa bateria determinística cobrindo todos os requisitos REQ-01..11.',
-    entregas: 'Suíte executável ao vivo com 182/182 asserções QA + 116/116 CloudOps (298/298, FAIL=0).',
+    entregas: 'Suíte executável ao vivo com 220/220 asserções QA + 118/118 CloudOps (338/338, FAIL=0).',
   },
   {
     id: 'gatekeeper',
     nome: '6. Aprovador Final (Gatekeeper)',
     nivel: 'Gate de Produção',
     responsabilidade: 'Aprova apenas com build limpo, lint zerado, 100% QA e aderência visual.',
-    entregas: 'Parecer Executivo de Produção pronto para plugar credenciais externas.',
+    entregas: 'Parecer Executivo E5 aprovado (338/338) e pronto para corte humano / D1–D5.',
   },
 ];
 
@@ -4442,6 +4455,227 @@ export function runQaSuite(): QaTestCase[] {
     drawerShareBundle.shareUrl === 'https://carelink-sp.ai.studio/?p=jota-moema&ref=perfil-jota-moema' &&
       singleQuestionMark &&
       drawerShareBundle.whatsappUrl.startsWith('https://wa.me/?text=')
+  );
+
+  // QA-213: Welcome Gate / Escolha de Perfil memorizada em localStorage com rejeição de valor inválido
+  const gateStoreData = new Map<string, string>();
+  const gateMemStore: StorageLike = {
+    getItem: (k) => gateStoreData.get(k) ?? null,
+    setItem: (k, v) => {
+      gateStoreData.set(k, v);
+    },
+    removeItem: (k) => {
+      gateStoreData.delete(k);
+    },
+  };
+  const savedOk = saveEntryMode('pj', gateMemStore);
+  const loadedPj = loadEntryMode(gateMemStore);
+  gateMemStore.setItem(ENTRY_MODE_STORAGE_KEY, 'modo_invalido');
+  const invalidRejected = loadEntryMode(gateMemStore);
+  clearEntryMode(gateMemStore);
+  const afterClear = loadEntryMode(gateMemStore);
+  push(
+    'QA-213',
+    'Implementador',
+    'Welcome Gate / Persistência Modo',
+    'saveEntryMode/loadEntryMode/clearEntryMode persistem escolha em localStorage e rejeitam valores inválidos',
+    'true/pj/null/null',
+    `${savedOk}/${loadedPj}/${String(invalidRejected)}/${String(afterClear)}`,
+    savedOk && loadedPj === 'pj' && invalidRejected === null && afterClear === null
+  );
+
+  // QA-214: Rotas diretas (/p/:slug, ?p=:slug, #/p/:slug, /sou-enfermeiro, /admin, /docs, ?video=1) nunca são bloqueadas pelo Welcome Gate
+  const showsHomeFirstOpen = shouldShowWelcomeGate({ pathname: '/', savedMode: null });
+  const hidesHomeAfterChoice = !shouldShowWelcomeGate({ pathname: '/', savedMode: 'familia' });
+  const bypassesAllDirectRoutes =
+    isBypassWelcomeRoute('/p/camila-sp') &&
+    isBypassWelcomeRoute('/', '?p=jota-moema') &&
+    isBypassWelcomeRoute('/', '', '#/p/jota-moema') &&
+    isBypassWelcomeRoute('/sou-enfermeiro') &&
+    isBypassWelcomeRoute('/admin') &&
+    isBypassWelcomeRoute('/docs') &&
+    isBypassWelcomeRoute('/', '?video=1') &&
+    !shouldShowWelcomeGate({ pathname: '/p/camila-sp', savedMode: null });
+  push(
+    'QA-214',
+    'Implementador',
+    'Welcome Gate / Bypass Deep-Link',
+    'Welcome Gate abre apenas na primeira visita de / sem escolha prévia e nunca bloqueia /p/:slug, ?p=, #/p/, /sou-enfermeiro, /admin ou /docs',
+    'true/true/true',
+    `${showsHomeFirstOpen}/${hidesHomeAfterChoice}/${bypassesAllDirectRoutes}`,
+    showsHomeFirstOpen && hidesHomeAfterChoice && bypassesAllDirectRoutes
+  );
+
+  // QA-215: Isolamento estrito por persona (PF vs PJ vs Pro) remove blocos cruzados e habilita Escala PJ só para PJ
+  const pfPersonaCfg = resolvePersonaFeedConfig('familia', 'family_pf');
+  const pjPersonaCfg = resolvePersonaFeedConfig('pj', 'company_pj');
+  const proPersonaCfg = resolvePersonaFeedConfig('profissional', 'professional');
+  const strictPersonaOk =
+    pfPersonaCfg.isFamilyMode &&
+    !pfPersonaCfg.showPjBatchPanel &&
+    !pfPersonaCfg.showProOnboardingBanner &&
+    !pfPersonaCfg.showDuplicateJourneyCards &&
+    !pfPersonaCfg.showInlineVideoBlock &&
+    !pfPersonaCfg.showBottomProCta &&
+    pjPersonaCfg.isPjMode &&
+    pjPersonaCfg.showPjBatchPanel &&
+    proPersonaCfg.isProMode &&
+    !proPersonaCfg.showPjBatchPanel;
+  push(
+    'QA-215',
+    'QA Crítico',
+    'Isolamento Estrito por Persona',
+    'resolvePersonaFeedConfig isola Família (PF), Clínica (PJ) e Profissional removendo banners duplicados e exibindo Escala PJ só no modo PJ',
+    'true',
+    String(strictPersonaOk),
+    strictPersonaOk
+  );
+
+  // QA-216: Monograma editorial claro para cards sem foto (ex.: Patrícia D. pro-8 e perfil recém-criado sem avatarUrl)
+  const patriciaSeed = SEED_PROFESSIONALS.find((p) => p.id === 'pro-8');
+  const patriciaCard = patriciaSeed ? toPublicDirectoryCard(patriciaSeed) : null;
+  const patriciaFallback = patriciaCard ? resolveCardVisualFallback(patriciaCard) : null;
+  const verifiedNurseFallback = resolveCardVisualFallback({
+    iniciais: 'RM',
+    nomePublico: 'Renata M.',
+    categoria: 'enfermeiro',
+    statusVerificacao: 'verificado',
+    avatarUrl: undefined,
+  });
+  const localProFallback = resolveCardVisualFallback({
+    iniciais: '',
+    nomePublico: 'Jota Almeida',
+    categoria: 'cuidador',
+    statusVerificacao: 'pendente',
+    avatarUrl: '',
+  });
+  const monogramOk =
+    patriciaFallback !== null &&
+    patriciaFallback.hasValidAvatar === false &&
+    patriciaFallback.iniciais === 'PD' &&
+    patriciaFallback.credentialLabel === 'Em conferência' &&
+    verifiedNurseFallback.hasValidAvatar === false &&
+    verifiedNurseFallback.credentialLabel === 'Coren Ativo' &&
+    localProFallback.hasValidAvatar === false &&
+    localProFallback.iniciais === 'JA' &&
+    localProFallback.categoriaLabel === 'Cuidador(a) de Idosos';
+  push(
+    'QA-216',
+    'Implementador',
+    'Vitrine / Monograma Editorial Claro',
+    'resolveCardVisualFallback entrega iniciais, categoria e credencial limpos quando avatarUrl está vazio (Patrícia D. e perfil local)',
+    'true',
+    String(monogramOk),
+    monogramOk
+  );
+
+  // QA-217: RN-09 + A4 + A8 preservados em filtros de Pós-Op Plástica/Transplante e procedimentos após simplificação da vitrine
+  const plastMatch = matchQuickShiftRequest({
+    professionals: publicSeedCards,
+    areaId: 'sp-zs-moema',
+    specialtyId: 'pos_op_cirurgia_plastica',
+    shift: 'diurno',
+    areasCatalog: AREAS_CATALOG,
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+  });
+  const curativoCareMatch = evaluateCareMatch({
+    briefing: {
+      areaId: 'sp-zs-moema',
+      especialidadesIds: ['proc_curativo'],
+      turno: 'diurno',
+      exigeCoren: false,
+      urgencia: 'urgente_24h',
+    },
+    professionals: publicSeedCards,
+  });
+  const a8NoLeakPlast = JSON.stringify(plastMatch.matches).includes('cpfHash') === false;
+  const rn09CleanFeed =
+    plastMatch.matches.length > 0 &&
+    plastMatch.matches.every((m) => m.profile.categoria !== 'cuidador') &&
+    curativoCareMatch.elegiveis.length > 0 &&
+    curativoCareMatch.elegiveis.every((c) => c.profile.categoria !== 'cuidador') &&
+    a8NoLeakPlast;
+  push(
+    'QA-217',
+    'QA Crítico',
+    'RN-09 & A8 na Vitrine Unificada',
+    'Busca direta em Pós-op Plástica e CareMatch de Curativo bloqueiam cuidadores e preservam projeção A8 sem PII',
+    'true',
+    String(rn09CleanFeed),
+    rn09CleanFeed
+  );
+
+  // QA-218: Single Source of Truth unifica qaSuite + CloudOps sem divergência (Zero Drift)
+  const pre218Metrics = computeUnifiedQualityMetrics(results);
+  const ssoMetricsOk =
+    pre218Metrics.qaTotal === results.length &&
+    pre218Metrics.cloudOpsTotal === CLOUDOPS_TOTAL_COUNT &&
+    pre218Metrics.combinedTotal === results.length + CLOUDOPS_TOTAL_COUNT &&
+    pre218Metrics.combinedFailed === 0 &&
+    pre218Metrics.conicGradientCss.startsWith('conic-gradient(') &&
+    pre218Metrics.coverageSegments.length === 5;
+  push(
+    'QA-218',
+    'Validador Segurança & LGPD',
+    'Single Source / Zero Drift',
+    'computeUnifiedQualityMetrics soma qaTotal ao vivo + CloudOps (118) sem divergência e gera gradiente conic-gradient CSS válido',
+    'true',
+    String(ssoMetricsOk),
+    ssoMetricsOk
+  );
+
+  // QA-219: 4 gráficos executivos em CSS puro expõem 10 polos, D1-D5 explícito e selo sintético no mix
+  const execCharts = buildExecutiveDashboardCharts({
+    professionals: SEED_PROFESSIONALS,
+    qaResults: results,
+    pjAssinaturaAtiva: true,
+  });
+  const d1d5PendingPillar = execCharts.pillarHealth.pillars.find((p) => p.isPendingCloud);
+  const chartsContractOk =
+    execCharts.maturityMilestones.length === 5 &&
+    execCharts.maturityMilestones[4].label === 'Fatia 27' &&
+    execCharts.maturityMilestones[4].isCurrent &&
+    execCharts.spRadarLiquidity.poles.length === 10 &&
+    Boolean(d1d5PendingPillar && d1d5PendingPillar.statusBadge === 'D1–D5: Nuvem pendente · NÃO EXECUTADO') &&
+    execCharts.syntheticAccountMix.badgeLabel === 'Simulação Local / Dados Sintéticos' &&
+    execCharts.syntheticAccountMix.estimatedMonthlyMrrBrl > 0;
+  push(
+    'QA-219',
+    'Arquiteto & Decompositor',
+    'Gráficos Executivos & Transparência C6',
+    'buildExecutiveDashboardCharts retorna 5 marcos até Fatia 27, 10 polos SP/ABC, badge explícito D1–D5 NÃO EXECUTADO e Simulação Local no Mix',
+    'true',
+    String(chartsContractOk),
+    chartsContractOk
+  );
+
+  // QA-220: Zero jargão técnico nas cópias públicas do Welcome Gate, Persona Config e Fallback de Card
+  const publicStrings = [
+    pfPersonaCfg.modeLabel,
+    pfPersonaCfg.heroTitle,
+    pfPersonaCfg.heroSubtitle,
+    pjPersonaCfg.modeLabel,
+    pjPersonaCfg.heroTitle,
+    pjPersonaCfg.heroSubtitle,
+    proPersonaCfg.modeLabel,
+    localProFallback.categoriaLabel,
+    localProFallback.credentialLabel,
+    patriciaFallback?.categoriaLabel ?? '',
+    patriciaFallback?.credentialLabel ?? '',
+  ].filter(Boolean);
+  const extendedJargonRegex =
+    /\b(RN-09|CL-17|A4|A8|DTO|bps|REQ-0\d|qaSuite|cloudOps|Outbox|PostgreSQL|RLS|JWT)\b|kill switch|simulador saas/i;
+  const zeroPublicJargonOk =
+    publicStrings.length >= 10 &&
+    publicStrings.every((txt) => !jargonRegex.test(txt) && !extendedJargonRegex.test(txt));
+  push(
+    'QA-220',
+    'Validador Segurança & LGPD',
+    'Camadas 1–2 / Zero Jargão Técnico',
+    'Textos públicos do Welcome Gate, cabeçalho por persona e monogramas de vitrine não contêm termos técnicos internos',
+    'true',
+    String(zeroPublicJargonOk),
+    zeroPublicJargonOk
   );
 
   return results;

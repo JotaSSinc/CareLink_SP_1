@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Download,
   Play,
   RotateCcw,
@@ -22,7 +23,9 @@ import {
   formatBRL,
   REJECTION_REASONS,
 } from '../lib/carelinkRules';
+import { computeUnifiedQualityMetrics } from '../lib/qualityMetrics';
 import { runQaSuite, SWARM_HIERARCHY } from '../lib/qaSuite';
+import { ExecutiveChartsSection } from './ExecutiveChartsSection';
 import type {
   ConsentLogEntry,
   Conversation,
@@ -105,6 +108,7 @@ export function OperationsView({
   );
   const [confirmReset, setConfirmReset] = useState(false);
   const [busyActionKey, setBusyActionKey] = useState<string | null>(null);
+  const [showQaTable, setShowQaTable] = useState(false);
 
   const runGuardedAction = (actionKey: string, action: () => void) => {
     if (busyActionKey === actionKey) return;
@@ -132,8 +136,9 @@ export function OperationsView({
 
   const pendingOutbox = outbox.filter((o) => o.status === 'pending').length;
   const openReports = reports.filter((r) => r.status === 'aberta').length;
-  const qaPassedCount = qaResults.filter((r) => r.passou).length;
-  const qaFailedCount = qaResults.length - qaPassedCount;
+  const unifiedMetrics = useMemo(() => computeUnifiedQualityMetrics(qaResults), [qaResults]);
+  const qaPassedCount = unifiedMetrics.qaPassed;
+  const qaFailedCount = unifiedMetrics.qaFailed;
 
   const filteredQaResults = useMemo(() => {
     const q = qaQuery.trim().toLowerCase();
@@ -290,7 +295,7 @@ export function OperationsView({
   const totalKillSwitches = Object.keys(featureFlags).length;
 
   const sectionTabs: { id: OpSection; label: string }[] = [
-    { id: 'enxame', label: `Kill Switches & QA (${qaPassedCount}/${qaResults.length})` },
+    { id: 'enxame', label: `Kill Switches & QA (${unifiedMetrics.combinedPassed}/${unifiedMetrics.combinedTotal})` },
     { id: 'coren', label: `Fila Coren (${pendingPros.length})` },
     { id: 'denuncias', label: `Denúncias (${openReports})` },
     { id: 'auditoria', label: `LGPD (${consentLogs.length})` },
@@ -312,7 +317,7 @@ export function OperationsView({
               Operação, enxame e auditoria
             </h1>
             <p className="text-sm text-[#5e5e66] leading-relaxed">
-              Gerencie kill switches em tempo real, aprove credenciais Coren-SP, acompanhe a fila transacional, modere denúncias CL-17 e valide as {qaResults.length} asserções determinísticas.
+              Gerencie kill switches em tempo real, aprove credenciais Coren-SP, acompanhe a fila transacional, modere denúncias CL-17 e valide as {unifiedMetrics.combinedTotal} verificações determinísticas ({qaResults.length} QA + {unifiedMetrics.cloudOpsTotal} CloudOps).
             </p>
           </div>
         </div>
@@ -351,7 +356,14 @@ export function OperationsView({
           { label: 'Kill Switches', value: `${activeKillSwitches}/${totalKillSwitches}`, hint: 'Módulos ativos' },
           { label: 'Fila Coren', value: String(pendingPros.length), hint: 'Aguardando conferência' },
           { label: 'Denúncias', value: String(openReports), hint: 'Em aberto na fila' },
-          { label: 'Testes QA', value: `${qaPassedCount}/${qaResults.length}`, hint: qaFailedCount === 0 ? 'Sem falhas' : `${qaFailedCount} falha(s)` },
+          {
+            label: 'Testes Unificados',
+            value: `${unifiedMetrics.combinedPassed}/${unifiedMetrics.combinedTotal}`,
+            hint:
+              unifiedMetrics.combinedFailed === 0
+                ? `${qaResults.length} QA + ${unifiedMetrics.cloudOpsTotal} Edge · FAIL=0`
+                : `${unifiedMetrics.combinedFailed} falha(s)`,
+          },
           { label: 'Com Selo', value: String(kpis.seloCount), hint: 'CL-17 ≥ 4,70' },
         ].map((item) => (
           <div key={item.label} className="bg-white carelink-surface rounded-[22px] px-4 py-3.5">
@@ -376,6 +388,12 @@ export function OperationsView({
       {/* Section 0: Swarm Hierarchy, Feature Flags & Live Automated QA Suite */}
       {section === 'enxame' && (
         <div className="space-y-6 sm:space-y-8">
+          <ExecutiveChartsSection
+            professionals={professionals}
+            qaResults={qaResults}
+            pjAssinaturaAtiva={pjAssinaturaAtiva}
+          />
+
           <div className="bg-white carelink-surface rounded-[28px] p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -550,115 +568,141 @@ export function OperationsView({
           </div>
 
           <div className="bg-white carelink-surface rounded-[28px] overflow-hidden">
-            <div className="px-5 sm:px-6 py-5 border-b border-black/[0.06] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="px-5 sm:px-6 py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
                 <h2 className="font-display text-base font-bold text-[#0d0d12]">
                   Suíte automatizada de testes limite (Agente QA Crítico)
                 </h2>
                 <p className="text-xs text-[#5e5e66] mt-0.5 tabular-nums">
-                  Exibindo {filteredQaResults.length} de {qaResults.length} asserções determinísticas ·{' '}
-                  <strong className="text-emerald-800">{qaPassedCount} aprovadas</strong> ·{' '}
-                  <strong className={qaFailedCount > 0 ? 'text-red-700' : 'text-[#5e5e66]'}>
+                  União determinística:{' '}
+                  <strong className="text-[#0d0d12]">
+                    {unifiedMetrics.combinedPassed}/{unifiedMetrics.combinedTotal}
+                  </strong>{' '}
+                  ({qaPassedCount}/{qaResults.length} QA + {unifiedMetrics.cloudOpsPassed}/{unifiedMetrics.cloudOpsTotal} CloudOps) ·{' '}
+                  <strong className={qaFailedCount > 0 ? 'text-red-700' : 'text-emerald-800'}>
                     {qaFailedCount} falhas
                   </strong>
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="relative flex-1 sm:flex-initial sm:w-56">
-                  <Search className="w-3.5 h-3.5 text-[#73737c] absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={qaQuery}
-                    onChange={(e) => setQaQuery(e.target.value)}
-                    placeholder="Buscar regra, ID ou cenário..."
-                    aria-label="Filtrar suíte de QA"
-                    className="w-full pl-8 pr-3 py-2 min-h-[38px] text-xs bg-[#f7f7f9] border border-black/[0.06] rounded-full focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
-                  />
-                </div>
-                <div className="inline-flex items-center p-1 bg-[#f2f2f6] rounded-full">
-                  {([
-                    { id: 'all' as const, label: 'Todos' },
-                    { id: 'passed' as const, label: 'Aprovados' },
-                    { id: 'failed' as const, label: 'Falhas' },
-                  ]).map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => setQaFilter(f.id)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                        qaFilter === f.id
-                          ? 'bg-white text-[#0d0d12] shadow-sm'
-                          : 'text-[#5e5e66] hover:text-[#0d0d12]'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
                 <button
                   type="button"
                   onClick={() => setQaResults(runQaSuite())}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Play className="w-3.5 h-3.5" />
                   Executar testes limite
                 </button>
+                <button
+                  type="button"
+                  aria-expanded={showQaTable}
+                  onClick={() => setShowQaTable((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-full border border-black/[0.1] bg-[#f7f7f9] text-xs font-semibold text-[#0d0d12] hover:bg-[#efeaf5] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>Ver auditoria completa dos {qaResults.length} testes</span>
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform ${showQaTable ? 'rotate-180' : ''}`}
+                  />
+                </button>
               </div>
             </div>
 
-            {filteredQaResults.length === 0 ? (
-              <div className="p-10 text-center space-y-3">
-                <p className="text-sm font-medium text-[#0d0d12]">
-                  Nenhum cenário de teste corresponde ao filtro atual.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQaQuery('');
-                    setQaFilter('all');
-                  }}
-                  className="px-4 py-2 rounded-full bg-[#f2f2f6] text-xs font-semibold text-[#0d0d12] hover:bg-[#e6e6eb] cursor-pointer"
-                >
-                  Limpar filtros
-                </button>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-[#f7f7f9] text-[#5e5e66] border-b border-black/[0.06]">
-                    <tr>
-                      <th className="px-5 py-3 font-semibold">ID</th>
-                      <th className="px-5 py-3 font-semibold">Agente</th>
-                      <th className="px-5 py-3 font-semibold">Regra</th>
-                      <th className="px-5 py-3 font-semibold">Cenário limite</th>
-                      <th className="px-5 py-3 font-semibold">Esperado / Obtido</th>
-                      <th className="px-5 py-3 font-semibold text-right">Resultado</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-black/[0.05]">
-                    {filteredQaResults.map((tc) => (
-                      <tr key={tc.id} className="hover:bg-[#f7f7f9]/80 transition-colors">
-                        <td className="px-5 py-3 font-mono font-semibold text-[#0d0d12] tabular-nums whitespace-nowrap">
-                          {tc.id}
-                        </td>
-                        <td className="px-5 py-3 text-[#3a3a40] whitespace-nowrap">{tc.agente}</td>
-                        <td className="px-5 py-3 font-mono text-[#820ad1] whitespace-nowrap">
-                          {tc.regra}
-                        </td>
-                        <td className="px-5 py-3 font-medium text-[#0d0d12]">{tc.nome}</td>
-                        <td className="px-5 py-3 font-mono text-[#5e5e66] whitespace-nowrap">
-                          {tc.esperado} → {tc.obtido}
-                        </td>
-                        <td className="px-5 py-3 text-right font-semibold whitespace-nowrap">
-                          <span className={tc.passou ? 'text-emerald-800' : 'text-red-700'}>
-                            {tc.passou ? 'Aprovado' : 'Falhou'}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            {showQaTable && (
+              <div className="border-t border-black/[0.06]">
+                <div className="px-5 sm:px-6 py-4 bg-[#f7f7f9]/60 border-b border-black/[0.06] flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-[#5e5e66] tabular-nums">
+                    Exibindo {filteredQaResults.length} de {qaResults.length} asserções determinísticas
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative flex-1 sm:flex-initial sm:w-56">
+                      <Search className="w-3.5 h-3.5 text-[#73737c] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={qaQuery}
+                        onChange={(e) => setQaQuery(e.target.value)}
+                        placeholder="Buscar regra, ID ou cenário..."
+                        aria-label="Filtrar suíte de QA"
+                        className="w-full pl-8 pr-3 py-2 min-h-[38px] text-xs bg-white border border-black/[0.08] rounded-full focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                      />
+                    </div>
+                    <div className="inline-flex items-center p-1 bg-[#f2f2f6] rounded-full">
+                      {([
+                        { id: 'all' as const, label: 'Todos' },
+                        { id: 'passed' as const, label: 'Aprovados' },
+                        { id: 'failed' as const, label: 'Falhas' },
+                      ]).map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setQaFilter(f.id)}
+                          className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                            qaFilter === f.id
+                              ? 'bg-white text-[#0d0d12] shadow-sm'
+                              : 'text-[#5e5e66] hover:text-[#0d0d12]'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {filteredQaResults.length === 0 ? (
+                  <div className="p-10 text-center space-y-3">
+                    <p className="text-sm font-medium text-[#0d0d12]">
+                      Nenhum cenário de teste corresponde ao filtro atual.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQaQuery('');
+                        setQaFilter('all');
+                      }}
+                      className="px-4 py-2 rounded-full bg-[#f2f2f6] text-xs font-semibold text-[#0d0d12] hover:bg-[#e6e6eb] cursor-pointer"
+                    >
+                      Limpar filtros
+                    </button>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-[#f7f7f9] text-[#5e5e66] border-b border-black/[0.06]">
+                        <tr>
+                          <th className="px-5 py-3 font-semibold">ID</th>
+                          <th className="px-5 py-3 font-semibold">Agente</th>
+                          <th className="px-5 py-3 font-semibold">Regra</th>
+                          <th className="px-5 py-3 font-semibold">Cenário limite</th>
+                          <th className="px-5 py-3 font-semibold">Esperado / Obtido</th>
+                          <th className="px-5 py-3 font-semibold text-right">Resultado</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-black/[0.05]">
+                        {filteredQaResults.map((tc) => (
+                          <tr key={tc.id} className="hover:bg-[#f7f7f9]/80 transition-colors">
+                            <td className="px-5 py-3 font-mono font-semibold text-[#0d0d12] tabular-nums whitespace-nowrap">
+                              {tc.id}
+                            </td>
+                            <td className="px-5 py-3 text-[#3a3a40] whitespace-nowrap">{tc.agente}</td>
+                            <td className="px-5 py-3 font-mono text-[#820ad1] whitespace-nowrap">
+                              {tc.regra}
+                            </td>
+                            <td className="px-5 py-3 font-medium text-[#0d0d12]">{tc.nome}</td>
+                            <td className="px-5 py-3 font-mono text-[#5e5e66] whitespace-nowrap">
+                              {tc.esperado} → {tc.obtido}
+                            </td>
+                            <td className="px-5 py-3 text-right font-semibold whitespace-nowrap">
+                              <span className={tc.passou ? 'text-emerald-800' : 'text-red-700'}>
+                                {tc.passou ? 'Aprovado' : 'Falhou'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             )}
           </div>

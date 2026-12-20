@@ -14,8 +14,15 @@ import {
   SlidersHorizontal,
   TrendingUp,
 } from 'lucide-react';
+import { SEED_PROFESSIONALS } from '../data/seedData';
 import { computeRevenueSimulation, formatBRL, formatNumberBR } from '../lib/carelinkRules';
+import {
+  computeUnifiedQualityMetrics,
+  type UnifiedQualityMetrics,
+} from '../lib/qualityMetrics';
+import { runQaSuite } from '../lib/qaSuite';
 import { BrandLogoMark } from './BrandLogo';
+import { ExecutiveChartsSection } from './ExecutiveChartsSection';
 
 interface DocsPortalViewProps {
   onBack: () => void;
@@ -58,144 +65,138 @@ const NAV_ORDER: DocId[] = [
   'tech-sim',
 ];
 
-const CHAPTERS: NavMeta[] = [
-  {
-    id: 'ceo',
-    num: '01',
-    title: 'Visão Executiva (CEO)',
-    subtitle: 'Problema, modelo de negócio, diferenciais e estágio atual.',
-    fileName: 'docs/01-visao-executiva-ceo.md',
-    searchText:
-      'problema modelo negocio comissao zero 60 dias gratis 25 reais 100 reais pj pf familias clinicas ilpis diferenciais coren lgpd radar sp jornadas pronto backend cold-start',
-  },
-  {
-    id: 'regras',
-    num: '02',
-    title: 'Regras de Negócio',
-    subtitle: 'Coren-SP, RN-09, CL-17, Radar SP, chat A4, carência e personas.',
-    fileName: 'docs/02-regras-de-negocio.md',
-    searchText:
-      'onboarding coren cuidador rn-09 exigecoren cpf cnpj whatsapp e164 hash trial unico selo cl-17 470 bps boost 14 dias radar sp turnos comparador a8 indicacao ref embaixador chat blindado a4 cota pf 5 conversas proposta aceita recusada contraproposta carencia 5 dias paywall personas mariana camila',
-  },
-  {
-    id: 'arquitetura',
-    num: '03',
-    title: 'Arquitetura & Fluxos',
-    subtitle: '3 camadas, módulos, Console Técnico e endpoints BFF.',
-    fileName: 'docs/03-arquitetura-e-fluxos.md',
-    searchText:
-      'arquitetura 3 camadas publica usuario ambiente tecnico admin dev engenharia kill switches fila coren denuncias lgpd outbox simulador saas personas localstorage cloudflare worker supabase rls rotas bff ssr jwt',
-  },
-  {
-    id: 'lgpd',
-    num: '04',
-    title: 'LGPD & Segurança',
-    subtitle: 'Projeção A8, Art. 18, cofre evidencias e controles de borda.',
-    fileName: 'docs/04-lgpd-seguranca-e-privacidade.md',
-    searchText:
-      'lgpd art 18 privacidade publicprofessionalcard a8 campos omitidos corennumero cpfhash whatsapphash evidencias retencao 30 dias 7 dias 0 dias url assinada 180s magic bytes hmac cors csp csv formula injection segredos',
-  },
-  {
-    id: 'qa',
-    num: '05',
-    title: 'QA & Qualidade',
-    subtitle: 'Cadeia de 6 agentes, suítes 212/212 + 118/118 (330/330) e Go-Live.',
-    fileName: 'docs/05-qa-e-criterios-de-qualidade.md',
-    searchText:
-      'qa 212 cloudops 118 330 agentes cadeia recursiva arquiteto implementador corretor gatekeeper seguranca 97 critico 55 implementador 51 arquiteto 9 carematch radar 10 polos passaporte png acordo mutuo listas pj lote p/:slug pos-operatorio procedimentos rapidos jwt supabase tsc build ci cd tabela_aberta nao executado pgtap go-live producao',
-  },
-  {
-    id: 'roadmap',
-    num: '06',
-    title: 'Roadmap & Deploy',
-    subtitle: 'Checklist para GitHub Pages, Supabase Pro SP, Cloudflare Worker e integrações.',
-    fileName: 'docs/06-roadmap-backend-e-deploy.md',
-    searchText:
-      'roadmap checklist deploy github pages git supabase pro sa-east-1 pitr cloudflare worker wrangler cron trigger pix cartao nfse whatsapp cloud api turnstile sentry d1 d2 d3 d4 d5',
-  },
-  {
-    id: 'tech-sim',
-    num: '07',
-    title: 'Ambiente Técnico & Simulador',
-    subtitle: 'Gráfico Donut (330/330), simulador MRR/ARR e mapa operacional.',
-    fileName: 'Camada 3 · Espelho Executivo',
-    searchText:
-      'ambiente tecnico simulador financeiro saas mrr arr break-even infra cloud grafico donut barras kill switches whatsapp chat checkout fila coren denuncias s2 lgpd 30d 7d 0d outbox personas pj pf mariana camila',
-  },
-];
+function buildChapters(unified: UnifiedQualityMetrics): NavMeta[] {
+  return [
+    {
+      id: 'ceo',
+      num: '01',
+      title: 'Visão Executiva (CEO)',
+      subtitle: 'Problema, modelo de negócio, diferenciais e estágio atual.',
+      fileName: 'docs/01-visao-executiva-ceo.md',
+      searchText:
+        'problema modelo negocio comissao zero 60 dias gratis 25 reais 100 reais pj pf familias clinicas ilpis diferenciais coren lgpd radar sp jornadas pronto backend cold-start',
+    },
+    {
+      id: 'regras',
+      num: '02',
+      title: 'Regras de Negócio',
+      subtitle: 'Coren-SP, RN-09, CL-17, Radar SP, chat A4, carência e personas.',
+      fileName: 'docs/02-regras-de-negocio.md',
+      searchText:
+        'onboarding coren cuidador rn-09 exigecoren cpf cnpj whatsapp e164 hash trial unico selo cl-17 470 bps boost 14 dias radar sp turnos comparador a8 indicacao ref embaixador chat blindado a4 cota pf 5 conversas proposta aceita recusada contraproposta carencia 5 dias paywall personas mariana camila',
+    },
+    {
+      id: 'arquitetura',
+      num: '03',
+      title: 'Arquitetura & Fluxos',
+      subtitle: '3 camadas, módulos, Console Técnico e endpoints BFF.',
+      fileName: 'docs/03-arquitetura-e-fluxos.md',
+      searchText:
+        'arquitetura 3 camadas publica usuario ambiente tecnico admin dev engenharia kill switches fila coren denuncias lgpd outbox simulador saas personas localstorage cloudflare worker supabase rls rotas bff ssr jwt',
+    },
+    {
+      id: 'lgpd',
+      num: '04',
+      title: 'LGPD & Segurança',
+      subtitle: 'Projeção A8, Art. 18, cofre evidencias e controles de borda.',
+      fileName: 'docs/04-lgpd-seguranca-e-privacidade.md',
+      searchText:
+        'lgpd art 18 privacidade publicprofessionalcard a8 campos omitidos corennumero cpfhash whatsapphash evidencias retencao 30 dias 7 dias 0 dias url assinada 180s magic bytes hmac cors csp csv formula injection segredos',
+    },
+    {
+      id: 'qa',
+      num: '05',
+      title: 'QA & Qualidade',
+      subtitle: `Cadeia de 6 agentes, suítes ${unified.qaPassed}/${unified.qaTotal} + ${unified.cloudOpsPassed}/${unified.cloudOpsTotal} (${unified.combinedPassed}/${unified.combinedTotal}) e Go-Live.`,
+      fileName: 'docs/05-qa-e-criterios-de-qualidade.md',
+      searchText:
+        `qa ${unified.qaTotal} cloudops ${unified.cloudOpsTotal} ${unified.combinedTotal} agentes cadeia recursiva arquiteto implementador corretor gatekeeper seguranca carematch radar 10 polos passaporte png acordo mutuo listas pj lote p/:slug pos-operatorio procedimentos rapidos jwt supabase tsc build ci cd tabela_aberta nao executado pgtap go-live producao`,
+    },
+    {
+      id: 'roadmap',
+      num: '06',
+      title: 'Roadmap & Deploy',
+      subtitle: 'Checklist para GitHub Pages, Supabase Pro SP, Cloudflare Worker e integrações.',
+      fileName: 'docs/06-roadmap-backend-e-deploy.md',
+      searchText:
+        'roadmap checklist deploy github pages git supabase pro sa-east-1 pitr cloudflare worker wrangler cron trigger pix cartao nfse whatsapp cloud api turnstile sentry d1 d2 d3 d4 d5',
+    },
+    {
+      id: 'tech-sim',
+      num: '07',
+      title: 'Ambiente Técnico & Simulador',
+      subtitle: `Gráficos executivos (${unified.combinedPassed}/${unified.combinedTotal}), simulador MRR/ARR e mapa operacional.`,
+      fileName: 'Camada 3 · Espelho Executivo',
+      searchText:
+        'ambiente tecnico simulador financeiro saas mrr arr break-even infra cloud grafico donut barras maturidade pilares radar liquidez mix sintetico kill switches whatsapp chat checkout fila coren denuncias s2 lgpd 30d 7d 0d outbox personas pj pf mariana camila',
+    },
+  ];
+}
 
-const AGENT_CHAIN = [
-  {
-    step: '1 · Planejamento',
-    shortStage: '01 · Planejamento',
-    name: 'Arquiteto & Decompositor',
-    shortName: 'Arquiteto & Decompositor',
-    metric: '9/9 contratos',
-    desc: 'Mapeia dependências técnicas, contratos de dados e critérios de aceite antes do código.',
-    deliverable: '9/9 asserções de contratos REQ-01..11, catálogos Pós-op/Procedimentos, Backoff Outbox, CL-17 e SSR.',
-    dark: false,
-  },
-  {
-    step: '2 · Execução',
-    shortStage: '02 · Execução',
-    name: 'Implementador (Frontend/UX)',
-    shortName: 'Implementador UX',
-    metric: '51/51 fluxos',
-    desc: 'Constrói as 3 camadas com tokens #820AD1 / #F7F7F9, mobile-first (≥ 44px) e estados completos.',
-    deliverable: '51/51 asserções de fluxos, onboarding ~30s, CareMatch, Radar 10 polos, listas PJ e URL dinâmica /p/:slug.',
-    dark: false,
-  },
-  {
-    step: '3 · Auditoria',
-    shortStage: '03 · Auditoria',
-    name: 'Validador Segurança & LGPD',
-    shortName: 'Segurança & LGPD',
-    metric: '97/97 blindagens',
-    desc: 'Audita RBAC, filtro Unicode A4, rate limit, magic bytes de upload, kill switches e LGPD Art. 18.',
-    deliverable: '97/97 asserções: projeção A8, RN-09 no CareMatch/Acordo/Lote PJ, /p/:slug sem PII, cota PF e rascunhos limpos.',
-    dark: false,
-  },
-  {
-    step: '4 · Loop Recursivo',
-    shortStage: '04 · Loop Recursivo',
-    name: 'Corretor (Auto-Fix)',
-    shortName: 'Corretor (Auto-Fix)',
-    metric: '0 erros TS/Lint',
-    desc: 'Corrige regressões, erros de tipagem e desvios de contrato em ciclo contínuo antes do fechamento.',
-    deliverable: 'Zero erros TS/lint, higiene estática limpa, CI Gate alinhado e zero segredos no bundle.',
-    dark: false,
-  },
-  {
-    step: '5 · Testes Limite',
-    shortStage: '05 · Testes Limite',
-    name: 'QA Crítico',
-    shortName: 'QA Crítico',
-    metric: '330/330 · FAIL=0',
-    desc: 'Executa bateria determinística cobrindo todos os requisitos de borda, BFF, JWT Web Crypto e RLS.',
-    deliverable: '212/212 asserções QA + 118/118 CloudOps = 330/330 (FAIL=0).',
-    dark: false,
-  },
-  {
-    step: '6 · Gate de Produção',
-    shortStage: '06 · Gate Produção',
-    name: 'Aprovador Final (Gatekeeper)',
-    shortName: 'Aprovador Final',
-    metric: 'Build estrito OK',
-    desc: 'Libera somente com build estrito limpo, 100% QA verde, aderência visual e zero vazamento de PII.',
-    deliverable: 'Gate E5: ALLOW_DEMO_RESET=false, 330/330 aprovados e pronto para Trava 7 humana.',
-    dark: true,
-  },
-] as const;
-
-const COVERAGE_SLICES = [
-  { label: 'CloudOps, BFF, JWT & Supabase Store', count: 118, color: '#820ad1' },
-  { label: 'Validador Segurança & LGPD', count: 97, color: '#0d0d12' },
-  { label: 'QA Crítico (cenários limite)', count: 55, color: '#15803d' },
-  { label: 'Implementador (fluxos & UX)', count: 51, color: '#d97706' },
-  { label: 'Arquiteto & Decompositor', count: 9, color: '#6e6e7a' },
-] as const;
-
-const COVERAGE_TOTAL = COVERAGE_SLICES.reduce((acc, s) => acc + s.count, 0);
+function buildAgentChain(unified: UnifiedQualityMetrics) {
+  return [
+    {
+      step: '1 · Planejamento',
+      shortStage: '01 · Planejamento',
+      name: 'Arquiteto & Decompositor',
+      shortName: 'Arquiteto & Decompositor',
+      metric: `${unified.byAgent.arquiteto.passed}/${unified.byAgent.arquiteto.total} contratos`,
+      desc: 'Mapeia dependências técnicas, contratos de dados e critérios de aceite antes do código.',
+      deliverable: `${unified.byAgent.arquiteto.passed}/${unified.byAgent.arquiteto.total} asserções de contratos REQ-01..11, catálogos Pós-op/Procedimentos, Backoff Outbox, CL-17 e SSR.`,
+      dark: false,
+    },
+    {
+      step: '2 · Execução',
+      shortStage: '02 · Execução',
+      name: 'Implementador (Frontend/UX)',
+      shortName: 'Implementador UX',
+      metric: `${unified.byAgent.implementador.passed}/${unified.byAgent.implementador.total} fluxos`,
+      desc: 'Constrói as 3 camadas com tokens #820AD1 / #F7F7F9, mobile-first (≥ 44px) e estados completos.',
+      deliverable: `${unified.byAgent.implementador.passed}/${unified.byAgent.implementador.total} asserções de fluxos, onboarding progressivo, CareMatch, Radar 10 polos, listas PJ e URL dinâmica /p/:slug.`,
+      dark: false,
+    },
+    {
+      step: '3 · Auditoria',
+      shortStage: '03 · Auditoria',
+      name: 'Validador Segurança & LGPD',
+      shortName: 'Segurança & LGPD',
+      metric: `${unified.byAgent.seguranca.passed}/${unified.byAgent.seguranca.total} blindagens`,
+      desc: 'Audita RBAC, filtro Unicode A4, rate limit, magic bytes de upload, kill switches e LGPD Art. 18.',
+      deliverable: `${unified.byAgent.seguranca.passed}/${unified.byAgent.seguranca.total} asserções: projeção A8, RN-09 no CareMatch/Acordo/Lote PJ, /p/:slug sem PII, cota PF e rascunhos limpos.`,
+      dark: false,
+    },
+    {
+      step: '4 · Loop Recursivo',
+      shortStage: '04 · Loop Recursivo',
+      name: 'Corretor (Auto-Fix)',
+      shortName: 'Corretor (Auto-Fix)',
+      metric: '0 erros TS/Lint',
+      desc: 'Corrige regressões, erros de tipagem e desvios de contrato em ciclo contínuo antes do fechamento.',
+      deliverable: 'Zero erros TS/lint, higiene estática limpa, CI Gate alinhado e zero segredos no bundle.',
+      dark: false,
+    },
+    {
+      step: '5 · Testes Limite',
+      shortStage: '05 · Testes Limite',
+      name: 'QA Crítico',
+      shortName: 'QA Crítico',
+      metric: `${unified.combinedPassed}/${unified.combinedTotal} · FAIL=${unified.combinedFailed}`,
+      desc: 'Executa bateria determinística cobrindo todos os requisitos de borda, BFF, JWT Web Crypto e RLS.',
+      deliverable: `${unified.qaPassed}/${unified.qaTotal} asserções QA + ${unified.cloudOpsPassed}/${unified.cloudOpsTotal} CloudOps = ${unified.combinedPassed}/${unified.combinedTotal} (FAIL=${unified.combinedFailed}).`,
+      dark: false,
+    },
+    {
+      step: '6 · Gate de Produção',
+      shortStage: '06 · Gate Produção',
+      name: 'Aprovador Final (Gatekeeper)',
+      shortName: 'Aprovador Final',
+      metric: 'Build estrito OK',
+      desc: 'Libera somente com build estrito limpo, 100% QA verde, aderência visual e zero vazamento de PII.',
+      deliverable: `Gate E5: ALLOW_DEMO_RESET=false, ${unified.combinedPassed}/${unified.combinedTotal} aprovados e pronto para Trava 7 humana (D1–D5 pendente).`,
+      dark: true,
+    },
+  ] as const;
+}
 
 const OPS_MODULES = [
   {
@@ -361,6 +362,14 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
     loadChecklistState()
   );
 
+  const liveQaResults = useMemo(() => runQaSuite(), []);
+  const unified = useMemo(
+    () => computeUnifiedQualityMetrics(liveQaResults),
+    [liveQaResults]
+  );
+  const chapters = useMemo(() => buildChapters(unified), [unified]);
+  const agentChain = useMemo(() => buildAgentChain(unified), [unified]);
+
   const sim = useMemo(
     () =>
       computeRevenueSimulation({
@@ -373,49 +382,28 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
   );
 
   const simBarMetrics = useMemo(() => {
-    const baseY = 172;
-    const maxH = 136;
     const maxVal = Math.max(sim.mrr, 10_000);
-    const calc = (value: number) => {
-      const h = Math.max(8, Math.round((value / maxVal) * maxH));
-      return { h, y: baseY - h, labelY: Math.max(18, baseY - h - 8) };
-    };
+    const calcPct = (value: number) =>
+      Math.max(6, Math.min(100, Math.round((value / maxVal) * 100)));
     return {
-      pj: calc(sim.receitaPj),
-      pro: calc(sim.receitaPros),
-      mrr: calc(sim.mrr),
-      infra: calc(INFRA_COST_BRL),
+      pjPct: calcPct(sim.receitaPj),
+      proPct: calcPct(sim.receitaPros),
+      mrrPct: calcPct(sim.mrr),
+      infraPct: calcPct(INFRA_COST_BRL),
       infraMult: Math.max(1, Math.round(sim.mrr / INFRA_COST_BRL)),
     };
   }, [sim]);
 
-  const donutSegments = useMemo(() => {
-    const circumference = 2 * Math.PI * 78;
-    let offsetAcc = 0;
-    return COVERAGE_SLICES.map((slice) => {
-      const length = (slice.count / COVERAGE_TOTAL) * circumference;
-      const segment = {
-        ...slice,
-        pct: ((slice.count / COVERAGE_TOTAL) * 100).toFixed(1).replace('.', ','),
-        pctNum: (slice.count / COVERAGE_TOTAL) * 100,
-        dashArray: `${length.toFixed(2)} ${circumference.toFixed(2)}`,
-        dashOffset: (-offsetAcc).toFixed(2),
-      };
-      offsetAcc += length;
-      return segment;
-    });
-  }, []);
-
   const searchHits = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (q.length < 2) return [];
-    return CHAPTERS.filter(
+    return chapters.filter(
       (c) =>
         c.title.toLowerCase().includes(q) ||
         c.subtitle.toLowerCase().includes(q) ||
         c.searchText.includes(q)
     );
-  }, [query]);
+  }, [chapters, query]);
 
   const checklistStats = useMemo(() => {
     let total = 0;
@@ -526,7 +514,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
               <span className="font-mono text-[11px] opacity-70 tabular-nums">00</span>
               <span>Visão Geral</span>
             </button>
-            {CHAPTERS.map((entry) => (
+            {chapters.map((entry) => (
               <button
                 key={entry.id}
                 type="button"
@@ -546,9 +534,8 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
           <div className="hidden rounded-2xl border border-[#e2e2ea] bg-white p-4 text-xs text-[#5e5e66] lg:block">
             <p className="font-display font-bold text-[#0d0d12]">Baseline verificada</p>
             <p className="mt-1 leading-relaxed tabular-nums">
-              11/11 requisitos · 330/330 testes (212 QA + 118 CloudOps, FAIL=0) · CareMatch, Radar
-              10 polos, Passaporte PNG, Acordo + Confirmação Mútua, Listas/Lote PJ, /p/:slug dinâmico e
-              Resiliência 3G/4G.
+              11/11 requisitos · {unified.combinedPassed}/{unified.combinedTotal} testes ({unified.qaPassed} QA + {unified.cloudOpsPassed} CloudOps, FAIL={unified.combinedFailed}) · Onboarding progressivo, CareMatch, Radar
+              10 polos, Passaporte PNG, Acordo + Confirmação Mútua, Listas/Lote PJ e /p/:slug dinâmico.
             </p>
           </div>
         </aside>
@@ -589,10 +576,10 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
               <h1 className="mt-2 font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#0d0d12] text-balance">
                 Enfermagem e cuidados em São Paulo com zero comissão por plantão.
               </h1>
-              <p className="mt-3 max-w-2xl text-sm sm:text-base leading-relaxed text-[#5e5e66]">
+              <p className="mt-3 max-w-2xl text-sm sm:text-base leading-relaxed text-[#5e5e66] tabular-nums">
                 Dossiê executivo standalone para apresentação ao CEO e handoff no GitHub. Todo o
                 conteúdo reflete exatamente o que já está implementado e validado no código hoje —
-                com 330/330 testes determinísticos verdes (212 QA + 118 servidor), CareMatch, Radar 10 polos, ciclo completo
+                com {unified.combinedPassed}/{unified.combinedTotal} testes determinísticos verdes ({unified.qaPassed} QA + {unified.cloudOpsPassed} servidor), onboarding progressivo, CareMatch, Radar 10 polos, ciclo completo
                 de plantão, operação PJ em lote e zero segredos no cliente.
               </p>
               <div className="mt-5 flex flex-wrap gap-2.5 print:hidden">
@@ -636,8 +623,8 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                 { val: 'R$ 0', label: 'Comissão por plantão', accent: true },
                 { val: '60d', label: 'Grátis para Pro (1/CPF)', accent: false },
                 { val: 'R$ 25', label: 'Pro/mês · PJ R$ 100', accent: false },
-                { val: '212/212', label: 'Testes QA verdes', accent: false },
-                { val: '118/118', label: 'CloudOps & BFF verdes', accent: false },
+                { val: `${unified.qaPassed}/${unified.qaTotal}`, label: 'Suíte QA (Regras/UX)', accent: false },
+                { val: `${unified.cloudOpsPassed}/${unified.cloudOpsTotal}`, label: `CloudOps · Total ${unified.combinedPassed}/${unified.combinedTotal}`, accent: false },
                 { val: '3,1 MB', label: 'Assets públicos ativos', accent: false },
               ].map((kpi) => (
                 <div
@@ -677,7 +664,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                 </button>
               </div>
               <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-                {AGENT_CHAIN.map((ag) => (
+                {agentChain.map((ag) => (
                   <button
                     key={ag.step}
                     type="button"
@@ -711,7 +698,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
             </section>
 
             <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 print:hidden">
-              {CHAPTERS.map((entry) => {
+              {chapters.map((entry) => {
                 const Icon =
                   entry.id === 'ceo'
                     ? TrendingUp
@@ -853,7 +840,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                 <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-[#3a3a40]">
                   <li>Interface mobile-first (≥ 44px) em 3 camadas limpas para demo executiva.</li>
                   <li>Vídeo oficial 16:9 integrado na Vitrine e na landing Sou Enfermeiro.</li>
-                  <li>Motor de regras, CareMatch, Radar 10 polos, Passaporte PNG, Acordo + Confirmação Mútua + Plano B, Listas/Lote PJ, /p/:slug dinâmico, 212/212 QA e 118/118 CloudOps.</li>
+                  <li>Motor de regras, CareMatch, Radar 10 polos, Passaporte PNG, Acordo + Confirmação Mútua + Plano B, Listas/Lote PJ, /p/:slug dinâmico, {unified.qaPassed}/{unified.qaTotal} QA e {unified.cloudOpsPassed}/{unified.cloudOpsTotal} CloudOps ({unified.combinedPassed}/{unified.combinedTotal}).</li>
                   <li>Contratos BFF, migrations SQL, seed e testes pgTAP prontos em disco.</li>
                 </ul>
               </div>
@@ -1107,8 +1094,10 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
             </div>
 
             <div className="rounded-2xl border border-[#bbf7d0] bg-[#ecfdf3] p-4 text-sm text-[#14532d] tabular-nums">
-              <strong>Baseline verde (330/330):</strong> QA <code>212/212</code> · CloudOps{' '}
-              <code>118/118</code> · <code>FAIL=0</code> · TypeScript <code>0 erros</code> · JWT
+              <strong>Baseline verde ({unified.combinedPassed}/{unified.combinedTotal}):</strong> QA{' '}
+              <code>{unified.qaPassed}/{unified.qaTotal}</code> · CloudOps{' '}
+              <code>{unified.cloudOpsPassed}/{unified.cloudOpsTotal}</code> ·{' '}
+              <code>FAIL={unified.combinedFailed}</code> · TypeScript <code>0 erros</code> · JWT
               Web Crypto + Supabase REST/RLS · Assets <code>3,1 MB</code>.
             </div>
 
@@ -1120,7 +1109,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                 Cada fatia vertical atravessa os 6 gates abaixo em loop fechado antes da aprovação:
               </p>
               <div className="mt-3 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-                {AGENT_CHAIN.map((ag) => (
+                {agentChain.map((ag) => (
                   <div
                     key={ag.step}
                     className={`flex flex-col justify-between gap-3 rounded-[22px] border p-5 print:break-inside-avoid ${
@@ -1162,14 +1151,14 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
 
             <div className="space-y-3 pt-2">
               <h2 className="font-display text-base font-bold text-[#0d0d12]">
-                Distribuição real dos {COVERAGE_TOTAL} testes (FAIL=0)
+                Distribuição real dos {unified.combinedTotal} testes (FAIL={unified.combinedFailed})
               </h2>
-              {donutSegments.map((seg) => (
+              {unified.coverageSegments.map((seg) => (
                 <div key={seg.label} className="space-y-1">
                   <div className="flex justify-between text-xs sm:text-sm">
                     <span className="text-[#3a3a40]">{seg.label}</span>
                     <span className="font-mono font-bold tabular-nums text-[#0d0d12]">
-                      {seg.count}/{seg.count} ({seg.pct}%)
+                      {seg.count}/{seg.total} ({seg.pct}%)
                     </span>
                   </div>
                   <div className="h-2.5 overflow-hidden rounded-full bg-[#efeff3]">
@@ -1283,64 +1272,31 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
               </div>
 
               <h2 className="mt-5 font-display text-lg font-bold text-[#0d0d12]">
-                1. Cobertura Real da Suíte QA Crítico &amp; CloudOps ({COVERAGE_TOTAL}/{COVERAGE_TOTAL} · FAIL=0)
+                1. Cobertura Real da Suíte QA Crítico &amp; CloudOps ({unified.combinedPassed}/{unified.combinedTotal} · FAIL={unified.combinedFailed})
               </h2>
               <div className="mt-4 grid grid-cols-1 items-center gap-6 md:grid-cols-[220px_minmax(0,1fr)]">
                 <div className="flex justify-center">
-                  <svg
-                    viewBox="0 0 220 220"
-                    className="h-[205px] w-[205px]"
+                  <div
                     role="img"
-                    aria-label="Gráfico Donut de distribuição dos 330 testes aprovados: 118 CloudOps, 97 Segurança e LGPD, 55 QA Crítico, 51 Implementador e 9 Arquiteto"
+                    aria-label={`Gráfico Donut de distribuição dos ${unified.combinedTotal} testes aprovados: ${unified.coverageSegments
+                      .map((s) => `${s.count} ${s.shortLabel}`)
+                      .join(', ')}`}
+                    className="relative h-[205px] w-[205px] rounded-full flex items-center justify-center shadow-inner"
+                    style={{ background: unified.conicGradientCss }}
                   >
-                    <circle
-                      cx="110"
-                      cy="110"
-                      r="78"
-                      fill="none"
-                      stroke="#efeff3"
-                      strokeWidth="24"
-                    />
-                    <g transform="rotate(-90 110 110)">
-                      {donutSegments.map((seg) => (
-                        <circle
-                          key={seg.label}
-                          cx="110"
-                          cy="110"
-                          r="78"
-                          fill="none"
-                          stroke={seg.color}
-                          strokeWidth="24"
-                          strokeDasharray={seg.dashArray}
-                          strokeDashoffset={seg.dashOffset}
-                        />
-                      ))}
-                    </g>
-                    <text
-                      x="110"
-                      y="104"
-                      textAnchor="middle"
-                      fontSize="24"
-                      fontWeight="800"
-                      fill="#0d0d12"
-                    >
-                      {COVERAGE_TOTAL}/{COVERAGE_TOTAL}
-                    </text>
-                    <text
-                      x="110"
-                      y="124"
-                      textAnchor="middle"
-                      fontSize="11"
-                      fontWeight="700"
-                      fill="#15803d"
-                    >
-                      100% · FAIL=0
-                    </text>
-                  </svg>
+                    <div className="h-[136px] w-[136px] rounded-full bg-white flex flex-col items-center justify-center shadow-sm">
+                      <span className="font-mono text-2xl font-extrabold text-[#0d0d12] tabular-nums">
+                        {unified.combinedPassed}/{unified.combinedTotal}
+                      </span>
+                      <span className="font-mono text-[11px] font-bold text-[#15803d] mt-0.5">
+                        100% · FAIL={unified.combinedFailed}
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="space-y-3">
-                  {donutSegments.map((seg) => (
+                  {unified.coverageSegments.map((seg) => (
                     <div key={seg.label} className="space-y-1">
                       <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
                         <span className="inline-flex items-center gap-2 text-[#3a3a40]">
@@ -1366,6 +1322,14 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                 </div>
               </div>
             </section>
+
+            <ExecutiveChartsSection
+              professionals={SEED_PROFESSIONALS}
+              qaResults={liveQaResults}
+              pjAssinaturaAtiva
+              title="Painel Executivo Complementar (Maturação, Pilares, Radar & Mix)"
+              subtitle="Mesma fonte de verdade do console técnico — 100% HTML/CSS sem SVG."
+            />
 
             {/* Block 2: Interactive SaaS Financial Simulator + SVG Bar Chart */}
             <section className="rounded-[26px] border border-[#e2e2ea] bg-white p-5 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-8 print:shadow-none print:break-inside-avoid">
@@ -1511,9 +1475,9 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                 </div>
               </div>
 
-              {/* SVG Bar Chart comparing PJ, Pro, MRR Total and Cloud Infra */}
-              <div className="mt-4 rounded-2xl border border-[#e2e2ea] bg-[#f7f7f9] p-4 print:break-inside-avoid">
-                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+              {/* Pure CSS Bar Chart comparing PJ, Pro, MRR Total and Cloud Infra */}
+              <div className="mt-4 rounded-2xl border border-[#e2e2ea] bg-[#f7f7f9] p-4 sm:p-5 print:break-inside-avoid">
+                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                   <p className="font-display text-sm font-bold text-[#0d0d12]">
                     Comparativo Mensal em Tempo Real (Receita vs. Infraestrutura Cloud)
                   </p>
@@ -1521,158 +1485,100 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                     Escala automática em BRL · Infra base: R$ 180/mês
                   </span>
                 </div>
-                <svg
-                  viewBox="0 0 600 220"
-                  className="w-full h-auto"
+
+                <div
                   role="img"
-                  aria-label="Gráfico de barras comparando Receita PJ, Receita Profissionais, MRR Total e Infra Cloud"
+                  aria-label="Gráfico de barras em CSS comparando Receita PJ, Receita Profissionais, MRR Total e Infra Cloud"
+                  className="rounded-2xl border border-black/[0.06] bg-white px-3 sm:px-5 pt-5 pb-4"
                 >
-                  <line
-                    x1="28"
-                    y1="36"
-                    x2="572"
-                    y2="36"
-                    stroke="#e4e4ec"
-                    strokeDasharray="4 4"
-                  />
-                  <line
-                    x1="28"
-                    y1="104"
-                    x2="572"
-                    y2="104"
-                    stroke="#e4e4ec"
-                    strokeDasharray="4 4"
-                  />
-                  <line x1="28" y1="172" x2="572" y2="172" stroke="#cfcfe0" />
+                  <div className="relative h-[196px] border-b border-[#cfcfe0] pb-2">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 top-6 border-t border-dashed border-[#e4e4ec]"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-[#e4e4ec]"
+                    />
+                    <div className="relative z-10 grid grid-cols-4 items-end gap-3 sm:gap-5 h-full">
+                      {[
+                        {
+                          id: 'pj',
+                          valueLabel: formatBRL(sim.receitaPj),
+                          pct: simBarMetrics.pjPct,
+                          color: '#0d0d12',
+                          labelColor: '#0d0d12',
+                        },
+                        {
+                          id: 'pro',
+                          valueLabel: formatBRL(sim.receitaPros),
+                          pct: simBarMetrics.proPct,
+                          color: '#820ad1',
+                          labelColor: '#820ad1',
+                        },
+                        {
+                          id: 'mrr',
+                          valueLabel: formatBRL(sim.mrr),
+                          pct: simBarMetrics.mrrPct,
+                          color: '#15803d',
+                          labelColor: '#14532d',
+                        },
+                        {
+                          id: 'infra',
+                          valueLabel: formatBRL(INFRA_COST_BRL),
+                          pct: simBarMetrics.infraPct,
+                          color: '#d97706',
+                          labelColor: '#92400e',
+                        },
+                      ].map((col) => (
+                        <div
+                          key={col.id}
+                          className="flex flex-col items-center justify-end h-full gap-1.5"
+                        >
+                          <span
+                            className="font-mono text-[10.5px] sm:text-xs font-bold tabular-nums text-center"
+                            style={{ color: col.labelColor }}
+                          >
+                            {col.valueLabel}
+                          </span>
+                          <div className="w-full max-w-[84px] flex-1 flex items-end justify-center">
+                            <div
+                              className="w-full rounded-t-xl transition-all duration-200"
+                              style={{ height: `${col.pct}%`, backgroundColor: col.color }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
 
-                  <rect
-                    x="56"
-                    y={simBarMetrics.pj.y}
-                    width="96"
-                    height={simBarMetrics.pj.h}
-                    rx="10"
-                    fill="#0d0d12"
-                  />
-                  <text
-                    x="104"
-                    y={simBarMetrics.pj.labelY}
-                    textAnchor="middle"
-                    fontSize="11.5"
-                    fontWeight="700"
-                    fill="#0d0d12"
-                  >
-                    {formatBRL(sim.receitaPj)}
-                  </text>
-                  <text
-                    x="104"
-                    y="192"
-                    textAnchor="middle"
-                    fontSize="12"
-                    fontWeight="600"
-                    fill="#3a3a40"
-                  >
-                    Receita PJ
-                  </text>
-                  <text x="104" y="207" textAnchor="middle" fontSize="10.5" fill="#5e5e66">
-                    {formatNumberBR(simPj)} × R$ 100
-                  </text>
-
-                  <rect
-                    x="190"
-                    y={simBarMetrics.pro.y}
-                    width="96"
-                    height={simBarMetrics.pro.h}
-                    rx="10"
-                    fill="#820ad1"
-                  />
-                  <text
-                    x="238"
-                    y={simBarMetrics.pro.labelY}
-                    textAnchor="middle"
-                    fontSize="11.5"
-                    fontWeight="700"
-                    fill="#820ad1"
-                  >
-                    {formatBRL(sim.receitaPros)}
-                  </text>
-                  <text
-                    x="238"
-                    y="192"
-                    textAnchor="middle"
-                    fontSize="12"
-                    fontWeight="600"
-                    fill="#3a3a40"
-                  >
-                    Receita Pro
-                  </text>
-                  <text x="238" y="207" textAnchor="middle" fontSize="10.5" fill="#5e5e66">
-                    {formatNumberBR(simPros)} × R$ 25
-                  </text>
-
-                  <rect
-                    x="324"
-                    y={simBarMetrics.mrr.y}
-                    width="96"
-                    height={simBarMetrics.mrr.h}
-                    rx="10"
-                    fill="#15803d"
-                  />
-                  <text
-                    x="372"
-                    y={simBarMetrics.mrr.labelY}
-                    textAnchor="middle"
-                    fontSize="11.5"
-                    fontWeight="700"
-                    fill="#14532d"
-                  >
-                    {formatBRL(sim.mrr)}
-                  </text>
-                  <text
-                    x="372"
-                    y="192"
-                    textAnchor="middle"
-                    fontSize="12"
-                    fontWeight="600"
-                    fill="#3a3a40"
-                  >
-                    MRR Total
-                  </text>
-                  <text x="372" y="207" textAnchor="middle" fontSize="10.5" fill="#15803d">
-                    {sim.progressoMetaPct}% da meta
-                  </text>
-
-                  <rect
-                    x="458"
-                    y={simBarMetrics.infra.y}
-                    width="96"
-                    height={simBarMetrics.infra.h}
-                    rx="4"
-                    fill="#d97706"
-                  />
-                  <text
-                    x="506"
-                    y={simBarMetrics.infra.labelY}
-                    textAnchor="middle"
-                    fontSize="11.5"
-                    fontWeight="700"
-                    fill="#92400e"
-                  >
-                    {formatBRL(INFRA_COST_BRL)}
-                  </text>
-                  <text
-                    x="506"
-                    y="192"
-                    textAnchor="middle"
-                    fontSize="12"
-                    fontWeight="600"
-                    fill="#3a3a40"
-                  >
-                    Infra Cloud
-                  </text>
-                  <text x="506" y="207" textAnchor="middle" fontSize="10.5" fill="#5e5e66">
-                    Break-even: {sim.breakEvenInfraPros} pros
-                  </text>
-                </svg>
+                  <div className="grid grid-cols-4 gap-3 sm:gap-5 pt-2.5 text-center">
+                    <div>
+                      <p className="text-xs font-semibold text-[#3a3a40]">Receita PJ</p>
+                      <p className="font-mono text-[10.5px] text-[#5e5e66] tabular-nums">
+                        {formatNumberBR(simPj)} × R$ 100
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-[#3a3a40]">Receita Pro</p>
+                      <p className="font-mono text-[10.5px] text-[#5e5e66] tabular-nums">
+                        {formatNumberBR(simPros)} × R$ 25
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-[#3a3a40]">MRR Total</p>
+                      <p className="font-mono text-[10.5px] text-[#15803d] tabular-nums">
+                        {sim.progressoMetaPct}% da meta
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-[#3a3a40]">Infra Cloud</p>
+                      <p className="font-mono text-[10.5px] text-[#5e5e66] tabular-nums">
+                        Break-even: {sim.breakEvenInfraPros} pros
+                      </p>
+                    </div>
+                  </div>
+                </div>
               </div>
             </section>
 

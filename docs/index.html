@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>CareLink SP — Portal Executivo &amp; Documentação Técnica</title>
-  <meta name="description" content="Portal web executivo e técnico do CareLink SP: apresentação CEO, app publicado, CareMatch & Radar 10 polos SP/ABC, confirmação mútua de plantão, listas PJ em lote, página pública /p/:slug, cadeia de 6 agentes (330/330), LGPD e roadmap." />
+  <meta name="description" content="Portal web executivo e técnico do CareLink SP: apresentação CEO, app publicado, Onboarding progressivo, CareMatch & Radar 10 polos SP/ABC, confirmação mútua de plantão, listas PJ em lote, página pública /p/:slug, cadeia de 6 agentes (338/338), LGPD e roadmap." />
   <link rel="icon" type="image/jpeg" href="./assets/carelink-logo.jpeg" />
   <link rel="apple-touch-icon" href="./assets/carelink-logo.jpeg" />
   <style>
@@ -719,7 +719,144 @@
       border-radius: 18px;
       padding: 16px 18px;
     }
-    .chart-card svg { width: 100%; height: auto; display: block; }
+    .css-donut {
+      width: 205px;
+      height: 205px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: inset 0 1px 4px rgba(13, 13, 18, 0.08);
+    }
+    .css-donut-hole {
+      width: 136px;
+      height: 136px;
+      border-radius: 999px;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      box-shadow: 0 2px 8px rgba(13, 13, 18, 0.06);
+    }
+    .css-vbar-box {
+      background: #ffffff;
+      border: 1px solid var(--line-strong);
+      border-radius: 16px;
+      padding: 16px 14px 12px;
+    }
+    .css-vbar-stage {
+      position: relative;
+      height: 188px;
+      border-bottom: 1px solid #cfcfe0;
+      padding-bottom: 6px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      align-items: end;
+      gap: 10px;
+    }
+    .css-vbar-stage.cols-5 {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      height: 168px;
+    }
+    .css-vbar-gridline {
+      position: absolute;
+      left: 0;
+      right: 0;
+      border-top: 1px dashed #e4e4ec;
+      pointer-events: none;
+    }
+    .css-vbar-col {
+      position: relative;
+      z-index: 1;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      min-width: 0;
+    }
+    .css-vbar-val {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .css-vbar-track {
+      width: 100%;
+      max-width: 78px;
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .css-vbar-fill {
+      width: 100%;
+      border-radius: 10px 10px 0 0;
+      transition: height 200ms var(--ease);
+    }
+    .css-vbar-labels {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      padding-top: 10px;
+      text-align: center;
+    }
+    .css-vbar-labels.cols-5 {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    .css-vbar-labels strong {
+      display: block;
+      font-size: 11.5px;
+      color: var(--ink);
+    }
+    .css-vbar-labels small {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .exec-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+      margin-top: 14px;
+    }
+    @media (min-width: 900px) {
+      .exec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .exec-card {
+      background: var(--bg);
+      border: 1px solid var(--line-strong);
+      border-radius: 20px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+    .exec-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-line);
+      color: var(--accent-dark);
+      white-space: nowrap;
+    }
+    .exec-pill.warn {
+      background: var(--warn-bg);
+      border-color: var(--warn-line);
+      color: var(--warn-ink);
+    }
 
     /* Operational Modules Map */
     .module-grid {
@@ -1003,11 +1140,11 @@
 
       <div class="side-card">
         <strong>Baseline verificada</strong>
-        11/11 requisitos · 330/330 testes (212 QA + 118 CloudOps, FAIL=0) · CareMatch, Radar 10 polos, Passaporte PNG, Acordo + Confirmação Mútua, Listas/Lote PJ, /p/:slug dinâmico e Resiliência 3G/4G.
+        11/11 requisitos · 338/338 testes (220 QA + 118 CloudOps, FAIL=0) · Onboarding progressivo, CareMatch, Radar 10 polos, Passaporte PNG, Acordo + Confirmação Mútua, Listas/Lote PJ e /p/:slug dinâmico.
       </div>
       <div class="side-card">
         <strong>Dica para reunião executiva</strong>
-        Use <em>Imprimir / PDF</em> no topo para gerar o dossiê completo com os 6 agentes, gráficos SVG e simulador formatados.
+        Use <em>Imprimir / PDF</em> no topo para gerar o dossiê completo com os 6 agentes, gráficos executivos CSS e simulador formatados.
       </div>
     </aside>
 
@@ -1027,7 +1164,7 @@
           <h1>Enfermagem e cuidados em São Paulo com zero comissão por plantão.</h1>
           <p class="hero-sub">
             Dossiê executivo standalone para apresentação ao CEO e handoff de engenharia no GitHub.
-            Todo o conteúdo reflete exatamente o que já está implementado e validado no código — com 330/330 testes determinísticos verdes (212 QA + 118 servidor), CareMatch explicável, Radar Vivo 10 polos SP/ABC, confirmação mútua de plantão, escala PJ em lote e zero segredos no cliente.
+            Todo o conteúdo reflete exatamente o que já está implementado e validado no código — com 338/338 testes determinísticos verdes (220 QA + 118 servidor), onboarding progressivo por perfil, CareMatch explicável, Radar Vivo 10 polos SP/ABC, confirmação mútua de plantão, escala PJ em lote e zero segredos no cliente.
           </p>
           <div class="hero-actions">
             <a
@@ -1044,7 +1181,7 @@
           <div class="hero-meta">
             <span><strong>Praça:</strong> São Paulo &amp; Grande ABC (10 polos)</span>
             <span><strong>Modelo:</strong> Assinatura mensal fixa (SaaS B2B2C)</span>
-            <span><strong>Qualidade:</strong> 330/330 testes verdes (212 QA + 118 servidor · FAIL=0)</span>
+            <span><strong>Qualidade:</strong> 338/338 testes verdes (220 QA + 118 servidor · FAIL=0)</span>
             <span><strong>Atualizado:</strong> 2026-12-20</span>
           </div>
         </div>
@@ -1053,8 +1190,8 @@
           <div class="kpi"><div class="kpi-val accent">R$ 0</div><div class="kpi-label">Comissão por plantão negociado</div></div>
           <div class="kpi"><div class="kpi-val">60d</div><div class="kpi-label">Grátis para profissionais (1 trial/CPF)</div></div>
           <div class="kpi"><div class="kpi-val">R$ 25</div><div class="kpi-label">Assinatura Pro/mês · PJ R$ 100</div></div>
-          <div class="kpi"><div class="kpi-val tabular">212/212</div><div class="kpi-label">Asserções de QA aprovadas</div></div>
-          <div class="kpi"><div class="kpi-val tabular">118/118</div><div class="kpi-label">Testes CloudOps &amp; BFF aprovados</div></div>
+          <div class="kpi"><div class="kpi-val tabular">220/220</div><div class="kpi-label">Suíte QA (Regras/UX/LGPD)</div></div>
+          <div class="kpi"><div class="kpi-val tabular">118/118</div><div class="kpi-label">CloudOps · Total 338/338</div></div>
           <div class="kpi"><div class="kpi-val tabular">3,1 MB</div><div class="kpi-label">Assets públicos (limpos de 7,4 MB)</div></div>
         </div>
 
@@ -1071,17 +1208,17 @@
             <button type="button" class="agent-mini" data-go="qa">
               <span class="mini-stage">01 · Planejamento</span>
               <span class="mini-name">Arquiteto &amp; Decompositor</span>
-              <span class="mini-metric">9/9 contratos</span>
+              <span class="mini-metric">10/10 contratos</span>
             </button>
             <button type="button" class="agent-mini" data-go="qa">
               <span class="mini-stage">02 · Execução</span>
               <span class="mini-name">Implementador UX</span>
-              <span class="mini-metric">51/51 fluxos</span>
+              <span class="mini-metric">54/54 fluxos</span>
             </button>
             <button type="button" class="agent-mini" data-go="qa">
               <span class="mini-stage">03 · Auditoria</span>
               <span class="mini-name">Segurança &amp; LGPD</span>
-              <span class="mini-metric">97/97 blindagens</span>
+              <span class="mini-metric">99/99 blindagens</span>
             </button>
             <button type="button" class="agent-mini" data-go="qa">
               <span class="mini-stage">04 · Loop Recursivo</span>
@@ -1091,7 +1228,7 @@
             <button type="button" class="agent-mini" data-go="qa">
               <span class="mini-stage">05 · Testes Limite</span>
               <span class="mini-name">QA Crítico</span>
-              <span class="mini-metric">330/330 · FAIL=0</span>
+              <span class="mini-metric">338/338 · FAIL=0</span>
             </button>
             <button type="button" class="agent-mini dark" data-go="qa">
               <span class="mini-stage">06 · Gate Produção</span>
@@ -1132,7 +1269,7 @@
             <button type="button" class="subcard clickable" data-go="qa">
               <span class="meta-top">CAPÍTULO 05</span>
               <h3>QA &amp; Qualidade</h3>
-              <p>Cadeia de 6 agentes, cobertura real (330/330 · 212 QA + 118 servidor) e critérios de Go-Live.</p>
+              <p>Cadeia de 6 agentes, cobertura real (338/338 · 220 QA + 118 servidor) e critérios de Go-Live.</p>
             </button>
             <button type="button" class="subcard clickable" data-go="roadmap">
               <span class="meta-top">CAPÍTULO 06</span>
@@ -1142,7 +1279,7 @@
             <button type="button" class="subcard clickable" data-go="tech-sim" style="grid-column: 1 / -1; background: var(--accent-soft); border-color: var(--accent-line);">
               <span class="meta-top">CAPÍTULO 07 · ESPELHO EXECUTIVO INTERATIVO</span>
               <h3>Ambiente Técnico &amp; Simulador Financeiro SaaS</h3>
-              <p>Gráfico Donut de cobertura (330/330), calculadora interativa de MRR/ARR vs. infra Cloud e mapa visual dos módulos operacionais + 4 personas.</p>
+              <p>Gráficos executivos em CSS (338/338), calculadora interativa de MRR/ARR vs. infra Cloud e mapa visual dos módulos operacionais + 4 personas.</p>
             </button>
           </div>
         </div>
@@ -1162,21 +1299,21 @@
             </div>
           </div>
           <div class="card" style="margin-bottom:0;">
-            <h2>Qualidade verificada no código (330/330)</h2>
+            <h2>Qualidade verificada no código (338/338)</h2>
             <div class="bar-row" style="margin-top:12px;">
               <div class="bar-head"><span>CloudOps, BFF &amp; Webhooks</span><span>118/118</span></div>
               <div class="bar-track"><div class="bar-fill" style="width:100%;"></div></div>
             </div>
             <div class="bar-row">
-              <div class="bar-head"><span>Segurança &amp; LGPD (qaSuite)</span><span>97/97</span></div>
+              <div class="bar-head"><span>Segurança &amp; LGPD (qaSuite)</span><span>99/99</span></div>
               <div class="bar-track"><div class="bar-fill ink" style="width:100%;"></div></div>
             </div>
             <div class="bar-row">
-              <div class="bar-head"><span>QA Crítico (regras de borda)</span><span>55/55</span></div>
+              <div class="bar-head"><span>QA Crítico (regras de borda)</span><span>57/57</span></div>
               <div class="bar-track"><div class="bar-fill ok" style="width:100%;"></div></div>
             </div>
             <div class="bar-row" style="margin-bottom:0;">
-              <div class="bar-head"><span>Implementador (51) &amp; Arquiteto (9)</span><span>60/60</span></div>
+              <div class="bar-head"><span>Implementador (54) &amp; Arquiteto (10)</span><span>64/64</span></div>
               <div class="bar-track"><div class="bar-fill warn" style="width:100%;"></div></div>
             </div>
           </div>
@@ -1240,7 +1377,7 @@
               <thead><tr><th>Área</th><th>Pronto hoje no repositório</th><th>Próxima fase (Cloud)</th></tr></thead>
               <tbody>
                 <tr><td>Interface &amp; 3 Camadas</td><td>Completo, mobile-first (≥ 44px), Radar 10 polos, CareMatch, Passaporte PNG, <code>/p/:slug</code>, listas PJ em lote, resiliência 3G/4G</td><td>Teste em dispositivos físicos e domínio oficial</td></tr>
-                <tr><td>Regras &amp; LGPD</td><td><code>carelinkRules.ts</code> + motores CareMatch/Passport/Protocol/Cycle + A8 + 212/212 QA</td><td>Execução autoritativa no PostgreSQL com RLS</td></tr>
+                <tr><td>Regras &amp; LGPD</td><td><code>carelinkRules.ts</code> + motores CareMatch/Passport/Protocol/Cycle/Metrics + A8 + 220/220 QA</td><td>Execução autoritativa no PostgreSQL com RLS</td></tr>
                 <tr><td>API / BFF / Edge</td><td><code>worker/index.ts</code>, <code>supabaseStore.ts</code>, JWT Web Crypto + 118/118</td><td>Deploy Cloudflare + Supabase Pro SP real + secrets em nuvem</td></tr>
                 <tr><td>Banco, Auth &amp; Storage</td><td>Migrations 0001/0002, seed, <code>tabela_aberta.sql</code> e <code>pgTAP</code></td><td>Supabase Pro (<code>sa-east-1</code>) + bucket privado <code>evidencias</code></td></tr>
                 <tr><td>Pagamentos &amp; WhatsApp</td><td>FSM, HMAC, idempotência, DLQ/outbox e payload NFSe</td><td>Chaves reais (PIX/cartão, NFSe SP e Meta Cloud API)</td></tr>
@@ -1404,13 +1541,13 @@
             <div>
               <div class="kicker" style="margin-bottom:4px;">Capítulo 05 · docs/05-qa-e-criterios-de-qualidade.md</div>
               <h1 class="section-title">QA, Cadeia de 6 Agentes e Critérios de Go-Live</h1>
-              <p class="section-desc">Métricas reais consolidadas — 330/330 testes verificados (212 QA + 118 servidor), FAIL=0.</p>
+              <p class="section-desc">Métricas reais consolidadas — 338/338 testes verificados (220 QA + 118 servidor), FAIL=0.</p>
             </div>
             <a class="btn md-link" data-md="05-qa-e-criterios-de-qualidade.md" href="./05-qa-e-criterios-de-qualidade.md">Ver Markdown</a>
           </div>
 
           <div class="callout ok">
-            <strong>Suite verde (330/330):</strong> <code>QA_TOTAL=212 PASS=212 FAIL=0</code> · <code>CLOUDOPS_TOTAL=118 PASS=118 FAIL=0</code> · <code>tsc --noEmit: 0 erros</code> · <code>CI_SQL_INVARIANTS=OK</code> · <code>SERVER_SECRETS_IN_BUNDLE=0</code>.
+            <strong>Suite verde (338/338):</strong> <code>QA_TOTAL=220 PASS=220 FAIL=0</code> · <code>CLOUDOPS_TOTAL=118 PASS=118 FAIL=0</code> · <code>tsc --noEmit: 0 erros</code> · <code>CI_SQL_INVARIANTS=OK</code> · <code>SERVER_SECRETS_IN_BUNDLE=0</code>.
           </div>
 
           <h2>Cadeia Recursiva de 6 Agentes (Governança de Engenharia)</h2>
@@ -1422,7 +1559,7 @@
                 <h3>Arquiteto &amp; Decompositor</h3>
                 <p>Mapeia dependências técnicas, contratos de dados e critérios de aceite antes de escrever código.</p>
               </div>
-              <div class="agent-deliverable"><strong>Entregas:</strong> 9/9 asserções de contratos REQ-01..11, catálogos Pós-op/Procedimentos, Backoff Outbox, CL-17 e SSR.</div>
+              <div class="agent-deliverable"><strong>Entregas:</strong> 10/10 asserções de contratos REQ-01..11, catálogos Pós-op/Procedimentos, Backoff Outbox, CL-17, SSR e Gráficos CSS.</div>
             </article>
 
             <article class="agent-card">
@@ -1431,7 +1568,7 @@
                 <h3>Implementador (Frontend/UX)</h3>
                 <p>Constrói as 3 camadas com tokens #820AD1 / #F7F7F9, mobile-first (≥ 44px) e estados completos.</p>
               </div>
-              <div class="agent-deliverable"><strong>Entregas:</strong> 51/51 asserções de fluxos, onboarding ~30s, CareMatch, Radar 10 polos, listas PJ e URL dinâmica /p/:slug.</div>
+              <div class="agent-deliverable"><strong>Entregas:</strong> 54/54 asserções de fluxos: onboarding progressivo, vitrine limpa, monogramas claros, CareMatch, Radar 10 polos, listas PJ e URL dinâmica /p/:slug.</div>
             </article>
 
             <article class="agent-card">
@@ -1440,7 +1577,7 @@
                 <h3>Validador Segurança &amp; LGPD</h3>
                 <p>Audita RBAC, filtro Unicode A4, rate limit, magic bytes de upload, kill switches e LGPD Art. 18.</p>
               </div>
-              <div class="agent-deliverable"><strong>Entregas:</strong> 97/97 asserções: projeção A8, RN-09 no CareMatch/Acordo/Lote PJ, /p/:slug sem PII, cota PF e rascunhos limpos.</div>
+              <div class="agent-deliverable"><strong>Entregas:</strong> 99/99 asserções: projeção A8, RN-09 no CareMatch/Acordo/Lote PJ, /p/:slug sem PII, cota PF, Zero Drift e Zero Jargão.</div>
             </article>
 
             <article class="agent-card">
@@ -1449,7 +1586,7 @@
                 <h3>Corretor (Auto-Fix)</h3>
                 <p>Corrige regressões, erros de tipagem e desvios de contrato em ciclo contínuo antes do fechamento.</p>
               </div>
-              <div class="agent-deliverable"><strong>Entregas:</strong> Zero erros TS/lint, higiene estática limpa, CI Gate alinhado e zero segredos no bundle.</div>
+              <div class="agent-deliverable"><strong>Entregas:</strong> Zero erros TS/lint, zero &lt;svg&gt; novo nos gráficos executivos, CI Gate alinhado e zero segredos no bundle.</div>
             </article>
 
             <article class="agent-card">
@@ -1458,7 +1595,7 @@
                 <h3>QA Crítico</h3>
                 <p>Executa bateria determinística cobrindo todos os requisitos de borda, BFF, JWT Web Crypto e RLS.</p>
               </div>
-              <div class="agent-deliverable"><strong>Entregas:</strong> <strong>212/212</strong> asserções QA + <strong>118/118</strong> CloudOps = <strong>330/330 (FAIL=0)</strong>.</div>
+              <div class="agent-deliverable"><strong>Entregas:</strong> <strong>220/220</strong> asserções QA + <strong>118/118</strong> CloudOps = <strong>338/338 (FAIL=0)</strong>.</div>
             </article>
 
             <article class="agent-card dark">
@@ -1467,44 +1604,44 @@
                 <h3>Aprovador Final (Gatekeeper)</h3>
                 <p>Libera somente com build estrito limpo, 100% QA verde, aderência visual e zero vazamento de PII.</p>
               </div>
-              <div class="agent-deliverable"><strong>Gate E5:</strong> <code>ALLOW_DEMO_RESET=false</code>, 330/330 aprovados e pronto para Trava 7 humana.</div>
+              <div class="agent-deliverable"><strong>Gate E5:</strong> <code>ALLOW_DEMO_RESET=false</code>, 338/338 aprovados e pronto para Trava 7 humana (D1–D5 pendente).</div>
             </article>
           </div>
 
-          <h2>Distribuição dos 330 testes verificados</h2>
+          <h2>Distribuição dos 338 testes verificados</h2>
           <div class="bar-row">
-            <div class="bar-head"><span>CloudOps, BFF, JWT &amp; Supabase Store (<code>cloudOps.test.ts</code>)</span><span>118/118 (35,8%)</span></div>
-            <div class="bar-track"><div class="bar-fill" style="width:35.8%;"></div></div>
+            <div class="bar-head"><span>CloudOps, BFF, JWT &amp; Supabase Store (<code>cloudOps.test.ts</code>)</span><span>118/118 (34,9%)</span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:34.9%;"></div></div>
           </div>
           <div class="bar-row">
-            <div class="bar-head"><span>Validador Segurança &amp; LGPD (<code>qaSuite.ts</code>)</span><span>97/97 (29,4%)</span></div>
-            <div class="bar-track"><div class="bar-fill ink" style="width:29.4%;"></div></div>
+            <div class="bar-head"><span>Validador Segurança &amp; LGPD (<code>qaSuite.ts</code>)</span><span>99/99 (29,3%)</span></div>
+            <div class="bar-track"><div class="bar-fill ink" style="width:29.3%;"></div></div>
           </div>
           <div class="bar-row">
-            <div class="bar-head"><span>QA Crítico — regras de borda (<code>qaSuite.ts</code>)</span><span>55/55 (16,7%)</span></div>
-            <div class="bar-track"><div class="bar-fill ok" style="width:16.7%;"></div></div>
+            <div class="bar-head"><span>QA Crítico — regras de borda (<code>qaSuite.ts</code>)</span><span>57/57 (16,9%)</span></div>
+            <div class="bar-track"><div class="bar-fill ok" style="width:16.9%;"></div></div>
           </div>
           <div class="bar-row">
-            <div class="bar-head"><span>Implementador — fluxos de produto (<code>qaSuite.ts</code>)</span><span>51/51 (15,5%)</span></div>
-            <div class="bar-track"><div class="bar-fill warn" style="width:15.5%;"></div></div>
+            <div class="bar-head"><span>Implementador — fluxos de produto (<code>qaSuite.ts</code>)</span><span>54/54 (16,0%)</span></div>
+            <div class="bar-track"><div class="bar-fill warn" style="width:16.0%;"></div></div>
           </div>
           <div class="bar-row">
-            <div class="bar-head"><span>Arquiteto &amp; Decompositor — contratos (<code>qaSuite.ts</code>)</span><span>9/9 (2,7%)</span></div>
-            <div class="bar-track"><div class="bar-fill slate" style="width:2.7%;"></div></div>
+            <div class="bar-head"><span>Arquiteto &amp; Decompositor — contratos (<code>qaSuite.ts</code>)</span><span>10/10 (3,0%)</span></div>
+            <div class="bar-track"><div class="bar-fill slate" style="width:3.0%;"></div></div>
           </div>
 
           <h2>Itens resolvidos &amp; <code>NÃO EXECUTADO</code></h2>
           <ul class="clean">
             <li><strong>CI Gate (<code>carelink-ci-cd.yml</code>):</strong> <strong>Resolvido</strong> (greps alinhados a <code>tabela_aberta.sql</code> e fallback <code>npm ci</code> / <code>npm install</code>).</li>
             <li><strong>Worker + JWT Web Crypto + Supabase Store:</strong> <strong>Implementado</strong> (<code>worker/index.ts</code> + <code>supabaseStore.ts</code> com HS256/RS256 fail-closed, <code>ADMIN_EMAIL_ALLOWLIST</code>, RLS por JWT do usuário e <code>TTL ≤ 180s</code> em <code>evidencias</code>).</li>
-            <li><strong>Radar Vivo, Ciclo Completo, Pós-op/Procedimentos &amp; <code>/p/:slug</code> dinâmico:</strong> <strong>Implementado</strong> (CareMatch Engine, Radar 10 polos SP/ABC, Passaporte PNG Canvas, Acordo + Confirmação Mútua + Plano B, Listas/Lote PJ, Pós-op Plástica/Transplante, Procedimentos rápidos, página pública <code>/p/:slug</code> / <code>?p=</code> / <code>#/p/</code> e Resiliência 3G/4G + Deck CEO responsivo).</li>
-            <li><strong>NÃO EXECUTADO (sem nuvem conectada):</strong> GitHub Actions remoto, Supabase PostgreSQL remoto / <code>pgTAP</code>, <code>wrangler deploy</code>, webhooks reais Asaas/Meta e NFSe real.</li>
+            <li><strong>Onboarding Progressivo, Vitrine Limpa &amp; Gráficos CSS (Fatia 27):</strong> <strong>Implementado</strong> (Welcome Gate em <code>localStorage</code> com bypass em rotas diretas, isolamento estrito PF/PJ/Pro, monogramas claros sem fotos escuras, <code>/sou-enfermeiro</code> enxuto, gráficos executivos 100% HTML/CSS e unificação Zero-Drift <code>338/338</code>).</li>
+            <li><strong>NÃO EXECUTADO (sem nuvem conectada):</strong> GitHub Actions remoto, Supabase PostgreSQL remoto / <code>pgTAP</code>, <code>wrangler deploy</code>, webhooks reais Asaas/Meta e NFSe real (D1–D5).</li>
           </ul>
 
           <h2>8 critérios para liberar produção</h2>
           <ol class="clean" style="padding-left:20px;">
             <li>Repositório Git privado e GitHub Actions verde.</li>
-            <li><code>tsc</code>, <code>lint</code>, <code>qaSuite</code> (212/212), <code>cloudOps</code> (118/118) e build estrito (<code>ALLOW_DEMO_RESET=false</code>) verdes.</li>
+            <li><code>tsc</code>, <code>lint</code>, <code>qaSuite</code> (220/220), <code>cloudOps</code> (118/118) e build estrito (<code>ALLOW_DEMO_RESET=false</code>) verdes.</li>
             <li>Migrations 0001/0002 + seed + <code>tabela_aberta.sql</code> + <code>pgTAP</code> verdes no Supabase Pro (<code>sa-east-1</code>).</li>
             <li>Bucket privado <code>evidencias</code> validado com URL assinada curta e expurgo automático.</li>
             <li>Cloudflare Worker publicado com Cron Trigger (<code>*/5 * * * *</code>), DNS/TLS, Turnstile e secrets fora do código.</li>
@@ -1542,7 +1679,7 @@
           <h3>Comandos iniciais no computador local</h3>
           <pre class="code">git init
 git add .
-git commit -m "chore: CareLink SP (330/330 testes + /p/:slug dinâmico + Deck CEO mobile)"
+git commit -m "chore: CareLink SP Fatia 27 (338/338 testes + Onboarding Progressivo + Gráficos CSS)"
 git branch -M main
 git remote add origin &lt;URL_DO_REPOSITORIO_PRIVADO&gt;
 git push -u origin main</pre>
@@ -1557,7 +1694,7 @@ git push -u origin main</pre>
             <div>
               <div class="kicker" style="margin-bottom:4px;">Capítulo 07 · Espelho Executivo da Camada 3</div>
               <h1 class="section-title">Ambiente Técnico, Cobertura QA &amp; Simulador SaaS</h1>
-              <p class="section-desc">Visão visual consolidada de tudo o que roda no Ambiente Técnico interno do CareLink SP — 100% vetorial e interativa.</p>
+              <p class="section-desc">Visão visual consolidada de tudo o que roda no Ambiente Técnico interno do CareLink SP — 100% HTML/CSS sem SVG e interativa.</p>
             </div>
             <a
               class="btn btn-primary app-launch-link"
@@ -1567,61 +1704,145 @@ git push -u origin main</pre>
             >Testar no App ↗</a>
           </div>
 
-          <h2>1. Cobertura Real da Suíte QA Crítico &amp; CloudOps (330/330 · FAIL=0)</h2>
+          <h2>1. Cobertura Real da Suíte QA Crítico &amp; CloudOps (338/338 · FAIL=0)</h2>
           <div class="donut-layout">
             <div class="donut-box">
-              <svg viewBox="0 0 220 220" width="210" height="210" role="img" aria-label="Gráfico Donut de distribuição dos 330 testes aprovados: 118 CloudOps, 97 Segurança e LGPD, 55 QA Crítico, 51 Implementador e 9 Arquiteto">
-                <circle cx="110" cy="110" r="78" fill="none" stroke="#efeff3" stroke-width="24"></circle>
-                <g transform="rotate(-90 110 110)">
-                  <!-- Circumference = 2 * pi * 78 = 490.09 -->
-                  <circle cx="110" cy="110" r="78" fill="none" stroke="#820ad1" stroke-width="24" stroke-dasharray="175.24 490.09" stroke-dashoffset="0"></circle>
-                  <circle cx="110" cy="110" r="78" fill="none" stroke="#0d0d12" stroke-width="24" stroke-dasharray="144.06 490.09" stroke-dashoffset="-175.24"></circle>
-                  <circle cx="110" cy="110" r="78" fill="none" stroke="#15803d" stroke-width="24" stroke-dasharray="81.68 490.09" stroke-dashoffset="-319.30"></circle>
-                  <circle cx="110" cy="110" r="78" fill="none" stroke="#d97706" stroke-width="24" stroke-dasharray="75.74 490.09" stroke-dashoffset="-400.98"></circle>
-                  <circle cx="110" cy="110" r="78" fill="none" stroke="#6e6e7a" stroke-width="24" stroke-dasharray="13.37 490.09" stroke-dashoffset="-476.72"></circle>
-                </g>
-                <text x="110" y="104" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="24" font-weight="800" fill="#0d0d12">330/330</text>
-                <text x="110" y="124" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#15803d">100% · FAIL=0</text>
-              </svg>
+              <div
+                class="css-donut"
+                role="img"
+                aria-label="Gráfico Donut em CSS de distribuição dos 338 testes aprovados: 118 CloudOps, 99 Segurança e LGPD, 57 QA Crítico, 54 Implementador e 10 Arquiteto"
+                style="background:conic-gradient(#820ad1 0.00% 34.91%, #0d0d12 34.91% 64.20%, #15803d 64.20% 81.07%, #d97706 81.07% 97.04%, #6e6e7a 97.04% 100.00%);"
+              >
+                <div class="css-donut-hole">
+                  <span style="font-family:var(--font-mono);font-size:23px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;">338/338</span>
+                  <span style="font-family:var(--font-mono);font-size:11px;font-weight:700;color:var(--ok-solid);margin-top:2px;">100% · FAIL=0</span>
+                </div>
+              </div>
             </div>
 
             <div>
               <div class="bar-row">
                 <div class="bar-head">
                   <span class="bar-head-left"><span class="legend-dot" style="background:#820ad1;"></span>CloudOps, BFF, JWT &amp; Supabase Store</span>
-                  <span>118 (35,8%)</span>
+                  <span>118 (34,9%)</span>
                 </div>
-                <div class="bar-track"><div class="bar-fill" style="width:35.8%;"></div></div>
+                <div class="bar-track"><div class="bar-fill" style="width:34.9%;"></div></div>
               </div>
               <div class="bar-row">
                 <div class="bar-head">
                   <span class="bar-head-left"><span class="legend-dot" style="background:#0d0d12;"></span>Validador Segurança &amp; LGPD</span>
-                  <span>97 (29,4%)</span>
+                  <span>99 (29,3%)</span>
                 </div>
-                <div class="bar-track"><div class="bar-fill ink" style="width:29.4%;"></div></div>
+                <div class="bar-track"><div class="bar-fill ink" style="width:29.3%;"></div></div>
               </div>
               <div class="bar-row">
                 <div class="bar-head">
                   <span class="bar-head-left"><span class="legend-dot" style="background:#15803d;"></span>QA Crítico (cenários limite)</span>
-                  <span>55 (16,7%)</span>
+                  <span>57 (16,9%)</span>
                 </div>
-                <div class="bar-track"><div class="bar-fill ok" style="width:16.7%;"></div></div>
+                <div class="bar-track"><div class="bar-fill ok" style="width:16.9%;"></div></div>
               </div>
               <div class="bar-row">
                 <div class="bar-head">
                   <span class="bar-head-left"><span class="legend-dot" style="background:#d97706;"></span>Implementador (fluxos &amp; UX)</span>
-                  <span>51 (15,5%)</span>
+                  <span>54 (16,0%)</span>
                 </div>
-                <div class="bar-track"><div class="bar-fill warn" style="width:15.5%;"></div></div>
+                <div class="bar-track"><div class="bar-fill warn" style="width:16.0%;"></div></div>
               </div>
               <div class="bar-row" style="margin-bottom:0;">
                 <div class="bar-head">
                   <span class="bar-head-left"><span class="legend-dot" style="background:#6e6e7a;"></span>Arquiteto &amp; Decompositor</span>
-                  <span>9 (2,7%)</span>
+                  <span>10 (3,0%)</span>
                 </div>
-                <div class="bar-track"><div class="bar-fill slate" style="width:2.7%;"></div></div>
+                <div class="bar-track"><div class="bar-fill slate" style="width:3.0%;"></div></div>
               </div>
             </div>
+          </div>
+
+          <h2 style="margin-top:26px;">Painel Executivo de Saúde, Liquidez &amp; Mix (100% HTML/CSS · Zero SVG)</h2>
+          <div class="exec-grid">
+            <article class="exec-card">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;">
+                <div>
+                  <span class="module-code">01 · EVOLUÇÃO DE QUALIDADE</span>
+                  <h3 style="margin:2px 0 0;">Maturidade da Engenharia (Fatias 17–27)</h3>
+                </div>
+                <span class="exec-pill">338/338 atual</span>
+              </div>
+              <div class="css-vbar-box" role="img" aria-label="Evolução das fatias: Fatia 17 com 279, Fatia 22 com 298, Fatia 25 com 308, Fatia 26 com 330 e Fatia 27 com 338 testes">
+                <div class="css-vbar-stage cols-5">
+                  <div class="css-vbar-col"><span class="css-vbar-val">279</span><div class="css-vbar-track"><div class="css-vbar-fill" style="height:83%;background:rgba(13,13,18,0.8);"></div></div></div>
+                  <div class="css-vbar-col"><span class="css-vbar-val">298</span><div class="css-vbar-track"><div class="css-vbar-fill" style="height:88%;background:rgba(13,13,18,0.8);"></div></div></div>
+                  <div class="css-vbar-col"><span class="css-vbar-val">308</span><div class="css-vbar-track"><div class="css-vbar-fill" style="height:91%;background:rgba(13,13,18,0.8);"></div></div></div>
+                  <div class="css-vbar-col"><span class="css-vbar-val">330</span><div class="css-vbar-track"><div class="css-vbar-fill" style="height:98%;background:rgba(13,13,18,0.8);"></div></div></div>
+                  <div class="css-vbar-col"><span class="css-vbar-val" style="color:var(--accent);">338</span><div class="css-vbar-track"><div class="css-vbar-fill" style="height:100%;background:var(--accent);"></div></div></div>
+                </div>
+                <div class="css-vbar-labels cols-5">
+                  <div><strong>Fatia 17</strong><small>3 Camadas</small></div>
+                  <div><strong>Fatia 22</strong><small>JWT &amp; RLS</small></div>
+                  <div><strong>Fatia 25</strong><small>Radar 10p</small></div>
+                  <div><strong>Fatia 26</strong><small>Ciclo &amp; /p/</small></div>
+                  <div><strong style="color:var(--accent);">Fatia 27</strong><small>UX &amp; CSS</small></div>
+                </div>
+              </div>
+            </article>
+
+            <article class="exec-card">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;">
+                <div>
+                  <span class="module-code">02 · SAÚDE POR PILAR</span>
+                  <h3 style="margin:2px 0 0;">Cobertura Clínica, LGPD, Edge &amp; Go-Live</h3>
+                </div>
+                <span class="exec-pill warn">D1–D5: Nuvem pendente · NÃO EXECUTADO</span>
+              </div>
+              <div class="bar-row" style="margin-bottom:4px;"><div class="bar-head"><span>Regras &amp; Segurança Clínica (RN-09 / CL-17)</span><span>57/57 OK</span></div><div class="bar-track"><div class="bar-fill ok" style="width:100%;"></div></div></div>
+              <div class="bar-row" style="margin-bottom:4px;"><div class="bar-head"><span>Privacidade &amp; LGPD (A4 / A8 / Art. 18)</span><span>99/99 OK</span></div><div class="bar-track"><div class="bar-fill ink" style="width:100%;"></div></div></div>
+              <div class="bar-row" style="margin-bottom:4px;"><div class="bar-head"><span>Operação Edge, BFF &amp; Web Crypto</span><span>118/118 OK</span></div><div class="bar-track"><div class="bar-fill" style="width:100%;"></div></div></div>
+              <div class="bar-row" style="margin-bottom:4px;"><div class="bar-head"><span>Experiência &amp; Fluxos das 3 Camadas</span><span>54/54 OK</span></div><div class="bar-track"><div class="bar-fill warn" style="width:100%;"></div></div></div>
+              <div class="bar-row" style="margin-bottom:0;"><div class="bar-head"><span>Prontidão Go-Live em Nuvem (D1–D5)</span><span style="color:var(--warn-ink);">NÃO EXECUTADO (65%)</span></div><div class="bar-track"><div class="bar-fill slate" style="width:65%;"></div></div></div>
+            </article>
+
+            <article class="exec-card">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;">
+                <div>
+                  <span class="module-code">03 · LIQUIDEZ REGIONAL (10 POLOS)</span>
+                  <h3 style="margin:2px 0 0;">Radar São Paulo &amp; Grande ABC</h3>
+                </div>
+                <span class="exec-pill">15 alocações ativas</span>
+              </div>
+              <div class="bar-row" style="margin-bottom:4px;"><div class="bar-head"><span>Zona Sul (Capital)</span><span>5 disp. (4 verif.)</span></div><div class="bar-track"><div class="bar-fill" style="width:100%;"></div></div></div>
+              <div class="bar-row" style="margin-bottom:4px;"><div class="bar-head"><span>Zona Oeste (Capital)</span><span>3 disp. (3 verif.)</span></div><div class="bar-track"><div class="bar-fill" style="width:60%;"></div></div></div>
+              <div class="bar-row" style="margin-bottom:4px;"><div class="bar-head"><span>Centro (Capital)</span><span>2 disp. (2 verif.)</span></div><div class="bar-track"><div class="bar-fill" style="width:40%;"></div></div></div>
+              <div class="bar-row" style="margin-bottom:4px;"><div class="bar-head"><span>Santo André / São Bernardo (ABC)</span><span>2 + 2 disp.</span></div><div class="bar-track"><div class="bar-fill" style="width:40%;"></div></div></div>
+              <div class="bar-row" style="margin-bottom:4px;"><div class="bar-head"><span>São Caetano (ABC)</span><span>1 disp.</span></div><div class="bar-track"><div class="bar-fill" style="width:20%;"></div></div></div>
+              <div class="bar-row" style="margin-bottom:0;"><div class="bar-head"><span>Zona Leste, Zona Norte, Diadema, Mauá</span><span style="color:var(--warn-ink);">0 disp. · expansão</span></div><div class="bar-track"><div class="bar-fill warn" style="width:8%;"></div></div></div>
+            </article>
+
+            <article class="exec-card">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;">
+                <div>
+                  <span class="module-code">04 · MIX &amp; RECEITA SINTÉTICA</span>
+                  <h3 style="margin:2px 0 0;">Composição de Contas no Sandbox</h3>
+                </div>
+                <span class="exec-pill">Simulação Local / Dados Sintéticos</span>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;">
+                <div class="css-donut" style="width:136px;height:136px;flex-shrink:0;background:conic-gradient(#820ad1 0.00% 20.00%, #15803d 20.00% 70.00%, #d97706 70.00% 80.00%, #0d0d12 80.00% 90.00%, #6e6e7a 90.00% 100.00%);">
+                  <div class="css-donut-hole" style="width:90px;height:90px;">
+                    <span style="font-size:9px;font-weight:700;color:var(--muted);">MRR LOCAL</span>
+                    <span style="font-family:var(--font-mono);font-size:13px;font-weight:800;color:var(--ink);">R$ 150</span>
+                    <span style="font-size:9px;font-weight:700;color:var(--accent);">10 contas</span>
+                  </div>
+                </div>
+                <div style="flex:1;min-width:190px;">
+                  <div class="bar-row" style="margin-bottom:6px;"><div class="bar-head"><span>Profissionais Ativos (R$ 25)</span><span>2 (20%)</span></div><div class="bar-track"><div class="bar-fill" style="width:20%;"></div></div></div>
+                  <div class="bar-row" style="margin-bottom:6px;"><div class="bar-head"><span>Em Trial (60d grátis)</span><span>5 (50%)</span></div><div class="bar-track"><div class="bar-fill ok" style="width:50%;"></div></div></div>
+                  <div class="bar-row" style="margin-bottom:6px;"><div class="bar-head"><span>Carência 5d / Pausado</span><span>1 (10%)</span></div><div class="bar-track"><div class="bar-fill warn" style="width:10%;"></div></div></div>
+                  <div class="bar-row" style="margin-bottom:6px;"><div class="bar-head"><span>Clínicas / ILPIs PJ (R$ 100)</span><span>1 (10%)</span></div><div class="bar-track"><div class="bar-fill ink" style="width:10%;"></div></div></div>
+                  <div class="bar-row" style="margin-bottom:0;"><div class="bar-head"><span>Famílias PF (Grátis 5/24h)</span><span>1 (10%)</span></div><div class="bar-track"><div class="bar-fill slate" style="width:10%;"></div></div></div>
+                </div>
+              </div>
+            </article>
           </div>
         </div>
 
@@ -1701,39 +1922,49 @@ git push -u origin main</pre>
 
           <div class="chart-card">
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px;">
-              <strong style="font-family:var(--font-display);font-size:14px;">Comparativo Mensal em Tempo Real (Receita vs. Infraestrutura Cloud)</strong>
+              <strong style="font-family:var(--font-display);font-size:14px;">Comparativo Mensal em Tempo Real (Receita vs. Infraestrutura Cloud · CSS Puro)</strong>
               <span id="sim-chart-caption" style="font-family:var(--font-mono);font-size:11.5px;color:var(--muted);">Escala automática em BRL · Infra fixa base: R$ 180/mês</span>
             </div>
-            <svg viewBox="0 0 600 220" role="img" aria-label="Gráfico de barras comparando Receita PJ, Receita Profissionais, MRR Total e Custo Estimado de Infraestrutura Cloud">
-              <!-- Subtle horizontal grid lines -->
-              <line x1="28" y1="36" x2="572" y2="36" stroke="#e4e4ec" stroke-dasharray="4 4"></line>
-              <line x1="28" y1="104" x2="572" y2="104" stroke="#e4e4ec" stroke-dasharray="4 4"></line>
-              <line x1="28" y1="172" x2="572" y2="172" stroke="#cfcfe0"></line>
+            <div class="css-vbar-box" role="img" aria-label="Gráfico de barras comparando Receita PJ, Receita Profissionais, MRR Total e Custo Estimado de Infraestrutura Cloud">
+              <div class="css-vbar-stage">
+                <div class="css-vbar-gridline" style="top:22%;"></div>
+                <div class="css-vbar-gridline" style="top:58%;"></div>
 
-              <!-- Bar 1: PJ -->
-              <rect id="bar-pj" x="56" y="144" width="96" height="28" rx="10" fill="#0d0d12"></rect>
-              <text id="val-pj" x="104" y="136" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#0d0d12">R$ 20.000</text>
-              <text x="104" y="192" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="12" font-weight="600" fill="#3a3a40">Receita PJ</text>
-              <text id="sub-pj" x="104" y="207" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#5e5e66">200 × R$ 100</text>
+                <div class="css-vbar-col">
+                  <span id="val-pj" class="css-vbar-val" style="color:#0d0d12;">R$ 20.000</span>
+                  <div class="css-vbar-track">
+                    <div id="bar-pj" class="css-vbar-fill" style="height:20%;background:#0d0d12;"></div>
+                  </div>
+                </div>
 
-              <!-- Bar 2: Pro -->
-              <rect id="bar-pro" x="190" y="64" width="96" height="108" rx="10" fill="#820ad1"></rect>
-              <text id="val-pro" x="238" y="56" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#820ad1">R$ 80.000</text>
-              <text x="238" y="192" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="12" font-weight="600" fill="#3a3a40">Receita Pro</text>
-              <text id="sub-pro" x="238" y="207" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#5e5e66">3.200 × R$ 25</text>
+                <div class="css-vbar-col">
+                  <span id="val-pro" class="css-vbar-val" style="color:#820ad1;">R$ 80.000</span>
+                  <div class="css-vbar-track">
+                    <div id="bar-pro" class="css-vbar-fill" style="height:80%;background:#820ad1;"></div>
+                  </div>
+                </div>
 
-              <!-- Bar 3: MRR Total -->
-              <rect id="bar-mrr" x="324" y="36" width="96" height="136" rx="10" fill="#15803d"></rect>
-              <text id="val-mrr" x="372" y="28" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#14532d">R$ 100.000</text>
-              <text x="372" y="192" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="12" font-weight="600" fill="#3a3a40">MRR Total</text>
-              <text id="sub-mrr" x="372" y="207" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#15803d">100% da meta</text>
+                <div class="css-vbar-col">
+                  <span id="val-mrr" class="css-vbar-val" style="color:#14532d;">R$ 100.000</span>
+                  <div class="css-vbar-track">
+                    <div id="bar-mrr" class="css-vbar-fill" style="height:100%;background:#15803d;"></div>
+                  </div>
+                </div>
 
-              <!-- Bar 4: Infra Cloud -->
-              <rect id="bar-infra" x="458" y="164" width="96" height="8" rx="4" fill="#d97706"></rect>
-              <text id="val-infra" x="506" y="156" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#92400e">R$ 180</text>
-              <text x="506" y="192" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="12" font-weight="600" fill="#3a3a40">Infra Cloud</text>
-              <text x="506" y="207" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#5e5e66">Break-even: 8 pros</text>
-            </svg>
+                <div class="css-vbar-col">
+                  <span id="val-infra" class="css-vbar-val" style="color:#92400e;">R$ 180</span>
+                  <div class="css-vbar-track">
+                    <div id="bar-infra" class="css-vbar-fill" style="height:5%;background:#d97706;"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="css-vbar-labels">
+                <div><strong>Receita PJ</strong><small id="sub-pj">200 × R$ 100</small></div>
+                <div><strong>Receita Pro</strong><small id="sub-pro">3.200 × R$ 25</small></div>
+                <div><strong>MRR Total</strong><small id="sub-mrr" style="color:#15803d;">100% da meta</small></div>
+                <div><strong>Infra Cloud</strong><small>Break-even: 8 pros</small></div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1873,8 +2104,8 @@ git push -u origin main</pre>
   </div>
 
   <footer class="footer">
-    <span>CareLink SP · Portal Executivo &amp; Técnico (330/330 testes verificados · 212 QA + 118 servidor)</span>
-    <span>Fonte canônica: <code>docs/apresentacao-ceo.html</code>, <code>docs/01..06-*.md</code>, <code>src/lib/qaSuite.ts</code> e <code>src/server/cloudOps.test.ts</code></span>
+    <span>CareLink SP · Portal Executivo &amp; Técnico (338/338 testes verificados · 220 QA + 118 servidor)</span>
+    <span>Fonte canônica: <code>docs/apresentacao-ceo.html</code>, <code>docs/01..06-*.md</code>, <code>src/lib/qualityMetrics.ts</code>, <code>src/lib/qaSuite.ts</code> e <code>src/server/cloudOps.test.ts</code></span>
   </footer>
 
   <script>
@@ -2007,23 +2238,18 @@ git push -u origin main</pre>
         var goalBar = document.getElementById('sim-goal-bar');
         if (goalBar) goalBar.style.width = goalPct + '%';
 
-        // Update SVG Bar Chart (baseline y=172, max height=136)
-        var baseY = 172;
-        var maxH = 136;
+        // Update Pure CSS Bar Chart (percentage height 6%..100%)
         var maxVal = Math.max(mrr, 10000);
 
-        var setBar = function (rectId, valId, subId, value, subText) {
-          var h = Math.max(8, Math.round((value / maxVal) * maxH));
-          var y = baseY - h;
-          var rect = document.getElementById(rectId);
+        var setBar = function (barId, valId, subId, value, subText) {
+          var pct = Math.max(6, Math.min(100, Math.round((value / maxVal) * 100)));
+          var bar = document.getElementById(barId);
           var lbl = document.getElementById(valId);
           var sub = document.getElementById(subId);
-          if (rect) {
-            rect.setAttribute('y', String(y));
-            rect.setAttribute('height', String(h));
+          if (bar) {
+            bar.style.height = pct + '%';
           }
           if (lbl) {
-            lbl.setAttribute('y', String(Math.max(18, y - 8)));
             lbl.textContent = fmtBRL(value);
           }
           if (sub && subText !== undefined) {

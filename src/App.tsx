@@ -17,6 +17,14 @@ import { ExplainerVideoModal } from './components/ExplainerVideoModal';
 import { NetworkResilienceBar } from './components/NetworkResilienceBar';
 import { ProfileDrawer } from './components/ProfileDrawer';
 import { PublicSlugProfileView } from './components/PublicSlugProfileView';
+import { WelcomeGateView } from './components/WelcomeGateView';
+import {
+  loadEntryMode,
+  resolvePersonaFeedConfig,
+  saveEntryMode,
+  shouldShowWelcomeGate,
+  type CareLinkEntryMode,
+} from './lib/qualityMetrics';
 
 const ChatView = lazy(() =>
   import('./components/ChatView').then((m) => ({ default: m.ChatView }))
@@ -349,14 +357,42 @@ export default function App() {
   const [checkoutTarget, setCheckoutTarget] = useState<CheckoutTarget | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const [actor, setActor] = useState<CurrentActor>({
-    id: 'pj-demo',
-    role: 'company_pj',
-    nome: 'ILPI Vila Nova (PJ)',
-    pjAssinaturaAtiva: true,
-    pjAssinaturaStatus: 'ativo',
-    linkedProfessionalId: 'pro-1',
-    sessaoAutenticada: true,
+  const [entryMode, setEntryMode] = useState<CareLinkEntryMode | null>(() => loadEntryMode());
+  const [forceWelcomeOpen, setForceWelcomeOpen] = useState<boolean>(false);
+
+  const [actor, setActor] = useState<CurrentActor>(() => {
+    const initialMode = loadEntryMode();
+    if (initialMode === 'familia') {
+      return {
+        id: 'pf-demo',
+        role: 'family_pf',
+        nome: 'Família Oliveira (PF)',
+        pjAssinaturaAtiva: true,
+        pjAssinaturaStatus: 'ativo',
+        linkedProfessionalId: 'pro-1',
+        sessaoAutenticada: true,
+      };
+    }
+    if (initialMode === 'profissional') {
+      return {
+        id: 'pro-1',
+        role: 'professional',
+        nome: 'Mariana C.',
+        pjAssinaturaAtiva: true,
+        pjAssinaturaStatus: 'ativo',
+        linkedProfessionalId: 'pro-1',
+        sessaoAutenticada: true,
+      };
+    }
+    return {
+      id: 'pj-demo',
+      role: 'company_pj',
+      nome: 'ILPI Vila Nova (PJ)',
+      pjAssinaturaAtiva: true,
+      pjAssinaturaStatus: 'ativo',
+      linkedProfessionalId: 'pro-1',
+      sessaoAutenticada: true,
+    };
   });
 
   useEffect(() => {
@@ -478,6 +514,8 @@ export default function App() {
 
   const handleSwitchActor = (role: UserRole, proId?: string) => {
     if (role === 'company_pj') {
+      saveEntryMode('pj');
+      setEntryMode('pj');
       setActor((prev) => ({
         ...prev,
         id: 'pj-demo',
@@ -485,6 +523,8 @@ export default function App() {
         nome: 'ILPI Vila Nova (PJ)',
       }));
     } else if (role === 'family_pf') {
+      saveEntryMode('familia');
+      setEntryMode('familia');
       setActor((prev) => ({
         ...prev,
         id: 'pf-demo',
@@ -492,6 +532,8 @@ export default function App() {
         nome: 'Família Oliveira (PF)',
       }));
     } else {
+      saveEntryMode('profissional');
+      setEntryMode('profissional');
       const targetProId = proId || 'pro-1';
       const target = professionals.find((p) => p.id === targetProId);
       setActor((prev) => ({
@@ -503,6 +545,30 @@ export default function App() {
       }));
     }
   };
+
+  const handleSelectEntryMode = (mode: CareLinkEntryMode) => {
+    saveEntryMode(mode);
+    setEntryMode(mode);
+    setForceWelcomeOpen(false);
+    if (mode === 'familia') {
+      setProfileAccountKind(undefined);
+      handleSwitchActor('family_pf');
+      handleNavClick('explorar');
+    } else if (mode === 'pj') {
+      setProfileAccountKind('company_pj');
+      handleSwitchActor('company_pj');
+      handleNavClick('explorar');
+    } else {
+      setProfileAccountKind('professional');
+      handleSwitchActor('professional');
+      openNurseLanding();
+    }
+  };
+
+  const personaConfig = useMemo(
+    () => resolvePersonaFeedConfig(entryMode, actor.role),
+    [entryMode, actor.role]
+  );
 
   const handleStartChat = (profile: PublicProfessionalCard) => {
     if (!actor.sessaoAutenticada) {
@@ -2365,6 +2431,40 @@ export default function App() {
     );
   }
 
+  const showWelcomeGate =
+    !publicSlugView &&
+    !showDocsPortal &&
+    !showNurseLanding &&
+    !isTechConsoleActive &&
+    (forceWelcomeOpen ||
+      shouldShowWelcomeGate({
+        pathname: typeof window !== 'undefined' ? window.location.pathname : '/',
+        search: typeof window !== 'undefined' ? window.location.search : '',
+        hash: typeof window !== 'undefined' ? window.location.hash : '',
+        savedMode: entryMode,
+      }));
+
+  if (showWelcomeGate) {
+    return (
+      <>
+        <NetworkResilienceBar />
+        <WelcomeGateView
+          onSelectMode={handleSelectEntryMode}
+          onOpenHowItWorks={() => setVideoModalOpen(true)}
+        />
+        <ExplainerVideoModal
+          open={videoModalOpen}
+          onClose={() => setVideoModalOpen(false)}
+          externalVideoUrl={resolvedExplainerVideoUrl}
+          referralCode={activeShareReferralCode}
+          onTrackShare={handleTrackReferralShare}
+          onPrimaryCta={() => handleSelectEntryMode('profissional')}
+          onSecondaryCta={() => handleSelectEntryMode('familia')}
+        />
+      </>
+    );
+  }
+
   if (showNurseLanding) {
     return (
       <>
@@ -2609,11 +2709,11 @@ export default function App() {
             }}
             onSelectJourney={(journey) => {
               if (journey === 'profissional') {
-                openNurseLanding();
+                handleSelectEntryMode('profissional');
               } else if (journey === 'instituicao') {
-                setProfileAccountKind('company_pj');
+                handleSelectEntryMode('pj');
               } else {
-                setProfileAccountKind('professional');
+                handleSelectEntryMode('familia');
               }
             }}
             onOpenVideo={() => setVideoModalOpen(true)}
@@ -2621,7 +2721,9 @@ export default function App() {
             referralCode={activeShareReferralCode}
             onTrackReferralShare={handleTrackReferralShare}
             pjReferralBonusActive={pjReferralBenefits.fastReply15Unlocked}
-            isCompanyPj={actor.role === 'company_pj'}
+            isCompanyPj={personaConfig.isPjMode}
+            personaConfig={personaConfig}
+            onSwitchEntryMode={() => setForceWelcomeOpen(true)}
             engagementAlerts={engagementAlerts}
             onActivatePjReferralBonus={handleActivatePjReferralBonus}
             actor={actor}

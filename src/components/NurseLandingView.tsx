@@ -68,7 +68,8 @@ export function NurseLandingView({
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [ogImgFailed, setOgImgFailed] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(null);
+  const [showEconomyAccordion, setShowEconomyAccordion] = useState(false);
 
   // Dynamic Open Graph + title metadata when mounted on /convite or /sou-enfermeiro
   useEffect(() => {
@@ -279,49 +280,71 @@ export function NurseLandingView({
           ))}
         </section>
 
-        {/* Objective Economy Proof: R$ 25/mês fixo (60d grátis) vs. R$ 0 comissão */}
+        {/* Accordion: Economy Proof & Annual Economy Calculator (collapsed by default) */}
         <section
           aria-label="Comparativo de economia para profissionais"
-          className="rounded-[28px] border border-[#e6e6eb] bg-white p-6 sm:p-8 shadow-[0_2px_12px_rgba(17,17,17,0.04)] space-y-5"
+          className="rounded-[28px] border border-[#e6e6eb] bg-white shadow-[0_2px_12px_rgba(17,17,17,0.04)] overflow-hidden"
         >
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-            <div className="space-y-1 max-w-2xl">
-              <p className="text-xs font-semibold text-[#820ad1]">Conta simples e transparente</p>
-              <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] tracking-tight">
-                {PROFESSIONAL_ECONOMY_PROOF.headline}
-              </h2>
-              <p className="text-sm text-[#5e5e66] leading-relaxed">
-                {PROFESSIONAL_ECONOMY_PROOF.summary}
+          <button
+            type="button"
+            aria-expanded={showEconomyAccordion}
+            onClick={() => setShowEconomyAccordion((v) => !v)}
+            className="w-full min-h-[64px] px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-[#f7f7f9] transition-colors cursor-pointer"
+          >
+            <div className="space-y-0.5 min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
+                Conta simples e calculadora Zero Comissão
+              </p>
+              <p className="font-display text-base sm:text-lg font-bold text-[#0d0d12]">
+                Simule sua economia vs. agências tradicionais
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onStartOnboarding}
-              className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#0d0d12] text-white text-xs font-semibold hover:bg-[#23232e] active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Criar perfil em ~30s
-            </button>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {PROFESSIONAL_ECONOMY_PROOF.comparisonItems.map((item) => (
-              <div
-                key={item.label}
-                className="rounded-2xl border border-black/[0.06] bg-[#f7f7f9] p-4 space-y-1.5 carelink-card-lift"
-              >
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5e5e66]">
-                  {item.label}
-                </p>
-                <p className="font-display text-lg font-bold text-[#0d0d12] tabular-nums">
-                  {item.carelink}
-                </p>
-                <p className="text-xs text-[#5e5e66]">Agência tradicional: {item.agency}</p>
-              </div>
-            ))}
-          </div>
-        </section>
+            <ChevronDown
+              className={`w-5 h-5 shrink-0 text-[#820ad1] transition-transform duration-150 ${
+                showEconomyAccordion ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
 
-        {/* Interactive Annual Economy Calculator ("Zero Comissão") */}
-        <EconomyCalculatorCard onPrimaryAction={onStartOnboarding} />
+          {showEconomyAccordion && (
+            <div className="border-t border-[#e6e6eb] p-6 sm:p-8 space-y-6 bg-[#f7f7f9]/50">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                <div className="space-y-1 max-w-2xl">
+                  <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] tracking-tight">
+                    {PROFESSIONAL_ECONOMY_PROOF.headline}
+                  </h2>
+                  <p className="text-sm text-[#5e5e66] leading-relaxed">
+                    {PROFESSIONAL_ECONOMY_PROOF.summary}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onStartOnboarding}
+                  className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#0d0d12] text-white text-xs font-semibold hover:bg-[#23232e] active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Criar perfil em ~30s
+                </button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {PROFESSIONAL_ECONOMY_PROOF.comparisonItems.map((item) => (
+                  <div
+                    key={item.label}
+                    className="rounded-2xl border border-black/[0.06] bg-white p-4 space-y-1.5 carelink-card-lift"
+                  >
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5e5e66]">
+                      {item.label}
+                    </p>
+                    <p className="font-display text-lg font-bold text-[#0d0d12] tabular-nums">
+                      {item.carelink}
+                    </p>
+                    <p className="text-xs text-[#5e5e66]">Agência tradicional: {item.agency}</p>
+                  </div>
+                ))}
+              </div>
+              <EconomyCalculatorCard onPrimaryAction={onStartOnboarding} />
+            </div>
+          )}
+        </section>
 
         {/* Official Explainer Video Showcase (inline 16:9 with fallback trigger) */}
         {safeVideoUrl && isDirectVideo ? (
