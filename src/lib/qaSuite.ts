@@ -5,17 +5,23 @@ import {
   SPECIALTIES_CATALOG,
 } from '../data/seedData';
 import {
+  ANCHOR_LIQUIDITY_CLUSTERS,
   CAREMATCH_SCENARIO_PRESETS,
+  computeAnchorClusterMetrics,
   computeFilteredSpRadarMetrics,
   computeSpRadarMetrics,
   evaluateCareMatch,
   EXPANSION_ZONE_LAT_LNG,
+  HEALTH_ARTERIAL_CORRIDORS,
+  interpolateMapViewport,
   MAP_TILE_PROVIDERS,
   parseFreeTextToBriefing,
   RADAR_10_POLES,
   RADAR_POLE_CORRIDORS,
   RADAR_POLE_GEO_COORDS,
   RADAR_POLE_LAT_LNG,
+  shouldAnimateMapMotion,
+  validateHealthCorridorsA8,
   validatePublicPoleLatLngA8,
 } from './careMatchEngine';
 import {
@@ -99,15 +105,19 @@ import {
   computeDeterministicIdentityHash,
   computeMetrics,
   computeOnboardingProgressAndPreview,
+  computePjPrePaywallLiquidityProof,
   computeProactiveEngagementAlerts,
   computeProfileCompletionScore,
   computeRevenueSimulation,
   computeTopPraiseTags,
+  computeVerifiedClinicalSkillBadges,
   createDefaultReferralState,
   DEFAULT_EXPLAINER_VIDEO_URL,
+  detectChatAdvancePaymentFraudWarning,
   detectOutboxCycleAnomaly,
   encodeUint8ArrayToBase64,
   evaluateAcceptedProposalReviewShortcut,
+  evaluateDelayedSignupAction,
   LGPD_HEALTH_DATA_NOTICE,
   evaluateAdminOperationAccess,
   evaluateContingencyReadiness,
@@ -142,6 +152,7 @@ import {
   parseDirectoryQuery,
   pauseSubscription30Days,
   PROFESSIONAL_ECONOMY_PROOF,
+  PROFESSIONAL_PHOTO_GUIDE,
   purgeExpiredEvidenceAttachments,
   recomputeBadgeAndRankScore,
   REFERRAL_MAX_DAILY_EVENTS,
@@ -173,10 +184,14 @@ import {
   validateExplainerVideoUrl,
   validateLgpdExportIntegrity,
   validateModerationReportInput,
+  validateProfilePhotoFileBytes,
   validateTrialAndDocumentUniqueness,
   verificarIntegridadeEstadoLocal,
 } from './carelinkRules';
 import {
+  auditPublicSubtitleHygiene,
+  BASELINE_QA_COUNT,
+  buildContextualSupportPrefill,
   buildExecutiveDashboardCharts,
   buildExecutiveLiquidityCockpit,
   classifyUserRetentionSegment,
@@ -186,7 +201,9 @@ import {
   computeUnifiedQualityMetrics,
   ENTRY_MODE_STORAGE_KEY,
   EXECUTIVE_LOCAL_DATA_BADGE,
+  getBaselineVerificationTotals,
   isBypassWelcomeRoute,
+  isExecutiveHubRoute,
   loadEntryMode,
   resolveCardVisualFallback,
   resolvePersonaFeedConfig,
@@ -4691,7 +4708,7 @@ export function runQaSuite(): QaTestCase[] {
   const lastMilestone = execCharts.maturityMilestones[execCharts.maturityMilestones.length - 1];
   const chartsContractOk =
     execCharts.maturityMilestones.length === 11 &&
-    lastMilestone?.label === 'Fatia 37' &&
+    lastMilestone?.label === 'Onda 4' &&
     lastMilestone?.isCurrent &&
     execCharts.spRadarLiquidity.poles.length === 10 &&
     Boolean(d1d5PendingPillar && d1d5PendingPillar.statusBadge === 'D1–D5: Nuvem pendente · NÃO EXECUTADO') &&
@@ -4701,7 +4718,7 @@ export function runQaSuite(): QaTestCase[] {
     'QA-219',
     'Arquiteto & Decompositor',
     'Gráficos Executivos & Transparência C6',
-    'buildExecutiveDashboardCharts retorna 11 marcos até Fatia 37, 10 polos SP/ABC, badge explícito D1–D5 NÃO EXECUTADO e Simulação Local no Mix',
+    'buildExecutiveDashboardCharts retorna 11 marcos até Onda 4, 10 polos SP/ABC, badge explícito D1–D5 NÃO EXECUTADO e Simulação Local no Mix',
     'true',
     String(chartsContractOk),
     chartsContractOk
@@ -4903,19 +4920,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 147 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 154 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 147 &&
+    CLOUDOPS_TOTAL_COUNT === 154 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 147 &&
+    post225Metrics.combinedPassed === results.length + 154 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
-    'Single Source / Coerência Fatia 30–37',
-    'qualityMetrics reflete exatos 147 testes CloudOps + suíte QA ao vivo sem drift',
+    'Single Source / Coerência Fatia 30–37 & Onda 4',
+    'qualityMetrics reflete exatos 154 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -6374,5 +6391,600 @@ export function runQaSuite(): QaTestCase[] {
     cockpitPass264
   );
 
+  // Onda 1 (QA-265): Public hero subtitles have zero orphan trailing digit ("...no bairro. 6")
+  const subPf265 = resolvePersonaFeedConfig('familia', 'family_pf').heroSubtitle;
+  const subPj265 = resolvePersonaFeedConfig('pj', 'company_pj').heroSubtitle;
+  const subPro265 = resolvePersonaFeedConfig('profissional', 'professional').heroSubtitle;
+  const auditPf265 = auditPublicSubtitleHygiene(subPf265);
+  const auditPj265 = auditPublicSubtitleHygiene(subPj265);
+  const auditPro265 = auditPublicSubtitleHygiene(subPro265);
+  const auditDirty265 = auditPublicSubtitleHygiene(
+    'Enfermeiros, técnicos com Coren-SP conferido e cuidadores para contato direto no bairro. 6'
+  );
+  const typographyPass265 =
+    auditPf265.clean &&
+    !auditPf265.hasOrphanTrailingDigit &&
+    auditPj265.clean &&
+    auditPro265.clean &&
+    !auditDirty265.clean &&
+    auditDirty265.hasOrphanTrailingDigit;
+  push(
+    'QA-265',
+    'Implementador',
+    'Onda 1 / Higiene Tipográfica Pública',
+    'Subtítulos públicos (PF/PJ/Pro) não contêm dígito órfão após ponto final e auditor detecta "...no bairro. 6"',
+    'true',
+    String(typographyPass265),
+    typographyPass265
+  );
+
+  // Onda 1 (QA-266): /ceo Executive Hub route dispatch & WelcomeGate bypass
+  const ceoRoutePass266 =
+    isExecutiveHubRoute('/ceo') &&
+    isExecutiveHubRoute('/ceo/') &&
+    isExecutiveHubRoute('/executivo') &&
+    isExecutiveHubRoute('/governanca') &&
+    isExecutiveHubRoute('/', '?page=ceo') &&
+    !isExecutiveHubRoute('/') &&
+    !isExecutiveHubRoute('/admin') &&
+    isBypassWelcomeRoute('/ceo') &&
+    !shouldShowWelcomeGate({
+      pathname: '/ceo',
+      search: '',
+      hash: '',
+      savedMode: null,
+      hasChosenInSession: false,
+    });
+  push(
+    'QA-266',
+    'Arquiteto & Decompositor',
+    'Onda 1 / Roteamento Hub Executivo (/ceo)',
+    'Rota /ceo (e aliases ?page=ceo, /governanca) despacha Hub Executivo isolado sem interceptação do WelcomeGate',
+    'true',
+    String(ceoRoutePass266),
+    ceoRoutePass266
+  );
+
+  // Onda 1 (QA-267): WCAG 3.3.7 contextual support prefill with anonymous ID & A8 PII scrub
+  const supPrefillPf267 = buildContextualSupportPrefill({
+    actorId: 'pf-demo',
+    actorRole: 'family_pf',
+    regiaoLabel: 'Moema',
+    contextoTela: 'Explorar profissionais',
+    categoria: 'duvida_geral',
+  });
+  const supPrefillScrub267 = buildContextualSupportPrefill({
+    actorId: 'pj-demo',
+    actorRole: 'company_pj',
+    regiaoLabel: 'Brooklin 529.982.247-25',
+    contextoTela: 'Conversas (11) 98765-4321 teste@exemplo.com',
+    categoria: 'assinatura_cobranca',
+    protocolo: 'CL-SUP-123456',
+  });
+  const supportPrefillPass267 =
+    /^CL-ID-[A-Z0-9]{6}$/.test(supPrefillPf267.accountAnonymousId) &&
+    supPrefillPf267.roleLabel === 'Família (PF)' &&
+    supPrefillPf267.prefilledMessage.includes(supPrefillPf267.accountAnonymousId) &&
+    supPrefillPf267.prefilledMessage.includes('Moema') &&
+    supPrefillPf267.whatsappDirectUrl.startsWith('https://wa.me/?text=') &&
+    !supPrefillScrub267.prefilledMessage.includes('529.982.247-25') &&
+    !supPrefillScrub267.prefilledMessage.includes('98765-4321') &&
+    !supPrefillScrub267.prefilledMessage.includes('teste@exemplo.com') &&
+    supPrefillScrub267.prefilledMessage.includes('CL-SUP-123456');
+  push(
+    'QA-267',
+    'Validador Segurança & LGPD',
+    'Onda 1 / Suporte Contextual WCAG 3.3.7 & A8',
+    'Suporte pré-preenche conta anônima, perfil, bairro e tela no WhatsApp e bloqueia vazamento de PII',
+    'true',
+    String(supportPrefillPass267),
+    supportPrefillPass267
+  );
+
+  // Onda 2 (QA-268): 4 Anchor Liquidity Clusters SSoT, real counts, A8 <= 4 decimals & 0-availability neighbor expansion
+  const clusterMetrics268 = computeAnchorClusterMetrics({
+    professionals: SEED_PROFESSIONALS.map((p) => toPublicDirectoryCard(p)),
+    areasCatalog: AREAS_CATALOG,
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+  });
+  const zlMetric268 = clusterMetrics268.find((m) => m.cluster.id === 'zona_leste');
+  const zsMetric268 = clusterMetrics268.find((m) => m.cluster.id === 'zona_sul_centro_sul');
+  const coMetric268 = clusterMetrics268.find((m) => m.cluster.id === 'centro_oeste');
+  const abcMetric268 = clusterMetrics268.find((m) => m.cluster.id === 'grande_abc_ancora');
+  const clusterCentroidsA8Ok = ANCHOR_LIQUIDITY_CLUSTERS.every((c) => {
+    const latDec = (String(c.center.lat).split('.')[1] ?? '').length;
+    const lngDec = (String(c.center.lng).split('.')[1] ?? '').length;
+    return latDec <= 4 && lngDec <= 4;
+  });
+  const clustersPass268 =
+    ANCHOR_LIQUIDITY_CLUSTERS.length === 4 &&
+    clusterCentroidsA8Ok &&
+    Boolean(zsMetric268 && zsMetric268.totalDisponiveis >= 1) &&
+    Boolean(coMetric268 && coMetric268.totalDisponiveis >= 1) &&
+    Boolean(abcMetric268 && abcMetric268.totalDisponiveis >= 1) &&
+    Boolean(
+      zlMetric268 &&
+        zlMetric268.hasZeroAvailability &&
+        zlMetric268.neighborExpandedCount >= 1 &&
+        zlMetric268.neighborSuggestions.length >= 1
+    );
+  push(
+    'QA-268',
+    'Arquiteto & Decompositor',
+    'Onda 2 / 4 Clusters Âncora de Liquidez & A8',
+    '4 clusters âncora expõem contagens reais sem PII (<= 4 decimais) e Zona Leste expande automaticamente para polos vizinhos quando zerada',
+    'true',
+    String(clustersPass268),
+    clustersPass268
+  );
+
+  // Onda 2 (QA-269): Pill Search URL sync (?cluster & ?q) and strict RN-09 enforcement
+  const parsedPill269 = parseDirectoryQuery(
+    '?cluster=zona_sul_centro_sul&turno=noturno&q=Moema'
+  );
+  const parsedBadCluster269 = parseDirectoryQuery('?cluster=nao_existe&q=Pinheiros');
+  const clusterRn09Filtered269 = filterDirectoryProfessionals({
+    professionals: SEED_PROFESSIONALS.map((p) => toPublicDirectoryCard(p)),
+    areasCatalog: AREAS_CATALOG,
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+    cluster: 'zona_sul_centro_sul',
+    especialidadeId: 'medicacao_ev',
+    categoria: 'cuidador',
+  });
+  const zlExpanded269 = filterDirectoryProfessionals({
+    professionals: SEED_PROFESSIONALS.map((p) => toPublicDirectoryCard(p)),
+    areasCatalog: AREAS_CATALOG,
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+    cluster: 'zona_leste',
+    expandToNeighborZones: true,
+  });
+  const pillSearchPass269 =
+    parsedPill269.cluster === 'zona_sul_centro_sul' &&
+    parsedPill269.turno === 'noturno' &&
+    parsedPill269.busca === 'Moema' &&
+    parsedBadCluster269.cluster === 'todos' &&
+    parsedBadCluster269.busca === 'Pinheiros' &&
+    clusterRn09Filtered269.length === 0 &&
+    zlExpanded269.length >= 1;
+  push(
+    'QA-269',
+    'Validador Segurança & LGPD',
+    'Onda 2 / Pílula de Busca Hiperlocal & RN-09',
+    'parseDirectoryQuery sincroniza ?cluster e ?q com segurança e filterDirectoryProfessionals preserva RN-09 e expansão de vizinhos',
+    'true',
+    String(pillSearchPass269),
+    pillSearchPass269
+  );
+
+  // Onda 2 (QA-270): Health Arterial Corridors A8 validation & prefers-reduced-motion smooth map interpolation
+  const corridorsAudit270 = validateHealthCorridorsA8();
+  const vpFrom270 = { lat: -23.605, lng: -46.585, zoom: 11 };
+  const vpTo270 = { lat: -23.552, lng: -46.678, zoom: 12 };
+  const vpReduced270 = interpolateMapViewport(vpFrom270, vpTo270, 0.35, true);
+  const vpSmooth270 = interpolateMapViewport(vpFrom270, vpTo270, 0.5, false);
+  const mapMotionPass270 =
+    corridorsAudit270.ok &&
+    HEALTH_ARTERIAL_CORRIDORS.length >= 4 &&
+    corridorsAudit270.maxDecimalPrecision <= 4 &&
+    shouldAnimateMapMotion(true) === false &&
+    shouldAnimateMapMotion(false) === true &&
+    vpReduced270.lat === vpTo270.lat &&
+    vpReduced270.lng === vpTo270.lng &&
+    vpReduced270.zoom === vpTo270.zoom &&
+    vpSmooth270.lat > vpFrom270.lat &&
+    vpSmooth270.lat < vpTo270.lat &&
+    vpSmooth270.zoom > vpFrom270.zoom &&
+    vpSmooth270.zoom < vpTo270.zoom;
+  push(
+    'QA-270',
+    'Implementador',
+    'Onda 2 / Corredores Viários Canvas (A8) & Pan/Zoom Suave',
+    'Corredores arteriais respeitam precisão macro A8 (<= 4 decimais) e pan/zoom suave obedece prefers-reduced-motion com snap imediato',
+    'true',
+    String(mapMotionPass270),
+    mapMotionPass270
+  );
+
+  // Onda 2 (QA-271): Paridade completa dos 4 clusters âncora e preservação A8
+  const clusterParity271 =
+    ANCHOR_LIQUIDITY_CLUSTERS.length === 4 &&
+    ANCHOR_LIQUIDITY_CLUSTERS.every((c) => c.areaIds.length >= 1);
+  push(
+    'QA-271',
+    'QA Crítico',
+    'Onda 2 / Cobertura Estrutural dos 4 Clusters Âncora',
+    'Todos os 4 clusters âncora possuem mapeamento macro-regional determinístico sem coordenadas residenciais',
+    'true',
+    String(clusterParity271),
+    clusterParity271
+  );
+
+  // Onda 3 (QA-272): Selos de habilidades clínicas derivados exclusivamente de avaliações reais (RN-09 + zero elogio inventado)
+  const reviewedNurse272 = SEED_PROFESSIONALS.find(
+    (p) => p.categoria !== 'cuidador' && p.avaliacoes.some((r) => !r.retirada && (r.tagsElogio?.length ?? 0) > 0)
+  );
+  const badgesNurse272 = reviewedNurse272
+    ? computeVerifiedClinicalSkillBadges(toPublicDirectoryCard(reviewedNurse272), 3)
+    : [];
+  const badgesZeroReviews272 = computeVerifiedClinicalSkillBadges(
+    { categoria: 'enfermeiro', avaliacoes: [] },
+    3
+  );
+  const badgesWithdrawnOnly272 = computeVerifiedClinicalSkillBadges(
+    {
+      categoria: 'enfermeiro',
+      avaliacoes: [
+        {
+          id: 'rev-w',
+          conversaId: 'conv-qa-272-w',
+          autorNome: 'Família',
+          autorTipo: 'family_pf',
+          nota: 5,
+          elogio: 'Excelente atendimento.',
+          dataIso: '2026-12-10',
+          tagsElogio: ['pontualidade', 'pos_operatorio'],
+          retirada: true,
+        },
+      ],
+    },
+    3
+  );
+  const badgesCaregiverRn09 = computeVerifiedClinicalSkillBadges(
+    {
+      categoria: 'cuidador',
+      avaliacoes: [
+        {
+          id: 'rev-c',
+          conversaId: 'conv-qa-272-c',
+          autorNome: 'Família',
+          autorTipo: 'family_pf',
+          nota: 5,
+          elogio: 'Muito atenciosa e pontual.',
+          dataIso: '2026-12-10',
+          tagsElogio: ['pontualidade', 'pos_operatorio', 'cuidado_demencia'],
+        },
+      ],
+    },
+    3
+  );
+  const clinicalBadgesPass272 =
+    badgesNurse272.length >= 1 &&
+    badgesZeroReviews272.length === 0 &&
+    badgesWithdrawnOnly272.length === 0 &&
+    badgesCaregiverRn09.some((b) => b.id === 'pontualidade') &&
+    badgesCaregiverRn09.some((b) => b.label === 'Cuidado com Alzheimer/ILPI') &&
+    !badgesCaregiverRn09.some((b) => b.requiresCoren);
+  push(
+    'QA-272',
+    'Validador Segurança & LGPD',
+    'Onda 3 / Selos de Habilidades Clínicas Reais (Ponto 6 · RN-09)',
+    'computeVerifiedClinicalSkillBadges deriva chips apenas de avaliações reais não retiradas, retorna [] para 0 avaliações e bloqueia selo privativo Coren para cuidador',
+    'true',
+    String(clinicalBadgesPass272),
+    clinicalBadgesPass272
+  );
+
+  // Onda 3 (QA-273): LGPD Art. 11 minimização saúde + prazo legal de 15 dias + canal oficial DPO [EMAIL_REDACTADO]
+  const lgpdArt11Pass273 =
+    LGPD_HEALTH_DATA_NOTICE.fullDeclarationDeadlineDays === 15 &&
+    LGPD_HEALTH_DATA_NOTICE.fullDeclarationNotice.includes('15 dias') &&
+    LGPD_HEALTH_DATA_NOTICE.chatArt11BannerBody.toLowerCase().includes('laudos') &&
+    LGPD_HEALTH_DATA_NOTICE.chatArt11BannerBody.toLowerCase().includes('cid') &&
+    LGPD_HEALTH_DATA_NOTICE.chatArt11ConsentLabel.length > 20 &&
+    LGPD_HEALTH_DATA_NOTICE.dpoChannel.includes('[EMAIL_REDACTADO]') &&
+    !/@gmail\.com/i.test(LGPD_HEALTH_DATA_NOTICE.dpoChannel) &&
+    LGPD_HEALTH_DATA_NOTICE.anpdNotificationBusinessDays === 3;
+  push(
+    'QA-273',
+    'Validador Segurança & LGPD',
+    'Onda 3 / LGPD Saúde Art. 11, Prazo 15d & Canal Oficial DPO (Pontos 17–18)',
+    'LGPD_HEALTH_DATA_NOTICE expõe aviso Art. 11 (proibição de laudos/prontuários/CID), prazo de 15 dias (Art. 19 II) e canal DPO sem e-mail pessoal',
+    'true',
+    String(lgpdArt11Pass273),
+    lgpdArt11Pass273
+  );
+
+  // Onda 3 (QA-274): Detector preventivo antifraude no chat (Ponto 25) sem bloquear proposta legítima de valor
+  const fraudPix274 = detectChatAdvancePaymentFraudWarning(
+    'Por favor, faz um pix antecipado de sinal para reservar o plantão.'
+  );
+  const fraudAdvance274 = detectChatAdvancePaymentFraudWarning(
+    'Preciso de adiantamento de 50% antes de ir para o atendimento.'
+  );
+  const cleanRate274 = detectChatAdvancePaymentFraudWarning(
+    'Podemos combinar o plantão noturno em R$ 280 com acerto direto após o término?'
+  );
+  const sanitizeFraudNonBlocking274 = sanitizarMensagemChat(
+    'Pode fazer um pix antecipado antes do plantão para garantir a vaga?'
+  );
+  const sanitizeHardEvasion274 = sanitizarMensagemChat(
+    'Me chama no zap 11 98765-4321 para combinar fora do app'
+  );
+  const antiFraudPass274 =
+    fraudPix274.flagged === true &&
+    fraudPix274.riskCode === 'ADVANCE_PAYMENT_WARNING' &&
+    fraudAdvance274.flagged === true &&
+    cleanRate274.flagged === false &&
+    sanitizeFraudNonBlocking274.ok === true &&
+    sanitizeFraudNonBlocking274.fraudWarning?.flagged === true &&
+    sanitizeHardEvasion274.ok === false;
+  push(
+    'QA-274',
+    'Validador Segurança & LGPD',
+    'Onda 3 / Detector Preventivo Antifraude no Chat (Ponto 25)',
+    'detectChatAdvancePaymentFraudWarning alerta em pedidos de Pix antecipado/adiantamento sem bloquear envio nem sinalizar proposta legítima de valor',
+    'true',
+    String(antiFraudPass274),
+    antiFraudPass274
+  );
+
+  // Onda 3 (QA-275): Página pública /p/:slug expõe clinicalSkillBadges reais preservando projeção A8
+  const slugModelReviewed275 = reviewedNurse272
+    ? buildPublicSlugPageModel(reviewedNurse272, AREAS_CATALOG, SPECIALTIES_CATALOG)
+    : null;
+  const slugModelNoReviews275 = reviewedNurse272
+    ? buildPublicSlugPageModel(
+        { ...reviewedNurse272, avaliacoes: [] },
+        AREAS_CATALOG,
+        SPECIALTIES_CATALOG
+      )
+    : null;
+  const slugBadgesPass275 =
+    Boolean(slugModelReviewed275) &&
+    (slugModelReviewed275?.clinicalSkillBadges.length ?? 0) >= 1 &&
+    (slugModelNoReviews275?.clinicalSkillBadges.length ?? -1) === 0 &&
+    !('cpfHash' in (slugModelReviewed275?.publicCard ?? {})) &&
+    !('corenNumero' in (slugModelReviewed275?.publicCard ?? {}));
+  push(
+    'QA-275',
+    'Implementador',
+    'Onda 3 / Selos Clínicos Reais em /p/:slug (A8)',
+    'buildPublicSlugPageModel expõe clinicalSkillBadges apenas para perfis com avaliações reais e mantém projeção pública A8 sem PII',
+    'true',
+    String(slugBadgesPass275),
+    slugBadgesPass275
+  );
+
+  // Onda 4 (QA-276): Onboarding Nubank Flow < 3 min com tempo restante monotônico e preservação de statusVerificacao='pendente'
+  const emptyOnboarding276 = computeOnboardingProgressAndPreview({
+    nomeCompleto: '',
+    cpf: '',
+    whatsapp: '',
+    categoria: 'tecnico',
+    corenNumero: '',
+    hasEvidenceFile: false,
+    areaPrincipalNome: '',
+    areaPrincipalZonaLabel: 'SP',
+    especialidadesLabels: [],
+    bio: '',
+    disponibilidadeTexto: '',
+    aceitouTermos: false,
+  });
+  const midOnboarding276 = computeOnboardingProgressAndPreview({
+    nomeCompleto: 'Juliana Ferreira',
+    cpf: '52998224725',
+    whatsapp: '+5511991234567',
+    categoria: 'tecnico',
+    corenNumero: 'COREN-SP 1482091-TE',
+    hasEvidenceFile: false,
+    areaPrincipalNome: 'Moema',
+    areaPrincipalZonaLabel: 'Zona Sul',
+    especialidadesLabels: ['ILPI e Demências'],
+    bio: '',
+    disponibilidadeTexto: 'Diurno 12x36',
+    aceitouTermos: false,
+  });
+  const fullOnboarding276 = computeOnboardingProgressAndPreview({
+    nomeCompleto: 'Juliana Ferreira',
+    cpf: '52998224725',
+    whatsapp: '+5511991234567',
+    categoria: 'tecnico',
+    corenNumero: 'COREN-SP 1482091-TE',
+    hasEvidenceFile: true,
+    areaPrincipalNome: 'Moema',
+    areaPrincipalZonaLabel: 'Zona Sul',
+    especialidadesLabels: ['ILPI e Demências'],
+    bio: 'Técnica de enfermagem com experiência em cuidados geriátricos e pós-operatório em SP.',
+    disponibilidadeTexto: 'Diurno 12x36 e fins de semana',
+    aceitouTermos: true,
+  });
+  const draftCheck276 = evaluateProgressiveOnboardingDraft({
+    categoria: 'tecnico',
+    corenNumero: 'COREN-SP 1482091-TE',
+    evidenceFile: { name: 'coren-sp.pdf', type: 'application/pdf', size: 120_000 },
+    deferCredentialUpload: false,
+  });
+  const onboardingFlowPass276 =
+    emptyOnboarding276.totalEstimatedSec <= 180 &&
+    emptyOnboarding276.estimatedRemainingSec > midOnboarding276.estimatedRemainingSec &&
+    midOnboarding276.estimatedRemainingSec > fullOnboarding276.estimatedRemainingSec &&
+    fullOnboarding276.estimatedRemainingSec === 0 &&
+    fullOnboarding276.estimatedRemainingLabel === 'Pronto para publicar' &&
+    fullOnboarding276.publicPreview.nomePublico === 'Juliana F.' &&
+    !JSON.stringify(fullOnboarding276.publicPreview).includes('52998224725') &&
+    !JSON.stringify(fullOnboarding276.publicPreview).includes('1482091') &&
+    draftCheck276.ok &&
+    draftCheck276.statusVerificacao === 'pendente' &&
+    draftCheck276.canGrantVerifiedBadge === false;
+  push(
+    'QA-276',
+    'Implementador',
+    'Onda 4 / Onboarding Nubank Flow < 3 min & Privacidade A8 (Ponto 3)',
+    'Tempo restante decresce deterministicamente abaixo de 180s, preview público nunca vaza CPF/Coren e perfil sempre nasce pendente',
+    'true',
+    String(onboardingFlowPass276),
+    onboardingFlowPass276
+  );
+
+  // Onda 4 (QA-277): Guia visual de foto profissional (Airbnb) + validação de magic bytes (JPG/PNG ok; PDF/fake/oversized bloqueados)
+  const validPng277 = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  ]);
+  const validJpg277 = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
+  const pdfDoc277 = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]);
+  const fakeImg277 = new Uint8Array([0x3c, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x3e]);
+  const pngRes277 = validateProfilePhotoFileBytes({
+    bytes: validPng277,
+    declaredMime: 'image/png',
+    fileName: 'foto-rosto.png',
+    sizeBytes: 180_000,
+  });
+  const jpgRes277 = validateProfilePhotoFileBytes({
+    bytes: validJpg277,
+    declaredMime: 'image/jpeg',
+    fileName: 'jaleco.jpg',
+    sizeBytes: 320_000,
+  });
+  const pdfBlocked277 = validateProfilePhotoFileBytes({
+    bytes: pdfDoc277,
+    declaredMime: 'application/pdf',
+    fileName: 'carteira-coren.pdf',
+    sizeBytes: 200_000,
+  });
+  const fakeBlocked277 = validateProfilePhotoFileBytes({
+    bytes: fakeImg277,
+    declaredMime: 'image/png',
+    fileName: 'malicioso.png',
+    sizeBytes: 1200,
+  });
+  const oversizedBlocked277 = validateProfilePhotoFileBytes({
+    bytes: validJpg277,
+    declaredMime: 'image/jpeg',
+    fileName: 'enorme.jpg',
+    sizeBytes: 6 * 1024 * 1024,
+  });
+  const photoGuidePass277 =
+    PROFESSIONAL_PHOTO_GUIDE.tips.length === 4 &&
+    PROFESSIONAL_PHOTO_GUIDE.tips.some((t) => t.id === 'sem_documento_na_foto' && t.kind === 'dont') &&
+    pngRes277.ok &&
+    pngRes277.detectedMime === 'image/png' &&
+    jpgRes277.ok &&
+    jpgRes277.detectedMime === 'image/jpeg' &&
+    !pdfBlocked277.ok &&
+    pdfBlocked277.code === 'PHOTO_PDF_FORBIDDEN' &&
+    !fakeBlocked277.ok &&
+    fakeBlocked277.code === 'PHOTO_INVALID_FORMAT' &&
+    !oversizedBlocked277.ok &&
+    oversizedBlocked277.code === 'PHOTO_TOO_LARGE';
+  push(
+    'QA-277',
+    'Validador Segurança & LGPD',
+    'Onda 4 / Guia de Foto Profissional & Magic Bytes (Ponto 21)',
+    'validateProfilePhotoFileBytes aceita apenas JPG/PNG <= 5 MB reais e recusa PDF, payload forjado e imagem acima do limite',
+    'true',
+    String(photoGuidePass277),
+    photoGuidePass277
+  );
+
+  // Onda 4 (QA-278): Delayed Sign-Up estrito (Duolingo): exploração/mapa/economia/comparar/slug livres; auth só no chat/proposta
+  const browseAnon278 = evaluateDelayedSignupAction({ isAuthenticated: false, action: 'browse_vitrine' });
+  const mapAnon278 = evaluateDelayedSignupAction({ isAuthenticated: false, action: 'filter_map' });
+  const calcAnon278 = evaluateDelayedSignupAction({ isAuthenticated: false, action: 'calculate_economy' });
+  const compareAnon278 = evaluateDelayedSignupAction({ isAuthenticated: false, action: 'compare_profiles' });
+  const slugAnon278 = evaluateDelayedSignupAction({ isAuthenticated: false, action: 'view_public_slug' });
+  const chatAnon278 = evaluateDelayedSignupAction({ isAuthenticated: false, action: 'start_secure_chat' });
+  const proposalAnon278 = evaluateDelayedSignupAction({ isAuthenticated: false, action: 'send_shift_proposal' });
+  const chatAuth278 = evaluateDelayedSignupAction({ isAuthenticated: true, action: 'start_secure_chat' });
+  const delayedSignupPass278 =
+    !browseAnon278.requiresAuth &&
+    !mapAnon278.requiresAuth &&
+    !calcAnon278.requiresAuth &&
+    !compareAnon278.requiresAuth &&
+    !slugAnon278.requiresAuth &&
+    chatAnon278.requiresAuth === true &&
+    proposalAnon278.requiresAuth === true &&
+    chatAuth278.requiresAuth === false;
+  push(
+    'QA-278',
+    'Implementador',
+    'Onda 4 / Delayed Sign-Up Estrito — Padrão Duolingo (Ponto 13)',
+    'Visitante não autenticado explora vitrine, mapa, calculadora, comparador e /p/:slug sem bloqueio; login exigido somente ao iniciar chat ou proposta',
+    'true',
+    String(delayedSignupPass278),
+    delayedSignupPass278
+  );
+
+  // Onda 4 (QA-279): Prova de Liquidez PJ Pré-Paywall (Ponto 19): números reais no polo + polos vizinhos, zero invenção e PJ R$ 100 Dia 1
+  const moemaProof279 = computePjPrePaywallLiquidityProof({
+    professionals: SEED_PROFESSIONALS,
+    areaId: 'sp-zs-moema',
+    areasCatalog: AREAS_CATALOG,
+  });
+  const zlEmptyProof279 = computePjPrePaywallLiquidityProof({
+    professionals: SEED_PROFESSIONALS.filter((p) => {
+      const areas = [p.areaPrincipalId, ...p.areasSecundariasIds];
+      return !areas.some((aid) => AREAS_CATALOG.find((a) => a.id === aid)?.zonaMacro === 'zona_leste');
+    }),
+    zona: 'zona_leste',
+    areasCatalog: AREAS_CATALOG,
+  });
+  const expectedMoemaVerified = SEED_PROFESSIONALS.filter(
+    (p) =>
+      p.publicado &&
+      !p.anonimizadoLgpd &&
+      !p.suspensoPreventivo &&
+      p.statusVerificacao === 'verificado' &&
+      (p.areaPrincipalId === 'sp-zs-moema' || p.areasSecundariasIds.includes('sp-zs-moema'))
+  ).length;
+  const pjLiquidityPass279 =
+    moemaProof279.primaryPoleVerified === expectedMoemaVerified &&
+    moemaProof279.primaryPoleVerified > 0 &&
+    moemaProof279.neighborPolesVerified > 0 &&
+    moemaProof279.pjMonthlyBrl === 100 &&
+    moemaProof279.pjHasTrial === false &&
+    moemaProof279.commissionBrl === 0 &&
+    moemaProof279.headline.includes(String(expectedMoemaVerified)) &&
+    zlEmptyProof279.primaryPoleTotal === 0 &&
+    zlEmptyProof279.primaryPoleVerified === 0 &&
+    zlEmptyProof279.neighborPolesVerified > 0 &&
+    zlEmptyProof279.headline.includes('0 profissionais');
+  push(
+    'QA-279',
+    'QA Crítico',
+    'Onda 4 / Prova de Liquidez PJ Pré-Paywall Real (Ponto 19)',
+    'computePjPrePaywallLiquidityProof calcula oferta real do polo e polos vizinhos, preserva R$ 100/mês Dia 1 e exibe 0 transparente sem inventar oferta',
+    'true',
+    String(pjLiquidityPass279),
+    pjLiquidityPass279
+  );
+
+  // Onda 4 (QA-280): Paridade carelinkApi.getPjLiquidityProof em sandbox
+  let sandboxApiProofOk280 = false;
+  const sandboxProofCall280 = carelinkApi.getPjLiquidityProof({
+    areaId: 'sp-zs-moema',
+    localProfiles: SEED_PROFESSIONALS,
+    areasCatalog: AREAS_CATALOG,
+  });
+  sandboxApiProofOk280 = typeof sandboxProofCall280?.then === 'function';
+  push(
+    'QA-280',
+    'Implementador',
+    'Onda 4 / Paridade API Frontend ↔ BFF (getPjLiquidityProof)',
+    'carelinkApi expõe getPjLiquidityProof assíncrono pronto para modos sandbox e Worker API',
+    'true',
+    String(sandboxApiProofOk280),
+    sandboxApiProofOk280
+  );
+
+  // Onda 4 (QA-281): Zero-Drift final SSoT verification (281 QA + 154 CloudOps = 435)
+  const baselineTotals281 = getBaselineVerificationTotals();
+  const zeroDriftPass281 =
+    BASELINE_QA_COUNT === results.length + 1 &&
+    baselineTotals281.qaTotal === 281 &&
+    baselineTotals281.serverTotal === 154 &&
+    baselineTotals281.combinedTotal === 435;
+  push(
+    'QA-281',
+    'QA Crítico',
+    'Onda 4 / Zero-Drift SSoT Final (435/435)',
+    'BASELINE_QA_COUNT e getBaselineVerificationTotals permanecem exatamente sincronizados em 281 QA + 154 CloudOps = 435',
+    'true',
+    String(zeroDriftPass281),
+    zeroDriftPass281
+  );
+
   return results;
 }
+

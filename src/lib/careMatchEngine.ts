@@ -1,17 +1,24 @@
 import { AREAS_CATALOG, SPECIALTIES_CATALOG } from '../data/seedData';
 import type {
+  AnchorClusterId,
   AreaOption,
   DirectoryModalityFilter,
+  DirectoryShiftFilter,
   MacroZoneId,
   ProfessionalCategory,
   PublicProfessionalCard,
   SpecialtyOption,
 } from '../types/carelink';
 import {
+  ANCHOR_CLUSTER_AREA_MAP,
   computeMetrics,
   getWeeklyShiftFlags,
   isProfessionalAvailable24h,
   isSpecialtyAllowedForCategory,
+  isValidAnchorClusterId,
+  matchesDirectoryShiftFilter,
+  matchesNormalizedDirectoryQuery,
+  normalizeDirectorySearchTerm,
   toPublicDirectoryCard,
 } from './carelinkRules';
 
@@ -1209,5 +1216,346 @@ export function evaluateCareMatch(params: {
     effectiveModality,
     effectiveUrgency,
     effectiveSpecialtiesIds,
+  };
+}
+
+// ============================================================================
+// ONDA 2 — 4 CLUSTERS ÂNCORA DE LIQUIDEZ, CORREDORES DE SAÚDE (A8) & MOTION
+// ============================================================================
+
+export { isValidAnchorClusterId };
+export type { AnchorClusterId };
+
+export interface AnchorClusterDefinition {
+  id: AnchorClusterId;
+  label: string;
+  shortLabel: string;
+  subtitle: string;
+  areaIds: readonly string[];
+  poleIds: readonly RadarPoleId[];
+  primaryPoleId: RadarPoleId;
+  neighborPoleIds: readonly RadarPoleId[];
+  center: GeoLatLng;
+  zoom: number;
+}
+
+export const ANCHOR_LIQUIDITY_CLUSTERS: readonly AnchorClusterDefinition[] = [
+  {
+    id: 'zona_sul_centro_sul',
+    label: 'Zona Sul / Centro-Sul',
+    shortLabel: 'Zona Sul',
+    subtitle: 'Moema · Vila Mariana · Saúde',
+    areaIds: ANCHOR_CLUSTER_AREA_MAP.zona_sul_centro_sul,
+    poleIds: ['zona_sul'],
+    primaryPoleId: 'zona_sul',
+    neighborPoleIds: ['centro', 'zona_oeste', 'sao_caetano'],
+    center: { lat: -23.602, lng: -46.648 },
+    zoom: 12,
+  },
+  {
+    id: 'centro_oeste',
+    label: 'Centro / Oeste',
+    shortLabel: 'Centro / Oeste',
+    subtitle: 'Higienópolis · Pinheiros · Perdizes',
+    areaIds: ANCHOR_CLUSTER_AREA_MAP.centro_oeste,
+    poleIds: ['centro', 'zona_oeste'],
+    primaryPoleId: 'zona_oeste',
+    neighborPoleIds: ['zona_sul', 'zona_norte', 'zona_leste'],
+    center: { lat: -23.552, lng: -46.678 },
+    zoom: 12,
+  },
+  {
+    id: 'grande_abc_ancora',
+    label: 'Grande ABC Âncora',
+    shortLabel: 'Grande ABC',
+    subtitle: 'São Caetano · Santo André',
+    areaIds: ANCHOR_CLUSTER_AREA_MAP.grande_abc_ancora,
+    poleIds: ['sao_caetano', 'santo_andre'],
+    primaryPoleId: 'sao_caetano',
+    neighborPoleIds: ['sao_bernardo', 'zona_sul', 'zona_leste'],
+    center: { lat: -23.642, lng: -46.548 },
+    zoom: 12,
+  },
+  {
+    id: 'zona_leste',
+    label: 'Zona Leste',
+    shortLabel: 'Zona Leste',
+    subtitle: 'Tatuapé e eixo radial',
+    areaIds: ANCHOR_CLUSTER_AREA_MAP.zona_leste,
+    poleIds: ['zona_leste'],
+    primaryPoleId: 'zona_leste',
+    neighborPoleIds: ['centro', 'sao_caetano', 'santo_andre', 'zona_norte'],
+    center: { lat: -23.541, lng: -46.576 },
+    zoom: 12,
+  },
+];
+
+export function getAnchorClusterDefinition(
+  clusterId: AnchorClusterId
+): AnchorClusterDefinition {
+  return (
+    ANCHOR_LIQUIDITY_CLUSTERS.find((c) => c.id === clusterId) ??
+    ANCHOR_LIQUIDITY_CLUSTERS[0]
+  );
+}
+
+export function matchesAnchorCluster(
+  pro: Pick<PublicProfessionalCard, 'areaPrincipalId' | 'areasSecundariasIds'>,
+  clusterId: AnchorClusterId,
+  includeNeighbors = false,
+  areasCatalog: AreaOption[] = AREAS_CATALOG
+): boolean {
+  const cluster = getAnchorClusterDefinition(clusterId);
+  const directAreas = new Set(cluster.areaIds);
+  const proAreas = [pro.areaPrincipalId, ...pro.areasSecundariasIds];
+  if (proAreas.some((aid) => directAreas.has(aid))) {
+    return true;
+  }
+  if (!includeNeighbors) return false;
+  const allowedPoles = new Set<RadarPoleId>([
+    ...cluster.poleIds,
+    ...cluster.neighborPoleIds,
+  ]);
+  return proAreas.some((aid) => {
+    const pole = resolveAreaToRadarPole(aid, areasCatalog);
+    return pole ? allowedPoles.has(pole) : false;
+  });
+}
+
+export interface AnchorClusterNeighborSuggestion {
+  poleId: RadarPoleId;
+  label: string;
+  count: number;
+}
+
+export interface AnchorClusterMetric {
+  cluster: AnchorClusterDefinition;
+  totalDisponiveis: number;
+  verificadosCount: number;
+  disponiveis24hCount: number;
+  hasZeroAvailability: boolean;
+  neighborExpandedCount: number;
+  neighborSuggestions: AnchorClusterNeighborSuggestion[];
+}
+
+export function computeAnchorClusterMetrics(params: {
+  professionals: ReadonlyArray<PublicProfessionalCard>;
+  categoria?: 'todas' | ProfessionalCategory;
+  especialidadeId?: string;
+  turno?: DirectoryShiftFilter;
+  busca?: string;
+  areasCatalog?: AreaOption[];
+  specialtiesCatalog?: SpecialtyOption[];
+}): AnchorClusterMetric[] {
+  const areasCatalog = params.areasCatalog ?? AREAS_CATALOG;
+  const specialtiesCatalog = params.specialtiesCatalog ?? SPECIALTIES_CATALOG;
+  const selectedSpecialty =
+    params.especialidadeId && params.especialidadeId !== 'todas'
+      ? specialtiesCatalog.find((s) => s.id === params.especialidadeId) ?? null
+      : null;
+  const normalizedQuery = normalizeDirectorySearchTerm(params.busca ?? '');
+
+  const eligiblePros = params.professionals.filter((pro) => {
+    if (!pro.publicado || pro.suspensoPreventivo || pro.anonimizadoLgpd) return false;
+    if (params.categoria && params.categoria !== 'todas' && pro.categoria !== params.categoria) {
+      return false;
+    }
+    if (selectedSpecialty) {
+      if (selectedSpecialty.exigeCoren && pro.categoria === 'cuidador') return false;
+      if (!pro.especialidadesIds.includes(selectedSpecialty.id)) return false;
+    }
+    if (params.turno && params.turno !== 'todos') {
+      const explicitShift =
+        Array.isArray(pro.turnosAtivos) &&
+        pro.turnosAtivos.length > 0 &&
+        (params.turno === 'diurno' ||
+          params.turno === 'noturno' ||
+          params.turno === 'fim_de_semana')
+          ? pro.turnosAtivos.includes(params.turno)
+          : false;
+      const textShift = matchesDirectoryShiftFilter(pro.disponibilidadeTexto, params.turno);
+      if (!explicitShift && !textShift) return false;
+    }
+    if (normalizedQuery) {
+      const proAreas = [pro.areaPrincipalId, ...pro.areasSecundariasIds];
+      const areaNames = proAreas
+        .map((aid) => areasCatalog.find((a) => a.id === aid)?.nome ?? '')
+        .join(' ');
+      const specNames = pro.especialidadesIds
+        .map((sid) => specialtiesCatalog.find((s) => s.id === sid)?.label ?? '')
+        .join(' ');
+      const rawHaystack = `${pro.nomePublico} ${areaNames} ${specNames} ${pro.disponibilidadeTexto} ${pro.bio}`;
+      if (!matchesNormalizedDirectoryQuery(rawHaystack, normalizedQuery)) return false;
+    }
+    return true;
+  });
+
+  const countByPole = new Map<RadarPoleId, number>();
+  for (const pole of RADAR_10_POLES) {
+    countByPole.set(pole.id, 0);
+  }
+  for (const pro of eligiblePros) {
+    const coveredPoles = new Set<RadarPoleId>();
+    for (const aid of [pro.areaPrincipalId, ...pro.areasSecundariasIds]) {
+      const p = resolveAreaToRadarPole(aid, areasCatalog);
+      if (p) coveredPoles.add(p);
+    }
+    for (const p of coveredPoles) {
+      countByPole.set(p, (countByPole.get(p) ?? 0) + 1);
+    }
+  }
+
+  return ANCHOR_LIQUIDITY_CLUSTERS.map((cluster) => {
+    const directMatches = eligiblePros.filter((pro) =>
+      matchesAnchorCluster(pro, cluster.id, false, areasCatalog)
+    );
+    const expandedMatches = eligiblePros.filter((pro) =>
+      matchesAnchorCluster(pro, cluster.id, true, areasCatalog)
+    );
+    const neighborSuggestions: AnchorClusterNeighborSuggestion[] = cluster.neighborPoleIds
+      .map((poleId) => ({
+        poleId,
+        label: getRadarPoleDefinition(poleId).label,
+        count: countByPole.get(poleId) ?? 0,
+      }))
+      .filter((item) => item.count > 0)
+      .sort((a, b) => b.count - a.count);
+
+    return {
+      cluster,
+      totalDisponiveis: directMatches.length,
+      verificadosCount: directMatches.filter((p) => p.statusVerificacao === 'verificado').length,
+      disponiveis24hCount: directMatches.filter((p) => isProfessionalAvailable24h(p)).length,
+      hasZeroAvailability: directMatches.length === 0,
+      neighborExpandedCount: expandedMatches.length,
+      neighborSuggestions,
+    };
+  });
+}
+
+export interface HealthArterialCorridor {
+  id: string;
+  label: string;
+  shortLabel: string;
+  connectedPoleIds: readonly RadarPoleId[];
+  points: readonly GeoLatLng[];
+}
+
+// Macro-regional public road/health reference corridors (<= 4 decimals, zero addresses/PII)
+export const HEALTH_ARTERIAL_CORRIDORS: readonly HealthArterialCorridor[] = [
+  {
+    id: 'eixo_paulista_23_maio',
+    label: 'Eixo Paulista · 23 de Maio',
+    shortLabel: 'Paulista / 23 de Maio',
+    connectedPoleIds: ['centro', 'zona_sul'],
+    points: [
+      { lat: -23.547, lng: -46.639 },
+      { lat: -23.561, lng: -46.656 },
+      { lat: -23.588, lng: -46.639 },
+      { lat: -23.606, lng: -46.663 },
+    ],
+  },
+  {
+    id: 'marginal_pinheiros',
+    label: 'Marginal Pinheiros',
+    shortLabel: 'Marg. Pinheiros',
+    connectedPoleIds: ['zona_oeste', 'zona_sul'],
+    points: [
+      { lat: -23.529, lng: -46.725 },
+      { lat: -23.558, lng: -46.701 },
+      { lat: -23.586, lng: -46.691 },
+      { lat: -23.621, lng: -46.701 },
+    ],
+  },
+  {
+    id: 'marginal_tiete_radial',
+    label: 'Marginal Tietê · Radial Leste',
+    shortLabel: 'Tietê / Radial',
+    connectedPoleIds: ['zona_norte', 'centro', 'zona_leste'],
+    points: [
+      { lat: -23.516, lng: -46.688 },
+      { lat: -23.521, lng: -46.625 },
+      { lat: -23.532, lng: -46.584 },
+      { lat: -23.541, lng: -46.555 },
+    ],
+  },
+  {
+    id: 'corredor_anchieta_abc',
+    label: 'Corredor Anchieta · Grande ABC',
+    shortLabel: 'Anchieta / ABC',
+    connectedPoleIds: ['zona_sul', 'sao_caetano', 'santo_andre', 'sao_bernardo'],
+    points: [
+      { lat: -23.605, lng: -46.615 },
+      { lat: -23.623, lng: -46.565 },
+      { lat: -23.664, lng: -46.533 },
+      { lat: -23.694, lng: -46.565 },
+    ],
+  },
+];
+
+export function validateHealthCorridorsA8(): {
+  ok: boolean;
+  corridorCount: number;
+  pointCount: number;
+  maxDecimalPrecision: number;
+} {
+  let maxDecimalPrecision = 0;
+  let pointCount = 0;
+  let inBounds = true;
+
+  for (const corridor of HEALTH_ARTERIAL_CORRIDORS) {
+    if (corridor.points.length < 2) {
+      inBounds = false;
+    }
+    for (const pt of corridor.points) {
+      pointCount += 1;
+      const latDec = (String(pt.lat).split('.')[1] ?? '').length;
+      const lngDec = (String(pt.lng).split('.')[1] ?? '').length;
+      maxDecimalPrecision = Math.max(maxDecimalPrecision, latDec, lngDec);
+      if (pt.lat < -24.1 || pt.lat > -23.2 || pt.lng < -47.2 || pt.lng > -46.2) {
+        inBounds = false;
+      }
+    }
+  }
+
+  return {
+    ok:
+      HEALTH_ARTERIAL_CORRIDORS.length >= 4 &&
+      inBounds &&
+      maxDecimalPrecision <= 4,
+    corridorCount: HEALTH_ARTERIAL_CORRIDORS.length,
+    pointCount,
+    maxDecimalPrecision,
+  };
+}
+
+export interface MapViewportState {
+  lat: number;
+  lng: number;
+  zoom: number;
+}
+
+export function shouldAnimateMapMotion(prefersReducedMotion: boolean): boolean {
+  return !prefersReducedMotion;
+}
+
+export function interpolateMapViewport(
+  from: MapViewportState,
+  to: MapViewportState,
+  progress: number,
+  prefersReducedMotion: boolean
+): MapViewportState {
+  if (prefersReducedMotion || progress >= 1) {
+    return { lat: to.lat, lng: to.lng, zoom: to.zoom };
+  }
+  if (progress <= 0 || !Number.isFinite(progress)) {
+    return { lat: from.lat, lng: from.lng, zoom: from.zoom };
+  }
+  const clamped = Math.max(0, Math.min(1, progress));
+  const eased = 1 - Math.pow(1 - clamped, 3);
+  return {
+    lat: from.lat + (to.lat - from.lat) * eased,
+    lng: from.lng + (to.lng - from.lng) * eased,
+    zoom: from.zoom + (to.zoom - from.zoom) * eased,
   };
 }

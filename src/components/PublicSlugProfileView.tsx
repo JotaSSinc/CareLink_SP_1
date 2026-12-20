@@ -212,6 +212,28 @@ export function PublicSlugProfileView({
             {model.publicCard.bio}
           </p>
 
+          {model.clinicalSkillBadges.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-semibold text-[#5e5e66]">
+                Habilidades confirmadas em avaliações verificadas
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                {model.clinicalSkillBadges.map((badge) => (
+                  <span
+                    key={badge.id}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#f6eefc] border border-[#d9b8f1] px-3 py-1 text-xs font-semibold text-[#4e0580]"
+                  >
+                    <Check className="w-3.5 h-3.5 text-[#820ad1] shrink-0" />
+                    <span>{badge.label}</span>
+                    <span className="font-mono text-[11px] text-[#6807aa] tabular-nums">
+                      {badge.count}×
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Primary CTA Above the Fold */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
             <button

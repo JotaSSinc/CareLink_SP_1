@@ -15,12 +15,14 @@ import type {
   StructuredShiftProposal,
   SubscriptionStatus,
   UserRole,
+  VerifiedClinicalSkillBadge,
 } from '../types/carelink';
 import {
   buildStructuredShiftProposal,
   canSubmitReviewOnConversation,
   CATEGORY_LABELS,
   computeTopPraiseTags,
+  computeVerifiedClinicalSkillBadges,
   recomputeBadgeAndRankScore,
   sanitizarMensagemChat,
   sanitizarSlugPerfil,
@@ -1094,6 +1096,7 @@ export interface PublicSlugPageModel {
   seloDestaque: boolean;
   plantoesConcluidosRede: number;
   topPraiseTags: { id: PraiseTagId; label: string; count: number }[];
+  clinicalSkillBadges: VerifiedClinicalSkillBadge[];
   avaliacoesPublicas: {
     id: string;
     autorNome: string;
@@ -1137,6 +1140,7 @@ export function buildPublicSlugPageModel(
 
   const activeReviews = publicCard.avaliacoes.filter((rev) => !rev.retirada);
   const topPraiseTags = computeTopPraiseTags(activeReviews, 3);
+  const clinicalSkillBadges = computeVerifiedClinicalSkillBadges(publicCard, 3);
 
   const avaliacoesPublicas = activeReviews.map((rev) => ({
     id: rev.id,
@@ -1173,6 +1177,7 @@ export function buildPublicSlugPageModel(
     seloDestaque: metrics.seloRecomendacao,
     plantoesConcluidosRede: Math.max(0, Math.floor(publicCard.plantoesConcluidosRede ?? 0)),
     topPraiseTags,
+    clinicalSkillBadges,
     avaliacoesPublicas,
     canonicalPath: `/p/${publicCard.slug}`,
   };

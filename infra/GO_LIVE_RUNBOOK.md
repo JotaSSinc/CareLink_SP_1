@@ -9,10 +9,11 @@
 - **Reset Demo:** `ALLOW_DEMO_RESET=false` e `VITE_ALLOW_DEMO_RESET=false` obrigatórios em produção (validado no workflow `.github/workflows/carelink-ci-cd.yml`).
 
 ## 2. Banco, Storage Privado, PITR & Backup (Edição 3 · CMF 3.1.0)
-- **Topologia alvo 100% Cloud:** Cloudflare Workers (`US$ 5/mês`, SSR `/p/:slug`, BFF `/api/*`, `/webhooks/*`, Cron `*/5 * * * *`) + Supabase Pro São Paulo (`US$ 25/mês`, PITR + Storage privado `evidencias`).
+- **Topologia alvo 100% Cloud:** Cloudflare Workers (`US$ 5/mês`, SSR `/p/:slug`, rotas hiperlocais `/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro`, `/enfermeiro/:bairro`, `GET /` para bots/`?ssr=1`, BFF `/api/*`, `/webhooks/*`, Cron `*/5 * * * *`) + Supabase Pro São Paulo (`US$ 25/mês`, PITR + Storage privado `evidencias`).
 - **Migrações versionadas (modo aditivo):**
   - `infra/supabase/migrations/0001_carelink_sp_init.sql` (base legado preservada)
   - `infra/supabase/migrations/0002_carelink_edicao3_unified.sql` (esquemas `api`, `public` e `app`, billing normalizado `assinatura → periodo → cobranca → pagamento → estorno`, `app.saida`, `app.evento_provedor`, `app.auditoria_operacao`, `SET search_path = ''`)
+  - `infra/supabase/migrations/0003_fatias_35_36_37.sql` (tabelas `app.suporte_tickets`, `app.avaliacoes_bilaterais` com trava duplo-cego + `api.v_avaliacoes_bilaterais`, `app.diario_plantao`, `app.creditos_indicacao` restrito a `service_role`, e coluna `pausa_ate timestamptz null` em `public.perfil_profissional`)
 - **Provas obrigatórias CMF 3.1.0:**
   - `infra/scripts/guard-destino.sh` (bloqueia execução fora de local/DEV com exit code `2`)
   - `infra/supabase/checks/tabela_aberta.sql` (deve retornar `0` linhas: sem tabela aberta, sem `SECURITY DEFINER` em `public`, sem view `api` sem `security_invoker=true`)
@@ -26,7 +27,7 @@
 
 ## 3. Ordem Exata de Cutover
 1. **Guardião de ambiente:** Validar destino com `bash infra/scripts/guard-destino.sh`.
-2. **Banco:** Aplicar `0002_carelink_edicao3_unified.sql` em staging/prod (`psql -v ON_ERROR_STOP=1`), rodar `infra/supabase/checks/tabela_aberta.sql` (`8` invariantes retornando `0` violações) e `supabase test db` (`pgTAP` 45/45), além do portão CI (`QA 254/254` e `Cloud Ops 137/137` = `391/391`).
+2. **Banco:** Aplicar `0002_carelink_edicao3_unified.sql` e `0003_fatias_35_36_37.sql` em staging/prod (`psql -v ON_ERROR_STOP=1`), rodar `infra/supabase/checks/tabela_aberta.sql` (`8` invariantes retornando `0` violações) e `supabase test db` (`pgTAP` 45/45), além do portão CI (`QA 264/264` e `Cloud Ops 147/147` = `411/411`).
 3. **Secrets:** Injetar variáveis server-side de `.env.example` nos Secrets do Cloudflare Worker (`SUPABASE_SERVICE_ROLE_KEY`, `PAYMENT_WEBHOOK_HMAC_SECRET`, `WHATSAPP_APP_SECRET`, `OUTBOX_CRON_SECRET`, `LGPD_HASH_SALT`, `NFSE_PROVIDER_API_KEY`, `TURNSTILE_SECRET_KEY`).
 4. **Deploy da aplicação:** Publicar com `NODE_ENV=production`, `ALLOW_DEMO_RESET=false` e `VITE_ALLOW_DEMO_RESET=false`.
 5. **Webhooks externos:**

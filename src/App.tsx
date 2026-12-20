@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Compass,
+  HelpCircle,
   MessageSquare,
   ShieldCheck,
   UserRound,
@@ -21,6 +22,7 @@ import { PublicSlugProfileView } from './components/PublicSlugProfileView';
 import { SupportHelpSheet } from './components/SupportHelpSheet';
 import { WelcomeGateView } from './components/WelcomeGateView';
 import {
+  isExecutiveHubRoute,
   loadEntryMode,
   resolvePersonaFeedConfig,
   saveEntryMode,
@@ -49,6 +51,9 @@ const TechPersonasPanel = lazy(() =>
 const DocsPortalView = lazy(() =>
   import('./components/DocsPortalView').then((m) => ({ default: m.DocsPortalView }))
 );
+const ExecutiveHubView = lazy(() =>
+  import('./components/ExecutiveHubView').then((m) => ({ default: m.ExecutiveHubView }))
+);
 import {
   AREAS_CATALOG,
   SEED_CONVERSATIONS,
@@ -68,6 +73,7 @@ import {
   computeProactiveEngagementAlerts,
   createDefaultReferralState,
   DEFAULT_EXPLAINER_VIDEO_URL,
+  evaluateDelayedSignupAction,
   evaluatePjReferralBenefits,
   isSpecialtyAllowedForCategory,
   normalizeUnicodeForSecurity,
@@ -251,6 +257,11 @@ function isDocsUrl(): boolean {
   );
 }
 
+function isExecutiveHubUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  return isExecutiveHubRoute(window.location.pathname, window.location.search);
+}
+
 export default function App() {
   const initial = useMemo(() => loadInitialState(), []);
   const [publicSlugView, setPublicSlugView] = useState<string | null>(() => {
@@ -263,6 +274,7 @@ export default function App() {
   });
   const [showNurseLanding, setShowNurseLanding] = useState<boolean>(() => isNurseLandingUrl());
   const [showDocsPortal, setShowDocsPortal] = useState<boolean>(() => isDocsUrl());
+  const [showExecutiveHub, setShowExecutiveHub] = useState<boolean>(() => isExecutiveHubUrl());
   const [adminMode, setAdminMode] = useState<boolean>(() => isAdminUrl());
   const [activeTab, setActiveTab] = useState<AppTab>(() => (isAdminUrl() ? 'operacao' : 'explorar'));
   const [techSection, setTechSection] = useState<'operacao' | 'simulador' | 'personas'>('operacao');
@@ -281,6 +293,7 @@ export default function App() {
       );
       setShowNurseLanding(isNurseLandingUrl());
       setShowDocsPortal(isDocsUrl());
+      setShowExecutiveHub(isExecutiveHubUrl());
       const nextAdmin = isAdminUrl();
       setAdminMode(nextAdmin);
       if (nextAdmin) {
@@ -344,6 +357,17 @@ export default function App() {
     return new URLSearchParams(window.location.search).get('video') === '1';
   });
   const [supportSheetOpen, setSupportSheetOpen] = useState<boolean>(false);
+  const [healthChatConsentAcceptedAtIso, setHealthChatConsentAcceptedAtIso] = useState<
+    string | null
+  >(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const saved = window.localStorage.getItem('carelink_sp_health_consent_v1');
+      return saved && saved.trim().length > 0 ? saved.trim() : null;
+    } catch {
+      return null;
+    }
+  });
 
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
@@ -362,9 +386,24 @@ export default function App() {
     initial.conversations[0]?.id || null
   );
   const [checkoutTarget, setCheckoutTarget] = useState<CheckoutTarget | null>(null);
-  const [pjFiscalContext, setPjFiscalContext] = useState<{ nome: string; cnpjRaw?: string } | null>(
-    null
-  );
+  const [pjFiscalContext, setPjFiscalContext] = useState<{
+    nome?: string;
+    cnpjRaw?: string;
+    areaId?: string;
+  } | null>(null);
+  const [pendingAuthAction, setPendingAuthAction] = useState<
+    | { type: 'start_chat'; profile: PublicProfessionalCard }
+    | {
+        type: 'quick_invite';
+        params: {
+          profile: PublicProfessionalCard;
+          areaId: string;
+          shift: QuickShiftSlot;
+          specialtyId: string;
+        };
+      }
+    | null
+  >(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const [entryMode, setEntryMode] = useState<CareLinkEntryMode | null>(() => loadEntryMode());
@@ -595,6 +634,7 @@ export default function App() {
     setPublicSlugView(null);
     setShowNurseLanding(false);
     setShowDocsPortal(false);
+    setShowExecutiveHub(false);
     setAdminMode(false);
     setSelectedProfileId(null);
     setHasChosenInSession(false);
@@ -609,9 +649,16 @@ export default function App() {
     [entryMode, actor.role]
   );
 
-  const handleStartChat = (profile: PublicProfessionalCard) => {
-    if (!actor.sessaoAutenticada) {
-      showToast('Sessão encerrada. Entre novamente em Meu Perfil para iniciar conversas.');
+  const handleStartChat = (
+    profile: PublicProfessionalCard,
+    overrideRole?: 'family_pf' | 'company_pj'
+  ) => {
+    const authDecision = evaluateDelayedSignupAction({
+      isAuthenticated: Boolean(overrideRole || actor.sessaoAutenticada),
+      action: 'start_secure_chat',
+    });
+    if (authDecision.requiresAuth) {
+      setPendingAuthAction({ type: 'start_chat', profile });
       return;
     }
     if (!profile.publicado || profile.anonimizadoLgpd || profile.suspensoPreventivo) {
@@ -619,12 +666,13 @@ export default function App() {
       return;
     }
 
-    const effectiveRole = actor.role === 'professional' ? 'company_pj' : actor.role;
+    const effectiveRole =
+      overrideRole ?? (actor.role === 'professional' ? 'company_pj' : actor.role);
     const effectiveContratanteId = effectiveRole === 'family_pf' ? 'pf-demo' : 'pj-demo';
     const effectiveContratanteNome =
       effectiveRole === 'family_pf' ? 'Família Oliveira (PF)' : 'ILPI Vila Nova (PJ)';
 
-    if (actor.role === 'professional') {
+    if (!overrideRole && actor.role === 'professional') {
       handleSwitchActor('company_pj');
     }
 
@@ -661,15 +709,22 @@ export default function App() {
     showToast(`Conversa segura aberta com ${profile.nomePublico}.`);
   };
 
-  const handleQuickShiftInvite = (params: {
-    profile: PublicProfessionalCard;
-    areaId: string;
-    shift: QuickShiftSlot;
-    specialtyId: string;
-  }) => {
+  const handleQuickShiftInvite = (
+    params: {
+      profile: PublicProfessionalCard;
+      areaId: string;
+      shift: QuickShiftSlot;
+      specialtyId: string;
+    },
+    overrideRole?: 'family_pf' | 'company_pj'
+  ) => {
     const { profile, areaId, shift, specialtyId } = params;
-    if (!actor.sessaoAutenticada) {
-      showToast('Sessão encerrada. Entre novamente em Meu Perfil para enviar convites.');
+    const authDecision = evaluateDelayedSignupAction({
+      isAuthenticated: Boolean(overrideRole || actor.sessaoAutenticada),
+      action: 'send_shift_proposal',
+    });
+    if (authDecision.requiresAuth) {
+      setPendingAuthAction({ type: 'quick_invite', params });
       return;
     }
     if (!profile.publicado || profile.anonimizadoLgpd || profile.suspensoPreventivo) {
@@ -687,12 +742,13 @@ export default function App() {
       return;
     }
 
-    const effectiveRole = actor.role === 'professional' ? 'company_pj' : actor.role;
+    const effectiveRole =
+      overrideRole ?? (actor.role === 'professional' ? 'company_pj' : actor.role);
     const effectiveContratanteId = effectiveRole === 'family_pf' ? 'pf-demo' : 'pj-demo';
     const effectiveContratanteNome =
       effectiveRole === 'family_pf' ? 'Família Oliveira (PF)' : 'ILPI Vila Nova (PJ)';
 
-    if (actor.role === 'professional') {
+    if (!overrideRole && actor.role === 'professional') {
       handleSwitchActor('company_pj');
     }
 
@@ -1511,6 +1567,60 @@ export default function App() {
       `Portabilidade JSON gerada para /p/${pro.slug} (sem segredos).`
     );
     showToast('Arquivo JSON LGPD exportado.');
+  };
+
+  const handleAcceptHealthChatConsent = () => {
+    const nowIso = new Date().toISOString();
+    setHealthChatConsentAcceptedAtIso(nowIso);
+    try {
+      window.localStorage.setItem('carelink_sp_health_consent_v1', nowIso);
+    } catch {
+      // Storage unavailable in private mode
+    }
+    const targetOwnerId =
+      actor.role === 'professional' ? actor.linkedProfessionalId || actor.id : actor.id;
+    void carelinkApi
+      .requestLgpdPrivacy({
+        action: 'registrar_consentimento_saude',
+        targetProfileId: targetOwnerId,
+        consentScope: 'chat_saude',
+      })
+      .then((remote) => {
+        if (!remote.ok) showToast(remote.userMessage);
+      });
+    appendConsentLog(
+      'consentimento_saude_chat',
+      actor.nome,
+      'Consentimento específico LGPD Art. 11 confirmado para minimização de dados de saúde nas conversas.'
+    );
+    showToast('Consentimento de privacidade de dados de saúde registrado.');
+  };
+
+  const handleRevokeHealthConsent = (targetProfileId?: string) => {
+    setHealthChatConsentAcceptedAtIso(null);
+    try {
+      window.localStorage.removeItem('carelink_sp_health_consent_v1');
+    } catch {
+      // Storage unavailable in private mode
+    }
+    const resolvedOwnerId =
+      targetProfileId ||
+      (actor.role === 'professional' ? actor.linkedProfessionalId || actor.id : actor.id);
+    void carelinkApi
+      .requestLgpdPrivacy({
+        action: 'revogar_consentimento',
+        targetProfileId: resolvedOwnerId,
+        consentScope: 'chat_saude',
+      })
+      .then((remote) => {
+        if (!remote.ok) showToast(remote.userMessage);
+      });
+    appendConsentLog(
+      'revogacao_consentimento_lgpd',
+      actor.nome,
+      'Revogação do consentimento específico LGPD Art. 11 registrada pelo titular.'
+    );
+    showToast('Consentimento de dados de saúde revogado.');
   };
 
   const handleCancelSubscription = (proId: string) => {
@@ -2538,16 +2648,17 @@ export default function App() {
     showToast(`${res.purgedIds.length} anexo(s) descartado(s) pela política LGPD de retenção.`);
   };
 
-  const openCheckoutPj = (pjContext?: { nome: string; cnpjRaw?: string }) => {
-    const resolved = pjContext ?? pjFiscalContext;
+  const openCheckoutPj = (pjContext?: { nome?: string; cnpjRaw?: string; areaId?: string }) => {
+    const resolved = pjContext ? { ...pjFiscalContext, ...pjContext } : pjFiscalContext;
     if (pjContext) {
-      setPjFiscalContext(pjContext);
+      setPjFiscalContext(resolved);
     }
     setCheckoutTarget({
       tipo: 'company_pj',
       nome: resolved?.nome?.trim() || actor.nome,
       valorMensal: 100,
       tomadorDocRaw: resolved?.cnpjRaw,
+      areaId: resolved?.areaId,
     });
   };
 
@@ -2632,9 +2743,32 @@ export default function App() {
     handleNavClick('perfil');
   };
 
+  const openExecutiveHub = () => {
+    setAdminMode(false);
+    setShowNurseLanding(false);
+    setShowDocsPortal(false);
+    setPublicSlugView(null);
+    setShowExecutiveHub(true);
+    if (typeof window !== 'undefined' && !isExecutiveHubUrl()) {
+      window.history.pushState(null, '', '/ceo');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const exitExecutiveHub = () => {
+    setShowExecutiveHub(false);
+    setHasChosenInSession(true);
+    if (typeof window !== 'undefined' && isExecutiveHubUrl()) {
+      window.history.pushState(null, '', '/');
+    }
+    setActiveTab('explorar');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const openDocsPortal = () => {
     setAdminMode(false);
     setShowNurseLanding(false);
+    setShowExecutiveHub(false);
     setShowDocsPortal(true);
     if (typeof window !== 'undefined' && !isDocsUrl()) {
       window.history.pushState(null, '', '/docs');
@@ -2655,6 +2789,7 @@ export default function App() {
     setAdminMode(true);
     setShowNurseLanding(false);
     setShowDocsPortal(false);
+    setShowExecutiveHub(false);
     setTechSection(tab);
     setActiveTab(tab === 'simulador' ? 'simulador' : 'operacao');
     if (typeof window !== 'undefined' && !isAdminUrl()) {
@@ -2680,6 +2815,7 @@ export default function App() {
       window.history.pushState(null, '', '/sou-enfermeiro');
     }
     setShowDocsPortal(false);
+    setShowExecutiveHub(false);
     setShowNurseLanding(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -2690,6 +2826,7 @@ export default function App() {
     }
     setShowNurseLanding(false);
     setShowDocsPortal(false);
+    setShowExecutiveHub(false);
     setActiveTab(targetTab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -2698,6 +2835,7 @@ export default function App() {
     setSelectedProfileId(null);
     setShowNurseLanding(false);
     setShowDocsPortal(false);
+    setShowExecutiveHub(false);
     setAdminMode(false);
     const urlInfo = getPublicProfileUrl(slug);
     setPublicSlugView(urlInfo.slug);
@@ -2724,6 +2862,7 @@ export default function App() {
     setPublicSlugView(null);
     setShowNurseLanding(false);
     setShowDocsPortal(false);
+    setShowExecutiveHub(false);
     if (tab === 'operacao' || tab === 'simulador') {
       setAdminMode(true);
     }
@@ -2782,6 +2921,25 @@ export default function App() {
     );
   }
 
+  if (showExecutiveHub) {
+    const activePublicCount = publicDirectoryCards.filter(
+      (p) => p.publicado && !p.suspensoPreventivo && !p.anonimizadoLgpd
+    ).length;
+    const openReportsCount = reports.filter((r) => r.status === 'aberta').length;
+    return (
+      <Suspense fallback={routeFallback}>
+        <ExecutiveHubView
+          onBackToApp={exitExecutiveHub}
+          onOpenAdminOperations={() => openAdminTool('operacao')}
+          onOpenFinancialSimulator={() => openAdminTool('simulador')}
+          onOpenDocsPortal={openDocsPortal}
+          activeProfessionalsCount={activePublicCount}
+          openReportsCount={openReportsCount}
+        />
+      </Suspense>
+    );
+  }
+
   if (showDocsPortal) {
     return (
       <Suspense fallback={routeFallback}>
@@ -2792,6 +2950,7 @@ export default function App() {
 
   const showWelcomeGate =
     !publicSlugView &&
+    !showExecutiveHub &&
     !showDocsPortal &&
     !showNurseLanding &&
     !isTechConsoleActive &&
@@ -2810,6 +2969,7 @@ export default function App() {
         <WelcomeGateView
           onSelectMode={handleSelectEntryMode}
           onOpenHowItWorks={() => setVideoModalOpen(true)}
+          onOpenExecutiveHub={openExecutiveHub}
         />
         <ExplainerVideoModal
           open={videoModalOpen}
@@ -2887,6 +3047,13 @@ export default function App() {
                   {item.label}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={openExecutiveHub}
+                className="px-3.5 py-2 min-h-[44px] rounded-full bg-white border border-black/[0.08] text-[#3a3a40] text-xs font-semibold hover:border-[#820ad1] hover:text-[#820ad1] whitespace-nowrap cursor-pointer"
+              >
+                Hub /ceo
+              </button>
               <button
                 type="button"
                 onClick={exitAdminMode}
@@ -3025,6 +3192,15 @@ export default function App() {
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSupportSheetOpen(true)}
+              aria-label="Abrir ajuda e suporte contextual"
+              className="min-w-[44px] min-h-[44px] px-2.5 sm:px-3.5 rounded-full bg-white border border-black/[0.08] text-[#3a3a40] hover:border-[#820ad1] hover:text-[#820ad1] inline-flex items-center justify-center gap-1.5 text-xs font-semibold active:scale-[0.98] carelink-spring whitespace-nowrap cursor-pointer"
+            >
+              <HelpCircle className="w-4 h-4 text-[#820ad1] shrink-0" />
+              <span className="hidden sm:inline">Ajuda</span>
+            </button>
             <InAppAlertsBell
               alerts={inAppAlerts}
               onNavigateTab={(tab) => handleNavClick(tab)}
@@ -3109,7 +3285,9 @@ export default function App() {
               setSelectedConversationId(convId);
               handleNavClick('conversas');
             }}
-            onOpenCheckoutPj={() => openCheckoutPj()}
+            onOpenCheckoutPj={(selectedAreaId) =>
+              openCheckoutPj(selectedAreaId ? { areaId: selectedAreaId } : undefined)
+            }
           />
         )}
         <Suspense fallback={routeFallback}>
@@ -3144,6 +3322,8 @@ export default function App() {
               onStartBackupChat={handleStartChat}
               onConfirmShiftCompleted={handleConfirmShiftCompleted}
               onUpdateAgreementStatus={handleUpdateAgreementStatus}
+              healthChatConsentAcceptedAtIso={healthChatConsentAcceptedAtIso}
+              onAcceptHealthChatConsent={handleAcceptHealthChatConsent}
             />
           )}
           {activeTab === 'perfil' && (
@@ -3180,6 +3360,8 @@ export default function App() {
               engagementAlerts={engagementAlerts}
               onOpenPublicPage={openPublicSlugPage}
               pfChatsUsed24h={pfChatsUsed24h}
+              healthChatConsentAcceptedAtIso={healthChatConsentAcceptedAtIso}
+              onRevokeHealthConsent={handleRevokeHealthConsent}
             />
           )}
         </Suspense>
@@ -3231,8 +3413,15 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={openExecutiveHub}
+              className="min-h-[44px] px-1 inline-flex items-center text-[11px] text-[#73737c] hover:text-[#0d0d12] hover:underline cursor-pointer whitespace-nowrap"
+            >
+              Hub Executivo (/ceo)
+            </button>
+            <button
+              type="button"
               onClick={() => openAdminTool('operacao')}
-              className="text-[11px] text-[#73737c] hover:text-[#0d0d12] hover:underline cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] px-1 inline-flex items-center text-[11px] text-[#73737c] hover:text-[#0d0d12] hover:underline cursor-pointer whitespace-nowrap"
             >
               Ambiente Técnico · QA &amp; Simulação
             </button>
@@ -3310,9 +3499,111 @@ export default function App() {
       <CheckoutModal
         target={checkoutTarget}
         checkoutEnabled={featureFlags.checkoutEnabled}
+        professionals={publicDirectoryCards}
         onClose={() => setCheckoutTarget(null)}
         onComplete={handleCompleteCheckout}
       />
+
+      {/* Delayed Sign-Up Sheet (Duolingo Pattern: auth requested ONLY on secure chat / proposal) */}
+      {pendingAuthAction && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] sm:p-4"
+          onClick={() => setPendingAuthAction(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Entrar para iniciar conversa segura"
+        >
+          <div
+            className="carelink-sheet-enter w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-[28px] max-h-[90dvh] overflow-y-auto p-6 space-y-4 shadow-2xl pb-safe"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#820ad1]">
+                Acesso rápido · Privacidade garantida
+              </p>
+              <h2 className="font-display text-xl font-extrabold text-[#0d0d12] tracking-[-0.02em]">
+                Entre em 1 toque para conversar com{' '}
+                {pendingAuthAction.type === 'start_chat'
+                  ? pendingAuthAction.profile.nomePublico
+                  : pendingAuthAction.params.profile.nomePublico}
+              </h2>
+              <p className="text-xs text-[#5e5e66] leading-relaxed">
+                Você pode navegar, filtrar no mapa, comparar perfis e simular economia sem cadastro. Pedimos sua entrada apenas agora para proteger o histórico de mensagens e contatos.
+              </p>
+            </div>
+
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const action = pendingAuthAction;
+                  setPendingAuthAction(null);
+                  setActor((prev) => ({
+                    ...prev,
+                    id: 'pf-demo',
+                    nome: 'Família Oliveira (PF)',
+                    role: 'family_pf',
+                    sessaoAutenticada: true,
+                    pjAssinaturaAtiva: false,
+                    pjAssinaturaStatus: 'expirado',
+                  }));
+                  if (action.type === 'start_chat') {
+                    handleStartChat(action.profile, 'family_pf');
+                  } else {
+                    handleQuickShiftInvite(action.params, 'family_pf');
+                  }
+                }}
+                className="w-full min-h-[48px] px-5 py-3 rounded-full bg-[#820ad1] text-white text-sm font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer"
+              >
+                Continuar como Família · Grátis (5 conversas/24h)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const action = pendingAuthAction;
+                  setPendingAuthAction(null);
+                  setActor((prev) => ({
+                    ...prev,
+                    id: 'pj-demo',
+                    nome: 'ILPI Vila Nova (PJ)',
+                    role: 'company_pj',
+                    sessaoAutenticada: true,
+                  }));
+                  if (action.type === 'start_chat') {
+                    handleStartChat(action.profile, 'company_pj');
+                  } else {
+                    handleQuickShiftInvite(action.params, 'company_pj');
+                  }
+                }}
+                className="w-full min-h-[48px] px-5 py-3 rounded-full bg-[#0d0d12] text-white text-sm font-semibold hover:bg-[#27272e] active:scale-[0.98] carelink-spring cursor-pointer"
+              >
+                Entrar como Clínica / ILPI (PJ · R$ 100/mês)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingAuthAction(null);
+                  setProfileAccountKind('professional');
+                  handleNavClick('perfil');
+                }}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-full bg-[#f7f7f9] text-[#0d0d12] text-xs font-semibold hover:bg-[#ececf2] cursor-pointer"
+              >
+                Sou profissional de saúde · Criar perfil (60 dias grátis)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPendingAuthAction(null)}
+                className="w-full min-h-[44px] px-4 py-2 text-xs font-medium text-[#5e5e66] hover:text-[#0d0d12] cursor-pointer"
+              >
+                Continuar explorando sem entrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ExplainerVideoModal
         open={videoModalOpen}
@@ -3327,15 +3618,22 @@ export default function App() {
       <SupportHelpSheet
         open={supportSheetOpen}
         onClose={() => setSupportSheetOpen(false)}
+        actorId={actor.id}
         actorRole={actor.role}
         actorNome={actor.nome}
         regiaoLabel={(() => {
-          if (!actor.linkedProfessionalId) return 'São Paulo e Grande ABC';
-          const linked = professionals.find((p) => p.id === actor.linkedProfessionalId);
-          return (
-            AREAS_CATALOG.find((a) => a.id === linked?.areaPrincipalId)?.nome ||
-            'São Paulo e Grande ABC'
-          );
+          if (selectedPublicProfile) {
+            return (
+              AREAS_CATALOG.find((a) => a.id === selectedPublicProfile.areaPrincipalId)?.nome ||
+              'São Paulo e Grande ABC'
+            );
+          }
+          if (actor.linkedProfessionalId) {
+            const linked = professionals.find((p) => p.id === actor.linkedProfessionalId);
+            const areaName = AREAS_CATALOG.find((a) => a.id === linked?.areaPrincipalId)?.nome;
+            if (areaName) return areaName;
+          }
+          return 'São Paulo e Grande ABC';
         })()}
         contextoTela={
           activeTab === 'conversas'

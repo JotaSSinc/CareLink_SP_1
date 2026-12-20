@@ -22,8 +22,10 @@ import {
   canSubmitReviewOnConversation,
   CATEGORY_LABELS,
   checkChatRateLimit,
+  detectChatAdvancePaymentFraudWarning,
   evaluateAcceptedProposalReviewShortcut,
   getChatNextActionSuggestion,
+  LGPD_HEALTH_DATA_NOTICE,
   MAX_PRAISE_TAGS,
   PRO_TO_HIRER_PRAISE_TAGS,
   REPORT_REASONS,
@@ -101,6 +103,8 @@ interface ChatViewProps {
   onStartBackupChat?: (profile: PublicProfessionalCard) => void;
   onConfirmShiftCompleted?: (conversaId: string) => void;
   onUpdateAgreementStatus?: (conversaId: string, status: ShiftAgreementStatus) => void;
+  healthChatConsentAcceptedAtIso?: string | null;
+  onAcceptHealthChatConsent?: () => void;
 }
 
 const SYNTHETIC_BLUR_PREVIEW = [
@@ -147,8 +151,11 @@ export function ChatView({
   onStartBackupChat,
   onConfirmShiftCompleted,
   onUpdateAgreementStatus,
+  healthChatConsentAcceptedAtIso = null,
+  onAcceptHealthChatConsent,
 }: ChatViewProps) {
   const [draft, setDraft] = useState('');
+  const [localHealthConsent, setLocalHealthConsent] = useState(false);
   const [draftRestoredNotice, setDraftRestoredNotice] = useState(false);
   const [optimisticSending, setOptimisticSending] = useState(false);
   const [convSearch, setConvSearch] = useState('');
@@ -270,12 +277,28 @@ export function ChatView({
 
   const rateStatus = checkChatRateLimit(rateLimitTimestamps, Date.now(), 30);
 
+  const isHealthConsentAccepted = Boolean(healthChatConsentAcceptedAtIso) || localHealthConsent;
+
+  const handleConfirmHealthConsent = () => {
+    setLocalHealthConsent(true);
+    setErrorMsg(null);
+    onAcceptHealthChatConsent?.();
+  };
+
   // Live anti-contact guard feedback before the user submits
   const liveSanitizeWarning = useMemo(() => {
     const trimmed = draft.trim();
     if (trimmed.length < 4) return null;
     const check = sanitizarMensagemChat(trimmed);
     return check.ok ? null : check.motivo || 'Evite compartilhar telefone, link, Pix ou e-mail no chat.';
+  }, [draft]);
+
+  // Live preventive anti-fraud warning (non-blocking — never stops legitimate rate proposals)
+  const liveFraudWarning = useMemo(() => {
+    const trimmed = draft.trim();
+    if (trimmed.length < 6) return null;
+    const result = detectChatAdvancePaymentFraudWarning(trimmed);
+    return result.flagged ? result : null;
   }, [draft]);
 
   // Restore persisted draft whenever active conversation switches (3G/4G resilience)
@@ -309,6 +332,13 @@ export function ChatView({
     const currentRate = checkChatRateLimit(rateLimitTimestamps, Date.now(), 30);
     if (!currentRate.allowed) {
       setErrorMsg('Limite de 30 mensagens por minuto atingido. Aguarde alguns segundos.');
+      return;
+    }
+
+    if (!isHealthConsentAccepted) {
+      setErrorMsg(
+        'Confirme o aviso de proteção de dados de saúde acima antes de enviar sua primeira mensagem.'
+      );
       return;
     }
 
@@ -1073,6 +1103,26 @@ export function ChatView({
                               })() : (
                                 <p className="text-sm leading-relaxed">{msg.texto}</p>
                               )}
+                              {(() => {
+                                const msgFraud = detectChatAdvancePaymentFraudWarning(msg.texto);
+                                if (!msgFraud.flagged) return null;
+                                return (
+                                  <div
+                                    role="status"
+                                    className={`mt-1.5 rounded-xl px-2.5 py-2 text-[11px] leading-snug flex items-start gap-1.5 ${
+                                      isMine
+                                        ? 'bg-amber-400/20 text-amber-50 border border-amber-200/40'
+                                        : 'bg-amber-50 text-amber-950 border border-amber-300'
+                                    }`}
+                                  >
+                                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
+                                    <span>
+                                      <strong>{msgFraud.warningTitle}:</strong>{' '}
+                                      {msgFraud.warningMessage}
+                                    </span>
+                                  </div>
+                                );
+                              })()}
                             </div>
                           </div>
                         );
@@ -1082,6 +1132,44 @@ export function ChatView({
                   </div>
 
                   <div className="p-4 border-t border-black/[0.05] bg-white space-y-3">
+                    {!isHealthConsentAccepted ? (
+                      <div
+                        role="region"
+                        aria-label="Aviso de proteção de dados de saúde"
+                        className="rounded-2xl border border-[#d9b8f1] bg-[#f6eefc]/85 p-3.5 space-y-2.5 text-xs text-[#27272e]"
+                      >
+                        <div className="flex items-start gap-2">
+                          <ShieldCheck className="w-4 h-4 text-[#820ad1] shrink-0 mt-0.5" />
+                          <div className="space-y-1">
+                            <p className="font-bold text-[#350458]">
+                              {LGPD_HEALTH_DATA_NOTICE.chatArt11BannerTitle}
+                            </p>
+                            <p className="text-[11px] leading-relaxed text-[#3a3a40]">
+                              {LGPD_HEALTH_DATA_NOTICE.chatArt11BannerBody}
+                            </p>
+                          </div>
+                        </div>
+                        <label className="min-h-[44px] flex items-center gap-2.5 rounded-xl bg-white border border-[#d9b8f1] px-3 py-2 text-[11px] font-medium text-[#0d0d12] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={isHealthConsentAccepted}
+                            onChange={(e) => {
+                              if (e.target.checked) handleConfirmHealthConsent();
+                            }}
+                            className="w-4 h-4 accent-[#820ad1] shrink-0"
+                          />
+                          <span>{LGPD_HEALTH_DATA_NOTICE.chatArt11ConsentLabel}</span>
+                        </label>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-[11px] text-[#5e5e66] px-1">
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#820ad1] shrink-0" />
+                        <span>
+                          Proteção de dados de saúde ativa: não envie laudos nominais, prontuários ou CID.
+                        </span>
+                      </div>
+                    )}
+
                     {errorMsg && (
                       <div
                         role="alert"
@@ -1102,6 +1190,22 @@ export function ChatView({
                         <span>
                           <strong>Proteção de privacidade ativa:</strong> {liveSanitizeWarning}
                         </span>
+                      </div>
+                    )}
+
+                    {!errorMsg && !liveSanitizeWarning && liveFraudWarning?.flagged && (
+                      <div
+                        role="status"
+                        aria-live="polite"
+                        className="flex items-start gap-2.5 text-xs bg-amber-50 border border-amber-300 text-amber-950 rounded-2xl px-3.5 py-2.5"
+                      >
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                        <div className="space-y-0.5">
+                          <p className="font-bold text-amber-950">{liveFraudWarning.warningTitle}</p>
+                          <p className="text-[11px] leading-snug text-amber-900">
+                            {liveFraudWarning.warningMessage}
+                          </p>
+                        </div>
                       </div>
                     )}
 

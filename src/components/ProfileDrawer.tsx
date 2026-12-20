@@ -21,6 +21,7 @@ import {
   CATEGORY_LABELS,
   computeMetrics,
   computeTopPraiseTags,
+  computeVerifiedClinicalSkillBadges,
   isNewlyVerifiedBoostEligible,
   isProfessionalAvailable24h,
   PRAISE_TAGS_CATALOG,
@@ -98,6 +99,7 @@ export function ProfileDrawer({
     .filter((spec): spec is SpecialtyOption => spec !== undefined);
   const metrics = computeMetrics(profile);
   const topPraiseTags = computeTopPraiseTags(profile.avaliacoes, 3);
+  const clinicalSkillBadges = computeVerifiedClinicalSkillBadges(profile, 3);
   const available24h = isProfessionalAvailable24h(profile);
   const newlyVerifiedBoost = isNewlyVerifiedBoostEligible(profile);
   const withdrawnCount = profile.avaliacoes.filter((r) => r.retirada).length;
@@ -330,6 +332,28 @@ export function ProfileDrawer({
               <Lock className="w-3.5 h-3.5 shrink-0" />
               Dados pessoais e telefone ficam protegidos até sua conversa direta.
             </p>
+
+            {clinicalSkillBadges.length > 0 && (
+              <div className="pt-2 space-y-1.5">
+                <p className="text-[11px] font-semibold text-[#5e5e66]">
+                  Habilidades confirmadas em avaliações verificadas
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {clinicalSkillBadges.map((badge) => (
+                    <span
+                      key={badge.id}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f6eefc] border border-[#d9b8f1] text-[#4e0580] text-[11px] font-semibold"
+                    >
+                      <CheckCircle2 className="w-3 h-3 text-[#820ad1] shrink-0" />
+                      <span>{badge.label}</span>
+                      <span className="font-mono text-[10px] text-[#6807aa] tabular-nums">
+                        {badge.count}×
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="space-y-2 pt-3 border-t border-black/[0.05]">

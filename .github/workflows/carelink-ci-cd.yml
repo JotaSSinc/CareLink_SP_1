@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   ci-gate:
-    name: CI Gate (Typecheck, Static, SQL Security, QA 254/254, Cloud Ops 137/137, Build)
+    name: CI Gate (Typecheck, Static, SQL Security, QA 264/264, Cloud Ops 147/147, Build)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -68,17 +68,17 @@ jobs:
           grep -q 'trg_termo_aceite_append_only' infra/supabase/checks/tabela_aberta.sql
           grep -q 'PRIVILEGIO_SERVICE_ROLE_EXPOSTO_AUTHENTICATED' infra/supabase/checks/tabela_aberta.sql
 
-      - name: Domain QA suite (minimum 254/254)
+      - name: Domain QA suite (minimum 264/264)
         run: |
-          npx tsx -e "import { runQaSuite } from './src/lib/qaSuite.ts'; const r = runQaSuite(); const failed = r.filter(x => !x.passou); console.log('QA_TOTAL=' + r.length + ' PASS=' + (r.length - failed.length) + ' FAIL=' + failed.length); if (r.length < 254 || failed.length > 0) process.exit(1);"
+          npx tsx -e "import { runQaSuite } from './src/lib/qaSuite.ts'; const r = runQaSuite(); const failed = r.filter(x => !x.passou); console.log('QA_TOTAL=' + r.length + ' PASS=' + (r.length - failed.length) + ' FAIL=' + failed.length); if (r.length < 264 || failed.length > 0) process.exit(1);"
 
-      - name: Cloud Ops security & Edição 3 adapter suite (minimum 137/137)
+      - name: Cloud Ops security & Edição 3 adapter suite (minimum 147/147)
         run: |
           OUT=$(npx tsx src/server/cloudOps.test.ts)
           echo "$OUT"
           TOTAL=$(echo "$OUT" | sed -n 's/.*CLOUDOPS_TOTAL=\([0-9]*\).*/\1/p' | tail -n1)
           FAIL=$(echo "$OUT" | sed -n 's/.*FAIL=\([0-9]*\).*/\1/p' | tail -n1)
-          if [ -z "$TOTAL" ] || [ "$TOTAL" -lt 137 ] || [ -z "$FAIL" ] || [ "$FAIL" -gt 0 ]; then
+          if [ -z "$TOTAL" ] || [ "$TOTAL" -lt 147 ] || [ -z "$FAIL" ] || [ "$FAIL" -gt 0 ]; then
             echo "CLOUDOPS_GATE_FAILED TOTAL=$TOTAL FAIL=$FAIL"
             exit 1
           fi
@@ -115,6 +115,7 @@ jobs:
           bash infra/scripts/guard-destino.sh
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0001_carelink_sp_init.sql
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0002_carelink_edicao3_unified.sql
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0003_fatias_35_36_37.sql
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f infra/supabase/seed/0001_catalogos_edicao3.sql
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f infra/supabase/checks/tabela_aberta.sql
 
@@ -163,6 +164,7 @@ jobs:
           bash infra/scripts/guard-destino.sh
           psql "$PROD_DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0001_carelink_sp_init.sql
           psql "$PROD_DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0002_carelink_edicao3_unified.sql
+          psql "$PROD_DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0003_fatias_35_36_37.sql
           psql "$PROD_DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/supabase/seed/0001_catalogos_edicao3.sql
           psql "$PROD_DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/supabase/checks/tabela_aberta.sql
 

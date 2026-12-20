@@ -6,11 +6,19 @@ import {
   Copy,
   CreditCard,
   Loader2,
+  MapPin,
   QrCode,
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { buildNfseReceiptPayload, formatBRL, validateCheckoutTarget } from '../lib/carelinkRules';
+import { AREAS_CATALOG } from '../data/seedData';
+import {
+  buildNfseReceiptPayload,
+  computePjPrePaywallLiquidityProof,
+  formatBRL,
+  validateCheckoutTarget,
+} from '../lib/carelinkRules';
+import type { PublicProfessionalCard } from '../types/carelink';
 import { BrandLogoMark } from './BrandLogo';
 
 export interface CheckoutTarget {
@@ -19,6 +27,7 @@ export interface CheckoutTarget {
   proId?: string;
   valorMensal: number;
   tomadorDocRaw?: string;
+  areaId?: string;
 }
 
 export interface CheckoutResult {
@@ -30,6 +39,7 @@ export interface CheckoutResult {
 interface CheckoutModalProps {
   target: CheckoutTarget | null;
   checkoutEnabled: boolean;
+  professionals?: PublicProfessionalCard[];
   onClose: () => void;
   onComplete: (target: CheckoutTarget, result: CheckoutResult) => void;
 }
@@ -37,6 +47,7 @@ interface CheckoutModalProps {
 export function CheckoutModal({
   target,
   checkoutEnabled,
+  professionals = [],
   onClose,
   onComplete,
 }: CheckoutModalProps) {
@@ -46,6 +57,7 @@ export function CheckoutModal({
   const [simularRecusa, setSimularRecusa] = useState(false);
   const [phase, setPhase] = useState<'idle' | 'processing' | 'error' | 'success'>('idle');
   const [idempKey, setIdempKey] = useState('');
+  const [selectedPjAreaId, setSelectedPjAreaId] = useState<string>('sp-zs-moema');
 
   useEffect(() => {
     if (target) {
@@ -54,6 +66,7 @@ export function CheckoutModal({
       setCopiado(false);
       setComprovanteCopiado(false);
       setIdempKey(`idem-${target.tipo}-${Date.now()}`);
+      setSelectedPjAreaId(target.areaId || 'sp-zs-moema');
     }
   }, [target]);
 
@@ -251,6 +264,71 @@ export function CheckoutModal({
               </div>
             )}
 
+            {target.tipo === 'company_pj' && professionals.length > 0 && (() => {
+              const pjProof = computePjPrePaywallLiquidityProof({
+                professionals,
+                areaId: selectedPjAreaId,
+                areasCatalog: AREAS_CATALOG,
+              });
+              return (
+                <div className="rounded-2xl border border-[#d9b8f1] bg-[#f6eefc]/75 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="checkout-pj-area-select"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#350458]"
+                    >
+                      <MapPin className="w-3.5 h-3.5 text-[#820ad1] shrink-0" />
+                      Oferta real verificada na sua região
+                    </label>
+                    <span className="font-mono text-[10px] font-semibold text-[#6807aa] tabular-nums">
+                      Dados reais
+                    </span>
+                  </div>
+                  <select
+                    id="checkout-pj-area-select"
+                    value={selectedPjAreaId}
+                    onChange={(e) => setSelectedPjAreaId(e.target.value)}
+                    className="w-full min-h-[44px] px-3 py-2 text-xs font-medium bg-white border border-[#d9b8f1] rounded-xl text-[#0d0d12] focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  >
+                    <option value="todas">Toda São Paulo e Grande ABC</option>
+                    {AREAS_CATALOG.map((area) => (
+                      <option key={area.id} value={area.id}>
+                        {area.nome} · {area.zonaLabel}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="rounded-xl bg-white border border-black/[0.06] p-3 space-y-2">
+                    <p className="text-xs font-bold text-[#0d0d12] leading-snug">
+                      {pjProof.headline}
+                    </p>
+                    <p className="text-[11px] text-[#4f4f58] leading-relaxed">
+                      {pjProof.subcopy}
+                    </p>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="rounded-lg bg-[#f7f7f9] px-2 py-1.5">
+                        <p className="text-[10px] text-[#5e5e66]">No polo</p>
+                        <p className="font-mono text-sm font-bold text-[#0d0d12] tabular-nums">
+                          {pjProof.primaryPoleVerified}
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-[#f7f7f9] px-2 py-1.5">
+                        <p className="text-[10px] text-[#5e5e66]">Vizinhos</p>
+                        <p className="font-mono text-sm font-bold text-[#820ad1] tabular-nums">
+                          {pjProof.neighborPolesVerified}
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-[#f7f7f9] px-2 py-1.5">
+                        <p className="text-[10px] text-[#5e5e66]">Livres 24h</p>
+                        <p className="font-mono text-sm font-bold text-emerald-700 tabular-nums">
+                          {pjProof.primaryPoleAvailable24h}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="bg-[#f7f7f9] rounded-2xl p-4 space-y-1">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-sm font-medium text-[#3a3a40]">Mensalidade</span>
@@ -260,7 +338,9 @@ export function CheckoutModal({
                 </span>
               </div>
               <p className="text-[11px] text-[#5e5e66]">
-                Zero comissão por plantão · cancele em 1 clique quando quiser
+                {target.tipo === 'company_pj'
+                  ? 'Acesso institucional desde o 1º dia · zero comissão por turno · cancele em 1 clique'
+                  : 'Zero comissão por plantão · cancele em 1 clique quando quiser'}
               </p>
             </div>
 

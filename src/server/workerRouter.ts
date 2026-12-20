@@ -138,6 +138,13 @@ export interface WorkerRouterContext {
       detectedMime: string;
       ttlSeconds: number;
     }) => Promise<SignedEvidenceUploadMetadata | null> | SignedEvidenceUploadMetadata | null;
+    persistLgpdConsent?: (params: {
+      userJwt: string;
+      targetProfileId: string;
+      action: 'registrar_consentimento_saude' | 'revogar_consentimento';
+      consentScope: 'cadastro' | 'chat_saude';
+      recordedAtIso: string;
+    }) => Promise<{ ok: true } | { ok: false; httpStatus: number; code: string }>;
     onTelemetry?: (envelope: ReturnType<typeof buildAuditTelemetryEnvelope>) => void;
   };
 }
@@ -1275,23 +1282,56 @@ ${ssr.metaHtml}
 
   // POST /api/lgpd/privacidade
   if (pathname === '/api/lgpd/privacidade') {
-    if (
-      (payload.action !== 'exportar' && payload.action !== 'anonimizar') ||
-      typeof payload.targetProfileId !== 'string'
-    ) {
+    const validAction =
+      payload.action === 'exportar' ||
+      payload.action === 'anonimizar' ||
+      payload.action === 'registrar_consentimento_saude' ||
+      payload.action === 'revogar_consentimento';
+    if (!validAction || typeof payload.targetProfileId !== 'string') {
       return buildJsonResponse({ status: 400, body: { code: 'INVALID_LGPD_PAYLOAD' }, allowOrigin });
     }
     const targetProfile = ctx.data.profiles.find((p) => p.id === payload.targetProfileId) ?? null;
+    const consentScope = payload.consentScope === 'cadastro' ? 'cadastro' : 'chat_saude';
     const res = handleLgpdPrivacyRequest({
-      action: payload.action,
+      action: payload.action as
+        | 'exportar'
+        | 'anonimizar'
+        | 'registrar_consentimento_saude'
+        | 'revogar_consentimento',
       authenticatedUserId: ctx.auth.authenticatedUserId,
       targetProfile,
+      targetProfileId: payload.targetProfileId,
       conversations: ctx.data.conversations,
       confirmationText: typeof payload.confirmationText === 'string' ? payload.confirmationText : undefined,
       rawDocumentDigits:
         typeof payload.rawDocumentDigits === 'string' ? payload.rawDocumentDigits : undefined,
       lgpdHashSalt: ctx.env.lgpdHashSalt,
+      consentScope,
+      nowIso: new Date(nowMs).toISOString(),
     });
+    if (
+      res.httpStatus === 200 &&
+      (payload.action === 'registrar_consentimento_saude' ||
+        payload.action === 'revogar_consentimento') &&
+      ctx.hooks?.persistLgpdConsent &&
+      ctx.auth.userJwt
+    ) {
+      const persisted = await ctx.hooks.persistLgpdConsent({
+        userJwt: ctx.auth.userJwt,
+        targetProfileId: payload.targetProfileId,
+        action: payload.action,
+        consentScope,
+        recordedAtIso: 'recordedAtIso' in res ? res.recordedAtIso : new Date(nowMs).toISOString(),
+      });
+      if (!persisted.ok) {
+        emitTelemetry(ctx, request, '/api/lgpd/privacidade', persisted.httpStatus, persisted.code, startedAtMs);
+        return buildJsonResponse({
+          status: persisted.httpStatus,
+          body: { code: persisted.code },
+          allowOrigin,
+        });
+      }
+    }
     emitTelemetry(ctx, request, '/api/lgpd/privacidade', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({ status: res.httpStatus, body: res, allowOrigin });
   }

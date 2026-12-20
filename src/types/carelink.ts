@@ -12,6 +12,12 @@ export type MacroZoneId =
   | 'campinas'
   | 'baixada_santista';
 
+export type AnchorClusterId =
+  | 'zona_sul_centro_sul'
+  | 'centro_oeste'
+  | 'grande_abc_ancora'
+  | 'zona_leste';
+
 export type ProfessionalCategory = 'enfermeiro' | 'tecnico' | 'auxiliar' | 'cuidador';
 
 export type VerificationStatus = 'verificado' | 'pendente' | 'rejeitado';
@@ -239,7 +245,9 @@ export interface ConsentLogEntry {
     | 'indicacao_profissional_gerada'
     | 'indicacao_pj_validada'
     | 'plantao_confirmado_mutuo'
-    | 'convite_lote_pj';
+    | 'convite_lote_pj'
+    | 'consentimento_saude_chat'
+    | 'revogacao_consentimento_lgpd';
   titular: string;
   versaoTermo: string;
   detalhe: string;
@@ -391,3 +399,65 @@ export interface SubscriptionPauseState {
   pausaDias: number;
 }
 
+export interface VerifiedClinicalSkillBadge {
+  id: PraiseTagId;
+  label: string;
+  count: number;
+  requiresCoren: boolean;
+}
+
+export interface ChatFraudWarning {
+  flagged: boolean;
+  riskCode: 'NONE' | 'ADVANCE_PAYMENT_WARNING';
+  matchedPattern?: string;
+  warningTitle?: string;
+  warningMessage?: string;
+}
+
+export interface OnboardingPhotoValidationResult {
+  ok: boolean;
+  code:
+    | 'PHOTO_OK'
+    | 'PHOTO_EMPTY'
+    | 'PHOTO_TOO_LARGE'
+    | 'PHOTO_PDF_FORBIDDEN'
+    | 'PHOTO_INVALID_FORMAT';
+  detectedMime?: 'image/jpeg' | 'image/png';
+  reason: string;
+  sizeKb: number;
+}
+
+export type DelayedSignupAction =
+  | 'browse_vitrine'
+  | 'filter_map'
+  | 'calculate_economy'
+  | 'compare_profiles'
+  | 'view_public_slug'
+  | 'start_secure_chat'
+  | 'send_shift_proposal';
+
+export interface DelayedSignupDecision {
+  action: DelayedSignupAction;
+  allowedWithoutAuth: boolean;
+  requiresAuth: boolean;
+  reason: string;
+}
+
+export interface PjPrePaywallLiquidityProof {
+  poleLabel: string;
+  effectiveZona: 'todas' | MacroZoneId;
+  areaId: string;
+  primaryPoleTotal: number;
+  primaryPoleVerified: number;
+  primaryPoleAvailable24h: number;
+  neighborPolesTotal: number;
+  neighborPolesVerified: number;
+  neighborZoneLabels: string[];
+  combinedTotal: number;
+  combinedVerified: number;
+  headline: string;
+  subcopy: string;
+  pjMonthlyBrl: 100;
+  pjHasTrial: false;
+  commissionBrl: 0;
+}

@@ -17,6 +17,7 @@ import type {
   ModerationReport,
   ProfessionalProfile,
   PublicProfessionalCard,
+  SupportTicketCategory,
   UserRole,
 } from '../types/carelink';
 
@@ -77,12 +78,31 @@ export function clearEntryMode(storage?: StorageLike | null): void {
   }
 }
 
+export function isExecutiveHubRoute(
+  pathname: string,
+  search = ''
+): boolean {
+  const cleanPath = (pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
+  const params = new URLSearchParams(search || '');
+  const pageParam = (params.get('page') || '').toLowerCase();
+
+  return (
+    cleanPath === '/ceo' ||
+    cleanPath === '/executivo' ||
+    cleanPath === '/governanca' ||
+    pageParam === 'ceo' ||
+    pageParam === 'executivo' ||
+    pageParam === 'governanca'
+  );
+}
+
 export function isBypassWelcomeRoute(
   pathname: string,
   search = '',
   hash = ''
 ): boolean {
   if (parsePublicSlugFromLocation(pathname, search, hash)) return true;
+  if (isExecutiveHubRoute(pathname, search)) return true;
 
   const cleanPath = (pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
   const params = new URLSearchParams(search || '');
@@ -180,6 +200,109 @@ export function resolvePersonaFeedConfig(
   };
 }
 
+export function auditPublicSubtitleHygiene(text: string): {
+  clean: boolean;
+  hasOrphanTrailingDigit: boolean;
+} {
+  const normalized = (text || '').trim();
+  const hasOrphanTrailingDigit = /[.!?]\s*\d+\s*$/.test(normalized);
+  return {
+    clean: normalized.length > 0 && !hasOrphanTrailingDigit,
+    hasOrphanTrailingDigit,
+  };
+}
+
+const SUPPORT_ROLE_LABELS: Record<UserRole, string> = {
+  family_pf: 'Família (PF)',
+  company_pj: 'Instituição / Clínica (PJ)',
+  professional: 'Profissional',
+};
+
+const SUPPORT_CATEGORY_LABELS: Record<SupportTicketCategory, string> = {
+  duvida_geral: 'Dúvida geral',
+  cadastro_verificacao: 'Cadastro e verificação',
+  assinatura_cobranca: 'Plano e cobrança',
+  conversa_plantao: 'Conversa ou plantão',
+  privacidade_lgpd: 'Privacidade e dados',
+};
+
+function deriveAnonymousAccountId(rawActorId?: string): string {
+  const seed = (rawActorId || 'visitante-local').trim().toLowerCase();
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const suffix = (hash >>> 0).toString(36).toUpperCase().padStart(6, '0').slice(0, 6);
+  return `CL-ID-${suffix}`;
+}
+
+function scrubSupportContextField(raw: string, fallback: string): string {
+  const cleaned = (raw || '')
+    .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '[protegido]')
+    .replace(/\b(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?9?\d{4}-?\d{4}\b/g, '[protegido]')
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[protegido]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+  return cleaned || fallback;
+}
+
+export interface ContextualSupportPrefill {
+  accountAnonymousId: string;
+  roleLabel: string;
+  regiaoLabel: string;
+  contextoTela: string;
+  categoriaLabel: string;
+  prefilledMessage: string;
+  whatsappDirectUrl: string;
+}
+
+export function buildContextualSupportPrefill(params: {
+  actorId?: string;
+  actorRole: UserRole;
+  regiaoLabel: string;
+  contextoTela: string;
+  categoria?: SupportTicketCategory;
+  protocolo?: string;
+}): ContextualSupportPrefill {
+  const accountAnonymousId = deriveAnonymousAccountId(params.actorId);
+  const roleLabel = SUPPORT_ROLE_LABELS[params.actorRole] ?? 'Família (PF)';
+  const regiaoLabel = scrubSupportContextField(
+    params.regiaoLabel,
+    'São Paulo e Grande ABC'
+  );
+  const contextoTela = scrubSupportContextField(
+    params.contextoTela,
+    'Explorar profissionais'
+  );
+  const categoriaLabel =
+    SUPPORT_CATEGORY_LABELS[params.categoria ?? 'duvida_geral'] ?? 'Dúvida geral';
+
+  const parts = [
+    'Olá, equipe CareLink SP!',
+    params.protocolo ? `Protocolo: ${params.protocolo}` : null,
+    `Conta: ${accountAnonymousId}`,
+    `Perfil: ${roleLabel}`,
+    `Região: ${regiaoLabel}`,
+    `Tela: ${contextoTela}`,
+    `Assunto: ${categoriaLabel}`,
+  ].filter((part): part is string => Boolean(part));
+
+  const prefilledMessage = parts.join(' | ');
+  const whatsappDirectUrl = `https://wa.me/?text=${encodeURIComponent(prefilledMessage)}`;
+
+  return {
+    accountAnonymousId,
+    roleLabel,
+    regiaoLabel,
+    contextoTela,
+    categoriaLabel,
+    prefilledMessage,
+    whatsappDirectUrl,
+  };
+}
+
 export interface MonogramCardPresentation {
   iniciais: string;
   categoriaLabel: string;
@@ -223,7 +346,20 @@ export function resolveCardVisualFallback(
 // 2. SINGLE SOURCE OF TRUTH — MÉTRICAS UNIFICADAS & 4 GRÁFICOS EXECUTIVOS (ZERO SVG)
 // ============================================================================
 
-export const CLOUDOPS_TOTAL_COUNT = 147;
+export const BASELINE_QA_COUNT = 281;
+export const CLOUDOPS_TOTAL_COUNT = 154;
+
+export function getBaselineVerificationTotals(): {
+  qaTotal: number;
+  serverTotal: number;
+  combinedTotal: number;
+} {
+  return {
+    qaTotal: BASELINE_QA_COUNT,
+    serverTotal: CLOUDOPS_TOTAL_COUNT,
+    combinedTotal: BASELINE_QA_COUNT + CLOUDOPS_TOTAL_COUNT,
+  };
+}
 
 export interface CoverageSegment {
   id: 'cloudops' | 'seguranca' | 'qa_critico' | 'implementador' | 'arquiteto';
@@ -516,8 +652,8 @@ export function buildExecutiveDashboardCharts(params: {
     },
     {
       id: 'f37',
-      label: 'Fatia 37',
-      shortNote: '35→37 · CURR · A/B',
+      label: 'Onda 4',
+      shortNote: '35→37 · Onda 1–4',
       testsCount: metrics.combinedPassed,
       isCurrent: true,
     },

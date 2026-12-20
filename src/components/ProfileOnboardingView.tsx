@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Camera,
   CheckCircle2,
+  Clock,
   Copy,
   Download,
+  FileCheck2,
   Lock,
+  MapPin,
   MessageCircle,
   PauseCircle,
   PlayCircle,
@@ -13,6 +17,7 @@ import {
   Star,
   Trash2,
   Upload,
+  XCircle,
 } from 'lucide-react';
 import { AREAS_CATALOG, SPECIALTIES_CATALOG } from '../data/seedData';
 import {
@@ -25,6 +30,7 @@ import {
   CATEGORY_LABELS,
   computeMetrics,
   computeOnboardingProgressAndPreview,
+  computePjPrePaywallLiquidityProof,
   computeProfileCompletionScore,
   computeTopPraiseTags,
   createDefaultReferralState,
@@ -46,6 +52,7 @@ import {
   onlyDigits,
   pauseSubscription30Days,
   PROFESSIONAL_ECONOMY_PROOF,
+  PROFESSIONAL_PHOTO_GUIDE,
   sanitizarMensagemChat,
   SUBSCRIPTION_LABELS,
   toPublicDirectoryCard,
@@ -56,6 +63,7 @@ import {
   validarNomeExibicao,
   validarWhatsAppE164,
   validateEvidenceFileBytes,
+  validateProfilePhotoFileBytes,
   validateTrialAndDocumentUniqueness,
   VERIFICATION_LABELS,
 } from '../lib/carelinkRules';
@@ -123,7 +131,7 @@ interface ProfileOnboardingViewProps {
   onTogglePauseProfile: (proId: string) => void;
   onSubmitSuspensionAppeal: (proId: string, motivo: string) => void;
   onOpenCheckoutPro: (pro: ProfessionalProfile) => void;
-  onOpenCheckoutPj: (pjContext?: { nome: string; cnpjRaw?: string }) => void;
+  onOpenCheckoutPj: (pjContext?: { nome: string; cnpjRaw?: string; areaId?: string }) => void;
   onQuickUpdateAvailability?: (
     proId: string,
     input: {
@@ -139,6 +147,8 @@ interface ProfileOnboardingViewProps {
   engagementAlerts?: ProactiveEngagementAlert[];
   onOpenPublicPage?: (slug: string) => void;
   pfChatsUsed24h?: number;
+  healthChatConsentAcceptedAtIso?: string | null;
+  onRevokeHealthConsent?: (targetProfileId?: string) => void;
 }
 
 export function ProfileOnboardingView({
@@ -167,6 +177,8 @@ export function ProfileOnboardingView({
   engagementAlerts = [],
   onOpenPublicPage,
   pfChatsUsed24h = 0,
+  healthChatConsentAcceptedAtIso = null,
+  onRevokeHealthConsent,
 }: ProfileOnboardingViewProps) {
   const initialSafeDraft = loadSafeOnboardingDraft();
   const [draftRestored, setDraftRestored] = useState<boolean>(Boolean(initialSafeDraft));
@@ -188,6 +200,7 @@ export function ProfileOnboardingView({
   const [cpf, setCpf] = useState('');
   const [cnpj, setCnpj] = useState('');
   const [razaoSocial, setRazaoSocial] = useState('');
+  const [pjAreaId, setPjAreaId] = useState('sp-zs-moema');
   const [whatsapp, setWhatsapp] = useState('');
   const [areaPrincipalId, setAreaPrincipalId] = useState(
     initialSafeDraft?.areaPrincipalId ?? 'sp-zs-moema'
@@ -210,6 +223,18 @@ export function ProfileOnboardingView({
     type: string;
     size: number;
   } | null>(null);
+  const [evidenceDragActive, setEvidenceDragActive] = useState(false);
+  const [evidenceValidationState, setEvidenceValidationState] = useState<{
+    status: 'idle' | 'ok' | 'error';
+    message: string;
+  }>({ status: 'idle', message: '' });
+  const [photoDragActive, setPhotoDragActive] = useState(false);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  const [photoValidationState, setPhotoValidationState] = useState<{
+    status: 'idle' | 'ok' | 'error';
+    message: string;
+    fileName?: string;
+  }>({ status: 'idle', message: '' });
   const [deferCredentialUpload, setDeferCredentialUpload] = useState(true);
   const [especialidadesIds, setEspecialidadesIds] = useState<string[]>(
     initialSafeDraft?.especialidadesIds?.length
@@ -396,7 +421,85 @@ export function ProfileOnboardingView({
       return;
     }
     setPjValidatedDoc(maskDocumentLGPD(cnpj));
-    onOpenCheckoutPj({ nome: razaoSocial.trim(), cnpjRaw: cnpj });
+    onOpenCheckoutPj({ nome: razaoSocial.trim(), cnpjRaw: cnpj, areaId: pjAreaId });
+  };
+
+  const processEvidenceFile = async (file: File) => {
+    const fileMeta = { name: file.name, type: file.type, size: file.size };
+    const check = validarArquivoEvidencia(fileMeta);
+    if (!check.ok) {
+      const reason = check.motivo || 'Arquivo de documento inválido.';
+      setEvidenceValidationState({ status: 'error', message: reason });
+      setFormError(reason);
+      return false;
+    }
+    try {
+      const buffer = await file.arrayBuffer();
+      const byteCheck = validateEvidenceFileBytes(new Uint8Array(buffer), file.type, file.name);
+      if (!byteCheck.ok) {
+        setEvidenceValidationState({ status: 'error', message: byteCheck.reason });
+        setFormError(byteCheck.reason);
+        return false;
+      }
+      const sizeKb = Math.max(1, Math.round(file.size / 1024));
+      const formatLabel =
+        byteCheck.detectedMime === 'application/pdf'
+          ? 'PDF'
+          : byteCheck.detectedMime === 'image/png'
+          ? 'PNG'
+          : 'JPG';
+      setFormError(null);
+      setOnboardingEvidenceFile({
+        name: file.name,
+        type: byteCheck.detectedMime,
+        size: file.size,
+      });
+      setEvidenceValidationState({
+        status: 'ok',
+        message: `Assinatura do arquivo aprovada (${formatLabel} · ${sizeKb} KB · conferência privada).`,
+      });
+      return true;
+    } catch {
+      const msg = 'Não foi possível ler o arquivo selecionado.';
+      setEvidenceValidationState({ status: 'error', message: msg });
+      setFormError(msg);
+      return false;
+    }
+  };
+
+  const processProfilePhotoFile = async (file: File) => {
+    try {
+      const buffer = await file.arrayBuffer();
+      const check = validateProfilePhotoFileBytes({
+        bytes: new Uint8Array(buffer),
+        declaredMime: file.type,
+        fileName: file.name,
+        sizeBytes: file.size,
+      });
+      if (!check.ok) {
+        setPhotoValidationState({ status: 'error', message: check.reason });
+        return false;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string' && reader.result.startsWith('data:image/')) {
+          setPhotoPreviewUrl(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+      setPhotoValidationState({
+        status: 'ok',
+        message: check.reason,
+        fileName: file.name,
+      });
+      return true;
+    } catch {
+      setPhotoValidationState({
+        status: 'error',
+        message: 'Não foi possível ler a imagem selecionada.',
+      });
+      return false;
+    }
   };
 
   const handleFinishOnboarding = (e: React.FormEvent) => {
@@ -486,6 +589,9 @@ export function ProfileOnboardingView({
     setWhatsapp('');
     setCorenNumero('');
     setOnboardingEvidenceFile(null);
+    setEvidenceValidationState({ status: 'idle', message: '' });
+    setPhotoPreviewUrl(null);
+    setPhotoValidationState({ status: 'idle', message: '' });
     setDeferCredentialUpload(true);
     setDisponibilidadeTexto('Diurno 12x36 e fins de semana');
     setBio('');
@@ -646,14 +752,14 @@ export function ProfileOnboardingView({
   return (
     <div className="space-y-8 sm:space-y-10">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-black/[0.06] pb-5">
-        <div className="space-y-1 max-w-2xl">
+        <div className="space-y-1.5 max-w-2xl">
           <p className="text-xs font-semibold text-[#820ad1]">
             Cadastro rápido · Privacidade LGPD
           </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0d0d12] tracking-[-0.03em]">
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0d0d12] leading-[1.15] tracking-[-0.03em] text-balance">
             Perfil e assinatura
           </h1>
-          <p className="text-xs sm:text-sm text-[#5e5e66]">
+          <p className="text-sm text-[#5e5e66] leading-relaxed text-pretty">
             Publique seu perfil na vitrine ou gerencie assinatura, avaliações e seus dados.
           </p>
         </div>
@@ -730,7 +836,7 @@ export function ProfileOnboardingView({
                     setBio('');
                     setDisponibilidadeTexto('Diurno 12x36 e fins de semana');
                   }}
-                  className="font-semibold text-[#820ad1] hover:underline cursor-pointer"
+                  className="min-h-[44px] px-2 inline-flex items-center font-semibold text-[#820ad1] hover:underline cursor-pointer"
                 >
                   Descartar rascunho
                 </button>
@@ -740,11 +846,13 @@ export function ProfileOnboardingView({
 
           {accountKind === 'company_pj' ? (
             <form onSubmit={handleValidatePj} className="space-y-5">
-              <div className="flex items-center justify-between border-b border-black/[0.05] pb-4">
-                <h2 className="font-display text-lg font-bold text-[#0d0d12]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.05] pb-4">
+                <h2 className="font-display text-lg font-bold text-[#0d0d12] text-balance">
                   Empresa PJ (ILPI, Home Care ou Clínica)
                 </h2>
-                <span className="font-mono text-xs font-semibold text-[#820ad1]">R$ 100/mês</span>
+                <span className="font-mono text-xs font-semibold text-[#820ad1] tabular-nums whitespace-nowrap">
+                  R$ 100/mês
+                </span>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 bg-[#f7f7f9] rounded-xl px-3.5 py-2.5 text-xs">
@@ -804,6 +912,72 @@ export function ProfileOnboardingView({
                 />
               </div>
 
+              {/* Pre-Paywall Real PJ Liquidity Proof */}
+              {(() => {
+                const pjProof = computePjPrePaywallLiquidityProof({
+                  professionals,
+                  areaId: pjAreaId,
+                  areasCatalog: AREAS_CATALOG,
+                });
+                return (
+                  <div className="rounded-2xl border border-[#d9b8f1] bg-[#f6eefc]/75 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label
+                        htmlFor="pj-onboarding-area-select"
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#350458]"
+                      >
+                        <MapPin className="w-3.5 h-3.5 text-[#820ad1]" />
+                        Bairro ou região da sua unidade (confira a oferta real antes de assinar)
+                      </label>
+                      <span className="font-mono text-[11px] font-semibold text-[#6807aa] tabular-nums">
+                        R$ 100/mês · Dia 1 · R$ 0 comissão
+                      </span>
+                    </div>
+                    <select
+                      id="pj-onboarding-area-select"
+                      value={pjAreaId}
+                      onChange={(e) => setPjAreaId(e.target.value)}
+                      className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-white border border-[#d9b8f1] rounded-xl text-[#0d0d12] focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                    >
+                      <option value="todas">Toda São Paulo e Grande ABC</option>
+                      {AREAS_CATALOG.map((area) => (
+                        <option key={area.id} value={area.id}>
+                          {area.nome} · {area.zonaLabel}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="rounded-xl bg-white border border-black/[0.06] p-3 space-y-2">
+                      <p className="text-xs sm:text-sm font-bold text-[#0d0d12] leading-snug">
+                        {pjProof.headline}
+                      </p>
+                      <p className="text-[11px] text-[#4f4f58] leading-relaxed">
+                        {pjProof.subcopy}
+                      </p>
+                      <div className="grid grid-cols-3 gap-2 pt-1">
+                        <div className="rounded-lg bg-[#f7f7f9] px-2.5 py-1.5">
+                          <p className="text-[10px] text-[#5e5e66]">No polo</p>
+                          <p className="font-mono text-sm font-bold text-[#0d0d12] tabular-nums">
+                            {pjProof.primaryPoleVerified}
+                          </p>
+                        </div>
+                        <div className="rounded-lg bg-[#f7f7f9] px-2.5 py-1.5">
+                          <p className="text-[10px] text-[#5e5e66]">Polos vizinhos</p>
+                          <p className="font-mono text-sm font-bold text-[#820ad1] tabular-nums">
+                            {pjProof.neighborPolesVerified}
+                          </p>
+                        </div>
+                        <div className="rounded-lg bg-[#f7f7f9] px-2.5 py-1.5">
+                          <p className="text-[10px] text-[#5e5e66]">Livres 24h</p>
+                          <p className="font-mono text-sm font-bold text-emerald-700 tabular-nums">
+                            {pjProof.primaryPoleAvailable24h}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
               <label className="flex items-start gap-2.5 pt-1 text-xs text-[#3a3a40] cursor-pointer">
                 <input
                   type="checkbox"
@@ -836,6 +1010,9 @@ export function ProfileOnboardingView({
                 <p className="text-[11px] text-[#5e5e66]">
                   <strong>{LGPD_HEALTH_DATA_NOTICE.dpoLabel}:</strong> {LGPD_HEALTH_DATA_NOTICE.dpoChannel}
                 </p>
+                <p className="text-[11px] text-[#5e5e66]">
+                  {LGPD_HEALTH_DATA_NOTICE.fullDeclarationNotice}
+                </p>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -860,15 +1037,61 @@ export function ProfileOnboardingView({
                 </button>
               </div>
             </form>
-          ) : (
+          ) : (() => {
+            const selectedAreaHeader = AREAS_CATALOG.find((a) => a.id === areaPrincipalId);
+            const selectedSpecLabelsHeader = especialidadesIds
+              .map((sid) => SPECIALTIES_CATALOG.find((s) => s.id === sid)?.label)
+              .filter((l): l is string => Boolean(l));
+            const headerGamified = computeOnboardingProgressAndPreview({
+              nomeCompleto,
+              cpf,
+              whatsapp,
+              categoria,
+              corenNumero,
+              cuidadorDocTipo,
+              hasEvidenceFile: Boolean(onboardingEvidenceFile),
+              areaPrincipalNome: selectedAreaHeader?.nome ?? '',
+              areaPrincipalZonaLabel: selectedAreaHeader?.zonaLabel ?? 'SP',
+              especialidadesLabels: selectedSpecLabelsHeader,
+              bio,
+              disponibilidadeTexto,
+              aceitouTermos: aceiteNaoClt,
+            });
+            return (
             <>
-              <div className="flex items-center justify-between border-b border-black/[0.05] pb-4">
-                <h2 className="font-display text-lg font-bold text-[#0d0d12]">
-                  {step === 1
-                    ? 'Identidade e região principal (~30s)'
-                    : 'Categoria, turnos e verificação'}
-                </h2>
-                <span className="font-mono text-xs font-semibold text-[#820ad1]">60 dias grátis</span>
+              <div className="space-y-3 border-b border-black/[0.05] pb-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
+                      Etapa {step} de 2 · Cadastro rápido (&lt; 3 min)
+                    </p>
+                    <h2 className="font-display text-lg font-bold text-[#0d0d12]">
+                      {step === 1
+                        ? 'Identidade e região principal'
+                        : 'Categoria, foto, turnos e credencial'}
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f6eefc] border border-[#d9b8f1] px-3 py-1 font-mono text-[11px] font-semibold text-[#6807aa] tabular-nums">
+                      <Clock className="w-3.5 h-3.5 text-[#820ad1]" />
+                      {headerGamified.estimatedRemainingLabel}
+                    </span>
+                    <span className="font-mono text-xs font-semibold text-[#820ad1] hidden sm:inline">
+                      60 dias grátis
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#e6e6eb]">
+                    <div
+                      className="h-full rounded-full bg-[#820ad1] transition-all duration-300"
+                      style={{ width: `${Math.max(12, headerGamified.percent)}%` }}
+                    />
+                  </div>
+                  <span className="font-mono text-[11px] font-bold text-[#0d0d12] tabular-nums">
+                    {headerGamified.percent}%
+                  </span>
+                </div>
               </div>
 
               {/* Transparent Economy Proof Card */}
@@ -1083,6 +1306,9 @@ export function ProfileOnboardingView({
                     <p className="text-[11px] text-[#5e5e66]">
                       <strong>{LGPD_HEALTH_DATA_NOTICE.dpoLabel}:</strong> {LGPD_HEALTH_DATA_NOTICE.dpoChannel}
                     </p>
+                    <p className="text-[11px] text-[#5e5e66]">
+                      {LGPD_HEALTH_DATA_NOTICE.fullDeclarationNotice}
+                    </p>
                   </div>
 
                   <div className="rounded-2xl bg-[#f7f7f9] border border-black/[0.06] p-4 space-y-2 text-xs text-[#27272e]">
@@ -1243,69 +1469,80 @@ export function ProfileOnboardingView({
                             className="w-full min-h-[44px] px-3.5 py-2.5 text-sm font-mono bg-white border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
                           />
                         </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white border border-black/[0.06] rounded-xl px-3.5 py-2.5">
-                          <span className="text-[#5e5e66] break-all min-w-0">
-                            {onboardingEvidenceFile
-                              ? `Anexo: ${onboardingEvidenceFile.name}`
-                              : 'Carteira Coren-SP (opcional · PDF/JPG/PNG até 5 MB)'}
-                          </span>
-                          <div className="flex items-center gap-3 shrink-0">
-                            {onboardingEvidenceFile && (
-                              <button
-                                type="button"
-                                onClick={() => setOnboardingEvidenceFile(null)}
-                                className="font-medium text-[#5e5e66] hover:text-red-700 cursor-pointer"
-                              >
-                                Remover
-                              </button>
-                            )}
-                            <label className="font-semibold text-[#820ad1] hover:underline cursor-pointer">
-                              Anexar documento
-                              <input
-                                type="file"
-                                accept=".pdf,.jpg,.jpeg,.png"
-                                onChange={async (e) => {
-                                  const inputEl = e.currentTarget;
-                                  const file = inputEl.files?.[0];
-                                  if (!file) return;
-                                  const fileMeta = {
-                                    name: file.name,
-                                    type: file.type,
-                                    size: file.size,
-                                  };
-                                  const check = validarArquivoEvidencia(fileMeta);
-                                  if (!check.ok) {
-                                    setFormError(check.motivo || 'Arquivo de documento inválido.');
-                                    inputEl.value = '';
-                                    return;
-                                  }
-                                  try {
-                                    const buffer = await file.arrayBuffer();
-                                    const byteCheck = validateEvidenceFileBytes(
-                                      new Uint8Array(buffer),
-                                      file.type,
-                                      file.name
-                                    );
-                                    if (!byteCheck.ok) {
-                                      setFormError(byteCheck.reason);
-                                      inputEl.value = '';
-                                      return;
-                                    }
-                                    setFormError(null);
-                                    setOnboardingEvidenceFile({
-                                      name: file.name,
-                                      type: byteCheck.detectedMime,
-                                      size: file.size,
-                                    });
-                                  } catch {
-                                    setFormError('Não foi possível ler o arquivo selecionado.');
-                                    inputEl.value = '';
-                                  }
-                                }}
-                                className="sr-only"
-                              />
-                            </label>
+                        <div
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            setEvidenceDragActive(true);
+                          }}
+                          onDragLeave={() => setEvidenceDragActive(false)}
+                          onDrop={async (e) => {
+                            e.preventDefault();
+                            setEvidenceDragActive(false);
+                            const file = e.dataTransfer.files?.[0];
+                            if (file) await processEvidenceFile(file);
+                          }}
+                          className={`rounded-2xl border-2 border-dashed p-3.5 transition-colors space-y-2.5 ${
+                            evidenceDragActive
+                              ? 'border-[#820ad1] bg-[#f6eefc]/70'
+                              : evidenceValidationState.status === 'ok'
+                              ? 'border-emerald-300 bg-emerald-50/50'
+                              : evidenceValidationState.status === 'error'
+                              ? 'border-red-300 bg-red-50/50'
+                              : 'border-black/[0.12] bg-white'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Upload className="w-4 h-4 text-[#820ad1] shrink-0" />
+                              <span className="text-[#27272e] break-all min-w-0">
+                                {onboardingEvidenceFile
+                                  ? `Anexo privado: ${onboardingEvidenceFile.name}`
+                                  : 'Arraste a carteira Coren-SP ou toque para selecionar (PDF/JPG/PNG · até 5 MB)'}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-3 shrink-0">
+                              {onboardingEvidenceFile && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOnboardingEvidenceFile(null);
+                                    setEvidenceValidationState({ status: 'idle', message: '' });
+                                  }}
+                                  className="min-h-[44px] px-2 font-medium text-[#5e5e66] hover:text-red-700 cursor-pointer"
+                                >
+                                  Remover
+                                </button>
+                              )}
+                              <label className="min-h-[44px] px-3.5 rounded-full bg-[#f6eefc] text-[#6807aa] font-semibold hover:bg-[#ead6fa] cursor-pointer inline-flex items-center gap-1.5">
+                                <Upload className="w-3.5 h-3.5" />
+                                Selecionar arquivo
+                                <input
+                                  type="file"
+                                  accept=".pdf,.jpg,.jpeg,.png"
+                                  onChange={async (e) => {
+                                    const inputEl = e.currentTarget;
+                                    const file = inputEl.files?.[0];
+                                    if (!file) return;
+                                    const ok = await processEvidenceFile(file);
+                                    if (!ok) inputEl.value = '';
+                                  }}
+                                  className="sr-only"
+                                />
+                              </label>
+                            </div>
                           </div>
+                          {evidenceValidationState.status === 'ok' && (
+                            <p role="status" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800">
+                              <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
+                              {evidenceValidationState.message}
+                            </p>
+                          )}
+                          {evidenceValidationState.status === 'error' && (
+                            <p role="alert" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-red-700">
+                              <XCircle className="w-3.5 h-3.5 shrink-0" />
+                              {evidenceValidationState.message}
+                            </p>
+                          )}
                         </div>
                       </div>
                     ) : (
@@ -1337,75 +1574,214 @@ export function ProfileOnboardingView({
                             </button>
                           ))}
                         </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white rounded-xl border border-amber-200 px-3.5 py-2.5">
-                          <span className="text-[#3a3a40] break-all min-w-0">
-                            {onboardingEvidenceFile
-                              ? `Comprovante: ${onboardingEvidenceFile.name}`
-                              : 'Anexe PDF, JPG ou PNG (até 5 MB)'}
-                          </span>
-                          <div className="flex items-center gap-3 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setOnboardingEvidenceFile({
-                                  name: 'certificado-cuidador-sp.pdf',
-                                  type: 'application/pdf',
-                                  size: 420_000,
-                                })
-                              }
-                              className="font-semibold text-[#5e5e66] hover:text-[#0d0d12] cursor-pointer"
-                            >
-                              Usar certificado demo
-                            </button>
-                            <label className="font-semibold text-[#820ad1] hover:underline cursor-pointer">
-                              Anexar arquivo
-                              <input
-                                type="file"
-                                accept=".pdf,.jpg,.jpeg,.png"
-                                onChange={async (e) => {
-                                  const inputEl = e.currentTarget;
-                                  const file = inputEl.files?.[0];
-                                  if (!file) return;
-                                  const fileMeta = {
-                                    name: file.name,
-                                    type: file.type,
-                                    size: file.size,
-                                  };
-                                  const check = validarArquivoEvidencia(fileMeta);
-                                  if (!check.ok) {
-                                    setFormError(check.motivo || 'Arquivo de comprovação inválido.');
-                                    inputEl.value = '';
-                                    return;
-                                  }
-                                  try {
-                                    const buffer = await file.arrayBuffer();
-                                    const byteCheck = validateEvidenceFileBytes(
-                                      new Uint8Array(buffer),
-                                      file.type,
-                                      file.name
-                                    );
-                                    if (!byteCheck.ok) {
-                                      setFormError(byteCheck.reason);
-                                      inputEl.value = '';
-                                      return;
-                                    }
-                                    setFormError(null);
-                                    setOnboardingEvidenceFile({
-                                      name: file.name,
-                                      type: byteCheck.detectedMime,
-                                      size: file.size,
-                                    });
-                                  } catch {
-                                    setFormError('Não foi possível ler o arquivo selecionado.');
-                                    inputEl.value = '';
-                                  }
+                        <div
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            setEvidenceDragActive(true);
+                          }}
+                          onDragLeave={() => setEvidenceDragActive(false)}
+                          onDrop={async (e) => {
+                            e.preventDefault();
+                            setEvidenceDragActive(false);
+                            const file = e.dataTransfer.files?.[0];
+                            if (file) await processEvidenceFile(file);
+                          }}
+                          className={`rounded-2xl border-2 border-dashed p-3.5 transition-colors space-y-2.5 ${
+                            evidenceDragActive
+                              ? 'border-[#820ad1] bg-[#f6eefc]/70'
+                              : evidenceValidationState.status === 'ok'
+                              ? 'border-emerald-300 bg-emerald-50/70'
+                              : evidenceValidationState.status === 'error'
+                              ? 'border-red-300 bg-red-50/70'
+                              : 'border-amber-300 bg-white'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="text-[#3a3a40] break-all min-w-0">
+                              {onboardingEvidenceFile
+                                ? `Comprovante privado: ${onboardingEvidenceFile.name}`
+                                : 'Arraste o certificado ou toque para anexar (PDF, JPG ou PNG · até 5 MB)'}
+                            </span>
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOnboardingEvidenceFile({
+                                    name: 'certificado-cuidador-sp.pdf',
+                                    type: 'application/pdf',
+                                    size: 420_000,
+                                  });
+                                  setEvidenceValidationState({
+                                    status: 'ok',
+                                    message: 'Certificado de demonstração validado (PDF · 410 KB · conferência privada).',
+                                  });
+                                  setFormError(null);
                                 }}
-                                className="sr-only"
-                              />
-                            </label>
+                                className="min-h-[44px] px-2.5 text-xs font-semibold text-[#5e5e66] hover:text-[#0d0d12] cursor-pointer"
+                              >
+                                Usar certificado demo
+                              </button>
+                              <label className="min-h-[44px] px-3.5 rounded-full bg-[#f6eefc] text-[#6807aa] font-semibold hover:bg-[#ead6fa] cursor-pointer inline-flex items-center gap-1.5">
+                                <Upload className="w-3.5 h-3.5" />
+                                Anexar arquivo
+                                <input
+                                  type="file"
+                                  accept=".pdf,.jpg,.jpeg,.png"
+                                  onChange={async (e) => {
+                                    const inputEl = e.currentTarget;
+                                    const file = inputEl.files?.[0];
+                                    if (!file) return;
+                                    const ok = await processEvidenceFile(file);
+                                    if (!ok) inputEl.value = '';
+                                  }}
+                                  className="sr-only"
+                                />
+                              </label>
+                            </div>
                           </div>
+                          {evidenceValidationState.status === 'ok' && (
+                            <p role="status" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800">
+                              <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
+                              {evidenceValidationState.message}
+                            </p>
+                          )}
+                          {evidenceValidationState.status === 'error' && (
+                            <p role="alert" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-red-700">
+                              <XCircle className="w-3.5 h-3.5 shrink-0" />
+                              {evidenceValidationState.message}
+                            </p>
+                          )}
                         </div>
                       </div>
+                    )}
+                  </div>
+
+                  {/* Visual Professional Photo Guide (Airbnb-style) */}
+                  <div className="rounded-2xl border border-black/[0.08] bg-[#f7f7f9] p-4 space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0d0d12]">
+                          <Camera className="w-3.5 h-3.5 text-[#820ad1]" />
+                          {PROFESSIONAL_PHOTO_GUIDE.title} (opcional)
+                        </p>
+                        <p className="text-[11px] text-[#5e5e66] leading-relaxed">
+                          {PROFESSIONAL_PHOTO_GUIDE.subtitle}
+                        </p>
+                      </div>
+                      <span className="font-mono text-[10px] font-semibold text-[#6807aa] bg-[#f6eefc] px-2.5 py-1 rounded-full">
+                        {PROFESSIONAL_PHOTO_GUIDE.acceptedFormatsLabel}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {PROFESSIONAL_PHOTO_GUIDE.tips.map((tip) => (
+                        <div
+                          key={tip.id}
+                          className={`rounded-xl border px-3 py-2 text-[11px] flex items-start gap-2 ${
+                            tip.kind === 'do'
+                              ? 'bg-white border-black/[0.06] text-[#27272e]'
+                              : 'bg-amber-50/70 border-amber-200 text-amber-950'
+                          }`}
+                        >
+                          {tip.kind === 'do' ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
+                          ) : (
+                            <XCircle className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#0d0d12]">{tip.title}</p>
+                            <p className="text-[#5e5e66] leading-snug">{tip.detail}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setPhotoDragActive(true);
+                      }}
+                      onDragLeave={() => setPhotoDragActive(false)}
+                      onDrop={async (e) => {
+                        e.preventDefault();
+                        setPhotoDragActive(false);
+                        const file = e.dataTransfer.files?.[0];
+                        if (file) await processProfilePhotoFile(file);
+                      }}
+                      className={`rounded-2xl border-2 border-dashed p-3.5 transition-colors flex flex-wrap items-center justify-between gap-3 ${
+                        photoDragActive
+                          ? 'border-[#820ad1] bg-[#f6eefc]/70'
+                          : photoValidationState.status === 'ok'
+                          ? 'border-emerald-300 bg-emerald-50/40'
+                          : photoValidationState.status === 'error'
+                          ? 'border-red-300 bg-red-50/40'
+                          : 'border-black/[0.12] bg-white'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        {photoPreviewUrl ? (
+                          <img
+                            src={photoPreviewUrl}
+                            alt="Prévia da foto profissional"
+                            className="w-12 h-12 rounded-full object-cover border-2 border-[#820ad1]/30 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-12 h-12 rounded-full bg-[#efe2fa] text-[#6807aa] flex items-center justify-center font-display text-xs font-bold shrink-0">
+                            {getInitials(nomeCompleto || 'Seu Nome')}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#0d0d12] truncate">
+                            {photoValidationState.fileName || 'Enviar foto de rosto para a vitrine'}
+                          </p>
+                          <p className="text-[11px] text-[#5e5e66]">
+                            {PROFESSIONAL_PHOTO_GUIDE.privacyNote}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {photoPreviewUrl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPhotoPreviewUrl(null);
+                              setPhotoValidationState({ status: 'idle', message: '' });
+                            }}
+                            className="min-h-[44px] px-2.5 text-xs font-semibold text-[#5e5e66] hover:text-red-700 cursor-pointer"
+                          >
+                            Remover
+                          </button>
+                        )}
+                        <label className="min-h-[44px] px-3.5 rounded-full bg-[#0d0d12] text-white text-xs font-semibold hover:bg-[#27272e] cursor-pointer inline-flex items-center gap-1.5">
+                          <Camera className="w-3.5 h-3.5" />
+                          {photoPreviewUrl ? 'Trocar foto' : 'Escolher foto'}
+                          <input
+                            type="file"
+                            accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                            onChange={async (e) => {
+                              const inputEl = e.currentTarget;
+                              const file = inputEl.files?.[0];
+                              if (!file) return;
+                              const ok = await processProfilePhotoFile(file);
+                              if (!ok) inputEl.value = '';
+                            }}
+                            className="sr-only"
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    {photoValidationState.status === 'ok' && (
+                      <p role="status" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        {photoValidationState.message} Já aparece no cartão público abaixo.
+                      </p>
+                    )}
+                    {photoValidationState.status === 'error' && (
+                      <p role="alert" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-red-700">
+                        <XCircle className="w-3.5 h-3.5 shrink-0" />
+                        {photoValidationState.message}
+                      </p>
                     )}
                   </div>
 
@@ -1648,12 +2024,20 @@ export function ProfileOnboardingView({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="rounded-2xl border border-black/[0.06] bg-white p-3.5 space-y-2">
                         <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#15803D]">
-                          Visível na vitrine pública
+                          Cartão público (o que famílias e clínicas veem)
                         </p>
                         <div className="flex items-center gap-2.5">
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EFE2FA] font-display text-xs font-bold text-[#6807AA]">
-                            {gamified.publicPreview.iniciais}
-                          </div>
+                          {photoPreviewUrl ? (
+                            <img
+                              src={photoPreviewUrl}
+                              alt="Prévia pública do perfil"
+                              className="h-11 w-11 shrink-0 rounded-full object-cover border border-[#820AD1]/25"
+                            />
+                          ) : (
+                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#EFE2FA] font-display text-xs font-bold text-[#6807AA]">
+                              {gamified.publicPreview.iniciais}
+                            </div>
+                          )}
                           <div className="min-w-0">
                             <p className="text-sm font-bold leading-snug text-[#111111] break-words">
                               {gamified.publicPreview.nomePublico}
@@ -1674,7 +2058,7 @@ export function ProfileOnboardingView({
                       <div className="rounded-2xl border border-[#d9b8f1] bg-[#f6eefc]/70 p-3.5 space-y-1.5">
                         <p className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#4e0580]">
                           <Lock className="h-3 w-3 text-[#820AD1]" />
-                          Protegido pela LGPD
+                          Dados privados (nunca visíveis na vitrine)
                         </p>
                         <ul className="space-y-1 text-[11px] text-[#3a3a40]">
                           {gamified.lgpdProtectedFields.map((item) => (
@@ -1706,7 +2090,8 @@ export function ProfileOnboardingView({
                 );
               })()}
             </>
-          )}
+            );
+          })()}
         </section>
 
         {/* Managed Profile Controls: Contexto Profissional ou Empresa PJ */}
@@ -2621,22 +3006,53 @@ export function ProfileOnboardingView({
                 </div>
               )}
 
-              <div className="pt-4 border-t border-black/[0.05] space-y-2">
-                <p className="text-xs font-semibold text-[#0d0d12]">Seus direitos (LGPD Art. 18)</p>
+              <div className="pt-4 border-t border-black/[0.05] space-y-3">
+                <div className="space-y-1">
+                  <p className="text-xs font-bold text-[#0d0d12]">
+                    Privacidade, Direitos do Titular e DPO
+                  </p>
+                  <p className="text-[11px] leading-relaxed text-[#4f4f58]">
+                    {LGPD_HEALTH_DATA_NOTICE.revocationNotice}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-[#d9b8f1] bg-[#f6eefc]/60 p-3 space-y-1.5 text-[11px] text-[#3a3a40]">
+                  <p className="font-semibold text-[#350458]">
+                    {LGPD_HEALTH_DATA_NOTICE.fullDeclarationNotice}
+                  </p>
+                  <p>
+                    <strong>{LGPD_HEALTH_DATA_NOTICE.dpoLabel}:</strong>{' '}
+                    {LGPD_HEALTH_DATA_NOTICE.dpoChannel}
+                  </p>
+                </div>
+
                 <button
                   type="button"
                   onClick={handleExportLgpd}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-[#f7f7f9] text-xs font-semibold text-[#0d0d12] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer"
+                  className="min-h-[44px] w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-[#f7f7f9] text-xs font-semibold text-[#0d0d12] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Exportar meus dados (JSON)
                 </button>
 
+                {onRevokeHealthConsent && (
+                  <button
+                    type="button"
+                    onClick={() => onRevokeHealthConsent(myManagedPro.id)}
+                    className="min-h-[44px] w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-black/[0.1] bg-white text-xs font-semibold text-[#27272e] hover:border-[#820ad1] hover:text-[#6807aa] transition-colors cursor-pointer"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#820ad1]" />
+                    {healthChatConsentAcceptedAtIso
+                      ? 'Revogar consentimento de dados de saúde'
+                      : 'Consentimento de saúde revogado (reconfirmar no chat)'}
+                  </button>
+                )}
+
                 {!myManagedPro.anonimizadoLgpd && !confirmAnon && (
                   <button
                     type="button"
                     onClick={() => setConfirmAnon(true)}
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+                    className="min-h-[44px] w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Anonimizar e excluir minha conta
@@ -2654,14 +3070,14 @@ export function ProfileOnboardingView({
                           setConfirmAnon(false);
                           setEditMode(false);
                         }}
-                        className="px-3 py-1.5 rounded-full bg-red-700 text-white font-semibold hover:bg-red-800 cursor-pointer"
+                        className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-red-700 text-white font-semibold hover:bg-red-800 cursor-pointer"
                       >
                         Confirmar anonimização
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmAnon(false)}
-                        className="px-3 py-1.5 rounded-full bg-white border border-red-200 text-red-800 cursor-pointer"
+                        className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-white border border-red-200 text-red-800 cursor-pointer"
                       >
                         Cancelar
                       </button>

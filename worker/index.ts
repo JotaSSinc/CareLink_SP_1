@@ -77,6 +77,33 @@ function parseBooleanFlag(raw: string | undefined, fallback: boolean): boolean {
   return fallback;
 }
 
+const HYPERLOCAL_SSR_PREFIXES = [
+  '/cuidador-idosos/',
+  '/tecnico-enfermagem/',
+  '/enfermeiro/',
+] as const;
+
+const CRAWLER_USER_AGENT_RE =
+  /googlebot|bingbot|duckduckbot|yandex|baiduspider|slurp|facebookexternalhit|twitterbot|whatsapp|linkedinbot|telegrambot|slackbot|discordbot|applebot|gptbot|claudebot|perplexitybot/i;
+
+function isHyperlocalSsrPath(pathname: string): boolean {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  return HYPERLOCAL_SSR_PREFIXES.some((prefix) => {
+    if (!clean.startsWith(prefix)) return false;
+    const remainder = clean.slice(prefix.length);
+    return remainder.length > 0 && !remainder.includes('/');
+  });
+}
+
+function shouldDispatchRootSsr(url: URL, request: Request): boolean {
+  const clean = url.pathname.replace(/\/+$/, '') || '/';
+  if (clean !== '/' || request.method !== 'GET') return false;
+  if (url.searchParams.get('ssr') === '1') return true;
+  const accept = request.headers.get('Accept') ?? '';
+  const ua = request.headers.get('User-Agent') ?? '';
+  return accept.includes('text/html') && CRAWLER_USER_AGENT_RE.test(ua);
+}
+
 function isEdgeDispatchPath(pathname: string): boolean {
   const clean = pathname.replace(/\/+$/, '') || '/';
   return (
@@ -356,12 +383,18 @@ export default {
     const url = new URL(request.url);
     const nowMs = Date.now();
 
-    if (isEdgeDispatchPath(url.pathname)) {
+    const isHyperlocal = isHyperlocalSsrPath(url.pathname);
+    const isRootSsr = shouldDispatchRootSsr(url, request);
+
+    if (isEdgeDispatchPath(url.pathname) || isHyperlocal || isRootSsr) {
       const auth = await resolveWorkerAuthContext(request, env, {
         nowSec: Math.floor(nowMs / 1000),
       });
       const { context } = buildWorkerRouterContext({ env, nowMs, auth });
-      return dispatchWorkerHttpRequest(request, context);
+      const edgeResponse = await dispatchWorkerHttpRequest(request, context);
+      if (!(isHyperlocal && edgeResponse.status === 404 && request.method === 'GET' && env.ASSETS)) {
+        return edgeResponse;
+      }
     }
 
     if (env.ASSETS) {

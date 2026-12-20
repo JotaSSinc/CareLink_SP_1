@@ -143,6 +143,13 @@ export interface SupabaseRestStore {
     idempotencyKey: string;
     creditDays: 30;
   }): Promise<{ ok: true } | SupabaseStoreFailure>;
+  recordLgpdConsentScoped(params: {
+    userJwt: string;
+    targetProfileId: string;
+    action: 'registrar_consentimento_saude' | 'revogar_consentimento';
+    consentScope: 'cadastro' | 'chat_saude';
+    recordedAtIso: string;
+  }): Promise<{ ok: true } | SupabaseStoreFailure>;
 }
 
 const SAFE_SQL_IDENT_RE = /^[a-z][a-z0-9_]{1,62}$/;
@@ -591,6 +598,36 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
       });
       if (!res.ok) {
         return { ok: false, httpStatus: res.status, code: 'REFERRAL_CREDIT_PERSIST_FAILED' };
+      }
+      return { ok: true };
+    },
+
+    async recordLgpdConsentScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/lgpd_consentimentos`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          titular_id: params.targetProfileId.trim().slice(0, 80),
+          acao: params.action,
+          escopo: params.consentScope,
+          registrado_em: params.recordedAtIso,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'LGPD_CONSENT_PERSIST_FAILED' };
       }
       return { ok: true };
     },

@@ -6,6 +6,7 @@ import {
   canSubmitSuspensionAppeal,
   cancelSubscriptionOneClick,
   checkChatRateLimit,
+  computePjPrePaywallLiquidityProof,
   evaluateModerationEscalation,
   evaluateSubscriptionGraceLifecycle,
   normalizeUnicodeForSecurity,
@@ -21,12 +22,14 @@ import {
   validateModerationReportInput,
 } from './carelinkRules';
 import type {
+  AnchorClusterId,
   AreaOption,
   Conversation,
   CurrentActor,
   DirectoryShiftFilter,
   MacroZoneId,
   ModerationReport,
+  PjPrePaywallLiquidityProof,
   PraiseTagId,
   ProfessionalCategory,
   ProfessionalProfile,
@@ -105,7 +108,9 @@ export interface CareLinkApiClientConfig {
 
 export interface VitrineQueryPayload {
   zona?: 'todas' | MacroZoneId;
+  cluster?: 'todos' | AnchorClusterId;
   turno?: DirectoryShiftFilter;
+  q?: string;
   disp24h?: boolean;
   fav?: boolean;
   fast15?: boolean;
@@ -275,9 +280,10 @@ export interface AdminCredentialReviewPayload {
 }
 
 export interface LgpdPrivacyPayload {
-  action: 'exportar' | 'anonimizar';
+  action: 'exportar' | 'anonimizar' | 'registrar_consentimento_saude' | 'revogar_consentimento';
   targetProfileId: string;
   confirmationText?: string;
+  consentScope?: 'cadastro' | 'chat_saude';
 }
 
 export interface ReferralRegisterPayload {
@@ -700,7 +706,10 @@ export function createCareLinkSandboxAdapter() {
         mode: 'sandbox',
         status: 200,
         code: 'CHAT_MESSAGE_OK',
-        data: { sanitizedText: cleanText },
+        data: {
+          sanitizedText: cleanText,
+          ...(check.fraudWarning?.flagged ? { fraudWarning: check.fraudWarning } : {}),
+        },
       };
     },
 
@@ -1189,7 +1198,9 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
         method: 'GET',
         query: {
           zona: query?.zona,
+          cluster: query?.cluster && query.cluster !== 'todos' ? query.cluster : undefined,
           turno: query?.turno,
+          q: query?.q?.trim() ? query.q.trim() : undefined,
           disp24h: query?.disp24h ? 1 : undefined,
           fav: query?.fav ? 1 : undefined,
           fast15: query?.fast15 ? 1 : undefined,
@@ -1262,7 +1273,13 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
     async sendChatMessage(
       payload: ChatSendPayload,
       sandboxCtx?: { chatEnabled: boolean; recentTimestampsMs: number[]; nowMs?: number }
-    ): Promise<CareLinkApiResult<{ sanitizedText?: string; conversaId?: string }>> {
+    ): Promise<
+      CareLinkApiResult<{
+        sanitizedText?: string;
+        conversaId?: string;
+        fraudWarning?: ReturnType<typeof sanitizarMensagemChat>['fraudWarning'];
+      }>
+    > {
       if (mode === 'sandbox') {
         return sandbox.sendChatMessage({
           chatEnabled: sandboxCtx?.chatEnabled ?? true,
@@ -1479,8 +1496,18 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
           ok: true,
           mode: 'sandbox',
           status: 200,
-          code: 'LGPD_SANDBOX_SYNC',
-          data: { action: payload.action, targetProfileId: payload.targetProfileId },
+          code:
+            payload.action === 'registrar_consentimento_saude'
+              ? 'HEALTH_CONSENT_RECORDED'
+              : payload.action === 'revogar_consentimento'
+              ? 'CONSENT_REVOKED'
+              : 'LGPD_SANDBOX_SYNC',
+          data: {
+            action: payload.action,
+            targetProfileId: payload.targetProfileId,
+            consentScope: payload.consentScope ?? 'chat_saude',
+            fullDeclarationDeadlineDays: 15,
+          },
         };
       }
       return requestJson({
@@ -1782,6 +1809,42 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
         route: '/api/assinatura/ciclo',
         method: 'POST',
         body: { mode: 'pause_30d', profileId: params.profileId },
+      });
+    },
+
+    async getPjLiquidityProof(params: {
+      areaId?: string;
+      zona?: 'todas' | MacroZoneId;
+      localProfiles?: readonly (ProfessionalProfile | PublicProfessionalCard)[];
+      areasCatalog?: readonly AreaOption[];
+    }): Promise<CareLinkApiResult<{ pjLiquidityProof?: PjPrePaywallLiquidityProof }>> {
+      if (mode === 'sandbox') {
+        const proof =
+          params.localProfiles && params.areasCatalog
+            ? computePjPrePaywallLiquidityProof({
+                professionals: params.localProfiles,
+                areaId: params.areaId,
+                zona: params.zona,
+                areasCatalog: params.areasCatalog,
+              })
+            : undefined;
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'PJ_LIQUIDITY_PROOF_SANDBOX',
+          data: { pjLiquidityProof: proof },
+        };
+      }
+      const query: Record<string, string | number | boolean | undefined> = {
+        pageSize: 1,
+      };
+      if (params.areaId && params.areaId !== 'todas') query.area = params.areaId;
+      if (params.zona && params.zona !== 'todas') query.zona = params.zona;
+      return requestJson({
+        route: '/api/vitrine/buscar',
+        method: 'GET',
+        query,
       });
     },
   };

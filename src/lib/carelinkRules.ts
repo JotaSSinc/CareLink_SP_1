@@ -1,10 +1,14 @@
 import type {
   AmbassadorTier,
+  AnchorClusterId,
   AreaOption,
   AvailabilityAlert,
+  ChatFraudWarning,
   ConsentLogEntry,
   Conversation,
   CurrentActor,
+  DelayedSignupAction,
+  DelayedSignupDecision,
   DirectoryModalityFilter,
   DirectoryShiftFilter,
   DirectorySortMode,
@@ -12,7 +16,9 @@ import type {
   FeatureFlags,
   MacroZoneId,
   ModerationReport,
+  OnboardingPhotoValidationResult,
   OutboxNotification,
+  PjPrePaywallLiquidityProof,
   PraiseTagId,
   ProactiveEngagementAlert,
   ProfessionalCategory,
@@ -25,6 +31,7 @@ import type {
   SpecialtyOption,
   StructuredShiftProposal,
   SubscriptionStatus,
+  VerifiedClinicalSkillBadge,
   WeeklyShiftKey,
 } from '../types/carelink';
 
@@ -196,6 +203,52 @@ export interface SanitizeResult {
   ok: boolean;
   motivo?: string;
   regra?: string;
+  fraudWarning?: ChatFraudWarning;
+}
+
+const CHAT_ADVANCE_PAYMENT_PATTERNS: { code: string; regex: RegExp }[] = [
+  {
+    code: 'PIX_ANTECIPADO',
+    regex:
+      /\b(?:pix\s+(?:antecipad[oa]|adiantad[oa]|de\s+sinal|para\s+(?:reservar|segurar|garantir|confirmar)|pra\s+(?:reservar|segurar|garantir|confirmar)|antes\s+d[eo]\s+(?:plantao|ir|comecar|atendimento))|(?:sinal|adiantamento|reserva)\s+(?:via|no|pelo|por)\s+pix|(?:manda|envia|faz|fazer|pede|pediu)\s+(?:um\s+)?pix\s+(?:agora\s+)?(?:antes|para\s+reservar|pra\s+reservar|de\s+sinal))\b/i,
+  },
+  {
+    code: 'ADIANTAMENTO_ANTES_PLANTAO',
+    regex:
+      /\b(?:adiantamento\s+(?:financeiro|antes|de\s+\d+%|metade|do\s+plantao|para\s+reservar|pra\s+reservar)|(?:transferencia|deposito|pagamento)\s+antecipad[oa]|(?:deposita(?:r)?|transfere|transferir|paga(?:r)?|manda(?:r)?|envia(?:r)?)\s+(?:metade|50%|um\s+sinal|sinal|adiantamento|valor|dinheiro)?\s*antes\s+d[eo]\s+(?:plantao|ir|comecar|chegar|atendimento)|(?:preciso|quero|peco|exijo)\s+(?:de\s+)?(?:um\s+)?(?:adiantamento|sinal)\s+(?:antes|agora|hoje|para\s+ir|pra\s+ir)|metade\s+antes\s+d[eo]\s+(?:plantao|ir|comecar|atendimento)|50%\s+antes)\b/i,
+  },
+];
+
+/**
+ * Preventive anti-fraud detector for chat (Onda 3 · Ponto 25).
+ * Flags suspicious requests for financial advance / upfront Pix / transfer before in-person shift
+ * WITHOUT blocking legitimate shift rate proposals or post-shift payment agreements.
+ */
+export function detectChatAdvancePaymentFraudWarning(rawText: string): ChatFraudWarning {
+  const normalized = normalizeUnicodeForSecurity(rawText)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!normalized) {
+    return { flagged: false, riskCode: 'NONE' };
+  }
+
+  for (const entry of CHAT_ADVANCE_PAYMENT_PATTERNS) {
+    if (entry.regex.test(normalized)) {
+      return {
+        flagged: true,
+        riskCode: 'ADVANCE_PAYMENT_WARNING',
+        matchedPattern: entry.code,
+        warningTitle: 'Alerta preventivo de segurança',
+        warningMessage:
+          'Nunca faça Pix antecipado, sinal ou transferência antes do início presencial do plantão. O CareLink SP não intermedia pagamentos nem solicita adiantamentos.',
+      };
+    }
+  }
+
+  return { flagged: false, riskCode: 'NONE' };
 }
 
 const NUMBER_WORDS =
@@ -332,6 +385,10 @@ export function sanitizarMensagemChat(rawText: string): SanitizeResult {
     };
   }
 
+  const fraudWarning = detectChatAdvancePaymentFraudWarning(text);
+  if (fraudWarning.flagged) {
+    return { ok: true, fraudWarning };
+  }
   return { ok: true };
 }
 
@@ -647,9 +704,30 @@ export function normalizeMacroZoneAlias(
   return 'todas';
 }
 
+export const ANCHOR_CLUSTER_AREA_MAP: Record<AnchorClusterId, readonly string[]> = {
+  zona_sul_centro_sul: ['sp-zs-moema', 'sp-zs-vila-mariana', 'sp-zs-saude'],
+  centro_oeste: ['sp-ce-higienopolis', 'sp-zo-pinheiros', 'sp-zo-perdizes'],
+  grande_abc_ancora: ['abc-scs', 'abc-santo-andre'],
+  zona_leste: ['sp-zl-tatuape'],
+};
+
+export const ANCHOR_CLUSTER_NEIGHBOR_ZONES: Record<AnchorClusterId, readonly MacroZoneId[]> = {
+  zona_sul_centro_sul: ['zona_sul', 'centro', 'zona_oeste', 'grande_abc'],
+  centro_oeste: ['centro', 'zona_oeste', 'zona_sul', 'zona_norte', 'zona_leste'],
+  grande_abc_ancora: ['grande_abc', 'zona_sul', 'zona_leste'],
+  zona_leste: ['zona_leste', 'centro', 'grande_abc', 'zona_norte'],
+};
+
+const VALID_ANCHOR_CLUSTER_SET = new Set<string>(Object.keys(ANCHOR_CLUSTER_AREA_MAP));
+
+export function isValidAnchorClusterId(value: unknown): value is AnchorClusterId {
+  return typeof value === 'string' && VALID_ANCHOR_CLUSTER_SET.has(value);
+}
+
 export function parseDirectoryQuery(search: string): {
   zona: 'todas' | MacroZoneId;
   areaId: string;
+  cluster: 'todos' | AnchorClusterId;
   categoria: 'todas' | ProfessionalCategory;
   especialidadeId: string;
   modalidade: DirectoryModalityFilter;
@@ -659,20 +737,24 @@ export function parseDirectoryQuery(search: string): {
   apenasFavoritos: boolean;
   respostaRapida15: boolean;
   ordenacao: DirectorySortMode;
+  busca: string;
 } {
   const safeSearch = search.slice(0, 512);
   const params = new URLSearchParams(safeSearch);
   const rawZona = params.get('zona') || 'todas';
+  const rawCluster = (params.get('cluster') || 'todos').trim().toLowerCase();
   const rawCat = params.get('cat') || 'todas';
   const rawSort = params.get('ord') || 'ranking';
   const rawArea = params.get('area') || 'todas';
   const rawEsp = params.get('esp') || 'todas';
   const rawMod = params.get('mod') || 'todos';
   const rawTurno = params.get('turno') || 'todos';
+  const rawQuery = (params.get('q') || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 80);
   const safeSlugId = /^[a-z0-9_-]{1,40}$/;
   return {
     zona: normalizeMacroZoneAlias(rawZona),
     areaId: safeSlugId.test(rawArea) ? rawArea : 'todas',
+    cluster: isValidAnchorClusterId(rawCluster) ? rawCluster : 'todos',
     categoria: (VALID_CATEGORIES.has(rawCat) ? rawCat : 'todas') as 'todas' | ProfessionalCategory,
     especialidadeId: safeSlugId.test(rawEsp) ? rawEsp : 'todas',
     modalidade: (VALID_MODALITIES.has(rawMod) ? rawMod : 'todos') as DirectoryModalityFilter,
@@ -685,6 +767,7 @@ export function parseDirectoryQuery(search: string): {
       rawSort === 'match' || rawSort === 'avaliacoes' || rawSort === 'resposta'
         ? rawSort
         : 'ranking',
+    busca: rawQuery,
   };
 }
 
@@ -1057,6 +1140,52 @@ export const PRAISE_TAGS_CATALOG: { id: PraiseTagId; label: string }[] = [
 
 const VALID_PRAISE_TAG_IDS = new Set<string>(PRAISE_TAGS_CATALOG.map((t) => t.id));
 
+const CLINICAL_SKILL_BADGE_MAP: Record<
+  PraiseTagId,
+  { label: string; requiresCoren: boolean }
+> = {
+  pontualidade: { label: 'Pontualidade', requiresCoren: false },
+  cuidado_demencia: { label: 'Cuidado com Alzheimer/ILPI', requiresCoren: false },
+  pos_operatorio: { label: 'Cuidado Técnico · Pós-operatório', requiresCoren: true },
+  comunicacao_clara: { label: 'Comunicação clara', requiresCoren: false },
+  postura_etica: { label: 'Postura ética', requiresCoren: false },
+};
+
+/**
+ * Onda 3 · Ponto 6: Derives objective verified clinical skill chips EXCLUSIVELY
+ * from real non-withdrawn reviews (never invents praise when total reviews === 0)
+ * while preserving RN-09 (blocks Coren-exclusive clinical skill badges for caregivers) and A8.
+ */
+export function computeVerifiedClinicalSkillBadges(
+  profile: Pick<PublicProfessionalCard, 'categoria' | 'avaliacoes'>,
+  limit = 3
+): VerifiedClinicalSkillBadge[] {
+  if (!Array.isArray(profile.avaliacoes) || profile.avaliacoes.length === 0) {
+    return [];
+  }
+  const counts = new Map<PraiseTagId, number>();
+  for (const rev of profile.avaliacoes) {
+    if (rev.retirada || !Array.isArray(rev.tagsElogio)) continue;
+    for (const tagId of rev.tagsElogio) {
+      if (!VALID_PRAISE_TAG_IDS.has(tagId)) continue;
+      const meta = CLINICAL_SKILL_BADGE_MAP[tagId];
+      if (!meta) continue;
+      if (profile.categoria === 'cuidador' && meta.requiresCoren) continue;
+      counts.set(tagId, (counts.get(tagId) ?? 0) + 1);
+    }
+  }
+  return (Object.keys(CLINICAL_SKILL_BADGE_MAP) as PraiseTagId[])
+    .map((id) => ({
+      id,
+      label: CLINICAL_SKILL_BADGE_MAP[id].label,
+      count: counts.get(id) ?? 0,
+      requiresCoren: CLINICAL_SKILL_BADGE_MAP[id].requiresCoren,
+    }))
+    .filter((entry) => entry.count > 0)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, Math.max(1, limit));
+}
+
 export function computeTopPraiseTags(
   avaliacoes: ReviewItem[],
   limit = 3
@@ -1332,6 +1461,24 @@ export function normalizeDirectorySearchTerm(rawSearch: string): string {
     .trim()
     .slice(0, 80)
     .toLowerCase();
+}
+
+export function matchesNormalizedDirectoryQuery(
+  rawHaystack: string,
+  normalizedQuery: string
+): boolean {
+  if (!normalizedQuery) return true;
+  const fold = (value: string) =>
+    normalizeUnicodeForSecurity(value)
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[\r\n\0<>[\]{}\\^$|?*+()]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  const foldedQuery = fold(normalizedQuery);
+  if (!foldedQuery) return true;
+  return fold(rawHaystack).includes(foldedQuery);
 }
 
 /**
@@ -2913,6 +3060,7 @@ export function filterDirectoryProfessionals<
   specialtiesCatalog: SpecialtyOption[];
   zona?: string;
   areaId?: string;
+  cluster?: 'todos' | AnchorClusterId;
   categoria?: 'todas' | ProfessionalCategory;
   especialidadeId?: string;
   modalidade?: DirectoryModalityFilter;
@@ -2926,6 +3074,14 @@ export function filterDirectoryProfessionals<
   expandToNeighborZones?: boolean;
 }): T[] {
   const normalizedZone = normalizeMacroZoneAlias(params.zona ?? 'todas');
+  const activeCluster: AnchorClusterId | null =
+    params.cluster && isValidAnchorClusterId(params.cluster) ? params.cluster : null;
+  const clusterAreaSet = activeCluster
+    ? new Set<string>(ANCHOR_CLUSTER_AREA_MAP[activeCluster])
+    : null;
+  const clusterNeighborZoneSet = activeCluster
+    ? new Set<MacroZoneId>(ANCHOR_CLUSTER_NEIGHBOR_ZONES[activeCluster])
+    : null;
   const allowedZones =
     normalizedZone === 'todas'
       ? null
@@ -2983,6 +3139,19 @@ export function filterDirectoryProfessionals<
     }
 
     const proAreas = [pro.areaPrincipalId, ...pro.areasSecundariasIds];
+    if (clusterAreaSet) {
+      if (params.expandToNeighborZones && clusterNeighborZoneSet) {
+        const matchesClusterOrNeighbor = proAreas.some((aid) => {
+          if (clusterAreaSet.has(aid)) return true;
+          const area = params.areasCatalog.find((a) => a.id === aid);
+          return area ? clusterNeighborZoneSet.has(area.zonaMacro) : false;
+        });
+        if (!matchesClusterOrNeighbor) return false;
+      } else if (!proAreas.some((aid) => clusterAreaSet.has(aid))) {
+        return false;
+      }
+    }
+
     if (params.areaId && params.areaId !== 'todas' && !params.expandToNeighborZones) {
       if (!proAreas.includes(params.areaId)) return false;
     }
@@ -3026,10 +3195,8 @@ export function filterDirectoryProfessionals<
       const specNames = pro.especialidadesIds
         .map((sid) => params.specialtiesCatalog.find((s) => s.id === sid)?.label ?? '')
         .join(' ');
-      const haystack = normalizeDirectorySearchTerm(
-        `${pro.nomePublico} ${CATEGORY_LABELS[pro.categoria]} ${pro.bio} ${pro.disponibilidadeTexto} ${areaNames} ${specNames}`
-      );
-      if (!haystack.includes(query)) return false;
+      const rawHaystack = `${pro.nomePublico} ${CATEGORY_LABELS[pro.categoria]} ${areaNames} ${specNames} ${pro.disponibilidadeTexto} ${pro.bio}`;
+      if (!matchesNormalizedDirectoryQuery(rawHaystack, query)) return false;
     }
 
     seenIds.add(pro.id);
@@ -3111,6 +3278,9 @@ export function computeOnboardingProgressAndPreview(input: {
   aceitouTermos: boolean;
 }): {
   percent: number;
+  totalEstimatedSec: number;
+  estimatedRemainingSec: number;
+  estimatedRemainingLabel: string;
   milestones: { id: string; label: string; reward: string; done: boolean }[];
   publicPreview: {
     nomePublico: string;
@@ -3185,8 +3355,29 @@ export function computeOnboardingProgressAndPreview(input: {
   const completedCount = milestones.filter((m) => m.done).length;
   const percent = Math.round((completedCount / milestones.length) * 100);
 
+  const totalEstimatedSec = 165;
+  const estimatedRemainingSec = Math.max(
+    0,
+    (identityDone ? 0 : 45) +
+      (credentialDone ? 0 : 35) +
+      (areaAndSpecsDone ? 0 : 30) +
+      (presentationDone ? 0 : 35) +
+      (termsDone ? 0 : 20)
+  );
+  const estimatedRemainingLabel =
+    estimatedRemainingSec === 0
+      ? 'Pronto para publicar'
+      : estimatedRemainingSec >= 60
+      ? `~${Math.floor(estimatedRemainingSec / 60)} min${
+          estimatedRemainingSec % 60 > 0 ? ` ${estimatedRemainingSec % 60}s` : ''
+        }`
+      : `~${estimatedRemainingSec}s`;
+
   return {
     percent,
+    totalEstimatedSec,
+    estimatedRemainingSec,
+    estimatedRemainingLabel,
     milestones,
     publicPreview: {
       nomePublico,
@@ -4501,13 +4692,23 @@ export const PROFESSIONAL_ECONOMY_PROOF = {
  * consentimento específico no cadastro e canal institucional do Encarregado (DPO).
  */
 export const LGPD_HEALTH_DATA_NOTICE = {
-  title: 'Privacidade e proteção de dados de saúde',
+  title: 'Privacidade e proteção de dados de saúde (LGPD Art. 11)',
   summary:
-    'Não compartilhamos endereço residencial, telefone pessoal nem prontuários no catálogo público. No contato inicial, informe apenas o tipo de cuidado e o turno necessário — evite enviar exames ou diagnósticos nominais.',
+    'Não compartilhamos endereço residencial, telefone pessoal nem prontuários no catálogo público. No contato inicial, informe apenas o tipo de cuidado e o turno necessário — evite enviar laudos nominais, exames, prontuários ou códigos CID.',
   consentLabel:
-    'Concordo com o tratamento mínimo de dados para verificação de perfil e organização do atendimento, sem envio de prontuários ou diagnósticos de pacientes no cadastro ou nas mensagens.',
+    'Concordo com o tratamento mínimo de dados para verificação de perfil e organização do atendimento, sem envio de laudos nominais, prontuários ou códigos CID no cadastro ou nas mensagens.',
+  chatArt11BannerTitle: 'Proteção de dados de saúde antes de iniciar (LGPD Art. 11)',
+  chatArt11BannerBody:
+    'Combine apenas turno, bairro e rotina geral de cuidado. Não envie laudos nominais, prontuários médicos, exames ou códigos CID pelo chat.',
+  chatArt11ConsentLabel:
+    'Concordo com a minimização de dados de saúde e não enviarei laudos nominais, prontuários ou CID nesta conversa.',
   dpoLabel: 'Encarregado de Dados (DPO)',
   dpoChannel: 'Canal institucional de privacidade (em validação jurídica · [EMAIL_REDACTADO])',
+  fullDeclarationDeadlineDays: 15,
+  fullDeclarationNotice:
+    'Prazo legal de até 15 dias para declaração completa dos dados tratados e histórico de acesso (LGPD Art. 19, II).',
+  revocationNotice:
+    'Você pode exportar seus dados, revogar o consentimento específico de saúde ou solicitar anonimização/exclusão da conta a qualquer momento.',
   anpdNotificationBusinessDays: 3,
   internalPostIncidentBusinessDays: 5,
 } as const;
@@ -4812,6 +5013,303 @@ export function pauseSubscription30Days(params: {
   };
 }
 
+/**
+ * ONDA 4 (Ponto 21): Airbnb-style visual guide for public profile photos.
+ * Keeps documents/Coren strictly separated from public avatar uploads.
+ */
+export const PROFESSIONAL_PHOTO_GUIDE = {
+  title: 'Guia de foto profissional',
+  subtitle: 'Perfis com rosto claro e boa iluminação transmitem confiança imediata para famílias e clínicas.',
+  acceptedFormatsLabel: 'JPG ou PNG · até 5 MB',
+  privacyNote: 'A foto é opcional. Nunca fotografe RG, CPF ou carteira Coren neste espaço — documentos vão apenas no bloco privado.',
+  tips: [
+    {
+      id: 'rosto_centralizado',
+      title: 'Rosto centralizado',
+      detail: 'Enquadre do peito para cima, olhando para a câmera com expressão serena.',
+      kind: 'do' as const,
+    },
+    {
+      id: 'iluminacao_natural',
+      title: 'Boa iluminação',
+      detail: 'Prefira luz natural de frente para uma janela e fundo limpo ou neutro.',
+      kind: 'do' as const,
+    },
+    {
+      id: 'vestimenta_neutra',
+      title: 'Roupa neutra ou jaleco',
+      detail: 'Use jaleco limpo, uniforme de trabalho ou camisa discreta sem logos de terceiros.',
+      kind: 'do' as const,
+    },
+    {
+      id: 'sem_documento_na_foto',
+      title: 'Sem exibir documento',
+      detail: 'Não segure crachá, CPF ou carteira Coren na foto pública do seu perfil.',
+      kind: 'dont' as const,
+    },
+  ],
+} as const;
 
+const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
+/**
+ * ONDA 4 (Ponto 21): Validates binary magic bytes for profile photo uploads.
+ * Strictly accepts ONLY real JPEG or PNG images <= 5 MB; explicitly blocks PDFs
+ * so private credential documents are never uploaded into the public avatar slot.
+ */
+export function validateProfilePhotoFileBytes(params: {
+  bytes: Uint8Array;
+  declaredMime: string;
+  fileName: string;
+  sizeBytes?: number;
+}): OnboardingPhotoValidationResult {
+  const effectiveSize = typeof params.sizeBytes === 'number' ? params.sizeBytes : params.bytes.length;
+  const sizeKb = Math.max(1, Math.round(effectiveSize / 1024));
 
+  if (!params.bytes || params.bytes.length === 0 || effectiveSize <= 0) {
+    return {
+      ok: false,
+      code: 'PHOTO_EMPTY',
+      reason: 'Selecione uma foto válida em JPG ou PNG.',
+      sizeKb: 0,
+    };
+  }
+  if (effectiveSize > PHOTO_MAX_BYTES) {
+    return {
+      ok: false,
+      code: 'PHOTO_TOO_LARGE',
+      reason: 'A foto excede o limite de 5 MB. Escolha uma imagem mais leve.',
+      sizeKb,
+    };
+  }
+
+  const lowerName = params.fileName.trim().toLowerCase();
+  const isPdfHeader =
+    params.bytes.length >= 5 &&
+    params.bytes[0] === 0x25 &&
+    params.bytes[1] === 0x50 &&
+    params.bytes[2] === 0x44 &&
+    params.bytes[3] === 0x46 &&
+    params.bytes[4] === 0x2d;
+
+  if (params.declaredMime === 'application/pdf' || lowerName.endsWith('.pdf') || isPdfHeader) {
+    return {
+      ok: false,
+      code: 'PHOTO_PDF_FORBIDDEN',
+      reason: 'PDF não é aceito como foto pública. Envie documentos apenas na área privada de credencial.',
+      sizeKb,
+    };
+  }
+
+  const magicCheck = validateEvidenceFileBytes(params.bytes, params.declaredMime);
+  if (!magicCheck.ok || (magicCheck.detectedMime !== 'image/jpeg' && magicCheck.detectedMime !== 'image/png')) {
+    return {
+      ok: false,
+      code: 'PHOTO_INVALID_FORMAT',
+      reason: 'Formato inválido na verificação de assinatura do arquivo. Envie uma foto real em JPG ou PNG.',
+      sizeKb,
+    };
+  }
+
+  return {
+    ok: true,
+    code: 'PHOTO_OK',
+    detectedMime: magicCheck.detectedMime,
+    reason: `Foto validada (${magicCheck.detectedMime === 'image/png' ? 'PNG' : 'JPG'} · ${sizeKb} KB).`,
+    sizeKb,
+  };
+}
+
+/**
+ * ONDA 4 (Ponto 13): Strict Delayed Sign-Up (Duolingo pattern).
+ * Free public exploration, map filtering, economy calculator, compare-3, and /p/:slug
+ * NEVER require login. Authentication is requested strictly when initiating a secure chat
+ * or sending a shift proposal.
+ */
+export function evaluateDelayedSignupAction(params: {
+  isAuthenticated: boolean;
+  action: DelayedSignupAction;
+}): DelayedSignupDecision {
+  const publicActions: DelayedSignupAction[] = [
+    'browse_vitrine',
+    'filter_map',
+    'calculate_economy',
+    'compare_profiles',
+    'view_public_slug',
+  ];
+
+  if (publicActions.includes(params.action)) {
+    return {
+      action: params.action,
+      allowedWithoutAuth: true,
+      requiresAuth: false,
+      reason: 'Exploração livre na vitrine sem necessidade de cadastro prévio.',
+    };
+  }
+
+  return {
+    action: params.action,
+    allowedWithoutAuth: false,
+    requiresAuth: !params.isAuthenticated,
+    reason: params.isAuthenticated
+      ? 'Sessão ativa liberada para conversa segura e proposta de plantão.'
+      : 'Entre em 1 toque para iniciar conversa segura e proteger seu histórico de mensagens.',
+  };
+}
+
+const MACRO_ZONE_HUMAN_LABELS: Record<MacroZoneId, string> = {
+  zona_sul: 'Zona Sul',
+  zona_oeste: 'Zona Oeste',
+  centro: 'Centro',
+  zona_norte: 'Zona Norte',
+  zona_leste: 'Zona Leste',
+  grande_abc: 'Grande ABC',
+  campinas: 'Campinas',
+  baixada_santista: 'Baixada Santista',
+};
+
+/**
+ * ONDA 4 (Ponto 19): Real Pre-Paywall PJ Liquidity Proof.
+ * Computes exact, non-invented counts of published & verified professionals in the
+ * selected pole and neighboring poles strictly over A8-safe public projections.
+ * Preserves PJ commercial invariant: R$ 100/mês from Day 1 (zero trial, zero commission).
+ */
+export function computePjPrePaywallLiquidityProof(params: {
+  professionals: readonly (ProfessionalProfile | PublicProfessionalCard)[];
+  areaId?: string;
+  zona?: 'todas' | MacroZoneId;
+  areasCatalog: readonly AreaOption[];
+}): PjPrePaywallLiquidityProof {
+  const areaById = new Map(params.areasCatalog.map((a) => [a.id, a]));
+  const selectedArea =
+    params.areaId && params.areaId !== 'todas' ? areaById.get(params.areaId) ?? null : null;
+
+  const effectiveZona: 'todas' | MacroZoneId = selectedArea
+    ? selectedArea.zonaMacro
+    : params.zona && params.zona !== 'todas'
+    ? params.zona
+    : 'todas';
+
+  const activePros = params.professionals.filter(
+    (p) => p.publicado && !p.anonimizadoLgpd && !p.suspensoPreventivo
+  );
+
+  const primaryIds = new Set<string>();
+  const primaryMatches: (ProfessionalProfile | PublicProfessionalCard)[] = [];
+
+  for (const pro of activePros) {
+    const proAreas = [pro.areaPrincipalId, ...pro.areasSecundariasIds];
+    let matchesPrimary = false;
+    if (selectedArea) {
+      matchesPrimary = proAreas.includes(selectedArea.id);
+    } else if (effectiveZona !== 'todas') {
+      matchesPrimary = proAreas.some((aid) => areaById.get(aid)?.zonaMacro === effectiveZona);
+    } else {
+      matchesPrimary = true;
+    }
+    if (matchesPrimary) {
+      primaryIds.add(pro.id);
+      primaryMatches.push(pro);
+    }
+  }
+
+  const neighborZones =
+    effectiveZona === 'todas' ? [] : getNeighboringZones(effectiveZona);
+  const neighborZoneSet = new Set<MacroZoneId>(neighborZones);
+
+  const neighborMatches: (ProfessionalProfile | PublicProfessionalCard)[] = [];
+  for (const pro of activePros) {
+    if (primaryIds.has(pro.id)) continue;
+    const proAreas = [pro.areaPrincipalId, ...pro.areasSecundariasIds];
+    const inSameZoneOtherArea =
+      Boolean(selectedArea) &&
+      proAreas.some((aid) => areaById.get(aid)?.zonaMacro === effectiveZona);
+    const inNeighborZone = proAreas.some((aid) => {
+      const z = areaById.get(aid)?.zonaMacro;
+      return Boolean(z && neighborZoneSet.has(z));
+    });
+    if (inSameZoneOtherArea || inNeighborZone) {
+      neighborMatches.push(pro);
+    }
+  }
+
+  const primaryPoleTotal = primaryMatches.length;
+  const primaryPoleVerified = primaryMatches.filter((p) => p.statusVerificacao === 'verificado').length;
+  const primaryPoleAvailable24h = primaryMatches.filter((p) => isProfessionalAvailable24h(p)).length;
+  const neighborPolesTotal = neighborMatches.length;
+  const neighborPolesVerified = neighborMatches.filter(
+    (p) => p.statusVerificacao === 'verificado'
+  ).length;
+
+  const combinedTotal = primaryPoleTotal + neighborPolesTotal;
+  const combinedVerified = primaryPoleVerified + neighborPolesVerified;
+
+  const poleLabel = selectedArea
+    ? `${selectedArea.nome} (${selectedArea.zonaLabel})`
+    : effectiveZona !== 'todas'
+    ? MACRO_ZONE_HUMAN_LABELS[effectiveZona]
+    : 'São Paulo e Grande ABC';
+
+  const neighborZoneLabels = neighborZones
+    .slice(0, 3)
+    .map((z) => MACRO_ZONE_HUMAN_LABELS[z]);
+
+  let headline: string;
+  let subcopy: string;
+
+  if (effectiveZona === 'todas') {
+    headline = `Encontramos ${primaryPoleVerified} ${
+      primaryPoleVerified === 1 ? 'profissional verificado' : 'profissionais verificados'
+    } ativos em São Paulo e Grande ABC`;
+    subcopy = `${primaryPoleTotal} perfis publicados na rede (${primaryPoleAvailable24h} disponíveis nas próximas 24h). Assinatura PJ fixa R$ 100/mês desde o 1º dia, sem comissão por turno.`;
+  } else if (primaryPoleVerified > 0) {
+    headline =
+      neighborPolesVerified > 0
+        ? `Encontramos ${primaryPoleVerified} ${
+            primaryPoleVerified === 1 ? 'profissional verificado' : 'profissionais verificados'
+          } em ${poleLabel} e ${neighborPolesVerified} em polos vizinhos`
+        : `Encontramos ${primaryPoleVerified} ${
+            primaryPoleVerified === 1 ? 'profissional verificado' : 'profissionais verificados'
+          } em ${poleLabel}`;
+    subcopy =
+      neighborZoneLabels.length > 0
+        ? `${primaryPoleAvailable24h} com disponibilidade em 24h no seu polo. Cobertura próxima em ${neighborZoneLabels.join(', ')} (${combinedTotal} perfis reais no raio regional).`
+        : `${primaryPoleAvailable24h} com disponibilidade em 24h no seu polo (${primaryPoleTotal} perfis publicados).`;
+  } else if (primaryPoleTotal > 0) {
+    headline = `${primaryPoleTotal} ${
+      primaryPoleTotal === 1 ? 'perfil publicado' : 'perfis publicados'
+    } em ${poleLabel} e ${neighborPolesVerified} verificados em polos vizinhos`;
+    subcopy =
+      neighborZoneLabels.length > 0
+        ? `Profissionais locais em validação + cobertura verificada imediata em ${neighborZoneLabels.join(', ')}.`
+        : 'Profissionais locais em conferência de credenciais.';
+  } else {
+    headline =
+      neighborPolesVerified > 0
+        ? `0 profissionais publicados em ${poleLabel} hoje — mas encontramos ${neighborPolesVerified} verificados em polos vizinhos`
+        : `0 profissionais publicados em ${poleLabel} no momento`;
+    subcopy =
+      neighborPolesVerified > 0 && neighborZoneLabels.length > 0
+        ? `Sua clínica pode acionar escalas imediatas em ${neighborZoneLabels.join(', ')} (${neighborPolesTotal} perfis reais próximos) enquanto ativamos novos profissionais no seu polo.`
+        : 'Números reais sem inflar oferta: ative o alerta regional para ser avisado assim que novos perfis forem verificados.';
+  }
+
+  return {
+    poleLabel,
+    effectiveZona,
+    areaId: selectedArea?.id ?? 'todas',
+    primaryPoleTotal,
+    primaryPoleVerified,
+    primaryPoleAvailable24h,
+    neighborPolesTotal,
+    neighborPolesVerified,
+    neighborZoneLabels,
+    combinedTotal,
+    combinedVerified,
+    headline,
+    subcopy,
+    pjMonthlyBrl: 100,
+    pjHasTrial: false,
+    commissionBrl: 0,
+  };
+}

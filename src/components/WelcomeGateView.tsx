@@ -5,11 +5,13 @@ import { BrandWordmark } from './BrandLogo';
 interface WelcomeGateViewProps {
   onSelectMode: (mode: CareLinkEntryMode) => void;
   onOpenHowItWorks: () => void;
+  onOpenExecutiveHub?: () => void;
 }
 
 export function WelcomeGateView({
   onSelectMode,
   onOpenHowItWorks,
+  onOpenExecutiveHub,
 }: WelcomeGateViewProps) {
   const choices: Array<{
     mode: CareLinkEntryMode;
@@ -55,13 +57,13 @@ export function WelcomeGateView({
         </button>
       </header>
 
-      <main className="flex-1 flex items-center justify-center px-4 sm:px-6 pt-2 pb-5 sm:py-6 pb-safe">
-        <div className="w-full max-w-xl sm:max-w-2xl space-y-3.5 sm:space-y-6">
+      <main className="flex-1 flex items-center justify-center px-4 sm:px-6 pt-2 pb-4 sm:py-6">
+        <div className="w-full max-w-xl sm:max-w-2xl space-y-4 sm:space-y-6">
           <div className="text-center space-y-1.5 sm:space-y-2.5">
             <h1 className="font-display text-[24px] sm:text-4xl font-extrabold text-[#0d0d12] leading-[1.12] tracking-[-0.03em] text-balance">
               Cuidado verificado em São Paulo e Grande ABC.
             </h1>
-            <p className="text-[13px] sm:text-base text-[#5e5e66]">
+            <p className="text-sm sm:text-base text-[#5e5e66] leading-relaxed text-pretty">
               Escolha como você deseja entrar agora.
             </p>
           </div>
@@ -78,7 +80,7 @@ export function WelcomeGateView({
                   key={item.mode}
                   type="button"
                   onClick={() => onSelectMode(item.mode)}
-                  className={`group w-full min-h-[68px] sm:min-h-[78px] rounded-[22px] sm:rounded-[26px] px-4 py-3.5 sm:p-5 border text-left flex items-center justify-between gap-3 sm:gap-4 active:scale-[0.99] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] ${
+                  className={`group w-full min-h-[72px] sm:min-h-[80px] rounded-[22px] sm:rounded-[26px] px-4 py-3.5 sm:p-5 border text-left flex items-center justify-between gap-3 sm:gap-4 active:scale-[0.99] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] ${
                     item.highlighted
                       ? 'bg-[#820ad1] border-[#820ad1] text-white shadow-[0_12px_30px_rgba(130,10,209,0.22)] hover:bg-[#6807aa]'
                       : 'bg-white border-black/[0.07] text-[#0d0d12] shadow-[0_4px_18px_rgba(13,13,18,0.04)] hover:border-[#820ad1]/45'
@@ -86,7 +88,7 @@ export function WelcomeGateView({
                 >
                   <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                     <span
-                      className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl shrink-0 flex items-center justify-center ${
+                      className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl shrink-0 flex items-center justify-center ${
                         item.highlighted
                           ? 'bg-white/15 text-white'
                           : 'bg-[#f6eefc] text-[#820ad1]'
@@ -117,11 +119,23 @@ export function WelcomeGateView({
             })}
           </div>
 
-          <p className="text-center text-[11px] sm:text-xs leading-snug text-[#5e5e66]">
+          <p className="text-center text-xs leading-relaxed text-[#5e5e66] text-pretty">
             Zero comissão por plantão · Coren-SP conferido · Troque de modo quando quiser
           </p>
         </div>
       </main>
+
+      {onOpenExecutiveHub && (
+        <footer className="px-4 sm:px-6 pt-1 pb-4 pb-safe max-w-3xl w-full mx-auto flex items-center justify-center shrink-0">
+          <button
+            type="button"
+            onClick={onOpenExecutiveHub}
+            className="min-h-[44px] px-3 inline-flex items-center text-[11px] font-medium text-[#73737c] hover:text-[#0d0d12] hover:underline transition-colors cursor-pointer whitespace-nowrap"
+          >
+            Acesso Institucional &amp; Governança
+          </button>
+        </footer>
+      )}
     </div>
   );
 }

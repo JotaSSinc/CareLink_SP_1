@@ -18,9 +18,15 @@ import {
   computeFilteredSpRadarMetrics,
   evaluateCareMatch,
   EXPANSION_ZONE_LAT_LNG,
+  getAnchorClusterDefinition,
+  HEALTH_ARTERIAL_CORRIDORS,
+  interpolateMapViewport,
   MAP_TILE_PROVIDERS,
   RADAR_POLE_CORRIDORS,
   RADAR_POLE_LAT_LNG,
+  shouldAnimateMapMotion,
+  type AnchorClusterId,
+  type MapViewportState,
   type RadarPoleId,
   type RadarPoleStats,
 } from '../lib/careMatchEngine';
@@ -35,6 +41,8 @@ interface SpCoverageRadarProps {
   professionals: PublicProfessionalCard[];
   selectedPoleId: RadarPoleId | 'todas';
   onSelectPole: (poleId: RadarPoleId | 'todas') => void;
+  selectedClusterId?: AnchorClusterId | 'todos';
+  onSelectCluster?: (clusterId: AnchorClusterId | 'todos') => void;
   onSavePoleAlert?: (macroZone: MacroZoneId, poleLabel: string) => void;
   onOpenProfile?: (profile: PublicProfessionalCard) => void;
   onSelectExpansionZone?: (zone: MacroZoneId) => void;
@@ -85,6 +93,8 @@ export function SpCoverageRadar({
   professionals,
   selectedPoleId,
   onSelectPole,
+  selectedClusterId = 'todos',
+  onSelectCluster,
   onSavePoleAlert,
   onOpenProfile,
   onSelectExpansionZone,
@@ -100,6 +110,7 @@ export function SpCoverageRadar({
   const [focusedPoleId, setFocusedPoleId] = useState<RadarPoleId>(
     selectedPoleId !== 'todas' ? selectedPoleId : 'zona_sul'
   );
+  const [hoveredPoleId, setHoveredPoleId] = useState<RadarPoleId | null>(null);
   const [activeTileProvider, setActiveTileProvider] = useState<'carto' | 'osm' | 'offline'>(
     typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'carto'
   );
@@ -113,6 +124,12 @@ export function SpCoverageRadar({
   const mapHostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const tileErrorCountRef = useRef(0);
+  const animFrameRef = useRef<number | null>(null);
+  const viewportStateRef = useRef<MapViewportState>({
+    lat: DEFAULT_CENTER.lat,
+    lng: DEFAULT_CENTER.lng,
+    zoom: DEFAULT_ZOOM,
+  });
   const dragRef = useRef<{
     active: boolean;
     startX: number;
@@ -122,10 +139,94 @@ export function SpCoverageRadar({
   }>({ active: false, startX: 0, startY: 0, originWorldX: 0, originWorldY: 0 });
 
   useEffect(() => {
+    viewportStateRef.current = {
+      lat: mapCenter.lat,
+      lng: mapCenter.lng,
+      zoom: mapZoom,
+    };
+  }, [mapCenter.lat, mapCenter.lng, mapZoom]);
+
+  const cancelMapAnimation = () => {
+    if (animFrameRef.current !== null && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => cancelMapAnimation();
+  }, []);
+
+  const animateViewportTo = (target: MapViewportState, durationMs = 280) => {
+    cancelMapAnimation();
+    const clampedTarget: MapViewportState = {
+      lat: Math.max(-24.2, Math.min(-22.7, target.lat)),
+      lng: Math.max(-47.4, Math.min(-45.9, target.lng)),
+      zoom: Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, target.zoom)),
+    };
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (!shouldAnimateMapMotion(prefersReduced) || typeof window === 'undefined') {
+      setMapCenter({ lat: clampedTarget.lat, lng: clampedTarget.lng });
+      setMapZoom(clampedTarget.zoom);
+      return;
+    }
+
+    const from = { ...viewportStateRef.current };
+    const startTs = performance.now();
+    const step = (nowTs: number) => {
+      const elapsed = nowTs - startTs;
+      const progress = Math.min(1, elapsed / durationMs);
+      const next = interpolateMapViewport(from, clampedTarget, progress, false);
+      setMapCenter({ lat: next.lat, lng: next.lng });
+      setMapZoom(next.zoom);
+      if (progress < 1) {
+        animFrameRef.current = window.requestAnimationFrame(step);
+      } else {
+        animFrameRef.current = null;
+      }
+    };
+    animFrameRef.current = window.requestAnimationFrame(step);
+  };
+
+  const activeClusterDef = useMemo(
+    () => (selectedClusterId !== 'todos' ? getAnchorClusterDefinition(selectedClusterId) : null),
+    [selectedClusterId]
+  );
+
+  const clusterPoleSet = useMemo(
+    () => new Set<RadarPoleId>(activeClusterDef ? activeClusterDef.poleIds : []),
+    [activeClusterDef]
+  );
+
+  useEffect(() => {
     if (selectedPoleId !== 'todas') {
       setFocusedPoleId(selectedPoleId);
+      const coords = RADAR_POLE_LAT_LNG[selectedPoleId];
+      if (coords) {
+        animateViewportTo({
+          lat: coords.lat,
+          lng: coords.lng,
+          zoom: Math.max(12, Math.round(viewportStateRef.current.zoom)),
+        });
+      }
     }
   }, [selectedPoleId]);
+
+  useEffect(() => {
+    if (selectedClusterId !== 'todos') {
+      const def = getAnchorClusterDefinition(selectedClusterId);
+      setFocusedPoleId(def.primaryPoleId);
+      animateViewportTo({
+        lat: def.center.lat,
+        lng: def.center.lng,
+        zoom: def.zoom,
+      });
+    }
+  }, [selectedClusterId]);
 
   const snapshot = useMemo(
     () =>
@@ -208,27 +309,32 @@ export function SpCoverageRadar({
 
   const visibleTiles = useMemo(() => {
     if (activeTileProvider === 'offline') return [];
+    const tileZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(mapZoom)));
+    const zoomScale = Math.pow(2, mapZoom - tileZoom);
+    const scaledTileSize = TILE_SIZE * zoomScale;
+    const tileCenterWorld = projectLatLngToWorldPx(mapCenter.lat, mapCenter.lng, tileZoom);
     const halfW = viewport.width / 2;
     const halfH = viewport.height / 2;
-    const minTileX = Math.floor((centerWorld.x - halfW) / TILE_SIZE);
-    const maxTileX = Math.floor((centerWorld.x + halfW) / TILE_SIZE);
-    const minTileY = Math.floor((centerWorld.y - halfH) / TILE_SIZE);
-    const maxTileY = Math.floor((centerWorld.y + halfH) / TILE_SIZE);
-    const maxIdx = Math.pow(2, mapZoom) - 1;
-    const tiles: Array<{ key: string; url: string; left: number; top: number }> = [];
+    const minTileX = Math.floor((tileCenterWorld.x - halfW / zoomScale) / TILE_SIZE);
+    const maxTileX = Math.floor((tileCenterWorld.x + halfW / zoomScale) / TILE_SIZE);
+    const minTileY = Math.floor((tileCenterWorld.y - halfH / zoomScale) / TILE_SIZE);
+    const maxTileY = Math.floor((tileCenterWorld.y + halfH / zoomScale) / TILE_SIZE);
+    const maxIdx = Math.pow(2, tileZoom) - 1;
+    const tiles: Array<{ key: string; url: string; left: number; top: number; size: number }> = [];
     for (let tx = minTileX; tx <= maxTileX; tx += 1) {
       for (let ty = minTileY; ty <= maxTileY; ty += 1) {
         if (ty < 0 || ty > maxIdx) continue;
         tiles.push({
-          key: `${activeTileProvider}-${mapZoom}-${tx}-${ty}`,
-          url: buildTileUrl(activeTileProvider, mapZoom, tx, ty),
-          left: Math.round(tx * TILE_SIZE - centerWorld.x + halfW),
-          top: Math.round(ty * TILE_SIZE - centerWorld.y + halfH),
+          key: `${activeTileProvider}-${tileZoom}-${tx}-${ty}`,
+          url: buildTileUrl(activeTileProvider, tileZoom, tx, ty),
+          left: (tx * TILE_SIZE - tileCenterWorld.x) * zoomScale + halfW,
+          top: (ty * TILE_SIZE - tileCenterWorld.y) * zoomScale + halfH,
+          size: scaledTileSize + 0.6,
         });
       }
     }
     return tiles;
-  }, [activeTileProvider, centerWorld.x, centerWorld.y, mapZoom, viewport.height, viewport.width]);
+  }, [activeTileProvider, mapCenter.lat, mapCenter.lng, mapZoom, viewport.height, viewport.width]);
 
   const poleScreenPositions = useMemo(() => {
     const halfW = viewport.width / 2;
@@ -245,7 +351,7 @@ export function SpCoverageRadar({
     return positions;
   }, [centerWorld.x, centerWorld.y, mapZoom, snapshot.poles, viewport.height, viewport.width]);
 
-  // Draw corridor lines on HTML5 Canvas (zero inline SVG)
+  // Draw editorial arterial corridors, pole connectors, and soft focus halos on HTML5 Canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -257,20 +363,107 @@ export function SpCoverageRadar({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, viewport.width, viewport.height);
 
+    const halfW = viewport.width / 2;
+    const halfH = viewport.height / 2;
+    const highlightedPole = hoveredPoleId ?? activePole.poleId;
+
+    // 1. Macro-regional arterial & health corridors (smooth editorial polylines)
+    for (const corridor of HEALTH_ARTERIAL_CORRIDORS) {
+      const pts = corridor.points.map((pt) => {
+        const w = projectLatLngToWorldPx(pt.lat, pt.lng, mapZoom);
+        return {
+          x: w.x - centerWorld.x + halfW,
+          y: w.y - centerWorld.y + halfH,
+        };
+      });
+      if (pts.length < 2) continue;
+
+      const isCorridorHighlighted =
+        corridor.connectedPoleIds.includes(highlightedPole) ||
+        (activeClusterDef !== null &&
+          corridor.connectedPoleIds.some((pid) => clusterPoleSet.has(pid)));
+
+      const traceSmoothCorridor = () => {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length - 1; i += 1) {
+          const midX = (pts[i].x + pts[i + 1].x) / 2;
+          const midY = (pts[i].y + pts[i + 1].y) / 2;
+          ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+        }
+        const last = pts[pts.length - 1];
+        ctx.lineTo(last.x, last.y);
+      };
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.setLineDash([]);
+
+      if (isCorridorHighlighted) {
+        traceSmoothCorridor();
+        ctx.strokeStyle = 'rgba(130, 10, 209, 0.14)';
+        ctx.lineWidth = 8.5;
+        ctx.stroke();
+      }
+
+      traceSmoothCorridor();
+      ctx.strokeStyle = isCorridorHighlighted
+        ? 'rgba(130, 10, 209, 0.42)'
+        : 'rgba(13, 13, 18, 0.13)';
+      ctx.lineWidth = isCorridorHighlighted ? 3.2 : 2.2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2. Neighbor pole network connectors
     for (const [aId, bId] of RADAR_POLE_CORRIDORS) {
       const a = poleScreenPositions.get(aId);
       const b = poleScreenPositions.get(bId);
       if (!a || !b) continue;
-      const isActiveEdge = aId === activePole.poleId || bId === activePole.poleId;
+      const isActiveEdge =
+        aId === highlightedPole ||
+        bId === highlightedPole ||
+        (clusterPoleSet.size > 0 && clusterPoleSet.has(aId) && clusterPoleSet.has(bId));
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
-      ctx.strokeStyle = isActiveEdge ? 'rgba(130, 10, 209, 0.55)' : 'rgba(13, 13, 18, 0.16)';
-      ctx.lineWidth = isActiveEdge ? 2.4 : 1.4;
+      ctx.strokeStyle = isActiveEdge ? 'rgba(130, 10, 209, 0.48)' : 'rgba(13, 13, 18, 0.14)';
+      ctx.lineWidth = isActiveEdge ? 2 : 1.25;
       ctx.setLineDash(isActiveEdge ? [] : [4, 6]);
       ctx.stroke();
     }
-  }, [activePole.poleId, poleScreenPositions, viewport.height, viewport.width]);
+
+    // 3. Soft focus halo around active / hovered / cluster poles
+    ctx.setLineDash([]);
+    const haloTargets = new Set<RadarPoleId>([activePole.poleId]);
+    if (hoveredPoleId) haloTargets.add(hoveredPoleId);
+    for (const pid of clusterPoleSet) haloTargets.add(pid);
+
+    for (const pid of haloTargets) {
+      const pos = poleScreenPositions.get(pid);
+      if (!pos) continue;
+      const isPrimary = pid === hoveredPoleId || pid === activePole.poleId;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, isPrimary ? 34 : 26, 0, Math.PI * 2);
+      ctx.fillStyle = isPrimary ? 'rgba(130, 10, 209, 0.12)' : 'rgba(130, 10, 209, 0.08)';
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = isPrimary ? 'rgba(130, 10, 209, 0.34)' : 'rgba(130, 10, 209, 0.2)';
+      ctx.stroke();
+    }
+  }, [
+    activeClusterDef,
+    activePole.poleId,
+    centerWorld.x,
+    centerWorld.y,
+    clusterPoleSet,
+    hoveredPoleId,
+    mapZoom,
+    poleScreenPositions,
+    viewport.height,
+    viewport.width,
+  ]);
 
   const handleTileError = () => {
     tileErrorCountRef.current += 1;
@@ -282,24 +475,33 @@ export function SpCoverageRadar({
 
   const handlePinTap = (poleId: RadarPoleId) => {
     setFocusedPoleId(poleId);
+    onSelectCluster?.('todos');
     onSelectPole(poleId);
     const coords = RADAR_POLE_LAT_LNG[poleId];
     if (coords) {
-      setMapCenter({ lat: coords.lat, lng: coords.lng });
+      animateViewportTo({
+        lat: coords.lat,
+        lng: coords.lng,
+        zoom: Math.max(12, Math.round(viewportStateRef.current.zoom)),
+      });
     }
   };
 
   const handleResetMetroView = () => {
+    onSelectCluster?.('todos');
     onSelectPole('todas');
-    setMapCenter(DEFAULT_CENTER);
-    setMapZoom(DEFAULT_ZOOM);
+    animateViewportTo({
+      lat: DEFAULT_CENTER.lat,
+      lng: DEFAULT_CENTER.lng,
+      zoom: DEFAULT_ZOOM,
+    });
   };
 
   const handleExpansionTap = (zoneId: MacroZoneId) => {
+    onSelectCluster?.('todos');
     const target = EXPANSION_ZONE_LAT_LNG[zoneId];
     if (target) {
-      setMapCenter({ lat: target.lat, lng: target.lng });
-      setMapZoom(11);
+      animateViewportTo({ lat: target.lat, lng: target.lng, zoom: 11 });
     }
     onSelectExpansionZone?.(zoneId);
   };
@@ -344,7 +546,7 @@ export function SpCoverageRadar({
               {snapshot.totalAvailable24h}
             </strong>
           </div>
-          {selectedPoleId !== 'todas' && (
+          {(selectedPoleId !== 'todas' || selectedClusterId !== 'todos') && (
             <button
               type="button"
               onClick={handleResetMetroView}
@@ -454,6 +656,7 @@ export function SpCoverageRadar({
           aria-label="Mapa interativo de ruas dos 10 polos de São Paulo e Grande ABC"
           onPointerDown={(e) => {
             if ((e.target as HTMLElement).closest('button, a')) return;
+            cancelMapAnimation();
             dragRef.current = {
               active: true,
               startX: e.clientX,
@@ -497,41 +700,56 @@ export function SpCoverageRadar({
                 draggable={false}
                 onError={handleTileError}
                 className="absolute max-w-none select-none"
-                style={{ left: `${tile.left}px`, top: `${tile.top}px` }}
+                style={{
+                  left: `${tile.left}px`,
+                  top: `${tile.top}px`,
+                  width: `${tile.size}px`,
+                  height: `${tile.size}px`,
+                }}
               />
             ))}
           </div>
 
-          {/* HTML5 Canvas corridor lines */}
+          {/* HTML5 Canvas arterial corridors, connectors & focus halo */}
           <canvas
             ref={canvasRef}
             aria-hidden="true"
             className="absolute inset-0 w-full h-full pointer-events-none z-[2]"
           />
 
-          {/* Interactive Regional Pole Pins */}
+          {/* Interactive Regional Pole Pins (>= 44px touch targets) */}
           <div className="absolute inset-0 z-[4] pointer-events-none">
             {snapshot.poles.map((pole) => {
               const pos = poleScreenPositions.get(pole.poleId);
               if (!pos) return null;
               const isSelected = activePole.poleId === pole.poleId;
-              const isNeighbor = neighborLookup.has(pole.poleId) && !isSelected;
+              const isInCluster = clusterPoleSet.has(pole.poleId);
+              const isHovered = hoveredPoleId === pole.poleId;
+              const isNeighbor = neighborLookup.has(pole.poleId) && !isSelected && !isInCluster;
               const isEmpty = pole.hasZeroAvailability;
               return (
                 <button
                   key={pole.poleId}
                   type="button"
                   onClick={() => handlePinTap(pole.poleId)}
-                  aria-pressed={isSelected}
+                  onMouseEnter={() => setHoveredPoleId(pole.poleId)}
+                  onMouseLeave={() => setHoveredPoleId((curr) => (curr === pole.poleId ? null : curr))}
+                  onFocus={() => setHoveredPoleId(pole.poleId)}
+                  onBlur={() => setHoveredPoleId((curr) => (curr === pole.poleId ? null : curr))}
+                  aria-pressed={isSelected || isInCluster}
                   aria-label={`${pole.label}: ${pole.totalDisponiveis} profissional(is) disponível(is)`}
                   style={{
                     left: `${Math.round(pos.x)}px`,
                     top: `${Math.round(pos.y)}px`,
-                    transform: 'translate(-50%, -50%)',
+                    transform: isHovered && !isSelected
+                      ? 'translate(-50%, -50%) scale(1.04)'
+                      : 'translate(-50%, -50%)',
                   }}
-                  className={`pointer-events-auto absolute min-h-[38px] px-2.5 py-1.5 rounded-[14px] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer text-[11px] font-display font-bold leading-none carelink-spring ${
-                    isSelected
+                  className={`pointer-events-auto absolute min-h-[44px] px-3 py-1.5 rounded-[14px] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer text-[11px] font-display font-bold leading-none carelink-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] ${
+                    isSelected || isInCluster
                       ? 'z-30 bg-[#0d0d12] text-white border border-[#820ad1] shadow-[0_10px_24px_rgba(130,10,209,0.28)]'
+                      : isHovered
+                      ? 'z-25 bg-white text-[#6807aa] border border-[#820ad1] shadow-[0_8px_20px_rgba(130,10,209,0.18)]'
                       : isNeighbor
                       ? 'z-20 bg-[#f6eefc] text-[#4e0580] border border-[#c084fc] shadow-sm'
                       : isEmpty
@@ -541,13 +759,17 @@ export function SpCoverageRadar({
                 >
                   <span
                     className={`w-2 h-2 rounded-full shrink-0 ${
-                      isSelected ? 'bg-[#c88df5]' : isEmpty ? 'bg-amber-500' : 'bg-emerald-500'
+                      isSelected || isInCluster
+                        ? 'bg-[#c88df5]'
+                        : isEmpty
+                        ? 'bg-amber-500'
+                        : 'bg-emerald-500'
                     }`}
                   />
                   <span>{pole.shortLabel}</span>
                   <span
                     className={`font-mono text-[11px] font-extrabold tabular-nums px-1.5 py-0.5 rounded-md ${
-                      isSelected
+                      isSelected || isInCluster
                         ? 'bg-[#820ad1] text-white'
                         : isEmpty
                         ? 'bg-black/[0.06] text-[#5e5e66]'
@@ -561,13 +783,19 @@ export function SpCoverageRadar({
             })}
           </div>
 
-          {/* Zoom controls (>= 44x44px) */}
+          {/* Zoom controls (>= 44x44px) with smooth animated zoom */}
           <div className="absolute top-3 left-3 z-[8] flex flex-col rounded-2xl overflow-hidden bg-white/95 backdrop-blur-md border border-black/10 shadow-sm">
             <button
               type="button"
               aria-label="Aproximar mapa"
-              onClick={() => setMapZoom((z) => Math.min(MAX_ZOOM, z + 1))}
-              disabled={mapZoom >= MAX_ZOOM}
+              onClick={() =>
+                animateViewportTo({
+                  lat: viewportStateRef.current.lat,
+                  lng: viewportStateRef.current.lng,
+                  zoom: Math.min(MAX_ZOOM, Math.round(viewportStateRef.current.zoom) + 1),
+                }, 220)
+              }
+              disabled={Math.round(mapZoom) >= MAX_ZOOM}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#0d0d12] hover:bg-[#f6eefc] hover:text-[#820ad1] disabled:opacity-40 cursor-pointer border-b border-black/[0.08]"
             >
               <Plus className="w-4 h-4" />
@@ -575,12 +803,24 @@ export function SpCoverageRadar({
             <button
               type="button"
               aria-label="Afastar mapa"
-              onClick={() => setMapZoom((z) => Math.max(MIN_ZOOM, z - 1))}
-              disabled={mapZoom <= MIN_ZOOM}
+              onClick={() =>
+                animateViewportTo({
+                  lat: viewportStateRef.current.lat,
+                  lng: viewportStateRef.current.lng,
+                  zoom: Math.max(MIN_ZOOM, Math.round(viewportStateRef.current.zoom) - 1),
+                }, 220)
+              }
+              disabled={Math.round(mapZoom) <= MIN_ZOOM}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#0d0d12] hover:bg-[#f6eefc] hover:text-[#820ad1] disabled:opacity-40 cursor-pointer"
             >
               <Minus className="w-4 h-4" />
             </button>
+          </div>
+
+          {/* Subtle Corridor Legend Pill */}
+          <div className="pointer-events-none hidden sm:inline-flex items-center gap-1.5 absolute top-3 right-3 z-[7] rounded-full bg-white/90 backdrop-blur-sm border border-black/[0.08] px-3 py-1.5 text-[10px] font-medium text-[#4a4a52] shadow-xs">
+            <span className="w-3.5 h-[3px] rounded-full bg-[#820ad1]/60 shrink-0" />
+            <span>Eixos viários · {activeClusterDef ? activeClusterDef.label : activePole.label}</span>
           </div>
 
           {/* Offline / blocked-tile graceful fallback banner */}

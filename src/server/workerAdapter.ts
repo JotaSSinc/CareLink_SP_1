@@ -1,4 +1,7 @@
 import {
+  ANCHOR_CLUSTER_AREA_MAP,
+  CATEGORY_LABELS,
+  LGPD_HEALTH_DATA_NOTICE,
   anonymizeProfileLGPD,
   aplicarEdicaoSeguraPerfil,
   buildLgpdExportPayload,
@@ -12,7 +15,9 @@ import {
   canSubmitSuspensionAppeal,
   cancelSubscriptionOneClick,
   checkChatRateLimit,
+  computePjPrePaywallLiquidityProof,
   computeTopPraiseTags,
+  computeVerifiedClinicalSkillBadges,
   createDefaultReferralState,
   detectOutboxCycleAnomaly,
   evaluateAdminOperationAccess,
@@ -24,6 +29,8 @@ import {
   isProfessionalAvailable24h,
   isSpecialtyAllowedForCategory,
   matchesDirectoryShiftFilter,
+  matchesNormalizedDirectoryQuery,
+  normalizeDirectorySearchTerm,
   normalizeUnicodeForSecurity,
   parseDirectoryQuery,
   pauseSubscription30Days,
@@ -46,12 +53,14 @@ import {
 import { SPECIALTIES_CATALOG } from '../data/seedData';
 import type {
   AreaOption,
+  ChatFraudWarning,
   Conversation,
   CurrentActor,
   FeatureFlags,
   MacroZoneId,
   ModerationReport,
   OutboxNotification,
+  PjPrePaywallLiquidityProof,
   ProfessionalCategory,
   ProfessionalProfile,
   PublicProfessionalCard,
@@ -157,11 +166,13 @@ export interface ChatSendResponse {
     | 'SENT';
   conversaId?: string;
   reason?: string;
+  fraudWarning?: ChatFraudWarning;
 }
 
 /**
  * BFF handler contract for POST /api/chat/enviar (Edição 3 Section 9).
  * Runs server-side rate-limit (30/min) + deterministic anti-evasion BEFORE invoking api.iniciar_ou_enviar_mensagem.
+ * Also attaches non-blocking preventive anti-fraud warning (Onda 3 · Ponto 25) for advance-payment patterns.
  */
 export function handleChatSendRequest(req: ChatSendRequest): ChatSendResponse {
   if (!req.authenticatedUserId) {
@@ -199,7 +210,12 @@ export function handleChatSendRequest(req: ChatSendRequest): ChatSendResponse {
       reason: rpcRes.errorCode || 'assinatura_ou_cota_invalida',
     };
   }
-  return { httpStatus: 200, code: 'SENT', conversaId: rpcRes.conversaId };
+  return {
+    httpStatus: 200,
+    code: 'SENT',
+    conversaId: rpcRes.conversaId,
+    ...(clean.fraudWarning?.flagged ? { fraudWarning: clean.fraudWarning } : {}),
+  };
 }
 
 export interface ChatProposalRequest {
@@ -865,6 +881,7 @@ export function handleVitrineSearchRequest(params: {
   items: PublicProfessionalCard[];
   totalMatched: number;
   nextCursor: string | null;
+  pjLiquidityProof?: PjPrePaywallLiquidityProof;
 } {
   const normalizedQuery = params.queryString.replace(/(^|[?&])zona=abc(?=&|$)/gi, '$1zona=grande_abc');
   const filters = parseDirectoryQuery(normalizedQuery);
@@ -912,6 +929,12 @@ export function handleVitrineSearchRequest(params: {
   const modalityFilter = filters.modalidade;
   const modalityCatalog = params.specialties ?? [];
 
+  const clusterAreaSet =
+    filters.cluster !== 'todos'
+      ? new Set<string>(ANCHOR_CLUSTER_AREA_MAP[filters.cluster])
+      : null;
+  const normalizedBusca = normalizeDirectorySearchTerm(filters.busca);
+
   const filtered = params.profiles.filter((p) => {
     if (!p.publicado || p.anonimizadoLgpd || p.suspensoPreventivo) return false;
     if (filters.categoria !== 'todas' && p.categoria !== filters.categoria) return false;
@@ -929,6 +952,10 @@ export function handleVitrineSearchRequest(params: {
         );
       });
       if (!hasModalityMatch) return false;
+    }
+    if (clusterAreaSet) {
+      const profileAreas = [p.areaPrincipalId, ...p.areasSecundariasIds];
+      if (!profileAreas.some((aid) => clusterAreaSet.has(aid))) return false;
     }
     if (filters.areaId !== 'todas') {
       const coversArea =
@@ -966,6 +993,17 @@ export function handleVitrineSearchRequest(params: {
     if (filters.respostaRapida15 && p.tempoRespostaMin > 15) {
       return false;
     }
+    if (normalizedBusca) {
+      const profileAreas = [p.areaPrincipalId, ...p.areasSecundariasIds];
+      const areaNames = profileAreas
+        .map((aid) => areaById.get(aid)?.nome ?? '')
+        .join(' ');
+      const specNames = p.especialidadesIds
+        .map((sid) => modalityCatalog.find((s) => s.id === sid)?.label ?? '')
+        .join(' ');
+      const rawHaystack = `${p.nomePublico} ${CATEGORY_LABELS[p.categoria]} ${areaNames} ${specNames} ${p.disponibilidadeTexto} ${p.bio}`;
+      if (!matchesNormalizedDirectoryQuery(rawHaystack, normalizedBusca)) return false;
+    }
     return true;
   });
 
@@ -996,12 +1034,47 @@ export function handleVitrineSearchRequest(params: {
       )
     : null;
 
+  const pjLiquidityProof = computePjPrePaywallLiquidityProof({
+    professionals: params.profiles,
+    areaId: filters.areaId,
+    zona: filters.zona,
+    areasCatalog: params.areas,
+  });
+
   return {
     httpStatus: 200,
     code: 'VITRINE_OK',
     items: pageItems,
     totalMatched: projected.length,
     nextCursor,
+    pjLiquidityProof,
+  };
+}
+
+/**
+ * ONDA 4 (Ponto 19): Pure Web Standard BFF contract for Pre-Paywall PJ Liquidity Proof.
+ * Always computes real A8-safe counts from active profiles without inventing numbers.
+ */
+export function handlePjLiquidityProofRequest(params: {
+  profiles: ProfessionalProfile[];
+  areas: AreaOption[];
+  areaId?: string;
+  zona?: 'todas' | MacroZoneId;
+}): {
+  httpStatus: 200;
+  code: 'PJ_LIQUIDITY_PROOF_OK';
+  proof: PjPrePaywallLiquidityProof;
+} {
+  const proof = computePjPrePaywallLiquidityProof({
+    professionals: params.profiles,
+    areaId: params.areaId,
+    zona: params.zona,
+    areasCatalog: params.areas,
+  });
+  return {
+    httpStatus: 200,
+    code: 'PJ_LIQUIDITY_PROOF_OK',
+    proof,
   };
 }
 
@@ -1023,6 +1096,7 @@ export function handlePublicProfileSsrRequest(params: {
       metaHtml: string;
       publicCard: PublicProfessionalCard;
       topPraiseTags: { id: string; label: string; count: number }[];
+      clinicalSkillBadges: ReturnType<typeof computeVerifiedClinicalSkillBadges>;
       whatsappShareUrl: string;
       explainerVideoUrl: string;
       isNewVerifiedBoosted: boolean;
@@ -1047,6 +1121,7 @@ export function handlePublicProfileSsrRequest(params: {
 
   const metrics = recomputeBadgeAndRankScore(found);
   const topPraiseTags = computeTopPraiseTags(found.avaliacoes, 3);
+  const clinicalSkillBadges = computeVerifiedClinicalSkillBadges(found, 3);
   const isNewVerifiedBoosted = isNewlyVerifiedBoostEligible(found, params.nowMs);
   const area = params.areas.find((a) => a.id === found.areaPrincipalId);
   const safeOrigin = sanitizeOrigin(params.origin);
@@ -1079,6 +1154,7 @@ export function handlePublicProfileSsrRequest(params: {
     metaHtml: og.metaHtml,
     publicCard: toPublicDirectoryCard(found),
     topPraiseTags,
+    clinicalSkillBadges,
     whatsappShareUrl: share.whatsappUrl,
     explainerVideoUrl: `${safeOrigin}/?video=1&ref=${encodeURIComponent(refCode)}`,
     isNewVerifiedBoosted,
@@ -1163,18 +1239,23 @@ export function handleReferralRegisterRequest(params: {
  * salted deletion hash preservation and immediate session revocation.
  */
 export function handleLgpdPrivacyRequest(params: {
-  action: 'exportar' | 'anonimizar';
+  action: 'exportar' | 'anonimizar' | 'registrar_consentimento_saude' | 'revogar_consentimento';
   authenticatedUserId: string | null;
   targetProfile: ProfessionalProfile | null;
+  targetProfileId?: string;
   conversations: Conversation[];
   confirmationText?: string;
   rawDocumentDigits?: string;
   lgpdHashSalt?: string;
+  consentScope?: 'cadastro' | 'chat_saude';
+  nowIso?: string;
 }):
   | {
       httpStatus: 200;
       code: 'EXPORT_READY';
       payload: ReturnType<typeof buildLgpdExportPayload>;
+      fullDeclarationDeadlineDays: number;
+      dpoChannel: string;
     }
   | {
       httpStatus: 200;
@@ -1183,9 +1264,40 @@ export function handleLgpdPrivacyRequest(params: {
       deletionHash: string;
       revokeSessions: true;
     }
+  | {
+      httpStatus: 200;
+      code: 'HEALTH_CONSENT_RECORDED' | 'CONSENT_REVOKED';
+      consentScope: 'cadastro' | 'chat_saude';
+      recordedAtIso: string;
+      fullDeclarationDeadlineDays: number;
+      dpoChannel: string;
+    }
   | { httpStatus: 400 | 401 | 403 | 409; code: string } {
   if (!params.authenticatedUserId) {
     return { httpStatus: 401, code: 'UNAUTHENTICATED' };
+  }
+  if (
+    params.action === 'registrar_consentimento_saude' ||
+    params.action === 'revogar_consentimento'
+  ) {
+    const resolvedOwnerId = params.targetProfile?.id ?? params.targetProfileId ?? '';
+    if (!resolvedOwnerId || resolvedOwnerId !== params.authenticatedUserId) {
+      return { httpStatus: 403, code: 'OWNERSHIP_REQUIRED' };
+    }
+    const consentScope: 'cadastro' | 'chat_saude' =
+      params.consentScope === 'cadastro' ? 'cadastro' : 'chat_saude';
+    const recordedAtIso = params.nowIso ?? new Date().toISOString();
+    return {
+      httpStatus: 200,
+      code:
+        params.action === 'registrar_consentimento_saude'
+          ? 'HEALTH_CONSENT_RECORDED'
+          : 'CONSENT_REVOKED',
+      consentScope,
+      recordedAtIso,
+      fullDeclarationDeadlineDays: LGPD_HEALTH_DATA_NOTICE.fullDeclarationDeadlineDays,
+      dpoChannel: LGPD_HEALTH_DATA_NOTICE.dpoChannel,
+    };
   }
   if (!params.targetProfile || params.targetProfile.id !== params.authenticatedUserId) {
     return { httpStatus: 403, code: 'OWNERSHIP_REQUIRED' };
@@ -1200,6 +1312,8 @@ export function handleLgpdPrivacyRequest(params: {
       httpStatus: 200,
       code: 'EXPORT_READY',
       payload,
+      fullDeclarationDeadlineDays: LGPD_HEALTH_DATA_NOTICE.fullDeclarationDeadlineDays,
+      dpoChannel: LGPD_HEALTH_DATA_NOTICE.dpoChannel,
     };
   }
   if (params.targetProfile.anonimizadoLgpd) {

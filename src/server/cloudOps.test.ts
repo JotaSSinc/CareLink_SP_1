@@ -81,6 +81,7 @@ import {
   handleMutualShiftConfirmRequest,
   handleOnboardingCredentialRequest,
   handlePjBatchInviteRequest,
+  handlePjLiquidityProofRequest,
   handleProfileSafeUpdateRequest,
   handleProgrammaticCategoryAreaSsrRequest,
   handlePublicProfileSsrRequest,
@@ -6078,6 +6079,543 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.ok(keys.includes('/api/indicacao/credito-verificado'));
         assert.ok(routerSrc.includes('handleProgrammaticCategoryAreaSsrRequest'));
         assert.ok(routerSrc.includes('handleHomeVitrineSsrRequest'));
+      },
+    },
+    {
+      name: 'R-139a: Edge HTTP GET /api/vitrine?cluster=&q= enforces 4 anchor clusters, RN-09 Coren lock & A8 projection',
+      fn: async () => {
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'router-cursor-onda2-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId: null,
+            isAdmin: false,
+            actor: {
+              id: 'anon',
+              role: 'family_pf',
+              nome: 'Visitante',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: false,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            specialties: SPECIALTIES_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const abcRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/vitrine?cluster=grande_abc_ancora'),
+          ctx
+        );
+        assert.equal(abcRes.status, 200);
+        const abcJson = (await abcRes.json()) as { items: Record<string, unknown>[]; totalMatched: number };
+        assert.ok(abcJson.totalMatched >= 1);
+        assert.equal('corenNumero' in abcJson.items[0], false);
+        assert.equal('cpfHash' in abcJson.items[0], false);
+
+        const rn09Res = await dispatchWorkerHttpRequest(
+          new Request(
+            'https://app.carelinksp.com.br/api/vitrine?cluster=zona_sul_centro_sul&esp=medicacao_ev&cat=cuidador'
+          ),
+          ctx
+        );
+        assert.equal(rn09Res.status, 200);
+        const rn09Json = (await rn09Res.json()) as { items: unknown[]; totalMatched: number };
+        assert.equal(rn09Json.totalMatched, 0);
+
+        const zlRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/vitrine?cluster=zona_leste'),
+          ctx
+        );
+        assert.equal(zlRes.status, 200);
+        const zlJson = (await zlRes.json()) as { totalMatched: number };
+        assert.equal(zlJson.totalMatched, 0);
+
+        const qRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/vitrine?cluster=zona_sul_centro_sul&q=Moema'),
+          ctx
+        );
+        assert.equal(qRes.status, 200);
+        const qJson = (await qRes.json()) as { totalMatched: number };
+        assert.ok(qJson.totalMatched >= 1);
+
+        const badClusterRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/vitrine?cluster=invalido_999'),
+          ctx
+        );
+        assert.equal(badClusterRes.status, 200);
+      },
+    },
+    {
+      name: 'R-139b: carelinkApi.getVitrine forwards cluster & q query params in API mode',
+      fn: async () => {
+        let capturedUrl = '';
+        const client = createCareLinkApiClient({
+          mode: 'api',
+          baseUrl: 'https://api.carelinksp.com.br',
+          fetchImpl: async (input) => {
+            capturedUrl = String(input);
+            return new Response(
+              JSON.stringify({ code: 'VITRINE_OK', items: [], nextCursor: null }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          },
+        });
+
+        const res = await client.getVitrine({
+          cluster: 'centro_oeste',
+          turno: 'diurno',
+          q: 'Pinheiros',
+          searchMode: true,
+        });
+        assert.equal(res.ok, true);
+        assert.ok(capturedUrl.includes('/api/vitrine/buscar'));
+        assert.ok(capturedUrl.includes('cluster=centro_oeste'));
+        assert.ok(capturedUrl.includes('turno=diurno'));
+        assert.ok(capturedUrl.includes('q=Pinheiros'));
+      },
+    },
+    {
+      name: 'R-140a: Edge HTTP POST /api/chat/enviar attaches non-blocking preventive fraudWarning on advance payment, stays clean on legitimate shift rates, and blocks hard evasion (422)',
+      fn: async () => {
+        const pro = SEED_PROFESSIONALS[0];
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'router-cursor-onda3-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId: 'pf-demo',
+            isAdmin: false,
+            actor: {
+              id: 'pf-demo',
+              role: 'family_pf',
+              nome: 'Família Demo',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            specialties: SPECIALTIES_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const fraudRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/chat/enviar', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Origin: 'https://app.carelinksp.com.br',
+            },
+            body: JSON.stringify({
+              profissionalId: pro.id,
+              conteudo: 'Por favor, faz um pix antecipado antes do plantão para garantir.',
+            }),
+          }),
+          ctx
+        );
+        assert.equal(fraudRes.status, 200);
+        const fraudJson = (await fraudRes.json()) as {
+          code: string;
+          fraudWarning?: { flagged: boolean; riskCode: string };
+        };
+        assert.equal(fraudJson.code, 'SENT');
+        assert.equal(fraudJson.fraudWarning?.flagged, true);
+        assert.equal(fraudJson.fraudWarning?.riskCode, 'ADVANCE_PAYMENT_WARNING');
+
+        const cleanRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/chat/enviar', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Origin: 'https://app.carelinksp.com.br',
+            },
+            body: JSON.stringify({
+              profissionalId: pro.id,
+              conteudo: 'Podemos combinar o plantão diurno de 12h por R$ 300, pagamento ao final?',
+            }),
+          }),
+          ctx
+        );
+        assert.equal(cleanRes.status, 200);
+        const cleanJson = (await cleanRes.json()) as {
+          code: string;
+          fraudWarning?: { flagged: boolean };
+        };
+        assert.equal(cleanJson.code, 'SENT');
+        assert.equal(cleanJson.fraudWarning, undefined);
+
+        const evasionRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/chat/enviar', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Origin: 'https://app.carelinksp.com.br',
+            },
+            body: JSON.stringify({
+              profissionalId: pro.id,
+              conteudo: 'Me chama no WhatsApp 11 99888-7766 fora do app.',
+            }),
+          }),
+          ctx
+        );
+        assert.equal(evasionRes.status, 422);
+      },
+    },
+    {
+      name: 'R-140b: Edge HTTP POST /api/lgpd/privacidade supports Art. 11 consent/revocation, exposes 15-day DPO deadline on export, and enforces 401/403 ownership',
+      fn: async () => {
+        const ownerPro = SEED_PROFESSIONALS[0];
+        const buildLgpdCtx = (authUserId: string | null): WorkerRouterContext => ({
+          env: { cursorSecret: 'router-cursor-onda3-2026', lgpdHashSalt: 'salt-onda3' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId: authUserId,
+            isAdmin: false,
+            actor: {
+              id: authUserId ?? 'anon',
+              role: 'professional',
+              nome: ownerPro.nomePublico,
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: authUserId ?? '',
+              sessaoAutenticada: Boolean(authUserId),
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            specialties: SPECIALTIES_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        });
+
+        const unauthRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/lgpd/privacidade', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Origin: 'https://app.carelinksp.com.br',
+            },
+            body: JSON.stringify({
+              action: 'registrar_consentimento_saude',
+              targetProfileId: ownerPro.id,
+              consentScope: 'chat_saude',
+            }),
+          }),
+          buildLgpdCtx(null)
+        );
+        assert.equal(unauthRes.status, 401);
+
+        const intruderRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/lgpd/privacidade', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Origin: 'https://app.carelinksp.com.br',
+            },
+            body: JSON.stringify({
+              action: 'revogar_consentimento',
+              targetProfileId: ownerPro.id,
+              consentScope: 'chat_saude',
+            }),
+          }),
+          buildLgpdCtx('intruder-user')
+        );
+        assert.equal(intruderRes.status, 403);
+
+        const ownerCtx = buildLgpdCtx(ownerPro.id);
+        const consentRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/lgpd/privacidade', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Origin: 'https://app.carelinksp.com.br',
+            },
+            body: JSON.stringify({
+              action: 'registrar_consentimento_saude',
+              targetProfileId: ownerPro.id,
+              consentScope: 'chat_saude',
+            }),
+          }),
+          ownerCtx
+        );
+        assert.equal(consentRes.status, 200);
+        const consentJson = (await consentRes.json()) as {
+          code: string;
+          fullDeclarationDeadlineDays: number;
+          dpoChannel: string;
+        };
+        assert.equal(consentJson.code, 'HEALTH_CONSENT_RECORDED');
+        assert.equal(consentJson.fullDeclarationDeadlineDays, 15);
+        assert.ok(consentJson.dpoChannel.includes('[EMAIL_REDACTADO]'));
+
+        const revokeRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/lgpd/privacidade', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Origin: 'https://app.carelinksp.com.br',
+            },
+            body: JSON.stringify({
+              action: 'revogar_consentimento',
+              targetProfileId: ownerPro.id,
+              consentScope: 'chat_saude',
+            }),
+          }),
+          ownerCtx
+        );
+        assert.equal(revokeRes.status, 200);
+        const revokeJson = (await revokeRes.json()) as { code: string };
+        assert.equal(revokeJson.code, 'CONSENT_REVOKED');
+
+        const exportRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/lgpd/privacidade', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Origin: 'https://app.carelinksp.com.br',
+            },
+            body: JSON.stringify({
+              action: 'exportar',
+              targetProfileId: ownerPro.id,
+            }),
+          }),
+          ownerCtx
+        );
+        assert.equal(exportRes.status, 200);
+        const exportJson = (await exportRes.json()) as {
+          code: string;
+          fullDeclarationDeadlineDays: number;
+          dpoChannel: string;
+        };
+        assert.equal(exportJson.code, 'EXPORT_READY');
+        assert.equal(exportJson.fullDeclarationDeadlineDays, 15);
+        assert.ok(exportJson.dpoChannel.includes('[EMAIL_REDACTADO]'));
+      },
+    },
+    {
+      name: 'R-140c: supabaseStore.recordLgpdConsentScoped uses caller user JWT + anonKey (RLS, never service_role) and carelinkApi forwards Art. 11 actions',
+      fn: async () => {
+        let capturedAuthHeader = '';
+        let capturedApiKey = '';
+        let capturedUrl = '';
+        const store = createSupabaseRestStore({
+          supabaseUrl: 'https://demo-project.supabase.co',
+          anonKey: 'anon-public-key',
+          serviceRoleKey: 'secret-service-role-must-not-be-used',
+          fetchImpl: async (input, init) => {
+            capturedUrl = String(input);
+            const headers = new Headers(init?.headers);
+            capturedAuthHeader = headers.get('Authorization') ?? '';
+            capturedApiKey = headers.get('apikey') ?? '';
+            return new Response(null, { status: 201 });
+          },
+        });
+
+        const failNoJwt = await store.recordLgpdConsentScoped({
+          userJwt: '   ',
+          targetProfileId: 'pro-1',
+          action: 'registrar_consentimento_saude',
+          consentScope: 'chat_saude',
+          recordedAtIso: '2026-12-20T12:00:00.000Z',
+        });
+        assert.equal(failNoJwt.ok, false);
+
+        const okPersist = await store.recordLgpdConsentScoped({
+          userJwt: 'user-rls-jwt-token',
+          targetProfileId: 'pro-1',
+          action: 'registrar_consentimento_saude',
+          consentScope: 'chat_saude',
+          recordedAtIso: '2026-12-20T12:00:00.000Z',
+        });
+        assert.equal(okPersist.ok, true);
+        assert.ok(capturedUrl.endsWith('/rest/v1/lgpd_consentimentos'));
+        assert.equal(capturedAuthHeader, 'Bearer user-rls-jwt-token');
+        assert.equal(capturedApiKey, 'anon-public-key');
+
+        let apiBody = '';
+        const client = createCareLinkApiClient({
+          mode: 'api',
+          baseUrl: 'https://api.carelinksp.com.br',
+          fetchImpl: async (_input, init) => {
+            apiBody = String(init?.body ?? '');
+            return new Response(
+              JSON.stringify({ code: 'HEALTH_CONSENT_RECORDED', fullDeclarationDeadlineDays: 15 }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          },
+        });
+        const apiRes = await client.requestLgpdPrivacy({
+          action: 'registrar_consentimento_saude',
+          targetProfileId: 'pro-1',
+          consentScope: 'chat_saude',
+        });
+        assert.equal(apiRes.ok, true);
+        assert.ok(apiBody.includes('registrar_consentimento_saude'));
+      },
+    },
+    {
+      name: 'R-141a: Edge HTTP GET /api/vitrine/buscar?area=sp-zs-moema returns A8-safe pjLiquidityProof and handlePjLiquidityProofRequest handles empty zones transparently',
+      fn: async () => {
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'router-cursor-onda4-2026', lgpdHashSalt: 'salt-onda4' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId: null,
+            isAdmin: false,
+            actor: {
+              id: 'anon',
+              role: 'family_pf',
+              nome: 'Visitante',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: false,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            specialties: SPECIALTIES_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const res = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/vitrine/buscar?area=sp-zs-moema&pageSize=6', {
+            method: 'GET',
+            headers: { Origin: 'https://app.carelinksp.com.br' },
+          }),
+          ctx
+        );
+        assert.equal(res.status, 200);
+        const bodyText = await res.text();
+        assert.ok(!bodyText.includes('cpfHash'));
+        assert.ok(!bodyText.includes('corenNumero'));
+        const json = JSON.parse(bodyText) as {
+          code: string;
+          pjLiquidityProof?: {
+            primaryPoleVerified: number;
+            neighborPolesVerified: number;
+            pjMonthlyBrl: number;
+            pjHasTrial: boolean;
+            commissionBrl: number;
+            headline: string;
+          };
+        };
+        assert.equal(json.code, 'VITRINE_OK');
+        assert.ok(json.pjLiquidityProof);
+        assert.ok((json.pjLiquidityProof?.primaryPoleVerified ?? 0) > 0);
+        assert.ok((json.pjLiquidityProof?.neighborPolesVerified ?? 0) > 0);
+        assert.equal(json.pjLiquidityProof?.pjMonthlyBrl, 100);
+        assert.equal(json.pjLiquidityProof?.pjHasTrial, false);
+        assert.equal(json.pjLiquidityProof?.commissionBrl, 0);
+
+        const emptyZl = handlePjLiquidityProofRequest({
+          profiles: SEED_PROFESSIONALS.filter((p) => {
+            const ids = [p.areaPrincipalId, ...p.areasSecundariasIds];
+            return !ids.some((aid) => AREAS_CATALOG.find((a) => a.id === aid)?.zonaMacro === 'zona_leste');
+          }),
+          areas: AREAS_CATALOG,
+          zona: 'zona_leste',
+        });
+        assert.equal(emptyZl.httpStatus, 200);
+        assert.equal(emptyZl.proof.primaryPoleTotal, 0);
+        assert.ok(emptyZl.proof.neighborPolesVerified > 0);
+        assert.ok(emptyZl.proof.headline.includes('0 profissionais'));
+      },
+    },
+    {
+      name: 'R-141b: carelinkApi.getPjLiquidityProof works identically in sandbox and Worker api mode',
+      fn: async () => {
+        const sandboxClient = createCareLinkApiClient({ mode: 'sandbox' });
+        const sandboxRes = await sandboxClient.getPjLiquidityProof({
+          areaId: 'sp-zs-moema',
+          localProfiles: SEED_PROFESSIONALS,
+          areasCatalog: AREAS_CATALOG,
+        });
+        assert.equal(sandboxRes.ok, true);
+        assert.equal(sandboxRes.code, 'PJ_LIQUIDITY_PROOF_SANDBOX');
+        assert.ok((sandboxRes.data?.pjLiquidityProof?.primaryPoleVerified ?? 0) > 0);
+
+        let capturedUrl = '';
+        const apiClient = createCareLinkApiClient({
+          mode: 'api',
+          baseUrl: 'https://api.carelinksp.com.br',
+          fetchImpl: async (input) => {
+            capturedUrl = String(input);
+            const proof = handlePjLiquidityProofRequest({
+              profiles: SEED_PROFESSIONALS,
+              areas: AREAS_CATALOG,
+              areaId: 'sp-zs-moema',
+            }).proof;
+            return new Response(
+              JSON.stringify({ code: 'VITRINE_OK', items: [], totalMatched: 0, nextCursor: null, pjLiquidityProof: proof }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          },
+        });
+        const apiRes = await apiClient.getPjLiquidityProof({ areaId: 'sp-zs-moema' });
+        assert.equal(apiRes.ok, true);
+        assert.ok(capturedUrl.includes('/api/vitrine/buscar'));
+        assert.ok(capturedUrl.includes('area=sp-zs-moema'));
+        assert.equal(
+          apiRes.data?.pjLiquidityProof?.primaryPoleVerified,
+          sandboxRes.data?.pjLiquidityProof?.primaryPoleVerified
+        );
       },
     },
   ];
