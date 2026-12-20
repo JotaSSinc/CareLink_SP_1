@@ -2,7 +2,9 @@
 
 Diretório SaaS B2B2C que conecta **Famílias (PF)**, **Clínicas e ILPIs (PJ)** e **Profissionais de Enfermagem e Cuidados** em São Paulo e Grande ABC — com **zero comissão por plantão**, verificação documental (**Coren-SP** / documentação de cuidador), **Radar SP por bairro e turno** e **privacidade por desenho (LGPD)**.
 
-> **Estado atual do repositório:** Front-end funcional e validado (Fatia 18 · `11/11` requisitos detalhados), **suíte de QA `171/171`**, **suíte CloudOps `108/108`**, arquitetura de **3 camadas separadas** (Pública, Área do Usuário e Ambiente Técnico/QA) e contratos de BFF/SQL já modelados em disco. Ainda sem backend/banco/gateways remotos conectados (execução atual em sandbox local via `localStorage`).
+> **Portal Executivo Web (GitHub Pages):** **[Abrir documentação navegável do CareLink SP](https://jotassinc.github.io/CareLink_SP_1/docs/)** *(também acessível pela raiz [`jotassinc.github.io/CareLink_SP_1`](https://jotassinc.github.io/CareLink_SP_1/) ou pela rota interna `/docs` no app)*.
+>
+> **Estado atual do repositório:** Front-end funcional e validado (Fatia 19 · `11/11` requisitos detalhados), **suíte de QA `171/171`**, **suíte CloudOps `108/108`**, arquitetura de **3 camadas separadas** (Pública, Área do Usuário e Ambiente Técnico/QA), CI Gate corrigido e entrypoint Cloudflare Worker (`worker/index.ts` + `wrangler.toml`) + contratos BFF/SQL prontos em disco. Ainda sem banco/gateways remotos conectados (execução atual em sandbox local via `localStorage`).
 
 ---
 
@@ -20,9 +22,8 @@ Diretório SaaS B2B2C que conecta **Famílias (PF)**, **Clínicas e ILPIs (PJ)**
 
 Para leitura executiva pelo CEO (sem abrir arquivos `.md` crus), a documentação agora possui **duas portas web prontas**:
 
-1. **No GitHub Pages (página pública do repositório):** [`docs/index.html`](docs/index.html) (+ `docs/.nojekyll`) — portal standalone com KPIs executivos, busca instantânea, gráfico de QA (`171/171` + `108/108`), diagrama visual das 3 camadas, checklist interativo de deploy e botão **Imprimir / PDF**.
-   - **Como ativar em 3 cliques no GitHub:** abra **Settings → Pages → Build and deployment**, selecione **Deploy from a branch**, branch **`main`** e pasta **`/docs`**. O GitHub publicará automaticamente a página web em `https://<usuario>.github.io/<repo>/`.
-2. **Direto dentro do app CareLink SP:** acesse a rota **`/docs`** (ou clique em **Documentação** no rodapé) — lê diretamente os arquivos `docs/01..06-*.md` sem duplicação de texto.
+1. **No GitHub Pages (página pública do repositório):** **[https://jotassinc.github.io/CareLink_SP_1/docs/](https://jotassinc.github.io/CareLink_SP_1/docs/)** ([`docs/index.html`](docs/index.html) + `docs/.nojekyll` + redirecionamento automático da raiz `index.html`) — portal standalone com KPIs executivos, busca instantânea, gráfico de QA (`171/171` + `108/108`), diagrama visual das 3 camadas, checklist interativo de deploy e botão **Imprimir / PDF**.
+2. **Direto dentro do app CareLink SP:** acesse a rota **`/docs`** (ou `/documentacao`, ou clique em **Documentação** no rodapé) — interface JSX estruturada sob demanda (*lazy chunk*), com zero nomes de segredos de servidor expostos no bundle do cliente.
 
 ---
 
@@ -41,7 +42,7 @@ Para leitura executiva pelo CEO (sem abrir arquivos `.md` crus), a documentaçã
 ### Documentos de Governança e Infraestrutura já existentes
 
 - [`AGENTS.md`](AGENTS.md) — Constituição operacional do repositório, Single Source of Truth e fronteira de Trilhas (`Padrão` vs. `Crítica`).
-- [`HANDOFF.md`](HANDOFF.md) — Estado vivo da última fatia executada (Fatia 18), métricas verificadas e pendências abertas.
+- [`HANDOFF.md`](HANDOFF.md) — Estado vivo da última fatia executada (Fatia 19), métricas verificadas e pendências abertas.
 - [`infra/GO_LIVE_RUNBOOK.md`](infra/GO_LIVE_RUNBOOK.md) — Runbook técnico de pré-voo, cutover, PITR/RPO/RTO e pendências humanas `D1–D5`.
 - [`docs/governanca/`](docs/governanca/INDEX.md) — Matriz de rastreabilidade (`REQ-01..REQ-11`, `A1..A18`), checklist de iteração e método CMF v3.1.0.
 
@@ -76,11 +77,13 @@ ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build
 - `/` — Vitrine pública (`Explorar`), seletor de jornada (Família / Clínica PJ / Profissional), Radar SP, filtros, comparador e vídeo oficial `16:9`.
 - `/sou-enfermeiro` — Landing page focada em conversão de profissionais (`60 dias grátis`, zero comissão por plantão e vídeo oficial `16:9`).
 - `/p/:slug` — Contrato SSR de perfil público blindado (`A8` / LGPD) modelado em `src/server/workerRouter.ts` e `src/server/workerAdapter.ts`.
+- `/docs` e `/documentacao` (ou link discreto **`Documentação`** no rodapé) — Portal executivo e técnico navegável direto dentro do app.
 - `/admin`, `/dev`, `/engenharia` (ou link discreto **`Ambiente Técnico · QA & Simulação`** no rodapé) — Console isolado com **Operação & QA**, **Simulador SaaS** e **Personas & Estados**.
 
 ---
 
 ## Status de Versionamento e Handoff para GitHub
 
-- O código está organizado e limpo para versionamento (`public/assets/aistudio/` enxugado de `7.4M` para `3.1M`, zero segredos em `dist/`).
-- **Atenção:** este ambiente de execução **não possui `.git` inicializado** (`GIT_REPO=NAO`). Ao baixar/sincronizar para o computador local, basta inicializar o repositório, revisar `.gitignore` / `.env.example` (sem commitar `.env` reais) e fazer o primeiro commit/push — veja o passo a passo completo em [`docs/06-roadmap-backend-e-deploy.md`](docs/06-roadmap-backend-e-deploy.md).
+- Repositório sincronizado em **`JotaSSInc/CareLink_SP_1`**, com **GitHub Pages** ativo em [`https://jotassinc.github.io/CareLink_SP_1/docs/`](https://jotassinc.github.io/CareLink_SP_1/docs/) e mídia pública enxugada em `3,1 MB` (`zero` segredos em `dist/`).
+- Pipeline de CI configurado em [`.github/workflows/carelink-ci-cd.yml`](.github/workflows/carelink-ci-cd.yml) com fallback seguro de instalação (`npm ci` quando houver lockfile ou `npm install --no-audit --no-fund`), verificação de tipos, scan estático, invariantes SQL, `QA 171/171`, `CloudOps 108/108` e build estrito (`ALLOW_DEMO_RESET=false`).
+- Consulte o passo a passo completo de infraestrutura e corte para produção em [`docs/06-roadmap-backend-e-deploy.md`](docs/06-roadmap-backend-e-deploy.md).
