@@ -87,16 +87,16 @@ Nunca duplique regras ou tipos em locais paralelos. Cada domínio possui um úni
 │   │   ├── shiftPassport.ts                     # Passaporte CareLink PNG (Canvas, A8/CL-17, plantões concluídos)
 │   │   ├── shiftProtocol.ts                     # Acordo, Checklist de passagem (LGPD/RN-09) e Plano B (5/24h)
 │   │   ├── cycleAndOpsEngine.ts                 # Confirmação mútua, Alertas, Grade PJ 7×2, Lote PJ e /p/:slug
-│   │   ├── qualityMetrics.ts                    # Single Source of Truth dos gráficos CSS e contadores (374/374)
+│   │   ├── qualityMetrics.ts                    # Single Source of Truth dos gráficos CSS e contadores (384/384)
 │   │   ├── carelinkApi.ts                       # Adapter tipado client <-> BFF (VITE_DATA_MODE, 24 rotas)
-│   │   └── qaSuite.ts                           # Suite QA determinística (runQaSuite, 242/242)
+│   │   └── qaSuite.ts                           # Suite QA determinística (runQaSuite, 248/248)
 │   ├── server/
 │   │   ├── security.ts                          # JWT Web Crypto, HMAC, magic bytes, CSP, rate limit
 │   │   ├── supabaseStore.ts                     # Adapter REST/RLS + service_role + URL assinada <= 180s
 │   │   ├── webhooks.ts                          # Asaas/Meta idempotência, Outbox, NFSe, Circuit Breaker
 │   │   ├── workerAdapter.ts                     # Contratos BFF + SSR + Cron do Cloudflare Worker
 │   │   ├── workerRouter.ts                      # Despacho HTTP Edge (31 rotas: 30 + /p/:slug)
-│   │   └── cloudOps.test.ts                     # Testes automatizados de BFF/Edge/Webhooks/Router (132/132)
+│   │   └── cloudOps.test.ts                     # Testes automatizados de BFF/Edge/Webhooks/Router (136/136)
 │   ├── components/                              # Views e modais (incl. InAppAlertsBell.tsx, zero SVG novo)
 │   └── App.tsx                                  # Orquestração SPA + persistência + hooks API
 ├── infra/

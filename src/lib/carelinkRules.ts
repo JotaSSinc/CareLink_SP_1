@@ -1653,9 +1653,12 @@ export function validateModerationReportInput(params: {
   return { ok: true, sanitizedMotivo };
 }
 
+export const REVIEW_CONTEST_WINDOW_DAYS = 30;
+
 /**
  * R-97 (REQ-06): Enforces single professional reply and single contestation per active review,
- * owner-only authorization, and anti-evasion sanitization before recording reply/contestation.
+ * formal 30-day contestation window (when nowIso is provided), owner-only authorization,
+ * and anti-evasion sanitization before recording reply/contestation.
  */
 export function canReplyOrContestReview(params: {
   actor: CurrentActor;
@@ -1663,8 +1666,9 @@ export function canReplyOrContestReview(params: {
   reviewId: string;
   mode: 'reply' | 'contest';
   texto: string;
+  nowIso?: string;
 }): { ok: true; sanitizedText: string } | { ok: false; code: string; reason: string } {
-  const { actor, targetPro, reviewId, mode, texto } = params;
+  const { actor, targetPro, reviewId, mode, texto, nowIso } = params;
   if (!actor.sessaoAutenticada) {
     return { ok: false, code: 'UNAUTHENTICATED', reason: 'Sessão obrigatória para responder ou contestar.' };
   }
@@ -1695,6 +1699,20 @@ export function canReplyOrContestReview(params: {
       code: 'CONTEST_ALREADY_OPEN',
       reason: 'Esta avaliação já possui uma contestação em análise.',
     };
+  }
+  if (mode === 'contest' && nowIso && /^\d{4}-\d{2}-\d{2}/.test(rev.dataIso)) {
+    const revDateMs = Date.parse(`${rev.dataIso.slice(0, 10)}T00:00:00Z`);
+    const nowDateMs = Date.parse(`${nowIso.slice(0, 10)}T00:00:00Z`);
+    if (Number.isFinite(revDateMs) && Number.isFinite(nowDateMs)) {
+      const elapsedDays = Math.floor((nowDateMs - revDateMs) / (24 * 60 * 60 * 1000));
+      if (elapsedDays > REVIEW_CONTEST_WINDOW_DAYS) {
+        return {
+          ok: false,
+          code: 'CONTEST_WINDOW_EXPIRED',
+          reason: `O prazo de ${REVIEW_CONTEST_WINDOW_DAYS} dias para contestar esta avaliação já foi encerrado.`,
+        };
+      }
+    }
   }
   const clean = normalizeUnicodeForSecurity(texto).replace(/[\r\n\0]+/g, ' ').trim();
   const minLen = mode === 'contest' ? 10 : 3;

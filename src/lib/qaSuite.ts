@@ -31,6 +31,7 @@ import {
 import {
   applyMutualShiftConfirmation,
   attachMutualCompletedShiftsCount,
+  buildBillingReceiptSummary,
   buildInAppAlertsFeed,
   buildPjBatchInvitePlan,
   buildPjWeeklyCoverageGrid,
@@ -58,8 +59,10 @@ import {
 import {
   buildCareLinkApiRequestSpec,
   carelinkApi,
+  createCareLinkSandboxAdapter,
   executeWithOptimisticRollback,
   mapHttpStatusToSafeMessage,
+  normalizeCareLinkHttpResponse,
 } from './carelinkApi';
 import {
   advanceOutboxFailure,
@@ -118,6 +121,7 @@ import {
   maskDocumentLGPD,
   matchQuickShiftRequest,
   matchesDirectoryShiftFilter,
+  REVIEW_CONTEST_WINDOW_DAYS,
   MAX_AVAILABILITY_ALERTS,
   MODALITY_FILTER_OPTIONS,
   MAX_PRAISE_TAGS,
@@ -4668,8 +4672,8 @@ export function runQaSuite(): QaTestCase[] {
   const d1d5PendingPillar = execCharts.pillarHealth.pillars.find((p) => p.isPendingCloud);
   const lastMilestone = execCharts.maturityMilestones[execCharts.maturityMilestones.length - 1];
   const chartsContractOk =
-    execCharts.maturityMilestones.length === 8 &&
-    lastMilestone?.label === 'Fatia 32' &&
+    execCharts.maturityMilestones.length === 9 &&
+    lastMilestone?.label === 'Fatia 34' &&
     lastMilestone?.isCurrent &&
     execCharts.spRadarLiquidity.poles.length === 10 &&
     Boolean(d1d5PendingPillar && d1d5PendingPillar.statusBadge === 'D1–D5: Nuvem pendente · NÃO EXECUTADO') &&
@@ -4679,7 +4683,7 @@ export function runQaSuite(): QaTestCase[] {
     'QA-219',
     'Arquiteto & Decompositor',
     'Gráficos Executivos & Transparência C6',
-    'buildExecutiveDashboardCharts retorna 8 marcos até Fatia 32, 10 polos SP/ABC, badge explícito D1–D5 NÃO EXECUTADO e Simulação Local no Mix',
+    'buildExecutiveDashboardCharts retorna 9 marcos até Fatia 34, 10 polos SP/ABC, badge explícito D1–D5 NÃO EXECUTADO e Simulação Local no Mix',
     'true',
     String(chartsContractOk),
     chartsContractOk
@@ -4881,19 +4885,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 132 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 136 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 132 &&
+    CLOUDOPS_TOTAL_COUNT === 136 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 132 &&
+    post225Metrics.combinedPassed === results.length + 136 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
-    'Single Source / Coerência Fatia 30–32',
-    'qualityMetrics reflete exatos 132 testes CloudOps + suíte QA ao vivo sem drift',
+    'Single Source / Coerência Fatia 30–34',
+    'qualityMetrics reflete exatos 136 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -5440,6 +5444,280 @@ export function runQaSuite(): QaTestCase[] {
     'true',
     String(fatiaFPiiBlockOk),
     fatiaFPiiBlockOk
+  );
+
+  // QA-243: Fatia 33 — Alertas vivos de polo no sino respeitam A8 (zero PII), turno/24h e avisam cota PF 5/24h
+  const savedAlert243 = buildAvailabilityAlert({
+    existing: [],
+    zona: 'grande_abc',
+    turno: 'noturno',
+    disponivel24h: true,
+    nowIso: '2026-12-20T12:00:00Z',
+  }).alert;
+  const abcNightPro243: PublicProfessionalCard = {
+    ...toPublicDirectoryCard(SEED_PROFESSIONALS[0]),
+    id: 'pro-abc-night-243',
+    areaPrincipalId: 'abc-santo-andre',
+    areasSecundariasIds: [],
+    statusVerificacao: 'verificado',
+    publicado: true,
+    anonimizadoLgpd: false,
+    suspensoPreventivo: false,
+    disponivelProximas24h: true,
+    turnosAtivos: ['noturno'],
+  };
+  const pfFeed243 = buildInAppAlertsFeed({
+    actor: {
+      id: 'pf-243',
+      role: 'family_pf',
+      nome: 'Família Sintética',
+      pjAssinaturaAtiva: false,
+      pjAssinaturaStatus: 'expirado',
+      linkedProfessionalId: '',
+      sessaoAutenticada: true,
+    },
+    professionals: [abcNightPro243],
+    conversations: [],
+    availabilityAlerts: [savedAlert243],
+    pfChatsUsed24h: 5,
+  });
+  const poloItem243 = pfFeed243.find((i) => i.kind === 'polo_verificado');
+  const poloAlert243Ok =
+    Boolean(poloItem243) &&
+    poloItem243!.body.includes('5 novas conversas/24h') &&
+    !JSON.stringify(pfFeed243).includes('cpfHash') &&
+    !JSON.stringify(pfFeed243).includes('whatsappHash');
+  push(
+    'QA-243',
+    'Validador Segurança & LGPD',
+    'Fatia 33 / Alertas Vivos de Polo (A8 + A5)',
+    'buildInAppAlertsFeed cruza alerta salvo de polo com turno/24h, protege A8 e informa cota PF 5/24h',
+    'true',
+    String(poloAlert243Ok),
+    poloAlert243Ok
+  );
+
+  // QA-244: Fatia 33 — Janela formal de 30 dias para contestação de avaliação (REQ-06)
+  const target244: ProfessionalProfile = {
+    ...SEED_PROFESSIONALS[0],
+    id: 'pro-244',
+    anonimizadoLgpd: false,
+    suspensoPreventivo: false,
+    avaliacoes: [
+      {
+        id: 'rev-old-244',
+        conversaId: 'conv-old-244',
+        autorNome: 'Clínica A',
+        autorTipo: 'company_pj',
+        nota: 2,
+        elogio: 'Atraso informado',
+        dataIso: '2026-11-01',
+      },
+      {
+        id: 'rev-new-244',
+        conversaId: 'conv-new-244',
+        autorNome: 'Clínica B',
+        autorTipo: 'company_pj',
+        nota: 3,
+        elogio: 'Atendimento regular',
+        dataIso: '2026-12-10',
+      },
+    ],
+  };
+  const owner244: CurrentActor = {
+    id: 'u-pro-244',
+    role: 'professional',
+    nome: 'Profissional Sintético',
+    pjAssinaturaAtiva: false,
+    pjAssinaturaStatus: 'expirado',
+    linkedProfessionalId: 'pro-244',
+    sessaoAutenticada: true,
+  };
+  const expired244 = canReplyOrContestReview({
+    actor: owner244,
+    targetPro: target244,
+    reviewId: 'rev-old-244',
+    mode: 'contest',
+    texto: 'Contestação fora do prazo de trinta dias para revisão.',
+    nowIso: '2026-12-20T12:00:00Z',
+  });
+  const allowed244 = canReplyOrContestReview({
+    actor: owner244,
+    targetPro: target244,
+    reviewId: 'rev-new-244',
+    mode: 'contest',
+    texto: 'Contestação dentro do prazo de trinta dias para revisão.',
+    nowIso: '2026-12-20T12:00:00Z',
+  });
+  const contestWindowOk =
+    REVIEW_CONTEST_WINDOW_DAYS === 30 &&
+    !expired244.ok &&
+    expired244.code === 'CONTEST_WINDOW_EXPIRED' &&
+    allowed244.ok;
+  push(
+    'QA-244',
+    'QA Crítico',
+    'Fatia 33 / Janela Contestação 30d (REQ-06)',
+    'canReplyOrContestReview recusa contestação após 30 dias e libera dentro do prazo',
+    'true',
+    String(contestWindowOk),
+    contestWindowOk
+  );
+
+  // QA-245: Fatia 33 — Alerta progressivo de carência 5 dias no sino (zero jargão técnico)
+  const graceFeed245 = buildInAppAlertsFeed({
+    actor: {
+      id: 'pj-grace-245',
+      role: 'company_pj',
+      nome: 'Clínica Carência',
+      pjAssinaturaAtiva: true,
+      pjAssinaturaStatus: 'past_due',
+      linkedProfessionalId: '',
+      sessaoAutenticada: true,
+    },
+    professionals: [],
+    conversations: [],
+    availabilityAlerts: [],
+    managedProfile: { ...SEED_PROFESSIONALS[0], carenciaDiasRestantes: 1 },
+  });
+  const graceItem245 = graceFeed245.find((i) => i.kind === 'carencia_assinatura');
+  const graceAlertOk =
+    Boolean(graceItem245) &&
+    graceItem245!.title.includes('Último dia') &&
+    graceItem245!.body.includes('R$ 100/mês') &&
+    !/REQ-\d+|RN-09|CL-17|\bA4\b|\bA8\b/.test(graceItem245!.title + ' ' + graceItem245!.body);
+  push(
+    'QA-245',
+    'Implementador',
+    'Fatia 33 / Alerta Progressivo de Carência 5d',
+    'buildInAppAlertsFeed emite aviso humano urgente no último dia de carência PJ (R$ 100/mês)',
+    'true',
+    String(graceAlertOk),
+    graceAlertOk
+  );
+
+  // QA-246: Fatia 33 — Resumo de recibos RPS/NFSe (LC 116 01.05, zero PII crua, zero jargão)
+  const summary246 = buildBillingReceiptSummary([
+    {
+      id: 'tx-246-pj',
+      metodo: 'pix',
+      alvoNome: 'Clínica Exemplo (PJ)',
+      valorMensal: 100,
+      status: 'confirmado',
+      nfseRpsNumero: 'RPS-12345678',
+      nfseCompetencia: '2026-12',
+      criadoEm: '2026-12-20 10:00',
+    },
+  ]);
+  const receiptOk246 =
+    summary246.length === 1 &&
+    summary246[0].servicoLabel === 'LC 116 · 01.05' &&
+    summary246[0].statusLabel === 'Pago' &&
+    summary246[0].metodoLabel === 'Pix' &&
+    summary246[0].rpsNumero === 'RPS-12345678' &&
+    !/REQ-\d+|RN-09|CL-17/.test(JSON.stringify(summary246));
+  push(
+    'QA-246',
+    'Implementador',
+    'Fatia 33 / Histórico RPS/NFSe Mascarado',
+    'buildBillingReceiptSummary formata recibos com LC 116 01.05, status humano e zero jargão',
+    'true',
+    String(receiptOk246),
+    receiptOk246
+  );
+
+  // QA-247: Fatia 34 — Contrato API vitrine paginada (/api/vitrine/buscar) + meta pública /p/:slug (A8)
+  const vitrinePageSpec247 = buildCareLinkApiRequestSpec({
+    route: '/api/vitrine/buscar',
+    method: 'GET',
+    query: { zona: 'abc', pageSize: 2, cursor: 'cur-demo-1', fast15: 1 },
+  });
+  const slugPro247 = SEED_PROFESSIONALS[0];
+  const slugModel247 = buildPublicSlugPageModel(slugPro247);
+  const slugMeta247 = buildSafePublicProfileMeta(slugModel247);
+  const vitrineAndSlugOk247 =
+    vitrinePageSpec247.method === 'GET' &&
+    vitrinePageSpec247.url.includes('/api/vitrine/buscar?') &&
+    vitrinePageSpec247.url.includes('pageSize=2') &&
+    vitrinePageSpec247.url.includes('cursor=cur-demo-1') &&
+    vitrinePageSpec247.url.includes('zona=abc') &&
+    slugMeta247.ogTitle.includes(slugPro247.nomePublico) &&
+    !slugMeta247.ogDescription.includes(slugPro247.corenNumero ?? '___NO_COREN___') &&
+    !(slugPro247.cpfHash && slugMeta247.ogDescription.includes(slugPro247.cpfHash));
+  push(
+    'QA-247',
+    'Arquiteto & Decompositor',
+    'Fatia 34 / Contrato API Vitrine & /p/:slug (A8)',
+    'buildCareLinkApiRequestSpec monta paginação de vitrine e meta pública /p/:slug não expõe Coren nem hash de CPF',
+    'true',
+    String(vitrineAndSlugOk247),
+    vitrineAndSlugOk247
+  );
+
+  // QA-248: Fatia 34 — Limite 5 MB / MIME / path traversal em evidência + normalização 401/403/409/422/429/503
+  const sandbox248 = createCareLinkSandboxAdapter();
+  const evOk248 = sandbox248.createEvidenceUploadIntent({
+    fileName: 'coren_sp.pdf',
+    declaredMime: 'application/pdf',
+    sizeBytes: 1024 * 1024,
+  });
+  const evTooLarge248 = sandbox248.createEvidenceUploadIntent({
+    fileName: 'coren_sp.pdf',
+    declaredMime: 'application/pdf',
+    sizeBytes: 5 * 1024 * 1024 + 1,
+  });
+  const evBadMime248 = sandbox248.createEvidenceUploadIntent({
+    fileName: 'script.exe',
+    declaredMime: 'application/x-msdownload',
+    sizeBytes: 256,
+  });
+  const evTraversal248 = sandbox248.createEvidenceUploadIntent({
+    fileName: '../secret.pdf',
+    declaredMime: 'application/pdf',
+    sizeBytes: 256,
+  });
+  const uploadIntentSpec248 = buildCareLinkApiRequestSpec({
+    route: '/api/evidencias/upload-intent',
+    method: 'POST',
+    body: {
+      objectPath: 'user-1/coren.pdf',
+      declaredMime: 'application/pdf',
+      bytesBase64: 'JVBERi0xLjc=',
+    },
+    bearerToken: 'tok-248',
+  });
+  const statuses248 = [401, 403, 409, 422, 429, 503];
+  const norm248 = statuses248.map((st) =>
+    normalizeCareLinkHttpResponse({ status: st, body: { code: `ERR_${st}` }, mode: 'api' })
+  );
+  const fail429 = norm248[statuses248.indexOf(429)];
+  const fail503 = norm248[statuses248.indexOf(503)];
+  const uploadAndRecoveryOk248 =
+    evOk248.ok &&
+    !evTooLarge248.ok &&
+    evTooLarge248.code === 'EVIDENCE_TOO_LARGE' &&
+    !evBadMime248.ok &&
+    evBadMime248.code === 'INVALID_EVIDENCE_MIME' &&
+    !evTraversal248.ok &&
+    evTraversal248.code === 'INVALID_EVIDENCE_PATH' &&
+    uploadIntentSpec248.url === '/api/evidencias/upload-intent' &&
+    uploadIntentSpec248.headers.Authorization === 'Bearer tok-248' &&
+    norm248.every((r) => !r.ok && r.userMessage.trim().length > 10) &&
+    !fail429.ok &&
+    fail429.retryable === true &&
+    !fail503.ok &&
+    fail503.retryable === true &&
+    !norm248.some((r) => !r.ok && /REQ-\d+|RN-09|CL-17|\bA4\b|\bA8\b|RBAC|SQL|RLS/i.test(r.userMessage)) &&
+    typeof carelinkApi.createEvidenceUploadIntent === 'function' &&
+    typeof executeWithOptimisticRollback === 'function';
+  push(
+    'QA-248',
+    'Validador Segurança & LGPD',
+    'Fatia 34 / Upload Evidências & Recovery 4xx/5xx',
+    'carelinkApi bloqueia >5 MB, MIME inválido e path traversal e normaliza 401/403/409/422/429/503 com mensagens humanas',
+    'true',
+    String(uploadAndRecoveryOk248),
+    uploadAndRecoveryOk248
   );
 
   return results;

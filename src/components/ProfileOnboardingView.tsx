@@ -67,6 +67,7 @@ import type {
   ReferralState,
 } from '../types/carelink';
 import {
+  buildBillingReceiptSummary,
   clearSafeOnboardingDraft,
   getPublicProfileUrl,
   getRuntimePublicOrigin,
@@ -578,6 +579,7 @@ export function ProfileOnboardingView({
       reviewId: replyTargetId,
       mode: replyMode,
       texto: replyDraft,
+      nowIso: new Date().toISOString(),
     });
     if (!guard.ok) {
       setReplyError(guard.reason);
@@ -1719,28 +1721,27 @@ export function ProfileOnboardingView({
                 {shownTransactions.length > 0 && (
                   <div className="pt-3 border-t border-black/[0.05] space-y-2">
                     <p className="text-xs font-semibold text-[#0d0d12]">Últimos lançamentos e recibos</p>
-                    <div className="space-y-1.5 max-h-36 overflow-y-auto">
-                      {shownTransactions.map((tx) => (
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                      {buildBillingReceiptSummary(shownTransactions).map((tx) => (
                         <div
                           key={tx.id}
-                          className="flex items-center justify-between text-[11px] bg-[#f7f7f9] rounded-lg px-3 py-1.5 gap-2"
+                          className="flex items-center justify-between text-[11px] bg-[#f7f7f9] rounded-lg px-3 py-2 gap-2"
                         >
                           <div className="min-w-0">
                             <p className="text-[#3a3a40] break-words leading-snug">
-                              {tx.metodo.toUpperCase()} · {tx.alvoNome}
+                              {tx.metodoLabel} · {tx.planoLabel}
                             </p>
-                            {tx.nfseRpsNumero && (
-                              <p className="text-[10px] font-mono text-[#5e5e66]">
-                                {tx.nfseRpsNumero} · {tx.nfseCompetencia}
-                              </p>
-                            )}
+                            <p className="text-[10px] font-mono text-[#5e5e66]">
+                              {tx.rpsNumero ? `${tx.rpsNumero} · ${tx.competencia} · ` : ''}
+                              {tx.servicoLabel}
+                            </p>
                           </div>
                           <span
                             className={`font-mono font-semibold tabular-nums shrink-0 ${
-                              tx.status === 'confirmado' ? 'text-emerald-800' : 'text-red-700'
+                              tx.isConfirmed ? 'text-emerald-800' : 'text-red-700'
                             }`}
                           >
-                            {formatBRL(tx.valorMensal)} · {tx.status === 'confirmado' ? 'Pago' : 'Recusado'}
+                            {formatBRL(tx.valorMensal)} · {tx.statusLabel}
                           </span>
                         </div>
                       ))}
@@ -2469,29 +2470,28 @@ export function ProfileOnboardingView({
 
               {transactions.length > 0 && (
                 <div className="pt-4 border-t border-black/[0.05] space-y-2">
-                  <p className="text-xs font-semibold text-[#0d0d12]">Últimas cobranças</p>
-                  <div className="space-y-1.5 max-h-36 overflow-y-auto">
-                    {transactions.slice(0, 4).map((tx) => (
+                  <p className="text-xs font-semibold text-[#0d0d12]">Últimas cobranças e recibos</p>
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                    {buildBillingReceiptSummary(transactions).slice(0, 4).map((tx) => (
                       <div
                         key={tx.id}
-                        className="flex items-center justify-between text-[11px] bg-[#f7f7f9] rounded-lg px-3 py-1.5 gap-2"
+                        className="flex items-center justify-between text-[11px] bg-[#f7f7f9] rounded-lg px-3 py-2 gap-2"
                       >
                         <div className="min-w-0">
                           <p className="text-[#3a3a40] break-words leading-snug">
-                            {tx.metodo.toUpperCase()} · {tx.alvoNome}
+                            {tx.metodoLabel} · {tx.planoLabel}
                           </p>
-                          {tx.nfseRpsNumero && (
-                            <p className="text-[10px] font-mono text-[#5e5e66]">
-                              {tx.nfseRpsNumero} · {tx.nfseCompetencia}
-                            </p>
-                          )}
+                          <p className="text-[10px] font-mono text-[#5e5e66]">
+                            {tx.rpsNumero ? `${tx.rpsNumero} · ${tx.competencia} · ` : ''}
+                            {tx.servicoLabel}
+                          </p>
                         </div>
                         <span
                           className={`font-mono font-semibold tabular-nums shrink-0 ${
-                            tx.status === 'confirmado' ? 'text-emerald-800' : 'text-red-700'
+                            tx.isConfirmed ? 'text-emerald-800' : 'text-red-700'
                           }`}
                         >
-                          {formatBRL(tx.valorMensal)} · {tx.status === 'confirmado' ? 'Pago' : 'Recusado'}
+                          {formatBRL(tx.valorMensal)} · {tx.statusLabel}
                         </span>
                       </div>
                     ))}

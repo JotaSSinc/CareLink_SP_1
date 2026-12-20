@@ -1496,7 +1496,7 @@ export function DirectoryView({
                         turno,
                         disponivel24h,
                       });
-                      onNotify?.(`Alerta salvo para ${poleLabel} e arredores.`);
+                      onNotify?.(`Alerta ativo para ${poleLabel}: avisaremos no sino quando surgir profissional verificado.`);
                     }
                   : undefined
               }

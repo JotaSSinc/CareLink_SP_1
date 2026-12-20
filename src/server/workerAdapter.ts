@@ -1592,6 +1592,7 @@ export function handleReviewReplyOrContestRequest(params: {
   reviewId: string;
   mode: 'reply' | 'contest';
   texto: string;
+  nowIso?: string;
 }): {
   httpStatus: 200 | 401 | 403 | 409 | 422;
   code: string;

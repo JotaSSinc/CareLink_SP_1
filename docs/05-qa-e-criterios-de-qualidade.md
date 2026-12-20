@@ -1,29 +1,29 @@
 # 05 — QA, Evidências e Critérios de Qualidade (CareLink SP)
 
 > **Status consolidado (`2026-12-20`):**
-> - **Suíte de Domínio, UX e LGPD (`src/lib/qaSuite.ts`):** **`242/242` aprovados (`FAIL=0`)**
-> - **Suíte CloudOps, BFF e Segurança Edge (`src/server/cloudOps.test.ts`):** **`132/132` aprovados (`FAIL=0`)**
-> - **Total Combinado:** **`374/374` aprovados (`FAIL=0`)**
+> - **Suíte de Domínio, UX e LGPD (`src/lib/qaSuite.ts`):** **`248/248` aprovados (`FAIL=0`)**
+> - **Suíte CloudOps, BFF e Segurança Edge (`src/server/cloudOps.test.ts`):** **`136/136` aprovados (`FAIL=0`)**
+> - **Total Combinado:** **`384/384` aprovados (`FAIL=0`)**
 > - **TypeScript / Lint (`tsc --noEmit`):** **`0` erros**
 > - **Build estrito (`ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build`):** **verde (`SERVER_SECRETS_IN_BUNDLE=0`)**
 
 ---
 
-## 1. Suíte de Domínio & LGPD (`src/lib/qaSuite.ts` — `242` asserções)
+## 1. Suíte de Domínio & LGPD (`src/lib/qaSuite.ts` — `248` asserções)
 
-As asserções são determinísticas (`QA-01` a `QA-242`) e também podem ser executadas interativamente dentro do app em **`Ambiente Técnico · QA & Simulação → Operação & QA`**.
+As asserções são determinísticas (`QA-01` a `QA-248`) e também podem ser executadas interativamente dentro do app em **`Ambiente Técnico · QA & Simulação → Operação & QA`**.
 
 | Grupo (`agente`) | Quantidade | O que Valida |
 | :--- | :---: | :--- |
-| **Validador Segurança & LGPD** | **`107/107`** | Projeção pública `A8` (vitrine, CareMatch, mapa esquemático 10 polos sem GPS/CEP, comparador, `/p/:slug`, lote PJ, Passaporte PNG e `InAppAlertsBell` sem PII/Coren literal), metadados dinâmicos seguros `/p/:slug` (`QA-224`), validação de *magic bytes* / PDF ativo (`QA-221`, `QA-232`), detecção simultânea CPF + telefone (`QA-231`), checklist de passagem LGPD/A4 (`QA-242`), sanitização `A4`, exclusão matemática `RN-09`, diálogo prévio `REQ-06`, cota PF `5/24h`, retenção `30d/7d/0d`, exportação/anonimização Art. 18 e CSV anti-injection. |
-| **QA Crítico** | **`64/64`** | Casos de borda: mapa 10 polos zero-disponibilidade (`Diadema`/`Mauá`) + expansão (`QA-235`), `RN-09` em Pedido Rápido/Lote PJ/Protocolo (`QA-230`), `plantoesConcluidosRede` mútuo sem valores monetários (`QA-236..238`), checklist pós-aceite bloqueando privativo para cuidador (`QA-241`), unicidade de trial pós-anonimização, fronteira exata `CL-17` (`469` vs. `470 bps`) e recálculo pós-retirada (`QA-229`), `PF 5/24h` + Plano B resiliente a `NaN` (`QA-228`), roteamento `/p/:slug` / `?p=:slug` / `#/p/:slug`, carência de 5 dias e escalonamento S2. |
-| **Implementador** | **`58/58`** | Fluxos principais: porta de entrada progressiva em 3 perfis, Vitrine limpa, onboarding 1-toque + chips de polos vizinhos (`QA-239`), grade semanal PJ `Seg–Dom × Diurno/Noturno` (`QA-240`), Pedido Rápido, busca/filtros, comparador `A8`, proposta estruturada, reputação viva `CL-17`, listas rápidas PJ + lote, NFSe LC 116 `01.05` (`QA-222`), coerência Single Source Fatia 32 (`QA-226`), URL dinâmica `/p/:slug`, flywheel `?ref=` e vídeo oficial `16:9`. |
-| **Arquiteto & Decompositor** | **`13/13`** | Contratos de estrutura, integridade do estado local, mapa esquemático geográfico macro-regional `RADAR_POLE_GEO_COORDS` (`QA-233`), boost de recém-verificados (`14d`), disponibilidade semanal, catálogo Pós-op/Procedimentos, metadados de requisitos, paridade Single Source dos gráficos CSS, specs `carelinkApi` (`QA-225`) e `executeWithOptimisticRollback` (`QA-227`). |
-| **Total** | **`242/242`** | **100% aprovado, sem regressões.** |
+| **Validador Segurança & LGPD** | **`109/109`** | Projeção pública `A8` (vitrine, CareMatch, mapa esquemático 10 polos sem GPS/CEP, comparador, `/p/:slug`, lote PJ, Passaporte PNG e `InAppAlertsBell` sem PII/Coren literal), metadados dinâmicos seguros `/p/:slug` (`QA-224`), validação de *magic bytes* / PDF ativo (`QA-221`, `QA-232`), detecção simultânea CPF + telefone (`QA-231`), checklist de passagem LGPD/A4 (`QA-242`), upload evidência 5 MB/MIME/path + recovery 4xx/5xx (`QA-248`), sanitização `A4`, exclusão matemática `RN-09`, diálogo prévio `REQ-06`, cota PF `5/24h`, retenção `30d/7d/0d`, exportação/anonimização Art. 18 e CSV anti-injection. |
+| **QA Crítico** | **`65/65`** | Casos de borda: mapa 10 polos zero-disponibilidade (`Diadema`/`Mauá`) + expansão (`QA-235`), `RN-09` em Pedido Rápido/Lote PJ/Protocolo (`QA-230`), `plantoesConcluidosRede` mútuo sem valores monetários (`QA-236..238`), checklist pós-aceite bloqueando privativo para cuidador (`QA-241`), janela contestação 30d (`QA-244`), unicidade de trial pós-anonimização, fronteira exata `CL-17` (`469` vs. `470 bps`) e recálculo pós-retirada (`QA-229`), `PF 5/24h` + Plano B resiliente a `NaN` (`QA-228`), roteamento `/p/:slug` / `?p=:slug` / `#/p/:slug`, carência de 5 dias e escalonamento S2. |
+| **Implementador** | **`60/60`** | Fluxos principais: porta de entrada progressiva em 3 perfis, Vitrine limpa, onboarding 1-toque + chips de polos vizinhos (`QA-239`), grade semanal PJ `Seg–Dom × Diurno/Noturno` (`QA-240`), Pedido Rápido, busca/filtros, comparador `A8`, proposta estruturada, reputação viva `CL-17`, listas rápidas PJ + lote, NFSe LC 116 `01.05` (`QA-222`), coerência Single Source Fatia 34 (`QA-226`), alertas vivos/carência 5d/recibos `LC 116 · 01.05` (`QA-243`, `QA-245`, `QA-246`), URL dinâmica `/p/:slug`, flywheel `?ref=` e vídeo oficial `16:9`. |
+| **Arquiteto & Decompositor** | **`14/14`** | Contratos de estrutura, integridade do estado local, mapa esquemático geográfico macro-regional `RADAR_POLE_GEO_COORDS` (`QA-233`), boost de recém-verificados (`14d`), disponibilidade semanal, catálogo Pós-op/Procedimentos, metadados de requisitos, paridade Single Source dos gráficos CSS, specs `carelinkApi` (`QA-225`) `executeWithOptimisticRollback` (`QA-227`) e contrato vitrine/`/p/:slug` `A8` (`QA-247`). |
+| **Total** | **`248/248`** | **100% aprovado, sem regressões.** |
 
 ---
 
-## 2. Suíte CloudOps & BFF (`src/server/cloudOps.test.ts` — `132` asserções)
+## 2. Suíte CloudOps & BFF (`src/server/cloudOps.test.ts` — `136` asserções)
 
 Valida a camada de servidor/borda sem precisar de nuvem remota conectada:
 - Roteador HTTP Web Standard (`workerRouter.ts`): `OPTIONS`/CORS, `404`, `405 Allow`, `/healthz` (com `persistenceMode`), SSR `/p/:slug` com escape HTML, OG e CSP nonce.
@@ -33,7 +33,7 @@ Valida a camada de servidor/borda sem precisar de nuvem remota conectada:
 
 ---
 
-## 3. Verificações Estruturais Já Confirmadas (Fatia 32)
+## 3. Verificações Estruturais Já Confirmadas (Fatia 34)
 
 - `LAYER_1_2_HITS=0` / `JARGON_HITS=0`: zero jargão técnico (`kill switch`, `Ferramentas de teste`, `Simulador SaaS`, `Operação & QA`, `6 agentes`, `REQ-*`, `RN-09`, `CL-17`, `A4`, `A8`, `DTO`, `bps`) nas telas públicas e de usuário.
 - `NEW_VISUALS_SVG_MERMAID=0`: `SpCoverageRadar.tsx` (HTML/CSS + HTML5 Canvas; `SaoPauloCoverageMap.tsx` `<svg>` removido), `InAppAlertsBell.tsx`, `PjRosterBatchPanel.tsx`, `ShiftProtocolSheet.tsx`, `PublicSlugProfileView.tsx`, `ShiftPassportModal.tsx`, `WelcomeGateView.tsx`, `ExecutiveChartsSection.tsx`, `DocsPortalView.tsx`, `CareMatchPanel.tsx`, `AccountStatusBanner.tsx`, `NetworkResilienceBar.tsx`, `docs/index.html` e `docs/apresentacao-ceo.html` com zero `<svg>` e zero Mermaid.
@@ -62,7 +62,7 @@ Valida a camada de servidor/borda sem precisar de nuvem remota conectada:
 
 Todos os itens abaixo precisam estar **verdes no mesmo commit/SHA** antes de abrir tráfego real:
 1. Pipeline de CI verde no GitHub Actions (`JotaSSInc/CareLink_SP_1`, preferencialmente em repositório privado antes do Go-Live).
-2. `npm run lint`, `qaSuite` (`242/242`), `cloudOps` (`132/132`) e build estrito (`ALLOW_DEMO_RESET=false`, `SERVER_SECRETS_IN_BUNDLE=0`) aprovados.
+2. `npm run lint`, `qaSuite` (`248/248`), `cloudOps` (`136/136`) e build estrito (`ALLOW_DEMO_RESET=false`, `SERVER_SECRETS_IN_BUNDLE=0`) aprovados.
 3. Migrations `0001` e `0002` + seed aplicados no **Supabase Pro (`sa-east-1`)**, `tabela_aberta.sql` sem violações e `pgTAP` (`0001_matriz_acesso.test.sql`) verde.
 4. Bucket privado `evidencias` validado (bloqueio de leitura pública anônima + URL assinada `TTL <= 180s` + expurgo `30d/7d/0d`).
 5. **Cloudflare Worker** publicado com `worker/index.ts`, `wrangler.toml`, verificação JWT Supabase, Cron Trigger (`*/5 * * * *`), DNS/TLS, Turnstile e todos os secrets injetados fora do código.

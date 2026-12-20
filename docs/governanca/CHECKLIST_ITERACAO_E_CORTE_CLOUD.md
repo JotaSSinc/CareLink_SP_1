@@ -21,8 +21,8 @@ npx tsx -e "import { runQaSuite } from './src/lib/qaSuite.ts'; const res = runQa
 ```
 
 ### 1.3 Critérios de Aprovação (Todos Obrigatórios)
-- [ ] `QA_TOTAL >= 242` e `FAIL=0`
-- [ ] `CLOUDOPS_TOTAL >= 132` e `FAIL=0`
+- [ ] `QA_TOTAL >= 248` e `FAIL=0`
+- [ ] `CLOUDOPS_TOTAL >= 136` e `FAIL=0`
 - [ ] `ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build` com exit code `0`
 - [ ] `SERVER_SECRETS_IN_BUNDLE=0`
 - [ ] `restart_dev_server` executado + `curl -s -o /dev/null -w "LOCAL_ROOT=%{http_code}\n" http://localhost:3000/` retorna `LOCAL_ROOT=200`

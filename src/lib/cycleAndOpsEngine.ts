@@ -224,7 +224,11 @@ export function attachMutualCompletedShiftsCount(
   }));
 }
 
-export type InAppAlertKind = 'polo_verificado' | 'proposta_lote' | 'documento_status';
+export type InAppAlertKind =
+  | 'polo_verificado'
+  | 'proposta_lote'
+  | 'documento_status'
+  | 'carencia_assinatura';
 
 export interface InAppAlertItem {
   id: string;
@@ -235,6 +239,48 @@ export interface InAppAlertItem {
   targetTab: 'explorar' | 'conversas' | 'perfil';
 }
 
+export interface ReceiptHistorySummaryItem {
+  id: string;
+  metodoLabel: string;
+  planoLabel: string;
+  valorMensal: number;
+  statusLabel: 'Pago' | 'Recusado';
+  isConfirmed: boolean;
+  rpsNumero?: string;
+  competencia?: string;
+  servicoLabel: string;
+  dataLabel: string;
+}
+
+/**
+ * Formats subscription receipt/NFSe entries for Layer 2 (masked, zero raw CPF/CNPJ, zero jargon).
+ */
+export function buildBillingReceiptSummary(
+  transactions: {
+    id: string;
+    metodo: 'pix' | 'cartao';
+    alvoNome: string;
+    valorMensal: number;
+    status: 'confirmado' | 'recusado';
+    nfseRpsNumero?: string;
+    nfseCompetencia?: string;
+    criadoEm: string;
+  }[]
+): ReceiptHistorySummaryItem[] {
+  return transactions.slice(0, 6).map((tx) => ({
+    id: tx.id,
+    metodoLabel: tx.metodo === 'pix' ? 'Pix' : 'Cartão',
+    planoLabel: tx.alvoNome,
+    valorMensal: tx.valorMensal,
+    statusLabel: tx.status === 'confirmado' ? 'Pago' : 'Recusado',
+    isConfirmed: tx.status === 'confirmado',
+    rpsNumero: tx.nfseRpsNumero,
+    competencia: tx.nfseCompetencia,
+    servicoLabel: 'LC 116 · 01.05',
+    dataLabel: tx.criadoEm,
+  }));
+}
+
 /**
  * Builds human, zero-jargon, zero-PII in-app alerts for the Layer 2 Alerts Bell.
  */
@@ -242,13 +288,55 @@ export function buildInAppAlertsFeed(params: {
   actor: CurrentActor;
   professionals: PublicProfessionalCard[];
   conversations: Conversation[];
-  availabilityAlerts: { id: string; zona: string; label: string; criadoEm: string }[];
+  availabilityAlerts: {
+    id: string;
+    zona: string;
+    label: string;
+    criadoEm: string;
+    turno?: 'todos' | 'diurno' | 'noturno' | '12x36' | 'fim_de_semana';
+    disponivel24h?: boolean;
+  }[];
   managedProfile?: ProfessionalProfile | null;
   areasCatalog?: AreaOption[];
+  pfChatsUsed24h?: number;
 }): InAppAlertItem[] {
   const areasCatalog = params.areasCatalog ?? AREAS_CATALOG;
   const items: InAppAlertItem[] = [];
   const proMap = new Map(params.professionals.map((p) => [p.id, p]));
+
+  // 0. Progressive 5-day grace-period alert (zero jargon, PJ R$ 100/mês or Pro R$ 25/mês)
+  if (params.actor.role === 'company_pj' && params.actor.pjAssinaturaStatus === 'past_due') {
+    const remaining = Math.max(1, Math.min(5, Math.round(params.managedProfile?.carenciaDiasRestantes ?? 5)));
+    items.push({
+      id: `carencia-pj-${remaining}`,
+      kind: 'carencia_assinatura',
+      title:
+        remaining <= 1
+          ? 'Último dia da carência institucional (5 dias)'
+          : `Carência ativa: ${remaining} dias restantes`,
+      body: 'Regularize a mensalidade de R$ 100/mês para manter contatos e escalas em lote ativos sem pausa.',
+      createdAtLabel: remaining <= 1 ? 'Urgente' : 'Aviso de pagamento',
+      targetTab: 'perfil',
+    });
+  } else if (
+    params.actor.role === 'professional' &&
+    params.managedProfile &&
+    !params.managedProfile.anonimizadoLgpd &&
+    params.managedProfile.assinaturaStatus === 'past_due'
+  ) {
+    const remaining = Math.max(1, Math.min(5, Math.round(params.managedProfile.carenciaDiasRestantes ?? 5)));
+    items.push({
+      id: `carencia-pro-${params.managedProfile.id}-${remaining}`,
+      kind: 'carencia_assinatura',
+      title:
+        remaining <= 1
+          ? 'Último dia de carência do seu plano'
+          : `Pagamento pendente · ${remaining} dias de carência`,
+      body: 'Mantenha seu perfil aberto para novas propostas regularizando R$ 25/mês fixos (zero comissão).',
+      createdAtLabel: remaining <= 1 ? 'Urgente' : 'Aviso de pagamento',
+      targetTab: 'perfil',
+    });
+  }
 
   // 1. Document status alert for the signed-in professional
   if (params.actor.role === 'professional' && params.managedProfile && !params.managedProfile.anonimizadoLgpd) {
@@ -322,36 +410,52 @@ export function buildInAppAlertsFeed(params: {
     }
   }
 
-  // 3. New verified professionals matching saved regional alerts (strictly aggregate/public A8)
+  // 3. New verified professionals matching saved regional alerts (aggregate/public only + PF 5/24h note)
+  const pfQuotaReached =
+    params.actor.role === 'family_pf' && (params.pfChatsUsed24h ?? 0) >= PF_DAILY_CHAT_LIMIT;
+
   for (const alert of params.availabilityAlerts.slice(0, 4)) {
     const zoneAreaIds = new Set(
       areasCatalog
         .filter((a) => alert.zona === 'todas' || a.zonaMacro === alert.zona)
         .map((a) => a.id)
     );
-    const matches = params.professionals.filter(
-      (p) =>
-        p.publicado &&
-        !p.anonimizadoLgpd &&
-        !p.suspensoPreventivo &&
-        p.statusVerificacao === 'verificado' &&
-        (alert.zona === 'todas' ||
-          zoneAreaIds.has(p.areaPrincipalId) ||
-          p.areasSecundariasIds.some((id) => zoneAreaIds.has(id)))
-    );
+    const matches = params.professionals.filter((p) => {
+      if (!p.publicado || p.anonimizadoLgpd || p.suspensoPreventivo) return false;
+      if (p.statusVerificacao !== 'verificado') return false;
+      const inZone =
+        alert.zona === 'todas' ||
+        zoneAreaIds.has(p.areaPrincipalId) ||
+        p.areasSecundariasIds.some((id) => zoneAreaIds.has(id));
+      if (!inZone) return false;
+      if (alert.disponivel24h && !p.disponivelProximas24h) return false;
+      if (alert.turno && alert.turno !== 'todos') {
+        const turnos = p.turnosAtivos ?? [];
+        if (turnos.length > 0) {
+          if (alert.turno === '12x36') {
+            if (!turnos.includes('diurno') && !turnos.includes('noturno')) return false;
+          } else if (!turnos.includes(alert.turno)) {
+            return false;
+          }
+        }
+      }
+      return true;
+    });
     if (matches.length > 0) {
       items.push({
-        id: `polo-alert-${alert.id}`,
+        id: `polo-alert-${alert.id}-${matches.length}`,
         kind: 'polo_verificado',
         title: `${matches.length} profissional(is) verificado(s) em ${alert.label}`,
-        body: 'Agenda atualizada na sua região acompanhada. Toque para conferir.',
+        body: pfQuotaReached
+          ? 'Disponíveis para consultar agora. Seu limite gratuito de 5 novas conversas/24h foi usado hoje; conversas abertas seguem livres.'
+          : 'Agenda atualizada na região acompanhada. Toque para conferir os perfis disponíveis.',
         createdAtLabel: alert.criadoEm,
         targetTab: 'explorar',
       });
     }
   }
 
-  return items.slice(0, 10);
+  return items.slice(0, 12);
 }
 
 export interface LiveReputationSnapshot {

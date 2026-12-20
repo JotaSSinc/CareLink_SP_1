@@ -888,6 +888,7 @@ ${ssr.metaHtml}
       reviewId: payload.reviewId,
       mode: payload.mode,
       texto: payload.texto,
+      nowIso: new Date(nowMs).toISOString(),
     });
     emitTelemetry(ctx, request, '/api/avaliacao/replica-ou-contestacao', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, CheckCheck, FileCheck2, MapPin, MessageSquare, X } from 'lucide-react';
+import { AlertTriangle, Bell, CheckCheck, FileCheck2, MapPin, MessageSquare, X } from 'lucide-react';
 import type { InAppAlertItem } from '../lib/cycleAndOpsEngine';
 
 interface InAppAlertsBellProps {
@@ -143,24 +143,32 @@ export function InAppAlertsBell({ alerts, onNavigateTab }: InAppAlertsBellProps)
             ) : (
               alerts.map((item) => {
                 const isUnread = !readIds.has(item.id);
-                const Icon =
-                  item.kind === 'polo_verificado'
-                    ? MapPin
-                    : item.kind === 'documento_status'
-                    ? FileCheck2
-                    : MessageSquare;
+                const isGrace = item.kind === 'carencia_assinatura';
+                const Icon = isGrace
+                  ? AlertTriangle
+                  : item.kind === 'polo_verificado'
+                  ? MapPin
+                  : item.kind === 'documento_status'
+                  ? FileCheck2
+                  : MessageSquare;
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => handleSelectAlert(item)}
                     className={`w-full text-left px-4 py-3.5 flex items-start gap-3 hover:bg-[#f7f7f9] transition-colors cursor-pointer min-h-[44px] ${
-                      isUnread ? 'bg-[#f6eefc]/45' : 'bg-white'
+                      isGrace
+                        ? 'bg-amber-50/75'
+                        : isUnread
+                        ? 'bg-[#f6eefc]/45'
+                        : 'bg-white'
                     }`}
                   >
                     <span
                       className={`mt-0.5 w-8 h-8 rounded-xl shrink-0 flex items-center justify-center ${
-                        isUnread
+                        isGrace
+                          ? 'bg-amber-500 text-white'
+                          : isUnread
                           ? 'bg-[#820ad1] text-white'
                           : 'bg-[#f7f7f9] text-[#5e5e66]'
                       }`}

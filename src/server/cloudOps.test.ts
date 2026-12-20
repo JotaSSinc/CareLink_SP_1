@@ -5263,6 +5263,293 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.ok(okRes.eligibleTargets?.every((t) => t.categoria !== 'cuidador'));
       },
     },
+    {
+      name: 'R-133a: Review contestation enforces 30-day window (422 CONTEST_WINDOW_EXPIRED) and allows inside window',
+      fn: () => {
+        const proWithReviews = {
+          ...SEED_PROFESSIONALS[0],
+          id: 'pro-r133',
+          anonimizadoLgpd: false,
+          suspensoPreventivo: false,
+          avaliacoes: [
+            {
+              id: 'rev-expired-133',
+              conversaId: 'conv-exp-133',
+              autorNome: 'Clínica Antiga',
+              autorTipo: 'company_pj' as const,
+              nota: 3,
+              elogio: 'Avaliação antiga',
+              dataIso: '2026-10-15',
+            },
+            {
+              id: 'rev-recent-133',
+              conversaId: 'conv-rec-133',
+              autorNome: 'Clínica Recente',
+              autorTipo: 'company_pj' as const,
+              nota: 3,
+              elogio: 'Avaliação recente',
+              dataIso: '2026-12-12',
+            },
+          ],
+        };
+        const ownerActor = {
+          id: 'u-pro-r133',
+          role: 'professional' as const,
+          nome: 'Titular Sintético',
+          pjAssinaturaAtiva: false,
+          pjAssinaturaStatus: 'expirado' as const,
+          linkedProfessionalId: 'pro-r133',
+          sessaoAutenticada: true,
+        };
+        const expired = handleReviewReplyOrContestRequest({
+          actor: ownerActor,
+          targetPro: proWithReviews,
+          reviewId: 'rev-expired-133',
+          mode: 'contest',
+          texto: 'Solicito análise dessa avaliação fora do prazo de trinta dias.',
+          nowIso: '2026-12-20T12:00:00Z',
+        });
+        assert.equal(expired.httpStatus, 422);
+        assert.equal(expired.code, 'CONTEST_WINDOW_EXPIRED');
+
+        const accepted = handleReviewReplyOrContestRequest({
+          actor: ownerActor,
+          targetPro: proWithReviews,
+          reviewId: 'rev-recent-133',
+          mode: 'contest',
+          texto: 'Solicito análise dessa avaliação dentro do prazo regular.',
+          nowIso: '2026-12-20T12:00:00Z',
+        });
+        assert.equal(accepted.httpStatus, 200);
+        assert.equal(accepted.code, 'CONTEST_ACCEPTED');
+      },
+    },
+    {
+      name: 'R-133b: NFSe receipt rejects tampered plan price (422) and returns masked LC 116 01.05 payload',
+      fn: () => {
+        const tampered = handleSubscriptionLifecycleRequest({
+          mode: 'build_nfse',
+          authenticatedUserId: 'pj-r133',
+          tipo: 'company_pj',
+          tomadorNome: 'ILPI R133',
+          valorMensal: 50,
+          chaveIdempotencia: 'idemp-r133-tampered',
+        });
+        assert.equal(tampered.httpStatus, 422);
+
+        const valid = handleSubscriptionLifecycleRequest({
+          mode: 'build_nfse',
+          authenticatedUserId: 'pj-r133',
+          tipo: 'company_pj',
+          tomadorNome: 'ILPI R133',
+          valorMensal: 100,
+          chaveIdempotencia: 'idemp-r133-valid',
+        });
+        assert.equal(valid.httpStatus, 200);
+        assert.equal(valid.nfseReceipt?.codigoServicoLC116, '01.05');
+        assert.equal(valid.nfseReceipt?.valorLiquidoBrl, 100);
+      },
+    },
+    {
+      name: 'R-134a: Edge router /api/vitrine/buscar paginates with cursor and /p/:slug enforces CSP + zero PII (A8)',
+      fn: async () => {
+        const sample = SEED_PROFESSIONALS[0];
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'router-cursor-r134-secret-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId: null,
+            isAdmin: false,
+            actor: {
+              id: 'anon-r134',
+              role: 'family_pf',
+              nome: 'Visitante',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: false,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const page1Res = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/vitrine/buscar?pageSize=2'),
+          ctx
+        );
+        assert.equal(page1Res.status, 200);
+        const page1 = (await page1Res.json()) as {
+          items: Array<Record<string, unknown>>;
+          nextCursor?: string | null;
+        };
+        assert.equal(page1.items.length, 2);
+        assert.ok(typeof page1.nextCursor === 'string' && page1.nextCursor.length > 0);
+        assert.equal('corenNumero' in page1.items[0], false);
+        assert.equal('cpfHash' in page1.items[0], false);
+
+        const page2Res = await dispatchWorkerHttpRequest(
+          new Request(
+            `https://app.carelinksp.com.br/api/vitrine/buscar?pageSize=2&cursor=${encodeURIComponent(
+              page1.nextCursor ?? ''
+            )}`
+          ),
+          ctx
+        );
+        assert.equal(page2Res.status, 200);
+        const page2 = (await page2Res.json()) as { items: Array<{ id?: string }> };
+        assert.ok(page2.items.length >= 1);
+        assert.notEqual(page2.items[0]?.id, page1.items[0]?.id);
+
+        const ssrRes = await dispatchWorkerHttpRequest(
+          new Request(`https://app.carelinksp.com.br/p/${sample.slug}`),
+          ctx
+        );
+        assert.equal(ssrRes.status, 200);
+        assert.ok(ssrRes.headers.get('Content-Security-Policy')?.includes("'strict-dynamic'"));
+        const html = await ssrRes.text();
+        if (sample.cpfHash) {
+          assert.equal(html.includes(sample.cpfHash), false);
+        }
+        if (sample.corenNumero) {
+          assert.equal(html.includes(sample.corenNumero), false);
+        }
+      },
+    },
+    {
+      name: 'R-134b: Edge router /api/evidencias/upload-intent enforces 401/403, magic bytes (MZ spoof 422), PNG ok and <= 5 MB cap',
+      fn: async () => {
+        const makeCtx = (authenticatedUserId: string | null): WorkerRouterContext => ({
+          env: { cursorSecret: 'router-cursor-r134b-secret-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId,
+            isAdmin: false,
+            actor: {
+              id: authenticatedUserId ?? 'anon',
+              role: 'professional',
+              nome: 'Titular Sintético',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: authenticatedUserId ?? '',
+              sessaoAutenticada: Boolean(authenticatedUserId),
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        });
+
+        const ownerId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+        const pngBytes = new Uint8Array([
+          0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+          0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+          0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+          0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
+        ]);
+        const pngB64 = Buffer.from(pngBytes).toString('base64');
+
+        // 401 unauthenticated
+        const unauthRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/evidencias/upload-intent', {
+            method: 'POST',
+            body: JSON.stringify({
+              objectPath: `${ownerId}/coren.png`,
+              declaredMime: 'image/png',
+              bytesBase64: pngB64,
+            }),
+          }),
+          makeCtx(null)
+        );
+        assert.equal(unauthRes.status, 401);
+
+        // 403 cross-owner path
+        const crossOwnerRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/evidencias/upload-intent', {
+            method: 'POST',
+            body: JSON.stringify({
+              objectPath: 'cccccccc-cccc-cccc-cccc-cccccccccccc/coren.png',
+              declaredMime: 'image/png',
+              bytesBase64: pngB64,
+            }),
+          }),
+          makeCtx(ownerId)
+        );
+        assert.equal(crossOwnerRes.status, 403);
+
+        // 422 spoofed MZ executable claiming PDF
+        const mzSpoofB64 = Buffer.from('MZ\x90\x00\x03\x00\x00\x00fake-pdf', 'latin1').toString('base64');
+        const spoofRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/evidencias/upload-intent', {
+            method: 'POST',
+            body: JSON.stringify({
+              objectPath: `${ownerId}/spoof.pdf`,
+              declaredMime: 'application/pdf',
+              bytesBase64: mzSpoofB64,
+            }),
+          }),
+          makeCtx(ownerId)
+        );
+        assert.equal(spoofRes.status, 422);
+
+        // 413 oversize (> 5 MB)
+        const bigBuf = Buffer.alloc(5 * 1024 * 1024 + 16, 0x41);
+        bigBuf.write('%PDF-1.7', 0, 'latin1');
+        const oversizeRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/evidencias/upload-intent', {
+            method: 'POST',
+            body: JSON.stringify({
+              objectPath: `${ownerId}/grande.pdf`,
+              declaredMime: 'application/pdf',
+              bytesBase64: bigBuf.toString('base64'),
+            }),
+          }),
+          makeCtx(ownerId)
+        );
+        assert.equal(oversizeRes.status, 413);
+
+        // 200 valid PNG <= 5 MB
+        const validPngRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/evidencias/upload-intent', {
+            method: 'POST',
+            body: JSON.stringify({
+              objectPath: `${ownerId}/coren.png`,
+              declaredMime: 'image/png',
+              bytesBase64: pngB64,
+            }),
+          }),
+          makeCtx(ownerId)
+        );
+        assert.equal(validPngRes.status, 200);
+      },
+    },
   ];
 
   let passed = 0;

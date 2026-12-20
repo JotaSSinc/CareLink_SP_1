@@ -503,6 +503,13 @@ export default function App() {
     [apiDirectoryCards, professionals, conversations]
   );
 
+  const pfChatsUsed24h = useMemo(
+    () =>
+      conversations.filter((c) => c.contratanteTipo === 'family_pf' && c.criadaNasUltimas24h)
+        .length,
+    [conversations]
+  );
+
   const inAppAlerts = useMemo(
     () =>
       buildInAppAlertsFeed({
@@ -511,19 +518,13 @@ export default function App() {
         conversations,
         availabilityAlerts,
         managedProfile: professionals.find((p) => p.id === actor.linkedProfessionalId) ?? null,
+        pfChatsUsed24h,
       }),
-    [actor, publicDirectoryCards, conversations, availabilityAlerts, professionals]
+    [actor, publicDirectoryCards, conversations, availabilityAlerts, professionals, pfChatsUsed24h]
   );
 
   const selectedPublicProfile =
     publicDirectoryCards.find((p) => p.id === selectedProfileId) || null;
-
-  const pfChatsUsed24h = useMemo(
-    () =>
-      conversations.filter((c) => c.contratanteTipo === 'family_pf' && c.criadaNasUltimas24h)
-        .length,
-    [conversations]
-  );
 
   const visibleConversationsCount = useMemo(() => {
     if (actor.role === 'professional') {

@@ -1,10 +1,10 @@
 # HANDOFF — CareLink SP (CMF v3.1.0)
 
-- **Atualizado em:** `2026-12-20` (Fatia 32 — Fatias D→E→F: Mapa Esquemático HTML5 Canvas 10 polos, Disponibilidade + Alertas In-App + `plantoesConcluidosRede`, Grade Semanal PJ 7×2 + Checklist de Passagem de Plantão · **`374/374`**)
-- **Responsável:** `J. Strass` (`Jstracci.inc@gmail.com`)
+- **Atualizado em:** `2026-12-20` (Fatia 34 — Fatias S1→33→34: Higienização PII `ACH-01`, Alertas Vivos + Carência 5d + Contestação 30d `REQ-06` + Recibos `LC 116 · 01.05`, Hardening `carelinkApi` ↔ BFF · **`384/384`**)
+- **Responsável:** `J. Strass` (`[EMAIL_REDACTADO]`)
 - **Applet ID:** `e0939842-c6b4-40a7-9f1d-a530969e965f`
-- **Etapa atual:** `E6` (Fatia 32 concluída; **`11/11` requisitos em `'detalhado'`** · **`374/374` testes verdes: `242/242` QA + `132/132` CloudOps, `FAIL=0`**)
-- **Trilha ativa:** `Padrão` (`AGENTS.md`, `HANDOFF.md`, `README.md`, `docs/**`, `src/types/carelink.ts`, `src/lib/{carelinkRules,careMatchEngine,shiftPassport,shiftProtocol,cycleAndOpsEngine,qualityMetrics,qaSuite}.ts`, `src/server/{workerAdapter,cloudOps.test}.ts`, `src/App.tsx`, `src/components/{DirectoryView,SpCoverageRadar,CareMatchPanel,ProfileOnboardingView,InAppAlertsBell,ProfileDrawer,PublicSlugProfileView,PjRosterBatchPanel,ShiftProtocolSheet}.tsx`; removido código morto `<svg>` `src/components/SaoPauloCoverageMap.tsx`). Todos os arquivos de **`Trilha Crítica`** (`worker/index.ts`, `wrangler.toml`, `.github/**`, `infra/**`, `metadata.json` e `package.json`) permanecem **TRAVADOS** e não foram editados.
+- **Etapa atual:** `E6` (Fatia 34 concluída; **`11/11` requisitos em `'detalhado'`** · **`384/384` testes verdes: `248/248` QA + `136/136` CloudOps, `FAIL=0`**)
+- **Trilha ativa:** `Padrão` + **autorização pontual de `Trilha Crítica` (2026-12-20)** exclusivamente para `.github/workflows/carelink-ci-cd.yml`, `infra/GO_LIVE_RUNBOOK.md` e `metadata.json`. Todos os demais arquivos de **`Trilha Crítica`** (`worker/index.ts`, `wrangler.toml`, `infra/supabase/**`, `infra/scripts/**` e `package.json`) permanecem **TRAVADOS** e não foram editados.
 - **Arquitetura alvo (inegociável):** Cloudflare Worker único (SSR + BFF + Cron) + Supabase PostgreSQL (`api`/`app` com RLS). Sem Firebase, sem VPS dedicada, sem n8n e sem Redis separado (`infra/GO_LIVE_RUNBOOK.md`).
 
 ---
@@ -126,15 +126,20 @@ Todo agente ou nova instância DEVE ler antes de editar qualquer arquivo:
   - **Fatia E (Liquidez, Central de Alertas & Plantões Concluídos):** disponibilidade 1-toque `Disponível hoje / Livre 24h` + chips de polos vizinhos (até 4) em `ProfileOnboardingView.tsx` com paridade server-side em `handleProfileSafeUpdateRequest` (`POST /api/perfil/editar`); destaque `"Urgência hoje (próx. 6h) · ≤ 15 min"` em `CareMatchPanel.tsx`; criado `InAppAlertsBell.tsx` (sino discreto zero-jargão/zero-PII na Camada 2 com persistência de leitura em `localStorage`); contador **"Plantões concluídos na rede"** derivado estritamente de confirmações mútuas (`REQ-06`, sem valores monetários) em `ProfileDrawer`, `/p/:slug` e Passaporte PNG. (`QA-236..QA-239`, `R-131a..R-131b`.)
   - **Fatia F (Grade Semanal PJ 7×2, Checklist de Passagem & Zero-Drift):** adicionada grade interativa `Seg–Dom × Diurno/Noturno` (`buildPjWeeklyCoverageGrid`) em `PjRosterBatchPanel.tsx` com disparo pré-preenchido por lacuna respeitando `R$ 100/mês`; adicionado checklist pós-aceite de rotina/passagem de plantão (`validateAndBuildHandoffChecklist`) em `ShiftProtocolSheet.tsx` com bloqueio `RN-09`, `A4`, CPF/telefone e minimização LGPD; `qualityMetrics.ts` atualizado (`CLOUDOPS_TOTAL_COUNT = 132`, marco `Fatia 32`, `374/374`) e documentação/portal/`context-bundle.json` sincronizados. (`QA-240..QA-242`, `R-132a..R-132b`.)
 
+- **Fatia S1, 33 & 34 — Evolução em Trilha Padrão (`ACH-01`, Alertas Vivos/Carência/Contestação 30d & Hardening API · `384/384` · Zero `<svg>` · Trilha Crítica intacta):**
+  - **Fatia S1 (`ACH-01` & Auditoria `M1–M6`):** removido e-mail pessoal real em claro de `/HANDOFF.md` (`[EMAIL_REDACTADO]`, `EMAIL_LEAK_HITS=0` em toda a árvore) e confirmada cobertura integral de `M1–M6` em [`docs/manutencao.md`](docs/manutencao.md) (calendário diário→anual com dono/data, severidades `S1–S4`, pós-incidente em 5 dias úteis com prevenção por executor e protocolo ANPD Art. 48).
+  - **Fatia 33 (Alertas Vivos no Sino, Contestação 30d `REQ-06` & Carência/Recibos `REQ-08`):** `buildInAppAlertsFeed` (`cycleAndOpsEngine.ts`) conectado a `availabilityAlerts` (`turno`/`disponivel24h`), aviso amigável de cota PF `5/24h` (`A5`) e alerta progressivo dos `5` dias de carência (`past_due`, escalando no último dia para PJ `R$ 100/mês` e Pro `R$ 25/mês`, zero jargão em `InAppAlertsBell.tsx`); `REVIEW_CONTEST_WINDOW_DAYS = 30` em `canReplyOrContestReview` (`carelinkRules.ts`) com paridade HTTP `422 CONTEST_WINDOW_EXPIRED` em `handleReviewReplyOrContestRequest` (`workerAdapter.ts` / `workerRouter.ts`); `buildBillingReceiptSummary` exibindo histórico mascarado RPS/NFSe (`LC 116 · 01.05`) em `ProfileOnboardingView.tsx`. (`QA-243..QA-246`, `R-133a..R-133b`.)
+  - **Fatia 34 (Hardening `carelinkApi` ↔ 31 rotas BFF & Zero-Drift `384/384`):** testes de contrato e segurança cobrindo paginação com cursor em `GET /api/vitrine/buscar`, SSR `/p/:slug` com CSP `'strict-dynamic'` e zero PII (`A8`), `POST /api/evidencias/upload-intent` (`401` sem sessão, `403` cross-owner, `422` `MZ` spoof, `413` `> 5 MB`, `200` PNG válido `<= 5 MB`), bloqueio client-side `> 5 MB`/MIME/path traversal e normalização humana `401/403/409/422/429/503`; `qualityMetrics.ts` atualizado (`CLOUDOPS_TOTAL_COUNT = 136`, `9` marcos até `Fatia 34`) e toda a documentação + `docs/carelink-sp-context-bundle.json` sincronizados. (`QA-247..QA-248`, `R-134a..R-134b`.)
+
 ---
 
 ## 2. Estado de Verificação & Próximos Passos
 
-- **Verificado localmente (Gate E5):** `npx tsc --noEmit` (`0 erros`), `qaSuite` (**`242/242`**, `FAIL=0`), `cloudOps.test.ts` (**`132/132`**, `FAIL=0`), total combinado **`374/374`**, `ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build` verde, `SERVER_SECRETS_IN_BUNDLE=0` (`dist/` e `docs/`), `JARGON_HITS=0` nas Camadas 1–2, `NEW_VISUALS_SVG_MERMAID=0` e `TS_ANY=0`.
-- **Pendências de Trilha Crítica (TRAVADAS — aguardam `"Autorizo Trilha Crítica"`):**
-  - `.github/workflows/carelink-ci-cd.yml:19,71` — rótulos antigos `QA 171/171, Cloud Ops 108/108` (atualizar para `242/242` e `132/132`).
-  - `infra/GO_LIVE_RUNBOOK.md:29` — menção antiga `QA 96/96` e `Cloud Ops 72/72`.
-  - `metadata.json:3` — descrição ainda contém expressão *"simulador SaaS"*.
+- **Verificado localmente (Gate E5):** `npx tsc --noEmit` (`0 erros`), `qaSuite` (**`248/248`**, `FAIL=0`), `cloudOps.test.ts` (**`136/136`**, `FAIL=0`), total combinado **`384/384`**, `ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build` verde, `SERVER_SECRETS_IN_BUNDLE=0` (`dist/` e `docs/`), `JARGON_HITS=0` nas Camadas 1–2, `NEW_VISUALS_SVG_MERMAID=0`, `TS_ANY=0` e `EMAIL_LEAK_HITS=0`.
+- **Saneamento de Trilha Crítica autorizado pontualmente em `2026-12-20` (somente estes 3 arquivos — demais itens seguem TRAVADOS):**
+  - ✅ `.github/workflows/carelink-ci-cd.yml`: metas alinhadas para `QA 248/248` e `Cloud Ops 136/136` (com checagem fail-closed `TOTAL >= 136` e `FAIL=0`), preservando integralmente todas as travas de segurança/SQL.
+  - ✅ `infra/GO_LIVE_RUNBOOK.md`: contagens atualizadas (`QA 248/248` e `Cloud Ops 136/136` = `384/384`) e periodicidade do Cron alinhada para `*/5 * * * *` (conforme `wrangler.toml`/`AGENTS.md`).
+  - ✅ `metadata.json`: removida menção antiga a *"simulador SaaS"* da descrição pública (mantidos `name`, `requestFramePermissions` e `majorCapabilities`).
 - **Artefatos CMF v3.1.0 opcionais ainda ausentes:** `.cmf/trilhas.yml`, `scripts/ci/classificar.mjs`, `scripts/publicacao/autorizacao.mjs`, `docs/tarefas/`, `REVIEW.md` e `docs/adr/`.
 - **NÃO EXECUTADO (sem runtime/git remoto conectado):** `git` local / `git push` remoto no GitHub, execução remota do GitHub Actions em `JotaSSInc/CareLink_SP_1`, verificação ao vivo em `jotassinc.github.io/CareLink_SP_1/docs/apresentacao-ceo.html`, `wrangler deploy` / Cloudflare Worker remoto, Supabase PostgreSQL remoto (`sa-east-1`), testes `pgTAP` (`0001_matriz_acesso.test.sql`), webhooks reais Asaas/Meta, emissão NFSe real e QA visual em aparelho físico.
 - **Pendências Humanas de Go-Live (`D1–D5`):** `D1` Migração p/ repo privado + Docker/Supabase CLI | `D2` Gateway PIX/cartão + WhatsApp Cloud API | `D3` Critério editorial Cuidador vs. Coren-SP | `D4` Revisão jurídica Termos/LGPD + marca INPI | `D5` Provisionamento Cloudflare + Supabase Pro SP + Secrets + DNS/TLS/Turnstile + RPO/RTO.
@@ -143,6 +148,6 @@ Todo agente ou nova instância DEVE ler antes de editar qualquer arquivo:
 
 ## 3. Próximos Passos
 
-1. **Sincronizar com GitHub & ativar GitHub Pages:** usar o botão **GitHub** no AI Studio para subir o baseline **`374/374`** e conferir `jotassinc.github.io/CareLink_SP_1/docs/` e `apresentacao-ceo.html` no celular.
-2. **Autorizar saneamento de Trilha Crítica (opcional):** enviar `"Autorizo Trilha Crítica"` caso deseje atualizar os rótulos antigos de `.github/workflows/carelink-ci-cd.yml`, `infra/GO_LIVE_RUNBOOK.md` e `metadata.json`.
+1. **Sincronizar com GitHub & ativar GitHub Pages:** usar o botão **GitHub** no AI Studio para subir o baseline **`384/384`** (incluindo os 3 arquivos de Trilha Crítica saneados) e conferir `jotassinc.github.io/CareLink_SP_1/docs/` e `apresentacao-ceo.html` no celular.
+2. **Alinhamento opcional em `docs/manutencao.md`:** remover as 3 linhas de dívida já quitadas (`.github/workflows/carelink-ci-cd.yml`, `infra/GO_LIVE_RUNBOOK.md`, `metadata.json`) em próxima iteração de Trilha Padrão.
 3. **Go-Live Cloud (`D1–D5`):** provisionar secrets via `wrangler secret put`, rodar `0001`/`0002` + `pgTAP` no Supabase Pro SP e executar `wrangler deploy`.
