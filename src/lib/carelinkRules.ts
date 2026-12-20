@@ -4494,5 +4494,321 @@ export const PROFESSIONAL_ECONOMY_PROOF = {
   ],
 } as const;
 
+/**
+ * LGPD Art. 11 & Resoluções CD/ANPD nº 15/2024 e nº 18/2024 (Fatia S1):
+ * Aviso humano e fonte única sobre minimização de dados sensíveis de saúde,
+ * consentimento específico no cadastro e canal institucional do Encarregado (DPO).
+ */
+export const LGPD_HEALTH_DATA_NOTICE = {
+  title: 'Privacidade e proteção de dados de saúde',
+  summary:
+    'Não compartilhamos endereço residencial, telefone pessoal nem prontuários no catálogo público. No contato inicial, informe apenas o tipo de cuidado e o turno necessário — evite enviar exames ou diagnósticos nominais.',
+  consentLabel:
+    'Concordo com o tratamento mínimo de dados para verificação de perfil e organização do atendimento, sem envio de prontuários ou diagnósticos de pacientes no cadastro ou nas mensagens.',
+  dpoLabel: 'Encarregado de Dados (DPO)',
+  dpoChannel: 'Canal institucional de privacidade (em validação jurídica · [EMAIL_REDACTADO])',
+  anpdNotificationBusinessDays: 3,
+  internalPostIncidentBusinessDays: 5,
+} as const;
+
+export const PRO_TO_HIRER_PRAISE_TAGS = [
+  { id: 'escala_clara', label: 'Escala clara' },
+  { id: 'ambiente_seguro', label: 'Ambiente seguro' },
+  { id: 'pontualidade_local', label: 'Pontualidade na recepção' },
+  { id: 'comunicacao_respeitosa', label: 'Comunicação respeitosa' },
+] as const;
+
+export interface BilateralReviewInput {
+  actor: CurrentActor;
+  conversation: Conversation;
+  clareza: number;
+  pontualidade: number;
+  segurancaAmbiente: number;
+  tags?: string[];
+  comentario?: string;
+  alreadySubmittedByActor?: boolean;
+  nowIso?: string;
+  blindWindowDays?: number;
+}
+
+/**
+ * REQ-06 extended (Fatia 36): Bilateral double-blind review allowing professionals
+ * to evaluate PF/PJ on clarity, punctuality and safety after dialog / shift agreement.
+ */
+export function canSubmitProToHirerReview(
+  params: BilateralReviewInput
+):
+  | {
+      ok: true;
+      review: {
+        id: string;
+        conversaId: string;
+        proId: string;
+        contratanteId: string;
+        autorRole: 'professional';
+        nota: number;
+        clareza: number;
+        pontualidade: number;
+        segurancaAmbiente: number;
+        tags: string[];
+        comentario: string;
+        criadoEmIso: string;
+        janelaExpiraEmIso: string;
+        ocultaDuploCego: boolean;
+      };
+    }
+  | { ok: false; code: string; reason: string } {
+  if (!params.actor.sessaoAutenticada || params.actor.role !== 'professional') {
+    return {
+      ok: false,
+      code: 'ONLY_PROFESSIONAL_CAN_EVALUATE_HIRER',
+      reason: 'Apenas o profissional autenticado pode avaliar o contratante nesta etapa.',
+    };
+  }
+  if (params.actor.linkedProfessionalId !== params.conversation.profissionalId) {
+    return {
+      ok: false,
+      code: 'NOT_CONVERSATION_PROFESSIONAL',
+      reason: 'Esta conversa pertence a outro profissional.',
+    };
+  }
+  if (params.alreadySubmittedByActor) {
+    return {
+      ok: false,
+      code: 'BILATERAL_REVIEW_DUPLICATE',
+      reason: 'Você já enviou sua avaliação para este atendimento.',
+    };
+  }
+  const hasAcceptedOrDialog = params.conversation.mensagens.some(
+    (m) =>
+      m.propostaStatus === 'aceita' ||
+      m.confirmacaoPlantao?.status === 'confirmado_mutuo' ||
+      m.remetente === 'profissional'
+  );
+  if (!hasAcceptedOrDialog) {
+    return {
+      ok: false,
+      code: 'NO_PRIOR_DIALOG_OR_SHIFT',
+      reason: 'Envie sua avaliação somente após interação ou confirmação do atendimento.',
+    };
+  }
+  const clampStar = (n: number) =>
+    Number.isFinite(n) && n >= 1 && n <= 5 ? Math.round(n) : null;
+  const clareza = clampStar(params.clareza);
+  const pontualidade = clampStar(params.pontualidade);
+  const segurancaAmbiente = clampStar(params.segurancaAmbiente);
+  if (clareza === null || pontualidade === null || segurancaAmbiente === null) {
+    return {
+      ok: false,
+      code: 'INVALID_BILATERAL_SCORE',
+      reason: 'Dê uma nota de 1 a 5 para clareza, pontualidade e segurança.',
+    };
+  }
+  const rawComment = (params.comentario ?? '').trim().slice(0, 320);
+  if (rawComment.length > 0) {
+    const cleanCheck = sanitizarMensagemChat(rawComment);
+    if (!cleanCheck.ok) {
+      return {
+        ok: false,
+        code: 'BILATERAL_COMMENT_PII_BLOCKED',
+        reason: 'Remova telefone, e-mail, links ou dados pessoais do comentário.',
+      };
+    }
+  }
+  const allowedTagIds = new Set<string>(PRO_TO_HIRER_PRAISE_TAGS.map((t) => t.id));
+  const safeTags = (params.tags ?? []).filter((t) => allowedTagIds.has(t)).slice(0, 4);
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const windowDays = Math.max(1, Math.min(14, params.blindWindowDays ?? 7));
+  const expiresMs = new Date(nowIso).getTime() + windowDays * 86_400_000;
+  const nota = Math.round(((clareza + pontualidade + segurancaAmbiente) / 3) * 10) / 10;
+
+  return {
+    ok: true,
+    review: {
+      id: `brev_${nowIso.replace(/\D/g, '').slice(-8)}`,
+      conversaId: params.conversation.id,
+      proId: params.conversation.profissionalId,
+      contratanteId: params.conversation.contratanteId,
+      autorRole: 'professional',
+      nota,
+      clareza,
+      pontualidade,
+      segurancaAmbiente,
+      tags: safeTags,
+      comentario: rawComment,
+      criadoEmIso: nowIso,
+      janelaExpiraEmIso: new Date(expiresMs).toISOString(),
+      ocultaDuploCego: true,
+    },
+  };
+}
+
+/**
+ * Resolves double-blind visibility: a bilateral review stays hidden until
+ * BOTH parties submit OR the blind window expires.
+ */
+export function resolveBilateralReviewVisibility(params: {
+  hirerSubmitted: boolean;
+  proSubmitted: boolean;
+  janelaExpiraEmIso: string;
+  nowIso?: string;
+}): {
+  visible: boolean;
+  reason: 'both_submitted' | 'window_expired' | 'waiting_counterparty';
+} {
+  if (params.hirerSubmitted && params.proSubmitted) {
+    return { visible: true, reason: 'both_submitted' };
+  }
+  const nowMs = params.nowIso ? new Date(params.nowIso).getTime() : Date.now();
+  const expMs = new Date(params.janelaExpiraEmIso).getTime();
+  if (Number.isFinite(expMs) && nowMs >= expMs) {
+    return { visible: true, reason: 'window_expired' };
+  }
+  return { visible: false, reason: 'waiting_counterparty' };
+}
+
+/**
+ * Viral +30 days referral credit (Fatia 36):
+ * Granted strictly when the referred user completes first-time verification
+ * with unique cpfHash/whatsappHash. Blocks self-referral, duplicates (409),
+ * and post-anonymization fraud (A1/A2).
+ */
+export function evaluateVerifiedReferralCredit(params: {
+  referrerProfile: Pick<
+    ProfessionalProfile,
+    'id' | 'cpfHash' | 'whatsappHash' | 'anonimizadoLgpd'
+  >;
+  referredProfile: Pick<
+    ProfessionalProfile,
+    'id' | 'cpfHash' | 'whatsappHash' | 'statusVerificacao' | 'anonimizadoLgpd'
+  >;
+  alreadyCreditedKeys: ReadonlySet<string>;
+  historicalIdentityHashes?: ReadonlySet<string>;
+}):
+  | {
+      ok: true;
+      creditDays: 30;
+      idempotencyKey: string;
+      message: string;
+    }
+  | {
+      ok: false;
+      httpStatus: 403 | 409 | 422;
+      code: string;
+      reason: string;
+    } {
+  if (params.referrerProfile.anonimizadoLgpd || params.referredProfile.anonimizadoLgpd) {
+    return {
+      ok: false,
+      httpStatus: 403,
+      code: 'REFERRAL_ANONYMIZED_BLOCKED',
+      reason: 'Contas anonimizadas não podem receber ou gerar bônus de indicação.',
+    };
+  }
+  if (
+    params.referrerProfile.id === params.referredProfile.id ||
+    (params.referrerProfile.cpfHash &&
+      params.referrerProfile.cpfHash === params.referredProfile.cpfHash) ||
+    (params.referrerProfile.whatsappHash &&
+      params.referrerProfile.whatsappHash === params.referredProfile.whatsappHash)
+  ) {
+    return {
+      ok: false,
+      httpStatus: 403,
+      code: 'SELF_REFERRAL_BLOCKED',
+      reason: 'Autoindicação não gera dias extras.',
+    };
+  }
+  if (params.referredProfile.statusVerificacao !== 'verificado') {
+    return {
+      ok: false,
+      httpStatus: 422,
+      code: 'REFERRED_NOT_VERIFIED_YET',
+      reason: 'O crédito de +30 dias é liberado após a verificação do colega indicado.',
+    };
+  }
+  const cpfHash = params.referredProfile.cpfHash?.trim() || '';
+  const waHash = params.referredProfile.whatsappHash?.trim() || '';
+  if (!cpfHash || !waHash) {
+    return {
+      ok: false,
+      httpStatus: 422,
+      code: 'IDENTITY_HASH_MISSING',
+      reason: 'Identidade verificada incompleta para concessão do crédito.',
+    };
+  }
+  if (
+    params.historicalIdentityHashes?.has(cpfHash) ||
+    params.historicalIdentityHashes?.has(waHash)
+  ) {
+    return {
+      ok: false,
+      httpStatus: 409,
+      code: 'IDENTITY_ALREADY_USED_PREVIOUSLY',
+      reason: 'Este cadastro já participou anteriormente do programa e não gera novo bônus.',
+    };
+  }
+  const idempotencyKey = `ref30:${params.referrerProfile.id}:${cpfHash.slice(0, 16)}:${waHash.slice(0, 16)}`;
+  if (params.alreadyCreditedKeys.has(idempotencyKey)) {
+    return {
+      ok: false,
+      httpStatus: 409,
+      code: 'REFERRAL_CREDIT_DUPLICATE',
+      reason: 'O crédito desta indicação já foi concedido.',
+    };
+  }
+  return {
+    ok: true,
+    creditDays: 30,
+    idempotencyKey,
+    message: 'Crédito de +30 dias aplicado após verificação confirmada do colega.',
+  };
+}
+
+/**
+ * Voluntary 30-day subscription pause (Fatia 36).
+ * Preserves 1-click cancellation separately (never replaces or hides cancelSubscriptionOneClick).
+ */
+export function pauseSubscription30Days(params: {
+  profileId: string;
+  currentStatus: SubscriptionStatus;
+  alreadyPausedUntilIso?: string | null;
+  nowIso?: string;
+}):
+  | {
+      ok: true;
+      pausaAteIso: string;
+      pausaDias: 30;
+      message: string;
+    }
+  | { ok: false; code: string; reason: string } {
+  if (params.currentStatus === 'expirado') {
+    return {
+      ok: false,
+      code: 'CANNOT_PAUSE_EXPIRED',
+      reason: 'Sua assinatura já está encerrada. Reative quando quiser voltar a receber propostas.',
+    };
+  }
+  const nowMs = params.nowIso ? new Date(params.nowIso).getTime() : Date.now();
+  if (params.alreadyPausedUntilIso) {
+    const existingMs = new Date(params.alreadyPausedUntilIso).getTime();
+    if (Number.isFinite(existingMs) && existingMs > nowMs) {
+      return {
+        ok: false,
+        code: 'ALREADY_PAUSED',
+        reason: 'Seu plano já está pausado no momento.',
+      };
+    }
+  }
+  const pausaAteIso = new Date(nowMs + 30 * 86_400_000).toISOString();
+  return {
+    ok: true,
+    pausaAteIso,
+    pausaDias: 30,
+    message: 'Assinatura pausada por 30 dias. Você pode retomar ou cancelar em 1 clique quando preferir.',
+  };
+}
+
+
 
 

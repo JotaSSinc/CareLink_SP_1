@@ -393,3 +393,153 @@ export function validateAndBuildHandoffChecklist(params: {
     piiCheck,
   };
 }
+
+export interface Lc150GuardrailResult {
+  shouldWarn: boolean;
+  diasPorSemana: number;
+  title: string | null;
+  message: string | null;
+  suggestions: string[];
+  disclaimer: string;
+}
+
+/**
+ * Educational (non-legal) guardrail grounded in LC 150/2015:
+ * alerts Family PF users planning > 2 days/week with the same professional
+ * about continuity indicators and suggests shift rotation or eSocial formalization.
+ */
+export function evaluateLc150ContinuityGuardrail(params: {
+  diasPorSemana: number;
+  actorRole: 'family_pf' | 'company_pj' | 'professional' | 'admin' | 'visitor';
+}): Lc150GuardrailResult {
+  const rawDays = Number.isFinite(params.diasPorSemana) ? Math.round(params.diasPorSemana) : 1;
+  const diasPorSemana = Math.max(1, Math.min(7, rawDays));
+  const shouldWarn = params.actorRole === 'family_pf' && diasPorSemana > 2;
+
+  if (!shouldWarn) {
+    return {
+      shouldWarn: false,
+      diasPorSemana,
+      title: null,
+      message: null,
+      suggestions: [],
+      disclaimer:
+        'Aviso informativo — não substitui orientação jurídica ou contábil.',
+    };
+  }
+
+  return {
+    shouldWarn: true,
+    diasPorSemana,
+    title: 'Atenção à frequência semanal (mais de 2 dias por semana)',
+    message:
+      'Para famílias (pessoa física), contratar o mesmo profissional por 3 ou mais dias por semana de forma habitual pode caracterizar vínculo doméstico pela Lei Complementar nº 150/2015.',
+    suggestions: [
+      'Revezar a escala entre dois ou mais profissionais independentes (até 2 dias por semana cada).',
+      'Ou formalizar a contratação regular via eSocial doméstico com apoio contábil/jurídico.',
+    ],
+    disclaimer:
+      'Conteúdo estritamente educativo sobre boas práticas — não constitui parecer jurídico.',
+  };
+}
+
+export const SHIFT_DIARY_SAFE_ITEMS = [
+  { id: 'chegada_horario', label: 'Check-in realizado no horário combinado' },
+  { id: 'rotina_concluida', label: 'Atividades combinadas concluídas' },
+  { id: 'passagem_realizada', label: 'Passagem de turno alinhada com responsável' },
+  { id: 'sem_intercorrencia', label: 'Sem intercorrências relevantes' },
+] as const;
+
+const CLINICAL_RECORD_TERMS_RE =
+  /\b(prontu[aá]rio|cid[-\s]?\d|diagn[oó]stico|receitu[aá]rio|prescri[cç][aã]o\s+m[eé]dica|bi[oó]psia|exame\s+de\s+sangue|laudo\s+m[eé]dico|quimioterapia|sorologia|hiv)\b/i;
+
+/**
+ * Light Shift Diary (Fatia 36 — LGPD Art. 11 minimization):
+ * Allows only check-in and structured non-clinical summary. Blocks CPF/phone/links (A4)
+ * and free medical records / diagnoses.
+ */
+export function validateAndBuildShiftDiaryEntry(params: {
+  conversaId: string;
+  autorId: string;
+  autorRole: 'professional' | 'company_pj' | 'family_pf';
+  tipo: 'checkin' | 'resumo';
+  itemIds: string[];
+  observacaoCurta?: string;
+  nowIso?: string;
+}):
+  | {
+      ok: true;
+      entry: {
+        id: string;
+        conversaId: string;
+        autorId: string;
+        autorRole: 'professional' | 'company_pj' | 'family_pf';
+        tipo: 'checkin' | 'resumo';
+        horarioIso: string;
+        resumoEstruturado: string;
+        itensVerificados: string[];
+      };
+    }
+  | { ok: false; code: string; reason: string } {
+  const allowedIds = new Set<string>(SHIFT_DIARY_SAFE_ITEMS.map((i) => i.id));
+  const safeIds = params.itemIds.filter((id) => allowedIds.has(id));
+  if (params.tipo === 'resumo' && safeIds.length === 0) {
+    return {
+      ok: false,
+      code: 'DIARY_ITEMS_REQUIRED',
+      reason: 'Marque ao menos um item objetivo para registrar o resumo do turno.',
+    };
+  }
+  const cleanObs = (params.observacaoCurta ?? '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 220);
+
+  if (cleanObs.length > 0) {
+    const pii = detectSensitivePatientPii(cleanObs);
+    if (pii.hasSensitiveRisk) {
+      return {
+        ok: false,
+        code: 'DIARY_PII_DETECTED',
+        reason:
+          'Remova CPF, telefone ou dados identificáveis de pacientes antes de salvar o registro.',
+      };
+    }
+    if (CLINICAL_RECORD_TERMS_RE.test(cleanObs)) {
+      return {
+        ok: false,
+        code: 'DIARY_CLINICAL_RECORD_BLOCKED',
+        reason:
+          'Este diário é apenas operacional — não registre diagnósticos, prontuários ou laudos clínicos.',
+      };
+    }
+  }
+
+  const labelMap = new Map<string, string>(SHIFT_DIARY_SAFE_ITEMS.map((i) => [i.id, i.label]));
+  const selectedLabels =
+    params.tipo === 'checkin' && safeIds.length === 0
+      ? ['Check-in registrado']
+      : safeIds.map((id) => labelMap.get(id) ?? id);
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const resumoEstruturado = [
+    params.tipo === 'checkin' ? 'Check-in de plantão' : 'Resumo operacional',
+    selectedLabels.join(' · '),
+    ...(cleanObs ? [cleanObs] : []),
+  ].join(' — ');
+
+  return {
+    ok: true,
+    entry: {
+      id: `diary_${nowIso.replace(/\D/g, '').slice(-8)}`,
+      conversaId: params.conversaId,
+      autorId: params.autorId,
+      autorRole: params.autorRole,
+      tipo: params.tipo,
+      horarioIso: nowIso,
+      resumoEstruturado,
+      itensVerificados: safeIds,
+    },
+  };
+}
+

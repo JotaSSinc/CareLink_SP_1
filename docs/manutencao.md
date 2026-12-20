@@ -42,23 +42,30 @@
 
 ### 3.2 Protocolo Obrigatório para Incidentes com Dados Pessoais (LGPD / ANPD)
 
-Sempre que houver suspeita ou confirmação de acesso não autorizado, exposição, perda ou adulteração de dados pessoais (`CPF`, `CNPJ`, `WhatsApp`, `Coren-SP`, anexos do bucket privado `evidencias`, mensagens ou logs):
+Sempre que houver suspeita ou confirmação de acesso não autorizado, exposição, perda ou adulteração de dados pessoais (`CPF`, `CNPJ`, `WhatsApp`, `Coren-SP`, anexos do bucket privado `evidencias`, mensagens ou logs — incluindo eventual **dado sensível de saúde**, Art. 11 da LGPD):
 1. **Contenção imediata (`S1`):** revogar sessões/URLs assinadas afetadas, ativar Kill Switch aplicável e preservar evidências (logs sem PII adicional, timestamps UTC, hashes de requisição e versões em execução).
-2. **Avaliação jurídica obrigatória (`D4`):** acionar o Responsável (`J. Strass`) e assessoria jurídica para avaliar risco ou dano relevante aos titulares.
-3. **Comunicação à ANPD e aos titulares:** se caracterizado risco ou dano relevante, preparar e protocolar comunicação à **ANPD** e aos **titulares afetados** dentro do prazo regulamentar vigente (Art. 48 da LGPD e regulamentação da ANPD), contendo natureza dos dados, medidas técnicas adotadas, riscos e orientações de mitigação.
+2. **Avaliação jurídica obrigatória (`D4`) + Encarregado (DPO):** acionar imediatamente o Responsável (`J. Strass`), o **Encarregado pelo Tratamento de Dados Pessoais (DPO)** e a assessoria jurídica para avaliar risco ou dano relevante aos titulares.
+3. **Comunicação externa à ANPD e aos titulares — até `3 dias úteis` (Resolução CD/ANPD nº 15/2024):** se caracterizado risco ou dano relevante, protocolar comunicação formal à **ANPD** e notificar os **titulares afetados em até 3 dias úteis** contados da ciência do incidente (Art. 48 da LGPD e Res. CD/ANPD nº 15/2024), informando natureza dos dados, medidas técnicas adotadas, riscos e orientações de mitigação. *(Prazo externo legal — distinto do relatório interno pós-incidente de até `5 dias úteis` abaixo.)*
 4. **Expurgo e saneamento:** corrigir a causa raiz com proteção no ambiente (`P-3`: RLS/BFF/validação + teste de regressão), não apenas em texto ou aviso operacional.
 
-### 3.3 Pós-Incidente em até 5 Dias Úteis (Obrigatório para `S1`/`S2` e incidentes de dados)
+#### Papel e Canal do Encarregado pelo Tratamento de Dados Pessoais (DPO · Resolução CD/ANPD nº 18/2024)
+- **Atribuições:** atuar como canal oficial de comunicação entre o **CareLink SP**, os **titulares de dados** (pedidos de acesso, correção, anonimização ou revogação de consentimento de dados sensíveis) e a **ANPD**; orientar a equipe sobre minimização de dados de saúde (`A4`/`A8`) e conduzir a triagem inicial de incidentes LGPD.
+- **Identificação / Canal institucional:** Encarregado (DPO) CareLink SP — canal institucional **`[EMAIL_REDACTADO]`** *(publicação formal de endereço institucional dedicado pendente de definição societária/jurídica em `D4`; nenhum e-mail pessoal real fica exposto no repositório)*.
+- **Dados sensíveis de saúde (Art. 11 LGPD):** o CareLink SP opera com **minimização estrita** — solicita apenas escopo clínico/assistencial necessário ao turno, proíbe envio de laudos, prontuários ou diagnósticos nominais de pacientes no chat e exige consentimento específico no onboarding.
+
+### 3.3 Pós-Incidente Interno CMF em até `5 Dias Úteis` (`M2` — Obrigatório para `S1`/`S2` e incidentes de dados)
+
+> **Distinção de prazos:** `3 dias úteis` = prazo regulamentar **externo** de comunicação à **ANPD e aos titulares** (Res. CD/ANPD nº 15/2024, quando houver risco ou dano relevante). `5 dias úteis` = prazo **interno** do **relatório pós-incidente `M2` do CMF v3.1.0** com causa raiz provada e prevenção por executor.
 
 Criar registro em `docs/incidentes/AAAA-MM-DD-titulo.md` contendo:
-- **Identificação:** severidade (`S1–S4`), abertura/fechamento UTC, responsável e impacto real (sem PII).
-- **Linha do tempo:** detecção → contenção → restauração → verificação.
+- **Identificação:** severidade (`S1–S4`), abertura/fechamento UTC, responsável, Encarregado (DPO) e impacto real (sem PII).
+- **Linha do tempo:** detecção → contenção → restauração → verificação (incluindo eventual ciência e comunicação ANPD/titulares).
 - **Causa raiz com prova:** evidência técnica reproduzível (teste, log ou diff).
 - **Prevenção por executor (proibido "ter mais cuidado"):**
   - Código/regra no domínio (`src/lib/*`) ou BFF (`src/server/*`);
   - Teste determinístico de regressão (`qaSuite.ts` e/ou `cloudOps.test.ts`);
   - Verificação automática/gate (CI, scan ou alerta).
-- **Decisão de comunicação:** registrada pelo Responsável (interna, titulares, ANPD).
+- **Decisão de comunicação:** registrada pelo Responsável + DPO (interna, titulares, ANPD).
 
 ---
 
@@ -74,10 +81,11 @@ Criar registro em `docs/incidentes/AAAA-MM-DD-titulo.md` contendo:
 | Ensaio de restauração de backup / PITR (`RPO <= 15m`, `RTO <= 60m`) | Mensal | Responsável / Infra Supabase | Não | — | `NÃO EXECUTADO` *(pós-D5)* |
 | Radar de ferramentas, modelos e skills de governança | Mensal | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` |
 | Revisão de acessos, `ADMIN_EMAIL_ALLOWLIST` e rotação de secrets HMAC | Trimestral | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` *(pós-D5)* |
+| Revisão de canal/registro do Encarregado (DPO) e consentimento de saúde | Trimestral | Responsável / DPO (`D4`) | Não | `2026-12-20` | Política documentada localmente |
 | Teste de retomada em sessão nova (`Boot E0`: `AGENTS.md` → `HANDOFF.md`) | Trimestral | Responsável / Agente | Não | `2026-12-20` | Executado localmente |
 | Recuperação de desastre completa (DR drill Cloudflare + Supabase SP) | Anual | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` *(pós-D5)* |
 
-> **Regra de escalonamento:** Qualquer rotina que encontre dado pessoal exposto, segredo vazado ou RLS aberto vira incidente **`M2` (`S1`)** imediatamente.
+> **Regra de escalonamento:** Qualquer rotina que encontre dado pessoal exposto, segredo vazado ou RLS aberto vira incidente **`M2` (`S1`)** imediatamente (acionando também o fluxo DPO / ANPD `3 dias úteis`).
 
 ---
 
@@ -86,10 +94,14 @@ Criar registro em `docs/incidentes/AAAA-MM-DD-titulo.md` contendo:
 - **`M4` (Atualizações):** atualizar uma dependência/runtime por vez em **Trilha Crítica** quando tocar `package.json`, `worker/index.ts`, `wrangler.toml`, `infra/**` ou `.github/**`. Validar suíte completa (`qaSuite` + `cloudOps` + build estrito + `SERVER_SECRETS_IN_BUNDLE=0`) e manter plano de retorno antes de promover.
 - **`M5` (Evolução & Dívida):** priorizar itens com impacto direto em confiabilidade, LGPD e simplicidade; exigir zero mudança comportamental não pretendida (provada pelos testes) e atualizar `HANDOFF.md` e `MATRIZ_REGRAS_E_CONTRATOS.md`.
 
-### Dívidas / Pendências Registradas para `M4`/`M5` (Trilha Crítica travada)
-- `.github/workflows/carelink-ci-cd.yml`: atualizar rótulos antigos (`171/171`, `108/108`) após autorização explícita.
-- `infra/GO_LIVE_RUNBOOK.md`: atualizar menção antiga (`QA 96/96`, `Cloud Ops 72/72`) após autorização explícita.
-- `metadata.json`: remover expressão *"simulador SaaS"* da descrição após autorização explícita.
+### Dívidas Quitadas (Trilha Crítica autorizada pontualmente em `2026-12-20`)
+- ✅ `package.json`: adicionados exclusivamente `leaflet` e `@types/leaflet` para o mapa real SP/Grande ABC.
+- ✅ `.github/workflows/carelink-ci-cd.yml`: metas de QA e CloudOps alinhadas ao baseline verificado em disco.
+- ✅ `infra/GO_LIVE_RUNBOOK.md`: Cron `*/5 * * * *`, contagens atualizadas e CSP `img-src` liberando tiles CARTO Positron e OpenStreetMap.
+- ✅ `metadata.json`: removida menção antiga a *"simulador SaaS"* da descrição pública.
+
+### Pendências Abertas de Infraestrutura CMF / Jurídico (`D4`)
+- Publicação do endereço institucional definitivo do Encarregado (DPO) e revisão jurídica formal de Termos/Privacidade/Art. 11 LGPD (`D4`).
 - Infraestrutura CMF opcional ainda ausente em disco: `.cmf/trilhas.yml`, `scripts/ci/classificar.mjs`, `scripts/publicacao/autorizacao.mjs`, `docs/tarefas/`, `REVIEW.md` e `docs/adr/`.
 
 ---
@@ -99,5 +111,5 @@ Criar registro em `docs/incidentes/AAAA-MM-DD-titulo.md` contendo:
 Antes de desligar qualquer feature, integração ou ambiente:
 1. Produzir inventário: código/rotas, ambientes, secrets, webhooks, crons, buckets e dados pessoais armazenados.
 2. Aplicar regra de retenção LGPD (`exportar | arquivar | anonimizar | apagar`), preservando apenas hashes determinísticos exigidos por obrigação legal/anti-fraude (`A1/A2`) e descartando anexos do bucket `evidencias`.
-3. Confirmar backup final verificado e registrar nota de encerramento (`Data`, `Responsável`, `Motivo`, `Acessos revogados`).
+3. Confirmar backup final verificado e registrar nota de encerramento (`Data`, `Responsável`, `DPO`, `Motivo`, `Acessos revogados`).
 4. Revogar tokens, chaves HMAC, allowlists e gatilhos agendados; zerar custo recorrente.

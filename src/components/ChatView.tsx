@@ -1121,6 +1121,15 @@ export function ChatView({
                               Avaliar atendimento
                             </button>
                           )}
+                          {actor.role !== 'professional' && chatEnabled && (
+                            <button
+                              type="button"
+                              onClick={openNewProposalSheet}
+                              className="min-h-[44px] px-4 py-1.5 rounded-full bg-white border border-emerald-300 text-emerald-900 text-xs font-semibold hover:bg-emerald-100/70 active:scale-[0.98] carelink-spring whitespace-nowrap cursor-pointer"
+                            >
+                              Agendar novamente
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}

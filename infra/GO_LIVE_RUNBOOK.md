@@ -5,7 +5,7 @@
 - **WAF & Anti-Bot:** Cloudflare WAF com managed rules ativo + Turnstile (`TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`) nos endpoints públicos de cadastro, login e abertura de conversa.
 - **CORS:** Permitir somente origens exatas em `ALLOWED_ORIGINS` (sem `*` em rotas autenticadas ou com cookies).
 - **CSP recomendado:**
-  `default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.supabase.co https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self';`
+  `default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org https://*.supabase.co; connect-src 'self' https://*.supabase.co https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self';`
 - **Reset Demo:** `ALLOW_DEMO_RESET=false` e `VITE_ALLOW_DEMO_RESET=false` obrigatórios em produção (validado no workflow `.github/workflows/carelink-ci-cd.yml`).
 
 ## 2. Banco, Storage Privado, PITR & Backup (Edição 3 · CMF 3.1.0)
@@ -26,7 +26,7 @@
 
 ## 3. Ordem Exata de Cutover
 1. **Guardião de ambiente:** Validar destino com `bash infra/scripts/guard-destino.sh`.
-2. **Banco:** Aplicar `0002_carelink_edicao3_unified.sql` em staging/prod (`psql -v ON_ERROR_STOP=1`), rodar `infra/supabase/checks/tabela_aberta.sql` (`8` invariantes retornando `0` violações) e `supabase test db` (`pgTAP` 45/45), além do portão CI (`QA 248/248` e `Cloud Ops 136/136` = `384/384`).
+2. **Banco:** Aplicar `0002_carelink_edicao3_unified.sql` em staging/prod (`psql -v ON_ERROR_STOP=1`), rodar `infra/supabase/checks/tabela_aberta.sql` (`8` invariantes retornando `0` violações) e `supabase test db` (`pgTAP` 45/45), além do portão CI (`QA 254/254` e `Cloud Ops 137/137` = `391/391`).
 3. **Secrets:** Injetar variáveis server-side de `.env.example` nos Secrets do Cloudflare Worker (`SUPABASE_SERVICE_ROLE_KEY`, `PAYMENT_WEBHOOK_HMAC_SECRET`, `WHATSAPP_APP_SECRET`, `OUTBOX_CRON_SECRET`, `LGPD_HASH_SALT`, `NFSE_PROVIDER_API_KEY`, `TURNSTILE_SECRET_KEY`).
 4. **Deploy da aplicação:** Publicar com `NODE_ENV=production`, `ALLOW_DEMO_RESET=false` e `VITE_ALLOW_DEMO_RESET=false`.
 5. **Webhooks externos:**

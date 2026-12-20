@@ -203,6 +203,87 @@ export const RADAR_POLE_CORRIDORS: readonly [RadarPoleId, RadarPoleId][] = [
   ['santo_andre', 'maua'],
 ];
 
+export interface GeoLatLng {
+  lat: number;
+  lng: number;
+}
+
+/**
+ * Public macro-region centroids (<= 4 decimals) strictly for region-level clustering (LGPD A8).
+ * Never stores street addresses, CEPs, or residential coordinates of professionals.
+ * São Caetano carries a slight east-north visual offset so pins remain clearly separated at SP metro zoom.
+ */
+export const RADAR_POLE_LAT_LNG: Record<RadarPoleId, GeoLatLng> = {
+  zona_norte: { lat: -23.4955, lng: -46.6328 },
+  zona_oeste: { lat: -23.5614, lng: -46.6968 },
+  centro: { lat: -23.5505, lng: -46.6333 },
+  zona_leste: { lat: -23.5404, lng: -46.5765 },
+  zona_sul: { lat: -23.6085, lng: -46.6632 },
+  sao_caetano: { lat: -23.6115, lng: -46.5485 },
+  santo_andre: { lat: -23.6639, lng: -46.5383 },
+  diadema: { lat: -23.6861, lng: -46.6228 },
+  sao_bernardo: { lat: -23.7145, lng: -46.5542 },
+  maua: { lat: -23.6678, lng: -46.4614 },
+};
+
+export const EXPANSION_ZONE_LAT_LNG: Partial<Record<MacroZoneId, GeoLatLng>> = {
+  campinas: { lat: -22.9099, lng: -47.0626 },
+  baixada_santista: { lat: -23.9608, lng: -46.3336 },
+};
+
+export const MAP_TILE_PROVIDERS = {
+  cartoPositron: {
+    id: 'carto_positron',
+    name: 'CARTO Positron',
+    url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+    subdomains: 'abcd',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a>',
+  },
+  openStreetMap: {
+    id: 'openstreetmap',
+    name: 'OpenStreetMap',
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    subdomains: 'abc',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
+  },
+} as const;
+
+export function validatePublicPoleLatLngA8(
+  coords: Record<RadarPoleId, GeoLatLng> = RADAR_POLE_LAT_LNG
+): { ok: boolean; issues: string[] } {
+  const issues: string[] = [];
+  const entries = Object.entries(coords) as [RadarPoleId, GeoLatLng][];
+  if (entries.length !== 10) {
+    issues.push(`EXPECTED_10_POLES_GOT_${entries.length}`);
+  }
+  for (const [poleId, point] of entries) {
+    const insideMetro =
+      point.lat >= -24.0 && point.lat <= -23.3 && point.lng >= -47.0 && point.lng <= -46.2;
+    if (!insideMetro) {
+      issues.push(`OUT_OF_SP_METRO:${poleId}`);
+    }
+    const latDecimals = (String(point.lat).split('.')[1] ?? '').length;
+    const lngDecimals = (String(point.lng).split('.')[1] ?? '').length;
+    if (latDecimals > 4 || lngDecimals > 4) {
+      issues.push(`PRECISION_TOO_FINE_A8:${poleId}`);
+    }
+  }
+  // Ensure distinct separation between adjacent urban centers (e.g. São Caetano vs Zona Sul / Santo André)
+  for (let i = 0; i < entries.length; i += 1) {
+    for (let j = i + 1; j < entries.length; j += 1) {
+      const [idA, a] = entries[i];
+      const [idB, b] = entries[j];
+      const dLat = a.lat - b.lat;
+      const dLng = a.lng - b.lng;
+      const distDeg = Math.hypot(dLat, dLng);
+      if (distDeg < 0.025) {
+        issues.push(`PINS_TOO_CLOSE:${idA}:${idB}`);
+      }
+    }
+  }
+  return { ok: issues.length === 0, issues };
+}
+
 export interface RadarFilterOptions {
   modalidade?: DirectoryModalityFilter;
   apenasUrgenteHoje?: boolean;

@@ -40,6 +40,7 @@ import {
   getProfileStrengthNextStep,
   getWeeklyShiftFlags,
   isSpecialtyAllowedForCategory,
+  LGPD_HEALTH_DATA_NOTICE,
   maskDocumentLGPD,
   ONBOARDING_SHIFT_PRESETS,
   onlyDigits,
@@ -193,6 +194,7 @@ export function ProfileOnboardingView({
       : ['sp-zs-brooklin']
   );
   const [aceiteNaoClt, setAceiteNaoClt] = useState(false);
+  const [aceiteDadosSaude, setAceiteDadosSaude] = useState(false);
 
   const [categoria, setCategoria] = useState<ProfessionalCategory>(
     initialSafeDraft?.categoria ?? 'tecnico'
@@ -348,6 +350,10 @@ export function ProfileOnboardingView({
       setFormError('Confirme o aceite dos Termos LGPD e modelo de diretório independente.');
       return;
     }
+    if (!aceiteDadosSaude) {
+      setFormError('Confirme o consentimento específico para proteção e minimização de dados de saúde.');
+      return;
+    }
     const trialCheck = validateTrialAndDocumentUniqueness({
       cpf,
       whatsapp: cleanWpp,
@@ -379,6 +385,10 @@ export function ProfileOnboardingView({
     }
     if (!aceiteNaoClt) {
       setFormError('Confirme o aceite LGPD e os termos de assinatura institucional.');
+      return;
+    }
+    if (!aceiteDadosSaude) {
+      setFormError('Confirme o consentimento específico para proteção e minimização de dados de saúde.');
       return;
     }
     setPjValidatedDoc(maskDocumentLGPD(cnpj));
@@ -802,6 +812,28 @@ export function ProfileOnboardingView({
                 </span>
               </label>
 
+              <div className="rounded-2xl border border-black/[0.06] bg-[#f7f7f9] p-3.5 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#0d0d12]">
+                  <ShieldCheck className="w-4 h-4 text-[#820ad1] shrink-0" />
+                  <span>{LGPD_HEALTH_DATA_NOTICE.title}</span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-[#4f4f58]">
+                  {LGPD_HEALTH_DATA_NOTICE.summary}
+                </p>
+                <label className="flex items-start gap-2.5 pt-0.5 text-[11px] text-[#27272e] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={aceiteDadosSaude}
+                    onChange={(e) => setAceiteDadosSaude(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-[#820ad1] shrink-0"
+                  />
+                  <span>{LGPD_HEALTH_DATA_NOTICE.consentLabel}</span>
+                </label>
+                <p className="text-[11px] text-[#5e5e66]">
+                  <strong>{LGPD_HEALTH_DATA_NOTICE.dpoLabel}:</strong> {LGPD_HEALTH_DATA_NOTICE.dpoChannel}
+                </p>
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <button
                   type="button"
@@ -809,6 +841,7 @@ export function ProfileOnboardingView({
                     setRazaoSocial('Residencial Sênior Jardim Sul');
                     setCnpj('11222333000181');
                     setAceiteNaoClt(true);
+                    setAceiteDadosSaude(true);
                     setFormError(null);
                   }}
                   className="min-h-[44px] text-xs font-semibold text-[#820ad1] hover:underline cursor-pointer"
@@ -1026,6 +1059,28 @@ export function ProfileOnboardingView({
                     </span>
                   </label>
 
+                  <div className="rounded-2xl border border-black/[0.06] bg-[#f7f7f9] p-3.5 space-y-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#0d0d12]">
+                      <ShieldCheck className="w-4 h-4 text-[#820ad1] shrink-0" />
+                      <span>{LGPD_HEALTH_DATA_NOTICE.title}</span>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-[#4f4f58]">
+                      {LGPD_HEALTH_DATA_NOTICE.summary}
+                    </p>
+                    <label className="flex items-start gap-2.5 pt-0.5 text-[11px] text-[#27272e] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={aceiteDadosSaude}
+                        onChange={(e) => setAceiteDadosSaude(e.target.checked)}
+                        className="mt-0.5 w-4 h-4 accent-[#820ad1] shrink-0"
+                      />
+                      <span>{LGPD_HEALTH_DATA_NOTICE.consentLabel}</span>
+                    </label>
+                    <p className="text-[11px] text-[#5e5e66]">
+                      <strong>{LGPD_HEALTH_DATA_NOTICE.dpoLabel}:</strong> {LGPD_HEALTH_DATA_NOTICE.dpoChannel}
+                    </p>
+                  </div>
+
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
                     <button
                       type="button"
@@ -1034,6 +1089,7 @@ export function ProfileOnboardingView({
                         setCpf('52998224725');
                         setWhatsapp('+55 (11) 99123-4567');
                         setAceiteNaoClt(true);
+                        setAceiteDadosSaude(true);
                         setFormError(null);
                       }}
                       className="min-h-[44px] text-xs font-semibold text-[#820ad1] hover:underline cursor-pointer"

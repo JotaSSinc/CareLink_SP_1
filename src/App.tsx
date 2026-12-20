@@ -18,6 +18,7 @@ import { InAppAlertsBell } from './components/InAppAlertsBell';
 import { NetworkResilienceBar } from './components/NetworkResilienceBar';
 import { ProfileDrawer } from './components/ProfileDrawer';
 import { PublicSlugProfileView } from './components/PublicSlugProfileView';
+import { SupportHelpSheet } from './components/SupportHelpSheet';
 import { WelcomeGateView } from './components/WelcomeGateView';
 import {
   loadEntryMode,
@@ -342,6 +343,7 @@ export default function App() {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('video') === '1';
   });
+  const [supportSheetOpen, setSupportSheetOpen] = useState<boolean>(false);
 
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
@@ -3215,8 +3217,15 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => setSupportSheetOpen(true)}
+              className="min-h-[44px] px-1 inline-flex items-center font-medium text-[#0d0d12] hover:text-[#820ad1] hover:underline cursor-pointer"
+            >
+              Ajuda
+            </button>
+            <button
+              type="button"
               onClick={openDocsPortal}
-              className="font-medium text-[#0d0d12] hover:text-[#820ad1] hover:underline cursor-pointer"
+              className="min-h-[44px] px-1 inline-flex items-center font-medium text-[#0d0d12] hover:text-[#820ad1] hover:underline cursor-pointer"
             >
               Documentação
             </button>
@@ -3227,6 +3236,16 @@ export default function App() {
             >
               Ambiente Técnico · QA &amp; Simulação
             </button>
+          </div>
+        </div>
+        <div className="border-t border-black/[0.04] bg-[#fafafa]/80">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row items-center justify-between gap-1 text-[11px] text-[#5e5e66]">
+            <span>
+              Privacidade de dados de saúde: não solicitamos prontuários ou diagnósticos nominais no catálogo nem no chat.
+            </span>
+            <span className="shrink-0">
+              Encarregado de Dados (DPO): canal institucional · <strong className="font-medium text-[#27272e]">[EMAIL_REDACTADO]</strong>
+            </span>
           </div>
         </div>
       </footer>
@@ -3303,6 +3322,29 @@ export default function App() {
         onTrackShare={handleTrackReferralShare}
         onPrimaryCta={() => handleNavClick('perfil')}
         onSecondaryCta={() => handleNavClick('explorar')}
+      />
+
+      <SupportHelpSheet
+        open={supportSheetOpen}
+        onClose={() => setSupportSheetOpen(false)}
+        actorRole={actor.role}
+        actorNome={actor.nome}
+        regiaoLabel={(() => {
+          if (!actor.linkedProfessionalId) return 'São Paulo e Grande ABC';
+          const linked = professionals.find((p) => p.id === actor.linkedProfessionalId);
+          return (
+            AREAS_CATALOG.find((a) => a.id === linked?.areaPrincipalId)?.nome ||
+            'São Paulo e Grande ABC'
+          );
+        })()}
+        contextoTela={
+          activeTab === 'conversas'
+            ? 'Conversas'
+            : activeTab === 'perfil'
+            ? 'Perfil e plano'
+            : 'Explorar profissionais'
+        }
+        isAuthenticated={Boolean(actor.sessaoAutenticada)}
       />
 
       {toast && (

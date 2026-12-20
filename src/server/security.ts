@@ -574,7 +574,7 @@ export function buildNonceCspHeader(
     `script-src 'self' 'nonce-${safeNonce}' 'strict-dynamic' https://challenges.cloudflare.com`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    "img-src 'self' data: https:",
+    "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org https://*.supabase.co",
     "connect-src 'self' https://*.supabase.co https://challenges.cloudflare.com",
     `frame-src ${frameSrc}`,
     "object-src 'none'",

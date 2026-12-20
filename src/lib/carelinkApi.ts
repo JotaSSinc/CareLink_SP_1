@@ -63,7 +63,11 @@ export type CareLinkApiRoute =
   | '/api/checkout/criar'
   | '/api/assinatura/ciclo'
   | '/api/lgpd/privacidade'
-  | '/api/indicacao/registrar';
+  | '/api/indicacao/registrar'
+  | '/api/indicacao/credito-verificado'
+  | '/api/avaliacao/bilateral'
+  | '/api/plantao/diario'
+  | '/api/suporte/ticket';
 
 export interface CareLinkApiRequestSpec {
   route: CareLinkApiRoute;
@@ -1637,6 +1641,147 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
       return requestJson({
         route: '/api/admin/contingencia',
         method: 'GET',
+      });
+    },
+
+    async createSupportTicket(params: {
+      categoria: string;
+      regiaoLabel: string;
+      contextoTela: string;
+      resumo: string;
+      actorNome?: string;
+      actorRole?: string;
+    }): Promise<
+      CareLinkApiResult<{
+        protocolo?: string;
+        whatsappSupportUrl?: string;
+      }>
+    > {
+      const cleanSummary = params.resumo.trim().slice(0, 600);
+      if (cleanSummary.length < 8) {
+        return {
+          ok: false,
+          mode,
+          status: 422,
+          code: 'SUPPORT_SUMMARY_TOO_SHORT',
+          retryable: false,
+          userMessage: 'Descreva brevemente sua dúvida (ao menos 8 caracteres).',
+        };
+      }
+      if (mode === 'sandbox') {
+        const suffix = String(Date.now()).slice(-6);
+        const protocolo = `CL-SUP-${suffix}`;
+        const encoded = encodeURIComponent(
+          `Olá, CareLink SP! Protocolo ${protocolo} | Região: ${params.regiaoLabel} | Assunto: ${params.categoria} | Resumo: ${cleanSummary}`
+        );
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'SUPPORT_TICKET_CREATED',
+          data: {
+            protocolo,
+            whatsappSupportUrl: `https://wa.me/?text=${encoded}`,
+          },
+        };
+      }
+      return requestJson({
+        route: '/api/suporte/ticket',
+        method: 'POST',
+        body: {
+          categoria: params.categoria,
+          regiaoLabel: params.regiaoLabel,
+          contextoTela: params.contextoTela,
+          resumo: cleanSummary,
+        },
+      });
+    },
+
+    async submitBilateralReview(params: {
+      conversaId: string;
+      clareza: number;
+      pontualidade: number;
+      segurancaAmbiente: number;
+      tags?: string[];
+      comentario?: string;
+    }): Promise<CareLinkApiResult<{ ocultaDuploCego?: boolean }>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'BILATERAL_REVIEW_SANDBOX_SYNC',
+          data: { ocultaDuploCego: true },
+        };
+      }
+      return requestJson({
+        route: '/api/avaliacao/bilateral',
+        method: 'POST',
+        body: params,
+      });
+    },
+
+    async createShiftDiaryEntry(params: {
+      conversaId: string;
+      tipo: 'checkin' | 'resumo';
+      itemIds: string[];
+      observacaoCurta?: string;
+    }): Promise<CareLinkApiResult<{ resumoEstruturado?: string }>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'DIARY_SANDBOX_SYNC',
+          data: {},
+        };
+      }
+      return requestJson({
+        route: '/api/plantao/diario',
+        method: 'POST',
+        body: params,
+      });
+    },
+
+    async applyVerifiedReferralCredit(params: {
+      referrerId: string;
+      referredId: string;
+    }): Promise<CareLinkApiResult<{ creditDays?: number; idempotencyKey?: string }>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'REFERRAL_CREDIT_SANDBOX_SYNC',
+          data: { creditDays: 30 },
+        };
+      }
+      return requestJson({
+        route: '/api/indicacao/credito-verificado',
+        method: 'POST',
+        body: params,
+      });
+    },
+
+    async pauseSubscription30d(params: {
+      profileId: string;
+    }): Promise<CareLinkApiResult<{ pausaAteIso?: string; pausaDias?: number }>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'SUBSCRIPTION_PAUSED_30D_SANDBOX',
+          data: {
+            pausaAteIso: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+            pausaDias: 30,
+          },
+        };
+      }
+      return requestJson({
+        route: '/api/assinatura/ciclo',
+        method: 'POST',
+        body: { mode: 'pause_30d', profileId: params.profileId },
       });
     },
   };

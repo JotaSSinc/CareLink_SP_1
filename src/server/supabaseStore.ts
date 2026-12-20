@@ -110,6 +110,39 @@ export interface SupabaseRestStore {
     ttlSeconds?: number;
     nowSec?: number;
   }): Promise<SignedDownloadUrlResult | SupabaseStoreFailure>;
+  createSupportTicketScoped(params: {
+    userJwt: string;
+    categoria: string;
+    regiaoLabel: string;
+    contextoTela: string;
+    resumo: string;
+    protocolo: string;
+  }): Promise<{ ok: true; protocolo: string } | SupabaseStoreFailure>;
+  submitBilateralReviewScoped(params: {
+    userJwt: string;
+    conversaId: string;
+    proId: string;
+    contratanteId: string;
+    clareza: number;
+    pontualidade: number;
+    segurancaAmbiente: number;
+    tags: string[];
+    comentario: string;
+    janelaExpiraEmIso: string;
+  }): Promise<{ ok: true } | SupabaseStoreFailure>;
+  createShiftDiaryEntryScoped(params: {
+    userJwt: string;
+    conversaId: string;
+    tipo: 'checkin' | 'resumo';
+    resumoEstruturado: string;
+    itensVerificados: string[];
+  }): Promise<{ ok: true } | SupabaseStoreFailure>;
+  recordReferralCreditServerSide(params: {
+    referrerId: string;
+    referredId: string;
+    idempotencyKey: string;
+    creditDays: 30;
+  }): Promise<{ ok: true } | SupabaseStoreFailure>;
 }
 
 const SAFE_SQL_IDENT_RE = /^[a-z][a-z0-9_]{1,62}$/;
@@ -434,6 +467,132 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
         ttlSeconds: validated.remainingSec,
         expiresAtSec,
       };
+    },
+
+    async createSupportTicketScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const cleanSummary = params.resumo.trim().slice(0, 600);
+      if (cleanSummary.length < 8) {
+        return { ok: false, httpStatus: 422, code: 'SUPPORT_SUMMARY_TOO_SHORT' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/suporte_tickets`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          protocolo: params.protocolo,
+          categoria: params.categoria,
+          regiao_label: params.regiaoLabel.trim().slice(0, 60),
+          contexto_tela: params.contextoTela.trim().slice(0, 60),
+          resumo: cleanSummary,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'SUPPORT_TICKET_PERSIST_FAILED' };
+      }
+      return { ok: true, protocolo: params.protocolo };
+    },
+
+    async submitBilateralReviewScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/avaliacoes_bilaterais`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          conversa_id: params.conversaId,
+          pro_id: params.proId,
+          contratante_id: params.contratanteId,
+          clareza: params.clareza,
+          pontualidade: params.pontualidade,
+          seguranca_ambiente: params.segurancaAmbiente,
+          tags: params.tags,
+          comentario: params.comentario.slice(0, 320),
+          janela_expira_em: params.janelaExpiraEmIso,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'BILATERAL_REVIEW_PERSIST_FAILED' };
+      }
+      return { ok: true };
+    },
+
+    async createShiftDiaryEntryScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/diario_plantao`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          conversa_id: params.conversaId,
+          tipo: params.tipo,
+          resumo_estruturado: params.resumoEstruturado.slice(0, 320),
+          itens_verificados: params.itensVerificados,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'SHIFT_DIARY_PERSIST_FAILED' };
+      }
+      return { ok: true };
+    },
+
+    async recordReferralCreditServerSide(params) {
+      if (!serviceRoleKey) {
+        return { ok: false, httpStatus: 503, code: 'SERVICE_ROLE_KEY_REQUIRED' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/creditos_indicacao`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          referrer_id: params.referrerId,
+          referred_id: params.referredId,
+          idempotency_key: params.idempotencyKey,
+          credit_days: params.creditDays,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'REFERRAL_CREDIT_PERSIST_FAILED' };
+      }
+      return { ok: true };
     },
   };
 }

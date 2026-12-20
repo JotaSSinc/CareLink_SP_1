@@ -12,6 +12,7 @@ import type {
 } from '../types/carelink';
 import {
   buildAuditTelemetryEnvelope,
+  generateCspNonce,
   isAllowedCorsOrigin,
   validateSignedDownloadUrl,
   verifyContentLengthAndJson,
@@ -31,7 +32,9 @@ import {
   handleEvidenceRetentionPurgeRequest,
   handleEvidenceSignedDownloadRequest,
   handleEvidenceUploadIntent,
+  handleBilateralReviewRequest,
   handleHealthzRequest,
+  handleHomeVitrineSsrRequest,
   handleLgpdPrivacyRequest,
   handleModerationReportRequest,
   handleModerationWithdrawalRequest,
@@ -39,13 +42,18 @@ import {
   handleOnboardingCredentialRequest,
   handlePjBatchInviteRequest,
   handleProfileSafeUpdateRequest,
+  handleProgrammaticCategoryAreaSsrRequest,
   handlePublicProfileSsrRequest,
   handleReferralRegisterRequest,
   handleReviewReplyOrContestRequest,
   handleScheduledOutboxTick,
+  handleShiftDiaryCreateRequest,
   handleSubmitReviewRequest,
   handleSubscriptionLifecycleRequest,
+  handleSubscriptionPause30dRequest,
+  handleSupportTicketCreateRequest,
   handleSuspensionAppealRequest,
+  handleVerifiedReferralCreditRequest,
   handleVitrineSearchRequest,
   handleWebhookDispatchRouter,
   type OFFICIAL_PLAN_PRICES_CENTAVOS,
@@ -251,6 +259,10 @@ const ROUTE_ALLOWED_METHODS: Record<string, readonly string[]> = {
   '/api/admin/evidencias/expurgar': ['POST'],
   '/api/admin/contingencia': ['GET'],
   '/api/cron/outbox': ['POST'],
+  '/api/suporte/ticket': ['POST'],
+  '/api/avaliacao/bilateral': ['POST'],
+  '/api/plantao/diario': ['POST'],
+  '/api/indicacao/credito-verificado': ['POST'],
 };
 
 /**
@@ -285,6 +297,27 @@ export async function dispatchWorkerHttpRequest(
         status: 405,
         body: { code: 'METHOD_NOT_ALLOWED', allow: ['GET'] },
         headers: { Allow: 'GET, OPTIONS' },
+        allowOrigin,
+      });
+    }
+    if (payload.mode === 'pause_30d') {
+      const profileId = typeof payload.profileId === 'string' ? payload.profileId : '';
+      const profile = ctx.data.profiles.find((p) => p.id === profileId) ?? null;
+      const res = handleSubscriptionPause30dRequest({
+        authenticatedUserId: ctx.auth.authenticatedUserId,
+        profile,
+        nowIso: ctx.runtime.nowIso,
+      });
+      emitTelemetry(ctx, request, '/api/assinatura/ciclo', res.httpStatus, res.code, startedAtMs);
+      return buildJsonResponse({
+        status: res.httpStatus,
+        body: {
+          code: res.code,
+          reason: res.reason,
+          pausaAteIso: res.pausaAteIso,
+          pausaDias: res.pausaDias,
+        },
+        headers: res.headers,
         allowOrigin,
       });
     }
@@ -336,6 +369,65 @@ ${ssr.metaHtml}
         ...policy.headers,
         'Content-Type': 'text/html; charset=utf-8',
       },
+    });
+  }
+
+  // Hyperlocal Programmatic SEO SSR Routes:
+  // GET /cuidador-idosos/:bairro | /tecnico-enfermagem/:bairro | /enfermeiro/:bairro
+  const seoMatch = pathname.match(
+    /^\/(cuidador-idosos|tecnico-enfermagem|enfermeiro)\/([^/]+)$/
+  );
+  if (seoMatch) {
+    if (method !== 'GET') {
+      emitTelemetry(ctx, request, `/${seoMatch[1]}/:bairro`, 405, 'method_not_allowed', startedAtMs);
+      return buildJsonResponse({
+        status: 405,
+        body: { code: 'METHOD_NOT_ALLOWED', allow: ['GET'] },
+        headers: { Allow: 'GET, OPTIONS' },
+        allowOrigin,
+      });
+    }
+    const nonce = generateCspNonce();
+    const ssrSeo = handleProgrammaticCategoryAreaSsrRequest({
+      origin: url.origin,
+      categorySlug: seoMatch[1],
+      rawAreaSlug: decodeURIComponent(seoMatch[2]),
+      profiles: ctx.data.profiles,
+      areas: ctx.data.areas,
+      cspNonce: nonce,
+    });
+    emitTelemetry(ctx, request, `/${seoMatch[1]}/:bairro`, ssrSeo.httpStatus, ssrSeo.code, startedAtMs);
+    if (ssrSeo.httpStatus !== 200 || !ssrSeo.html) {
+      return buildJsonResponse({
+        status: ssrSeo.httpStatus,
+        body: { code: ssrSeo.code },
+        allowOrigin,
+      });
+    }
+    return new Response(ssrSeo.html, {
+      status: 200,
+      headers: ssrSeo.headers,
+    });
+  }
+
+  // Progressive Enhancement Home SSR: GET /?ssr=1 or Accept: text/html
+  if (
+    pathname === '/' &&
+    method === 'GET' &&
+    (url.searchParams.get('ssr') === '1' ||
+      (request.headers.get('Accept') ?? '').includes('text/html'))
+  ) {
+    const nonce = generateCspNonce();
+    const homeSsr = handleHomeVitrineSsrRequest({
+      origin: url.origin,
+      profiles: ctx.data.profiles,
+      areas: ctx.data.areas,
+      cspNonce: nonce,
+    });
+    emitTelemetry(ctx, request, '/', 200, homeSsr.code, startedAtMs);
+    return new Response(homeSsr.html, {
+      status: 200,
+      headers: homeSsr.headers,
     });
   }
 
@@ -1353,6 +1445,124 @@ ${ssr.metaHtml}
         code: res.code,
         updatedProfile: res.updatedProfile,
         outboxIntent: res.outboxIntent,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/suporte/ticket (WCAG 3.3.7 contextual help without redundant entry)
+  if (pathname === '/api/suporte/ticket') {
+    const res = handleSupportTicketCreateRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      categoria: typeof payload.categoria === 'string' ? payload.categoria : '',
+      regiaoLabel: typeof payload.regiaoLabel === 'string' ? payload.regiaoLabel : undefined,
+      contextoTela: typeof payload.contextoTela === 'string' ? payload.contextoTela : undefined,
+      resumo: typeof payload.resumo === 'string' ? payload.resumo : '',
+      nowIso: ctx.runtime.nowIso,
+    });
+    emitTelemetry(ctx, request, '/api/suporte/ticket', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: { code: res.code, reason: res.reason, ticket: res.ticket },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/avaliacao/bilateral (Fatia 36 — double-blind pro -> hirer)
+  if (pathname === '/api/avaliacao/bilateral') {
+    const conv =
+      typeof payload.conversaId === 'string'
+        ? ctx.data.conversations.find((c) => c.id === payload.conversaId) ?? null
+        : null;
+    const res = handleBilateralReviewRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      conversation: conv,
+      clareza: typeof payload.clareza === 'number' ? payload.clareza : 0,
+      pontualidade: typeof payload.pontualidade === 'number' ? payload.pontualidade : 0,
+      segurancaAmbiente:
+        typeof payload.segurancaAmbiente === 'number' ? payload.segurancaAmbiente : 0,
+      tags: Array.isArray(payload.tags)
+        ? payload.tags.filter((t): t is string => typeof t === 'string')
+        : undefined,
+      comentario: typeof payload.comentario === 'string' ? payload.comentario : undefined,
+      alreadySubmittedByActor: Boolean(payload.alreadySubmittedByActor),
+      hirerAlreadySubmitted: Boolean(payload.hirerAlreadySubmitted),
+      nowIso: ctx.runtime.nowIso,
+    });
+    emitTelemetry(ctx, request, '/api/avaliacao/bilateral', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: { code: res.code, reason: res.reason, review: res.review, visibility: res.visibility },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/plantao/diario (Fatia 36 — light operational shift diary)
+  if (pathname === '/api/plantao/diario') {
+    const conv =
+      typeof payload.conversaId === 'string'
+        ? ctx.data.conversations.find((c) => c.id === payload.conversaId) ?? null
+        : null;
+    const tipo = payload.tipo === 'resumo' ? 'resumo' : 'checkin';
+    const res = handleShiftDiaryCreateRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      conversation: conv,
+      tipo,
+      itemIds: Array.isArray(payload.itemIds)
+        ? payload.itemIds.filter((i): i is string => typeof i === 'string')
+        : [],
+      observacaoCurta:
+        typeof payload.observacaoCurta === 'string' ? payload.observacaoCurta : undefined,
+      nowIso: ctx.runtime.nowIso,
+    });
+    emitTelemetry(ctx, request, '/api/plantao/diario', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: { code: res.code, reason: res.reason, entry: res.entry },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/indicacao/credito-verificado (Fatia 36 — +30d viral referral credit)
+  if (pathname === '/api/indicacao/credito-verificado') {
+    const referrerProfile =
+      typeof payload.referrerId === 'string'
+        ? ctx.data.profiles.find((p) => p.id === payload.referrerId) ?? null
+        : null;
+    const referredProfile =
+      typeof payload.referredId === 'string'
+        ? ctx.data.profiles.find((p) => p.id === payload.referredId) ?? null
+        : null;
+    const res = handleVerifiedReferralCreditRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      referrerProfile,
+      referredProfile,
+      alreadyCreditedKeys: ctx.data.alreadyProcessedReferralKeys ?? new Set<string>(),
+      historicalIdentityHashes: ctx.data.blockedHashes,
+    });
+    emitTelemetry(
+      ctx,
+      request,
+      '/api/indicacao/credito-verificado',
+      res.httpStatus,
+      res.code,
+      startedAtMs
+    );
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        code: res.code,
+        reason: res.reason,
+        creditDays: res.creditDays,
+        idempotencyKey: res.idempotencyKey,
+        message: res.message,
       },
       headers: res.headers,
       allowOrigin,

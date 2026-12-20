@@ -72,6 +72,7 @@ import {
   handleEvidenceSignedDownloadRequest,
   handleEvidenceUploadIntent,
   handleHealthzRequest,
+  handleHomeVitrineSsrRequest,
   handleLgpdPrivacyRequest,
   handleModerationReportRequest,
   handleModerationWithdrawalRequest,
@@ -79,12 +80,14 @@ import {
   handleOnboardingCredentialRequest,
   handlePjBatchInviteRequest,
   handleProfileSafeUpdateRequest,
+  handleProgrammaticCategoryAreaSsrRequest,
   handlePublicProfileSsrRequest,
   handleReferralRegisterRequest,
   handleReviewReplyOrContestRequest,
   handleScheduledOutboxTick,
   handleSubmitReviewRequest,
   handleSubscriptionLifecycleRequest,
+  handleSupportTicketCreateRequest,
   handleSuspensionAppealRequest,
   handleVitrineSearchRequest,
   handleWebhookDispatchRouter,
@@ -5548,6 +5551,243 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
           makeCtx(ownerId)
         );
         assert.equal(validPngRes.status, 200);
+      },
+    },
+    {
+      name: 'R-135a: CSP img-src explicitly allows CARTO Positron & OpenStreetMap tiles without wildcards',
+      fn: () => {
+        const nonce = generateCspNonce();
+        const csp = buildNonceCspHeader(nonce, { allowChallengeFrame: false });
+        const imgDirective = csp
+          .split(';')
+          .map((part) => part.trim())
+          .find((part) => part.startsWith('img-src '));
+        assert.ok(imgDirective, 'img-src directive must exist');
+        assert.equal(imgDirective.includes('https://*.basemaps.cartocdn.com'), true);
+        assert.equal(imgDirective.includes('https://*.tile.openstreetmap.org'), true);
+        assert.equal(imgDirective.includes('https://*.supabase.co'), true);
+        assert.equal(/\shttps:\s|\shttps:$/.test(imgDirective), false);
+        assert.equal(/\s\*\s|\s\*$/.test(imgDirective), false);
+        assert.equal(csp.includes("default-src 'self'"), true);
+        assert.equal(csp.includes("'strict-dynamic'"), true);
+      },
+    },
+    {
+      name: 'R-136a: Programmatic SEO SSR routes return 200 HTML with canonical, JSON-LD, form, CSP nonce & A8 isolation',
+      fn: async () => {
+        const makeCtx = (): WorkerRouterContext => ({
+          env: { cursorSecret: 'seo-ssr-secret-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+          },
+          auth: {
+            authenticatedUserId: null,
+            isAdmin: false,
+            actor: {
+              id: 'anon',
+              role: 'family_pf',
+              nome: 'Visitante',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: false,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        });
+
+        for (const path of [
+          '/cuidador-idosos/moema',
+          '/tecnico-enfermagem/moema',
+          '/enfermeiro/moema',
+        ]) {
+          const res = await dispatchWorkerHttpRequest(
+            new Request(`https://app.carelinksp.com.br${path}`),
+            makeCtx()
+          );
+          assert.equal(res.status, 200, `${path} must return 200`);
+          const html = await res.text();
+          assert.equal(html.includes('<link rel="canonical"'), true);
+          assert.equal(html.includes('application/ld+json'), true);
+          assert.equal(html.includes('<form'), true);
+          assert.equal(html.includes('nonce='), true);
+          assert.equal(html.includes('corenNumero'), false);
+          assert.equal(html.includes('cpfHash'), false);
+          const csp = res.headers.get('Content-Security-Policy') || '';
+          assert.equal(csp.includes("'nonce-"), true);
+        }
+
+        const postRejected = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/enfermeiro/moema', { method: 'POST' }),
+          makeCtx()
+        );
+        assert.equal(postRejected.status, 405);
+
+        const missingArea = handleProgrammaticCategoryAreaSsrRequest({
+          origin: 'https://app.carelinksp.com.br',
+          categorySlug: 'enfermeiro',
+          rawAreaSlug: 'bairro-inexistente-xyz',
+          profiles: SEED_PROFESSIONALS,
+          areas: AREAS_CATALOG,
+          cspNonce: generateCspNonce(),
+        });
+        assert.equal(missingArea.httpStatus, 404);
+      },
+    },
+    {
+      name: 'R-136b: GET / SSR shell renders semantic HTML without JS (?ssr=1 and Accept: text/html)',
+      fn: async () => {
+        const direct = handleHomeVitrineSsrRequest({
+          origin: 'https://app.carelinksp.com.br',
+          profiles: SEED_PROFESSIONALS,
+          areas: AREAS_CATALOG,
+          cspNonce: generateCspNonce(),
+        });
+        assert.equal(direct.httpStatus, 200);
+        assert.equal(direct.html.includes('<h1>CareLink SP'), true);
+        assert.equal(direct.html.includes('<form method="get" action="/"'), true);
+        assert.equal(direct.html.includes('application/ld+json'), true);
+        assert.equal(direct.publicCards.every((c) => !('corenNumero' in c)), true);
+
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'home-ssr-secret-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+          },
+          auth: {
+            authenticatedUserId: null,
+            isAdmin: false,
+            actor: {
+              id: 'anon',
+              role: 'family_pf',
+              nome: 'Visitante',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: false,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+        const resQ = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/?ssr=1'),
+          ctx
+        );
+        assert.equal(resQ.status, 200);
+        assert.equal((resQ.headers.get('Content-Type') || '').includes('text/html'), true);
+      },
+    },
+    {
+      name: 'R-136c: POST /api/suporte/ticket enforces 401 unauth, 422 invalid/PII & 200 safe WhatsApp handoff',
+      fn: async () => {
+        const baseActor = {
+          id: 'usr-sup-1',
+          role: 'family_pf' as const,
+          nome: 'Ana M.',
+          pjAssinaturaAtiva: false,
+          linkedProfessionalId: '',
+          sessaoAutenticada: true,
+        };
+        const unauth = handleSupportTicketCreateRequest({
+          authenticatedUserId: null,
+          actor: { ...baseActor, sessaoAutenticada: false },
+          categoria: 'duvida_geral',
+          resumo: 'Dúvida sobre verificação de documento.',
+        });
+        assert.equal(unauth.httpStatus, 401);
+
+        const badCat = handleSupportTicketCreateRequest({
+          authenticatedUserId: 'usr-sup-1',
+          actor: baseActor,
+          categoria: 'invalida',
+          resumo: 'Dúvida sobre verificação de documento.',
+        });
+        assert.equal(badCat.httpStatus, 422);
+
+        const shortResumo = handleSupportTicketCreateRequest({
+          authenticatedUserId: 'usr-sup-1',
+          actor: baseActor,
+          categoria: 'duvida_geral',
+          resumo: 'curto',
+        });
+        assert.equal(shortResumo.httpStatus, 422);
+
+        const piiBlocked = handleSupportTicketCreateRequest({
+          authenticatedUserId: 'usr-sup-1',
+          actor: baseActor,
+          categoria: 'duvida_geral',
+          resumo: 'Me chama no 11999998888 por favor',
+        });
+        assert.equal(piiBlocked.httpStatus, 422);
+        assert.equal(piiBlocked.code, 'SUPPORT_PII_BLOCKED');
+
+        const ok = handleSupportTicketCreateRequest({
+          authenticatedUserId: 'usr-sup-1',
+          actor: baseActor,
+          categoria: 'cadastro_verificacao',
+          regiaoLabel: 'Moema',
+          contextoTela: 'Perfil e plano',
+          resumo: 'Quero entender o prazo de conferência do documento.',
+          nowIso: '2026-12-20T12:34:56.000Z',
+        });
+        assert.equal(ok.httpStatus, 200);
+        assert.equal(ok.ticket?.protocolo.startsWith('CL-SUP-'), true);
+        assert.equal(ok.ticket?.whatsappSupportUrl.startsWith('https://wa.me/?text='), true);
+      },
+    },
+    {
+      name: 'R-136d: supabaseStore.createSupportTicketScoped forwards user JWT + anonKey (no service_role)',
+      fn: async () => {
+        let capturedHeaders: Record<string, string> = {};
+        let capturedUrl = '';
+        const store = createSupabaseRestStore({
+          supabaseUrl: 'https://demo.supabase.co',
+          anonKey: 'anon-key-safe',
+          serviceRoleKey: 'service-role-must-not-be-used',
+          fetchImpl: async (input, init) => {
+            capturedUrl = String(input);
+            const h = (init?.headers ?? {}) as Record<string, string>;
+            capturedHeaders = { ...h };
+            return new Response('', { status: 201 });
+          },
+        });
+        const res = await store.createSupportTicketScoped({
+          userJwt: 'user-jwt-123',
+          protocolo: 'CL-SUP-345600',
+          categoria: 'duvida_geral',
+          regiaoLabel: 'Moema',
+          contextoTela: 'Explorar',
+          resumo: 'Dúvida sobre filtros de turno na região.',
+        });
+        assert.equal(res.ok, true);
+        assert.equal(capturedUrl, 'https://demo.supabase.co/rest/v1/suporte_tickets');
+        assert.equal(capturedHeaders.apikey, 'anon-key-safe');
+        assert.equal(capturedHeaders.Authorization, 'Bearer user-jwt-123');
+        assert.equal(capturedHeaders['Content-Profile'], 'app');
       },
     },
   ];

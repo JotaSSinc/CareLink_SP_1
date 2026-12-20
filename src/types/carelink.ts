@@ -335,3 +335,59 @@ export interface ExplainerVideoScene {
   destaqueVisual: string;
   badge: string;
 }
+
+export type SupportTicketCategory =
+  | 'cadastro_verificacao'
+  | 'assinatura_cobranca'
+  | 'conversa_plantao'
+  | 'privacidade_lgpd'
+  | 'duvida_geral';
+
+export interface SupportTicket {
+  id: string;
+  protocolo: string;
+  actorRole: UserRole;
+  actorNome: string;
+  regiaoLabel: string;
+  contextoTela: string;
+  categoria: SupportTicketCategory;
+  resumo: string;
+  status: 'aberto' | 'em_analise' | 'resolvido';
+  criadoEmIso: string;
+  whatsappSupportUrl: string;
+}
+
+export interface BilateralReview {
+  id: string;
+  conversaId: string;
+  proId: string;
+  contratanteId: string;
+  autorRole: 'professional' | 'company_pj' | 'family_pf';
+  nota: number;
+  clareza: number;
+  pontualidade: number;
+  segurancaAmbiente: number;
+  tags: string[];
+  comentario: string;
+  criadoEmIso: string;
+  janelaExpiraEmIso: string;
+  ocultaDuploCego: boolean;
+}
+
+export interface ShiftDiaryEntry {
+  id: string;
+  conversaId: string;
+  autorId: string;
+  autorRole: 'professional' | 'company_pj' | 'family_pf';
+  tipo: 'checkin' | 'resumo';
+  horarioIso: string;
+  resumoEstruturado: string;
+  itensVerificados: string[];
+}
+
+export interface SubscriptionPauseState {
+  pausada: boolean;
+  pausaAteIso: string | null;
+  pausaDias: number;
+}
+

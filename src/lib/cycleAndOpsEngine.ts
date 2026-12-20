@@ -338,6 +338,57 @@ export function buildInAppAlertsFeed(params: {
     });
   }
 
+  // 0b. Fatia 36: Trial 60d alert cadence (Dia 3 / 14 / 45 / 55) for professionals
+  if (
+    params.actor.role === 'professional' &&
+    params.managedProfile &&
+    !params.managedProfile.anonimizadoLgpd &&
+    params.managedProfile.assinaturaStatus === 'trial'
+  ) {
+    const daysLeft = Math.max(0, Math.min(60, Math.round(params.managedProfile.diasRestantesTrial)));
+    const elapsed = Math.max(0, 60 - daysLeft);
+    const milestone =
+      elapsed >= 55
+        ? {
+            day: 55,
+            title: 'Faltam 5 dias para o fim do período grátis',
+            body: 'Após os 60 dias, a assinatura é R$ 25/mês fixos (R$ 0 comissão). Você pode pausar por 30 dias ou cancelar em 1 clique.',
+            tag: 'Dia 55',
+          }
+        : elapsed >= 45
+        ? {
+            day: 45,
+            title: 'Você está no dia 45 do seu período grátis',
+            body: 'Restam 15 dias sem custo. Mantenha sua agenda atualizada para receber novas propostas direto no app.',
+            tag: 'Dia 45',
+          }
+        : elapsed >= 14
+        ? {
+            day: 14,
+            title: '2 semanas no CareLink SP',
+            body: 'Perfis com documento conferido e agenda da semana preenchida recebem mais convites de plantão.',
+            tag: 'Dia 14',
+          }
+        : elapsed >= 3
+        ? {
+            day: 3,
+            title: 'Complete seu perfil para aparecer melhor',
+            body: 'Confira seus bairros de atendimento e turnos favoritos para começar a receber chamadas próximas.',
+            tag: 'Dia 3',
+          }
+        : null;
+    if (milestone) {
+      items.push({
+        id: `trial-cadence-${params.managedProfile.id}-${milestone.day}`,
+        kind: 'carencia_assinatura',
+        title: milestone.title,
+        body: milestone.body,
+        createdAtLabel: milestone.tag,
+        targetTab: 'perfil',
+      });
+    }
+  }
+
   // 1. Document status alert for the signed-in professional
   if (params.actor.role === 'professional' && params.managedProfile && !params.managedProfile.anonimizadoLgpd) {
     const mp = params.managedProfile;
@@ -1481,4 +1532,130 @@ export function clearSafeOnboardingDraft(storage?: StorageLike | null): void {
   } catch {
     // ignore
   }
+}
+
+export interface PjBatchFunnelMetrics {
+  notified: number;
+  viewed: number;
+  responded: number;
+  accepted: number;
+  pctViewed: number;
+  pctResponded: number;
+  pctAccepted: number;
+}
+
+/**
+ * Transparent progress funnel for PJ batch shift invitations.
+ * Guarantees monotonic invariants (accepted <= responded <= viewed <= notified) and zero NaN.
+ */
+export function computePjBatchFunnelMetrics(
+  conversations: Conversation[]
+): PjBatchFunnelMetrics {
+  let notified = 0;
+  let viewed = 0;
+  let responded = 0;
+  let accepted = 0;
+
+  for (const conv of conversations) {
+    if (conv.contratanteTipo !== 'company_pj') continue;
+    const latestProposal = [...conv.mensagens]
+      .reverse()
+      .find((m) => Boolean(m.propostaPlantao));
+    if (!latestProposal?.propostaPlantao) continue;
+
+    notified += 1;
+    const status = latestProposal.propostaStatus ?? 'pendente';
+    const hasProReply = conv.mensagens.some((m) => m.remetente === 'profissional');
+    const isResponded =
+      status === 'aceita' || status === 'contraproposta' || status === 'recusada';
+    const isViewed = isResponded || hasProReply || conv.mensagens.length > 1;
+
+    if (isViewed) viewed += 1;
+    if (isResponded) responded += 1;
+    if (status === 'aceita') accepted += 1;
+  }
+
+  const safePct = (num: number, den: number) =>
+    den > 0 ? Math.min(100, Math.max(0, Math.round((num / den) * 100))) : 0;
+
+  return {
+    notified,
+    viewed,
+    responded,
+    accepted,
+    pctViewed: safePct(viewed, notified),
+    pctResponded: safePct(responded, notified),
+    pctAccepted: safePct(accepted, notified),
+  };
+}
+
+export type RebookingDraftResult =
+  | {
+      ok: true;
+      areaId: string;
+      janela: StructuredShiftProposal['janela'];
+      valorReferenciaBrl: number;
+      exigeCoren: boolean;
+      messageText: string;
+      consumesDailyQuota: boolean;
+    }
+  | {
+      ok: false;
+      code: 'RN09_COREN_REQUIRED' | 'PF_DAILY_LIMIT_REACHED' | 'NO_BASE_PROPOSAL';
+      reason: string;
+    };
+
+const REBOOK_COREN_HINT_RE =
+  /uti|medica[çc][aã]o|curativo|sonda|traqueostomia|cirurgia\s*pl[aá]stica|transplante|dreno|coren/i;
+
+/**
+ * 1-tap rebooking helper ("Agendar novamente") repeating a confirmed/accepted shift.
+ * Preserves RN-09 clinical safety and PF 5/24h quota whenever opening a new chat.
+ */
+export function buildRebookingProposalDraft(params: {
+  baseProposal: StructuredShiftProposal | null;
+  professionalCategory: ProfessionalCategory;
+  actorRole: CurrentActor['role'];
+  pfChatsUsed24h: number;
+  isNewConversation: boolean;
+  exigeCoren?: boolean;
+}): RebookingDraftResult {
+  const { baseProposal, professionalCategory, actorRole, pfChatsUsed24h, isNewConversation } = params;
+  if (!baseProposal) {
+    return {
+      ok: false,
+      code: 'NO_BASE_PROPOSAL',
+      reason: 'Envie uma proposta inicial antes de repetir este agendamento.',
+    };
+  }
+  const safeUsed = Number.isFinite(pfChatsUsed24h) ? Math.max(0, Math.floor(pfChatsUsed24h)) : 0;
+  if (actorRole === 'family_pf' && isNewConversation && safeUsed >= 5) {
+    return {
+      ok: false,
+      code: 'PF_DAILY_LIMIT_REACHED',
+      reason: 'Você já iniciou 5 novas conversas nas últimas 24h. Continue nas conversas já abertas ou aguarde liberar amanhã.',
+    };
+  }
+  const exigeCoren =
+    Boolean(params.exigeCoren) ||
+    REBOOK_COREN_HINT_RE.test(`${baseProposal.perfilAla ?? ''} ${baseProposal.observacoes ?? ''}`);
+  if (exigeCoren && professionalCategory === 'cuidador') {
+    return {
+      ok: false,
+      code: 'RN09_COREN_REQUIRED',
+      reason: 'Para segurança clínica, esta vaga exige profissional com Coren-SP ativo.',
+    };
+  }
+  const valor = Number.isFinite(baseProposal.valorReferenciaBrl)
+    ? Math.max(50, Math.round(baseProposal.valorReferenciaBrl))
+    : 300;
+  return {
+    ok: true,
+    areaId: baseProposal.areaId,
+    janela: baseProposal.janela,
+    valorReferenciaBrl: valor,
+    exigeCoren,
+    consumesDailyQuota: actorRole === 'family_pf' && isNewConversation,
+    messageText: `Agendar novamente: ${baseProposal.janelaLabel} em ${baseProposal.areaNome} · Referência R$ ${valor} (acerto direto, R$ 0 comissão).`,
+  };
 }

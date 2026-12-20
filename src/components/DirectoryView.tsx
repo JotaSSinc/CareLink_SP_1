@@ -344,7 +344,7 @@ export function DirectoryView({
   const [compareLimitNotice, setCompareLimitNotice] = useState(false);
   const [showQuickShiftSheet, setShowQuickShiftSheet] = useState(false);
   const [unifiedRequestTab, setUnifiedRequestTab] = useState<'match' | 'rapido'>('match');
-  const [showRadarMatrix, setShowRadarMatrix] = useState(false);
+  const [showRadarMatrix, setShowRadarMatrix] = useState(true);
   const [showPjBatchAccordion, setShowPjBatchAccordion] = useState(false);
   const [quickAreaId, setQuickAreaId] = useState<string>(AREAS_CATALOG[0]?.id ?? 'moema');
   const [quickShift, setQuickShift] = useState<QuickShiftSlot>('diurno');
@@ -1500,6 +1500,8 @@ export function DirectoryView({
                     }
                   : undefined
               }
+              showPjSupplyPreview={Boolean(isCompanyPj && !actor?.pjAssinaturaAtiva)}
+              onOpenPjAccess={onOpenCheckoutPj}
             />
           </div>
         )}

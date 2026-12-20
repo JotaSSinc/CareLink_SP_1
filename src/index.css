@@ -44,6 +44,21 @@
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
   }
+
+  /* WCAG 2.2 AA: high-contrast visible focus indicator (>= 3:1 against light surfaces) */
+  :focus-visible {
+    outline: 2.5px solid #820ad1;
+    outline-offset: 2px;
+  }
+
+  /* WCAG 2.2 AA: safe reflow & target wrapping at 200% zoom (360px-430px) */
+  button, a, input, select, textarea {
+    max-width: 100%;
+  }
+
+  label {
+    color: #27272e;
+  }
 }
 
 .tabular-nums {
@@ -83,6 +98,29 @@
 
 .pb-safe {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.carelink-slim-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #d4d4dc transparent;
+}
+
+.carelink-slim-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.carelink-slim-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.carelink-slim-scroll::-webkit-scrollbar-thumb {
+  background-color: #d4d4dc;
+  border-radius: 9999px;
+}
+
+.carelink-slim-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: #a1a1aa;
 }
 
 @keyframes carelink-sheet-up {
@@ -299,6 +337,65 @@ input[type="range"].carelink-slider::-moz-range-thumb {
 
 .carelink-panel-enter {
   animation: carelink-card-stagger 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+
+.carelink-leaflet-wrap {
+  isolation: isolate;
+}
+
+.carelink-leaflet-wrap .leaflet-container {
+  font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+  background: #f4f4f7;
+  z-index: 1;
+}
+
+.carelink-leaflet-wrap .leaflet-pane {
+  z-index: 2;
+}
+
+.carelink-leaflet-wrap .leaflet-marker-pane {
+  z-index: 4;
+}
+
+.carelink-leaflet-wrap .leaflet-top,
+.carelink-leaflet-wrap .leaflet-bottom {
+  z-index: 6;
+}
+
+.carelink-leaflet-wrap .leaflet-control-zoom {
+  border: 1px solid rgba(13, 13, 18, 0.1) !important;
+  border-radius: 14px !important;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(13, 13, 18, 0.08) !important;
+}
+
+.carelink-leaflet-wrap .leaflet-control-zoom a {
+  width: 36px !important;
+  height: 36px !important;
+  line-height: 36px !important;
+  color: #0d0d12 !important;
+  font-weight: 700 !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+}
+
+.carelink-leaflet-wrap .leaflet-control-zoom a:hover {
+  background: #f6eefc !important;
+  color: #820ad1 !important;
+}
+
+.carelink-leaflet-wrap .leaflet-control-attribution {
+  font-size: 10px !important;
+  background: rgba(255, 255, 255, 0.88) !important;
+  backdrop-filter: blur(6px);
+  color: #4f4f58 !important;
+  border-top-left-radius: 10px;
+  padding: 2px 8px !important;
+}
+
+.carelink-leaflet-wrap .carelink-leaflet-pin {
+  background: transparent;
+  border: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -19,6 +19,7 @@ import {
 import {
   buildPjBatchInvitePlan,
   buildPjWeeklyCoverageGrid,
+  computePjBatchFunnelMetrics,
   PJ_ROSTER_PRESETS,
   summarizePjBatchResponses,
 } from '../lib/cycleAndOpsEngine';
@@ -407,6 +408,40 @@ export function PjRosterBatchPanel({
             )}
           </div>
         </div>
+
+        {/* Transparent batch progress funnel (notificados -> visualizados -> respostas) */}
+        {(() => {
+          const funnel = computePjBatchFunnelMetrics(conversations);
+          if (funnel.notified === 0) return null;
+          return (
+            <div className="rounded-2xl bg-[#f7f7f9] border border-black/[0.05] p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#3a3a40]">
+                <span className="font-semibold text-[#0d0d12]">
+                  Andamento dos convites enviados
+                </span>
+                <span className="font-mono tabular-nums text-[#5e5e66]">
+                  Notificados <strong className="text-[#0d0d12]">{funnel.notified}</strong> → Visualizados{' '}
+                  <strong className="text-[#6807aa]">{funnel.viewed}</strong> → Respostas{' '}
+                  <strong className="text-emerald-700">{funnel.responded}</strong>
+                </span>
+              </div>
+              <div className="relative h-2.5 w-full rounded-full bg-black/[0.06] overflow-hidden" aria-label="Funil de respostas do lote">
+                <div
+                  className="absolute inset-y-0 left-0 rounded-full bg-[#c88df5] transition-all duration-300"
+                  style={{ width: `${funnel.pctViewed}%` }}
+                />
+                <div
+                  className="absolute inset-y-0 left-0 rounded-full bg-[#820ad1] transition-all duration-300"
+                  style={{ width: `${funnel.pctResponded}%` }}
+                />
+                <div
+                  className="absolute inset-y-0 left-0 rounded-full bg-emerald-600 transition-all duration-300"
+                  style={{ width: `${funnel.pctAccepted}%` }}
+                />
+              </div>
+            </div>
+          );
+        })()}
 
         {responseSummary.items.length > 0 && (
           <div className="flex items-center gap-2 overflow-x-auto pb-1">

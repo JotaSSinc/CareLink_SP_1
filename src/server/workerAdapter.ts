@@ -7,6 +7,7 @@ import {
   buildStructuredShiftProposal,
   buildWhatsAppReferralShareUrl,
   canReplyOrContestReview,
+  canSubmitProToHirerReview,
   canSubmitReviewOnConversation,
   canSubmitSuspensionAppeal,
   cancelSubscriptionOneClick,
@@ -18,14 +19,17 @@ import {
   evaluateContingencyReadiness,
   evaluateModerationEscalation,
   evaluateSubscriptionGraceLifecycle,
+  evaluateVerifiedReferralCredit,
   isNewlyVerifiedBoostEligible,
   isProfessionalAvailable24h,
   isSpecialtyAllowedForCategory,
   matchesDirectoryShiftFilter,
   normalizeUnicodeForSecurity,
   parseDirectoryQuery,
+  pauseSubscription30Days,
   purgeExpiredEvidenceAttachments,
   recomputeBadgeAndRankScore,
+  resolveBilateralReviewVisibility,
   resolveShiftProposalResponse,
   resolveSuspensionAppeal,
   sanitizarMensagemChat,
@@ -75,6 +79,7 @@ import {
   applyMutualShiftConfirmation,
   evaluateShiftCompletionEligibility,
 } from '../lib/cycleAndOpsEngine';
+import { validateAndBuildShiftDiaryEntry } from '../lib/shiftProtocol';
 import {
   authorizeOutboxCron,
   handleWhatsAppWebhookChallenge,
@@ -2549,5 +2554,737 @@ export function handleAdminCredentialReviewRequest(params: {
     outboxIntent: transition.outboxIntent,
   };
 }
+
+// ============================================================================
+// FATIA 35 — SEO EDGE-SSR PROGRAMÁTICO (HIPERLOCAL) & SUPORTE CONTEXTUAL
+// 100% Web Standard (zero Node/DOM deps — plug-and-play Cloudflare Workers)
+// ============================================================================
+
+export type ProgrammaticSeoCategorySlug =
+  | 'cuidador-idosos'
+  | 'tecnico-enfermagem'
+  | 'enfermeiro';
+
+const SEO_CATEGORY_MAP: Record<
+  ProgrammaticSeoCategorySlug,
+  {
+    categoria: ProfessionalCategory;
+    tituloBase: string;
+    descricaoEscopo: string;
+    exigeCoren: boolean;
+  }
+> = {
+  'cuidador-idosos': {
+    categoria: 'cuidador',
+    tituloBase: 'Cuidador de Idosos',
+    descricaoEscopo:
+      'Acompanhamento de rotina, mobilidade, higiene e conforto. Procedimentos privativos de enfermagem exigem profissional com Coren-SP ativo.',
+    exigeCoren: false,
+  },
+  'tecnico-enfermagem': {
+    categoria: 'tecnico',
+    tituloBase: 'Técnico de Enfermagem',
+    descricaoEscopo:
+      'Plantões 12x36, acompanhamento clínico e apoio com registro Coren-SP conferido.',
+    exigeCoren: true,
+  },
+  enfermeiro: {
+    categoria: 'enfermeiro',
+    tituloBase: 'Enfermeiro(a)',
+    descricaoEscopo:
+      'Avaliação clínica, curativos complexos, pós-operatório e coordenação com Coren-SP ativo.',
+    exigeCoren: true,
+  },
+};
+
+function escapeSsrHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function escapeSsrJsonLd(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+function normalizeAreaSlugForSeo(raw: string): string {
+  return raw
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+}
+
+/**
+ * Resolves programmatic hyperlocal SSR landing pages:
+ * GET /cuidador-idosos/:bairro | /tecnico-enfermagem/:bairro | /enfermeiro/:bairro
+ * Enforces strict A8 public projection (zero CPF, phone, Coren literal) & RN-09 scope messaging.
+ */
+export function handleProgrammaticCategoryAreaSsrRequest(params: {
+  origin: string;
+  categorySlug: string;
+  rawAreaSlug: string;
+  profiles: ProfessionalProfile[];
+  areas: AreaOption[];
+  cspNonce: string;
+}): {
+  httpStatus: 200 | 404;
+  code: string;
+  html?: string;
+  publicCards?: PublicProfessionalCard[];
+  canonicalUrl?: string;
+  headers: Record<string, string>;
+} {
+  const safeCategory = params.categorySlug.toLowerCase() as ProgrammaticSeoCategorySlug;
+  const cfg = SEO_CATEGORY_MAP[safeCategory];
+  const areaSlug = normalizeAreaSlugForSeo(params.rawAreaSlug);
+
+  const policyHeaders: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: false }),
+    'Content-Security-Policy': buildNonceCspHeader(params.cspNonce, { allowChallengeFrame: false }),
+    'Cache-Control': 'public, max-age=300, s-maxage=900',
+    'Content-Type': 'text/html; charset=utf-8',
+  };
+
+  if (!cfg || !areaSlug) {
+    return { httpStatus: 404, code: 'SEO_ROUTE_NOT_FOUND', headers: policyHeaders };
+  }
+
+  const matchedArea = params.areas.find(
+    (area) =>
+      normalizeAreaSlugForSeo(area.id) === areaSlug ||
+      normalizeAreaSlugForSeo(area.nome) === areaSlug ||
+      normalizeAreaSlugForSeo(area.municipio) === areaSlug ||
+      normalizeAreaSlugForSeo(area.zonaMacro) === areaSlug
+  );
+
+  if (!matchedArea) {
+    return { httpStatus: 404, code: 'SEO_AREA_NOT_FOUND', headers: policyHeaders };
+  }
+
+  const cleanOrigin = params.origin.replace(/\/+$/, '');
+  const canonicalUrl = `${cleanOrigin}/${safeCategory}/${normalizeAreaSlugForSeo(matchedArea.nome)}`;
+
+  // Filter strictly eligible, published, non-anonymized profiles matching category & region (RN-09 safe)
+  const matchingPros = params.profiles.filter((pro) => {
+    if (!pro.publicado || pro.anonimizadoLgpd || pro.suspensoPreventivo) return false;
+    if (pro.categoria !== cfg.categoria) return false;
+    if (cfg.exigeCoren && pro.categoria === 'cuidador') return false;
+    return (
+      pro.areaPrincipalId === matchedArea.id ||
+      pro.areasSecundariasIds.includes(matchedArea.id)
+    );
+  });
+
+  const publicCards = matchingPros.slice(0, 12).map(toPublicDirectoryCard);
+  const title = `${cfg.tituloBase} em ${matchedArea.nome} (${matchedArea.zonaLabel}) · CareLink SP`;
+  const description = `Encontre ${cfg.tituloBase.toLowerCase()} em ${matchedArea.nome}, ${matchedArea.municipio}. Contato direto sem comissão e privacidade protegida.`;
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Service',
+        name: `${cfg.tituloBase} em ${matchedArea.nome}`,
+        areaServed: `${matchedArea.nome}, ${matchedArea.municipio}, SP`,
+        provider: {
+          '@type': 'Organization',
+          name: 'CareLink SP',
+          url: cleanOrigin,
+        },
+        description,
+      },
+      {
+        '@type': 'FAQPage',
+        mainEntity: [
+          {
+            '@type': 'Question',
+            name: `Há comissão por plantão em ${matchedArea.nome}?`,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: 'Não. O CareLink SP cobra R$ 0 de comissão sobre plantões combinados diretamente.',
+            },
+          },
+          {
+            '@type': 'Question',
+            name: `Como a privacidade dos profissionais é protegida?`,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: 'O catálogo exibe apenas região oficial, categoria e primeiro nome com inicial — sem endereço residencial, CEP ou telefone pessoal.',
+            },
+          },
+        ],
+      },
+    ],
+  };
+
+  const areaNameMap = new Map(params.areas.map((a) => [a.id, a.nome]));
+  const cardsHtml =
+    publicCards.length > 0
+      ? publicCards
+          .map(
+            (card) =>
+              `<li><a href="${escapeSsrHtml(cleanOrigin)}/p/${escapeSsrHtml(card.slug)}">${escapeSsrHtml(card.nomePublico)}</a> · ${escapeSsrHtml(areaNameMap.get(card.areaPrincipalId) || matchedArea.nome)}${
+                card.statusVerificacao === 'verificado'
+                  ? card.categoria === 'cuidador'
+                    ? ' · Documento conferido'
+                    : ' · Coren-SP ativo'
+                  : ''
+              }</li>`
+          )
+          .join('')
+      : `<li>Ainda sem agenda aberta em ${escapeSsrHtml(matchedArea.nome)} neste filtro — explore bairros vizinhos em ${escapeSsrHtml(matchedArea.zonaLabel)}.</li>`;
+
+  const html = `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${escapeSsrHtml(title)}</title>
+<meta name="description" content="${escapeSsrHtml(description)}" />
+<link rel="canonical" href="${escapeSsrHtml(canonicalUrl)}" />
+<meta property="og:title" content="${escapeSsrHtml(title)}" />
+<meta property="og:description" content="${escapeSsrHtml(description)}" />
+<meta property="og:url" content="${escapeSsrHtml(canonicalUrl)}" />
+<meta property="og:type" content="website" />
+<script nonce="${escapeSsrHtml(params.cspNonce)}" type="application/ld+json">${escapeSsrJsonLd(jsonLd)}</script>
+</head>
+<body>
+<main>
+  <h1>${escapeSsrHtml(cfg.tituloBase)} em ${escapeSsrHtml(matchedArea.nome)}</h1>
+  <p>${escapeSsrHtml(cfg.descricaoEscopo)}</p>
+  <form method="get" action="/" aria-label="Buscar profissionais por bairro e turno">
+    <label for="carelink-ssr-q">Bairro ou especialidade</label>
+    <input id="carelink-ssr-q" name="q" type="search" value="${escapeSsrHtml(matchedArea.nome)}" />
+    <label for="carelink-ssr-turno">Turno</label>
+    <select id="carelink-ssr-turno" name="turno">
+      <option value="qualquer">Qualquer turno</option>
+      <option value="diurno">Diurno</option>
+      <option value="noturno">Noturno</option>
+      <option value="12x36">12x36</option>
+    </select>
+    <button type="submit">Buscar</button>
+  </form>
+  <section aria-label="Profissionais disponíveis na região">
+    <h2>Profissionais em ${escapeSsrHtml(matchedArea.nome)} (${publicCards.length})</h2>
+    <ul>${cardsHtml}</ul>
+  </section>
+</main>
+</body>
+</html>`;
+
+  return {
+    httpStatus: 200,
+    code: 'SEO_SSR_OK',
+    html,
+    publicCards,
+    canonicalUrl,
+    headers: policyHeaders,
+  };
+}
+
+/**
+ * Semantic SSR shell for GET / readable without JavaScript (progressive enhancement + SEO).
+ */
+export function handleHomeVitrineSsrRequest(params: {
+  origin: string;
+  profiles: ProfessionalProfile[];
+  areas: AreaOption[];
+  cspNonce: string;
+}): {
+  httpStatus: 200;
+  code: 'HOME_SSR_OK';
+  html: string;
+  publicCards: PublicProfessionalCard[];
+  headers: Record<string, string>;
+} {
+  const cleanOrigin = params.origin.replace(/\/+$/, '');
+  const publicCards = params.profiles
+    .filter((p) => p.publicado && !p.anonimizadoLgpd && !p.suspensoPreventivo)
+    .slice(0, 12)
+    .map(toPublicDirectoryCard);
+
+  const areaLinks = params.areas
+    .slice(0, 10)
+    .map((area) => {
+      const slug = normalizeAreaSlugForSeo(area.nome);
+      return `<li><a href="${escapeSsrHtml(cleanOrigin)}/enfermeiro/${escapeSsrHtml(slug)}">Enfermeiro em ${escapeSsrHtml(area.nome)}</a> · <a href="${escapeSsrHtml(cleanOrigin)}/cuidador-idosos/${escapeSsrHtml(slug)}">Cuidador em ${escapeSsrHtml(area.nome)}</a></li>`;
+    })
+    .join('');
+
+  const homeAreaNameMap = new Map(params.areas.map((a) => [a.id, a.nome]));
+  const cardsHtml = publicCards
+    .map(
+      (c) =>
+        `<li><a href="${escapeSsrHtml(cleanOrigin)}/p/${escapeSsrHtml(c.slug)}">${escapeSsrHtml(c.nomePublico)}</a> — ${escapeSsrHtml(homeAreaNameMap.get(c.areaPrincipalId) || 'São Paulo e Grande ABC')}</li>`
+    )
+    .join('');
+
+  const title = 'CareLink SP · Enfermagem e Cuidados em São Paulo e Grande ABC';
+  const description =
+    'Diretório regional qualificado com Coren-SP conferido, contato direto sem comissão e privacidade protegida em SP e Grande ABC.';
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: 'CareLink SP',
+    url: cleanOrigin,
+    applicationCategory: 'HealthApplication',
+    areaServed: 'São Paulo e Grande ABC',
+    description,
+  };
+
+  const html = `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${escapeSsrHtml(title)}</title>
+<meta name="description" content="${escapeSsrHtml(description)}" />
+<link rel="canonical" href="${escapeSsrHtml(cleanOrigin)}/" />
+<meta property="og:title" content="${escapeSsrHtml(title)}" />
+<meta property="og:description" content="${escapeSsrHtml(description)}" />
+<meta property="og:url" content="${escapeSsrHtml(cleanOrigin)}/" />
+<meta property="og:type" content="website" />
+<script nonce="${escapeSsrHtml(params.cspNonce)}" type="application/ld+json">${escapeSsrJsonLd(jsonLd)}</script>
+</head>
+<body>
+<main>
+  <h1>CareLink SP — Enfermagem e cuidados perto de você</h1>
+  <p>${escapeSsrHtml(description)}</p>
+  <form method="get" action="/" aria-label="Busca rápida de profissionais">
+    <label for="home-q">Bairro, polo ou especialidade</label>
+    <input id="home-q" name="q" type="search" placeholder="Ex.: Moema, Santo André, 12x36" />
+    <label for="home-turno">Turno</label>
+    <select id="home-turno" name="turno">
+      <option value="qualquer">Qualquer turno</option>
+      <option value="diurno">Diurno</option>
+      <option value="noturno">Noturno</option>
+      <option value="12x36">12x36</option>
+    </select>
+    <button type="submit">Buscar profissionais</button>
+  </form>
+  <section aria-label="Destaques da região">
+    <h2>Profissionais ativos (${publicCards.length})</h2>
+    <ul>${cardsHtml}</ul>
+  </section>
+  <nav aria-label="Páginas regionais por bairro">
+    <ul>${areaLinks}</ul>
+  </nav>
+</main>
+</body>
+</html>`;
+
+  return {
+    httpStatus: 200,
+    code: 'HOME_SSR_OK',
+    html,
+    publicCards,
+    headers: {
+      ...buildEdgeSecurityHeaders({ isJsonApi: false }),
+      'Content-Security-Policy': buildNonceCspHeader(params.cspNonce, { allowChallengeFrame: false }),
+      'Cache-Control': 'public, max-age=180, s-maxage=600',
+      'Content-Type': 'text/html; charset=utf-8',
+    },
+  };
+}
+
+const VALID_SUPPORT_CATEGORIES = new Set([
+  'cadastro_verificacao',
+  'assinatura_cobranca',
+  'conversa_plantao',
+  'privacidade_lgpd',
+  'duvida_geral',
+]);
+
+/**
+ * Contextual Support Ticket Handler (WCAG 3.3.7 — No Redundant Entry).
+ * Pre-fills role/region/screen context automatically and scrubs any third-party PII (A8).
+ */
+export function handleSupportTicketCreateRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  categoria: string;
+  regiaoLabel?: string;
+  contextoTela?: string;
+  resumo: string;
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 422;
+  code: string;
+  reason?: string;
+  ticket?: {
+    id: string;
+    protocolo: string;
+    actorRole: CurrentActor['role'];
+    actorNome: string;
+    regiaoLabel: string;
+    contextoTela: string;
+    categoria: string;
+    resumo: string;
+    status: 'aberto';
+    criadoEmIso: string;
+    whatsappSupportUrl: string;
+  };
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  if (!params.authenticatedUserId || !params.actor.sessaoAutenticada) {
+    return {
+      httpStatus: 401,
+      code: 'UNAUTHENTICATED',
+      reason: 'Entre na sua conta para abrir um atendimento com seus dados preenchidos.',
+      headers,
+    };
+  }
+  if (!VALID_SUPPORT_CATEGORIES.has(params.categoria)) {
+    return {
+      httpStatus: 422,
+      code: 'INVALID_SUPPORT_CATEGORY',
+      reason: 'Selecione um assunto válido para o atendimento.',
+      headers,
+    };
+  }
+  const cleanSummary = params.resumo
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 600);
+  if (cleanSummary.length < 8) {
+    return {
+      httpStatus: 422,
+      code: 'SUPPORT_SUMMARY_TOO_SHORT',
+      reason: 'Descreva brevemente sua dúvida (ao menos 8 caracteres).',
+      headers,
+    };
+  }
+  const piiCheck = sanitizarMensagemChat(cleanSummary);
+  if (!piiCheck.ok) {
+    return {
+      httpStatus: 422,
+      code: 'SUPPORT_PII_BLOCKED',
+      reason:
+        'Para proteger sua privacidade e de terceiros, remova telefone, e-mail ou links do resumo antes de enviar.',
+      headers,
+    };
+  }
+
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const suffix = nowIso.replace(/\D/g, '').slice(-6) || '000001';
+  const protocolo = `CL-SUP-${suffix}`;
+  const regiaoLabel = (params.regiaoLabel || 'São Paulo e Grande ABC').trim().slice(0, 60);
+  const contextoTela = (params.contextoTela || 'Área do usuário').trim().slice(0, 60);
+  const safeMessage = encodeURIComponent(
+    `Olá, CareLink SP! Protocolo ${protocolo} | Perfil: ${params.actor.role} | Região: ${regiaoLabel} | Assunto: ${params.categoria} | Resumo: ${cleanSummary}`
+  );
+
+  return {
+    httpStatus: 200,
+    code: 'SUPPORT_TICKET_CREATED',
+    ticket: {
+      id: `sup_${suffix}`,
+      protocolo,
+      actorRole: params.actor.role,
+      actorNome: params.actor.nome,
+      regiaoLabel,
+      contextoTela,
+      categoria: params.categoria,
+      resumo: cleanSummary,
+      status: 'aberto',
+      criadoEmIso: nowIso,
+      whatsappSupportUrl: `https://wa.me/?text=${safeMessage}`,
+    },
+    headers,
+  };
+}
+
+/**
+ * Fatia 36: POST /api/avaliacao/bilateral (double-blind pro -> PF/PJ review).
+ */
+export function handleBilateralReviewRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  conversation: Conversation | null;
+  clareza: number;
+  pontualidade: number;
+  segurancaAmbiente: number;
+  tags?: string[];
+  comentario?: string;
+  alreadySubmittedByActor?: boolean;
+  hirerAlreadySubmitted?: boolean;
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 403 | 404 | 409 | 422;
+  code: string;
+  reason?: string;
+  review?: ReturnType<typeof canSubmitProToHirerReview> extends infer R
+    ? R extends { ok: true; review: infer Rev }
+      ? Rev
+      : never
+    : never;
+  visibility?: ReturnType<typeof resolveBilateralReviewVisibility>;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  if (!params.authenticatedUserId || !params.actor.sessaoAutenticada) {
+    return {
+      httpStatus: 401,
+      code: 'UNAUTHENTICATED',
+      reason: 'Entre na sua conta para avaliar o contratante.',
+      headers,
+    };
+  }
+  if (!params.conversation) {
+    return {
+      httpStatus: 404,
+      code: 'CONVERSATION_NOT_FOUND',
+      reason: 'Conversa não encontrada.',
+      headers,
+    };
+  }
+  const res = canSubmitProToHirerReview({
+    actor: params.actor,
+    conversation: params.conversation,
+    clareza: params.clareza,
+    pontualidade: params.pontualidade,
+    segurancaAmbiente: params.segurancaAmbiente,
+    tags: params.tags,
+    comentario: params.comentario,
+    alreadySubmittedByActor: params.alreadySubmittedByActor,
+    nowIso: params.nowIso,
+  });
+  if (!res.ok) {
+    const httpStatus =
+      res.code === 'BILATERAL_REVIEW_DUPLICATE'
+        ? 409
+        : res.code === 'ONLY_PROFESSIONAL_CAN_EVALUATE_HIRER' ||
+          res.code === 'NOT_CONVERSATION_PROFESSIONAL'
+        ? 403
+        : 422;
+    return { httpStatus, code: res.code, reason: res.reason, headers };
+  }
+  const visibility = resolveBilateralReviewVisibility({
+    hirerSubmitted: Boolean(params.hirerAlreadySubmitted || params.conversation.avaliacaoFeita),
+    proSubmitted: true,
+    janelaExpiraEmIso: res.review.janelaExpiraEmIso,
+    nowIso: params.nowIso,
+  });
+  return {
+    httpStatus: 200,
+    code: 'BILATERAL_REVIEW_ACCEPTED',
+    review: { ...res.review, ocultaDuploCego: !visibility.visible },
+    visibility,
+    headers,
+  };
+}
+
+/**
+ * Fatia 36: POST /api/plantao/diario (light operational diary — LGPD Art. 11 minimization).
+ */
+export function handleShiftDiaryCreateRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  conversation: Conversation | null;
+  tipo: 'checkin' | 'resumo';
+  itemIds: string[];
+  observacaoCurta?: string;
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 403 | 404 | 422;
+  code: string;
+  reason?: string;
+  entry?: ReturnType<typeof validateAndBuildShiftDiaryEntry> extends infer R
+    ? R extends { ok: true; entry: infer E }
+      ? E
+      : never
+    : never;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  if (!params.authenticatedUserId || !params.actor.sessaoAutenticada) {
+    return {
+      httpStatus: 401,
+      code: 'UNAUTHENTICATED',
+      reason: 'Entre na sua conta para registrar no diário do plantão.',
+      headers,
+    };
+  }
+  if (!params.conversation) {
+    return {
+      httpStatus: 404,
+      code: 'CONVERSATION_NOT_FOUND',
+      reason: 'Conversa não encontrada.',
+      headers,
+    };
+  }
+  const isParticipant =
+    params.actor.role === 'professional'
+      ? params.actor.linkedProfessionalId === params.conversation.profissionalId
+      : params.actor.id === params.conversation.contratanteId;
+  if (!isParticipant) {
+    return {
+      httpStatus: 403,
+      code: 'FORBIDDEN_CONVERSATION_ACCESS',
+      reason: 'Você não faz parte desta conversa.',
+      headers,
+    };
+  }
+  const hasAgreement = params.conversation.mensagens.some(
+    (m) => m.propostaStatus === 'aceita' || m.confirmacaoPlantao?.status === 'confirmado_mutuo'
+  );
+  if (!hasAgreement) {
+    return {
+      httpStatus: 422,
+      code: 'SHIFT_AGREEMENT_REQUIRED',
+      reason: 'O diário do plantão é liberado após o aceite de uma proposta de turno.',
+      headers,
+    };
+  }
+  const built = validateAndBuildShiftDiaryEntry({
+    conversaId: params.conversation.id,
+    autorId: params.actor.id,
+    autorRole: params.actor.role,
+    tipo: params.tipo,
+    itemIds: params.itemIds,
+    observacaoCurta: params.observacaoCurta,
+    nowIso: params.nowIso,
+  });
+  if (!built.ok) {
+    return { httpStatus: 422, code: built.code, reason: built.reason, headers };
+  }
+  return {
+    httpStatus: 200,
+    code: 'DIARY_ENTRY_CREATED',
+    entry: built.entry,
+    headers,
+  };
+}
+
+/**
+ * Fatia 36: POST /api/indicacao/credito-verificado (+30 days upon first-time verified colleague).
+ */
+export function handleVerifiedReferralCreditRequest(params: {
+  authenticatedUserId: string | null;
+  referrerProfile: ProfessionalProfile | null;
+  referredProfile: ProfessionalProfile | null;
+  alreadyCreditedKeys: ReadonlySet<string>;
+  historicalIdentityHashes?: ReadonlySet<string>;
+}): {
+  httpStatus: 200 | 401 | 403 | 404 | 409 | 422;
+  code: string;
+  reason?: string;
+  creditDays?: 30;
+  idempotencyKey?: string;
+  message?: string;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+  }
+  if (!params.referrerProfile || !params.referredProfile) {
+    return { httpStatus: 404, code: 'REFERRAL_PROFILE_NOT_FOUND', headers };
+  }
+  const evalRes = evaluateVerifiedReferralCredit({
+    referrerProfile: params.referrerProfile,
+    referredProfile: params.referredProfile,
+    alreadyCreditedKeys: params.alreadyCreditedKeys,
+    historicalIdentityHashes: params.historicalIdentityHashes,
+  });
+  if (!evalRes.ok) {
+    return {
+      httpStatus: evalRes.httpStatus,
+      code: evalRes.code,
+      reason: evalRes.reason,
+      headers,
+    };
+  }
+  return {
+    httpStatus: 200,
+    code: 'REFERRAL_CREDIT_GRANTED',
+    creditDays: evalRes.creditDays,
+    idempotencyKey: evalRes.idempotencyKey,
+    message: evalRes.message,
+    headers,
+  };
+}
+
+/**
+ * Fatia 36: Voluntary 30-day pause handler (mode: 'pause_30d' in /api/assinatura/ciclo).
+ */
+export function handleSubscriptionPause30dRequest(params: {
+  authenticatedUserId: string | null;
+  profile: ProfessionalProfile | null;
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 403 | 404 | 409 | 422;
+  code: string;
+  reason?: string;
+  pausaAteIso?: string;
+  pausaDias?: 30;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+  }
+  if (!params.profile) {
+    return { httpStatus: 404, code: 'PROFILE_NOT_FOUND', headers };
+  }
+  if (params.authenticatedUserId !== params.profile.id) {
+    return { httpStatus: 403, code: 'NOT_PROFILE_OWNER', headers };
+  }
+  const paused = pauseSubscription30Days({
+    profileId: params.profile.id,
+    currentStatus: params.profile.assinaturaStatus,
+    nowIso: params.nowIso,
+  });
+  if (!paused.ok) {
+    return {
+      httpStatus: paused.code === 'ALREADY_PAUSED' ? 409 : 422,
+      code: paused.code,
+      reason: paused.reason,
+      headers,
+    };
+  }
+  return {
+    httpStatus: 200,
+    code: 'SUBSCRIPTION_PAUSED_30D',
+    pausaAteIso: paused.pausaAteIso,
+    pausaDias: paused.pausaDias,
+    headers,
+  };
+}
+
 
 

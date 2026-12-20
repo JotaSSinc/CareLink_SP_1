@@ -9,10 +9,14 @@ import {
   computeFilteredSpRadarMetrics,
   computeSpRadarMetrics,
   evaluateCareMatch,
+  EXPANSION_ZONE_LAT_LNG,
+  MAP_TILE_PROVIDERS,
   parseFreeTextToBriefing,
   RADAR_10_POLES,
   RADAR_POLE_CORRIDORS,
   RADAR_POLE_GEO_COORDS,
+  RADAR_POLE_LAT_LNG,
+  validatePublicPoleLatLngA8,
 } from './careMatchEngine';
 import {
   buildPassportPayload,
@@ -22,6 +26,7 @@ import {
 import {
   buildContingencyPlanB,
   detectSensitivePatientPii,
+  evaluateLc150ContinuityGuardrail,
   LGPD_MINIMIZATION_NOTICE,
   SHIFT_AGREEMENT_ACTIVITIES,
   SHIFT_HANDOFF_CHECKLIST_ITEMS,
@@ -36,10 +41,12 @@ import {
   buildPjBatchInvitePlan,
   buildPjWeeklyCoverageGrid,
   buildPublicSlugPageModel,
+  buildRebookingProposalDraft,
   buildSafePublicProfileMeta,
   clearChatMessageDraft,
   clearSafeOnboardingDraft,
   computeMutualCompletedShiftsByPro,
+  computePjBatchFunnelMetrics,
   createDefaultPjRosters,
   evaluateShiftCompletionEligibility,
   getPublicProfileUrl,
@@ -98,6 +105,7 @@ import {
   detectOutboxCycleAnomaly,
   encodeUint8ArrayToBase64,
   evaluateAcceptedProposalReviewShortcut,
+  LGPD_HEALTH_DATA_NOTICE,
   evaluateAdminOperationAccess,
   evaluateContingencyReadiness,
   evaluateEvidenceRetentionPolicy,
@@ -4885,19 +4893,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 136 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 137 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 136 &&
+    CLOUDOPS_TOTAL_COUNT === 137 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 136 &&
+    post225Metrics.combinedPassed === results.length + 137 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
     'Single Source / Coerência Fatia 30–34',
-    'qualityMetrics reflete exatos 136 testes CloudOps + suíte QA ao vivo sem drift',
+    'qualityMetrics reflete exatos 137 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -5718,6 +5726,311 @@ export function runQaSuite(): QaTestCase[] {
     'true',
     String(uploadAndRecoveryOk248),
     uploadAndRecoveryOk248
+  );
+
+  const lgpdS1Ok249 =
+    LGPD_HEALTH_DATA_NOTICE.anpdNotificationBusinessDays === 3 &&
+    LGPD_HEALTH_DATA_NOTICE.internalPostIncidentBusinessDays === 5 &&
+    LGPD_HEALTH_DATA_NOTICE.dpoChannel.includes('[EMAIL_REDACTADO]') &&
+    !/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(
+      `${LGPD_HEALTH_DATA_NOTICE.summary} ${LGPD_HEALTH_DATA_NOTICE.consentLabel} ${LGPD_HEALTH_DATA_NOTICE.dpoChannel}`
+    ) &&
+    !/REQ-\d+|RN-09|CL-17|\bA4\b|\bA8\b|RLS|SQL/i.test(
+      `${LGPD_HEALTH_DATA_NOTICE.title} ${LGPD_HEALTH_DATA_NOTICE.summary} ${LGPD_HEALTH_DATA_NOTICE.consentLabel}`
+    );
+  push(
+    'QA-249',
+    'Validador Segurança & LGPD',
+    'Fatia S1 / LGPD Art. 11 & ANPD 15/2024 + DPO 18/2024',
+    'Aviso de dados sensíveis de saúde distingue 3 dias úteis (ANPD) vs 5 dias úteis (interno), exibe DPO redatado e zero jargão técnico',
+    'true',
+    String(lgpdS1Ok249),
+    lgpdS1Ok249
+  );
+
+  const a8CoordsCheck250 = validatePublicPoleLatLngA8(RADAR_POLE_LAT_LNG);
+  const badPrecisionCheck250 = validatePublicPoleLatLngA8({
+    ...RADAR_POLE_LAT_LNG,
+    centro: { lat: -23.5505123, lng: -46.6333123 },
+  });
+  const tileProvidersOk250 =
+    MAP_TILE_PROVIDERS.cartoPositron.url.startsWith('https://') &&
+    MAP_TILE_PROVIDERS.cartoPositron.url.includes('basemaps.cartocdn.com') &&
+    MAP_TILE_PROVIDERS.openStreetMap.url.startsWith('https://') &&
+    MAP_TILE_PROVIDERS.openStreetMap.url.includes('tile.openstreetmap.org') &&
+    Boolean(EXPANSION_ZONE_LAT_LNG.campinas && EXPANSION_ZONE_LAT_LNG.baixada_santista);
+  const mapA8Ok250 = a8CoordsCheck250.ok && !badPrecisionCheck250.ok && tileProvidersOk250;
+  push(
+    'QA-250',
+    'Validador Segurança & LGPD',
+    'Fatia 33A / Mapa Leaflet & Centroides A8',
+    '10 polos usam apenas centroides públicos (<=4 casas decimais), São Caetano espaçado e tiles HTTPS CARTO Positron + fallback OSM',
+    'true',
+    String(mapA8Ok250),
+    mapA8Ok250
+  );
+
+  // Fatia 33B: LC 150/2015 educational guardrail (> 2 days/week for Family PF)
+  const lc150Pf2 = evaluateLc150ContinuityGuardrail({ diasPorSemana: 2, actorRole: 'family_pf' });
+  const lc150Pf3 = evaluateLc150ContinuityGuardrail({ diasPorSemana: 3, actorRole: 'family_pf' });
+  const lc150Pj5 = evaluateLc150ContinuityGuardrail({ diasPorSemana: 5, actorRole: 'company_pj' });
+  const lc150NaN = evaluateLc150ContinuityGuardrail({ diasPorSemana: Number.NaN, actorRole: 'family_pf' });
+  const lc150Ok251 =
+    !lc150Pf2.shouldWarn &&
+    lc150Pf3.shouldWarn &&
+    Boolean(lc150Pf3.message?.includes('150/2015')) &&
+    lc150Pf3.suggestions.length >= 2 &&
+    !lc150Pj5.shouldWarn &&
+    !lc150NaN.shouldWarn &&
+    lc150NaN.diasPorSemana === 1;
+  push(
+    'QA-251',
+    'QA Crítico',
+    'Fatia 33B / Guardrail Educativo LC 150/2015',
+    'Alerta informativo dispara apenas para Família PF com >2 dias/semana (eSocial/revezamento), nunca para PJ ou <=2 dias',
+    'true',
+    String(lc150Ok251),
+    lc150Ok251
+  );
+
+  // Fatia 33B: 1-tap rebooking preserves RN-09 & PF 5/24h quota
+  const baseProp252 = {
+    areaId: 'sp-zs-moema',
+    areaNome: 'Moema',
+    janela: 'diurno_12h' as const,
+    janelaLabel: '07h–19h',
+    valorReferenciaBrl: 320,
+    dataIso: '2026-12-22',
+    perfilAla: 'Curativos e medicação',
+  };
+  const rebookOk252 = buildRebookingProposalDraft({
+    baseProposal: baseProp252,
+    professionalCategory: 'enfermeiro',
+    actorRole: 'family_pf',
+    pfChatsUsed24h: 2,
+    isNewConversation: false,
+    exigeCoren: true,
+  });
+  const rebookRn09Block252 = buildRebookingProposalDraft({
+    baseProposal: baseProp252,
+    professionalCategory: 'cuidador',
+    actorRole: 'family_pf',
+    pfChatsUsed24h: 1,
+    isNewConversation: false,
+    exigeCoren: false,
+  });
+  const rebookQuotaBlock252 = buildRebookingProposalDraft({
+    baseProposal: { ...baseProp252, perfilAla: 'Acompanhamento de rotina' },
+    professionalCategory: 'cuidador',
+    actorRole: 'family_pf',
+    pfChatsUsed24h: 5,
+    isNewConversation: true,
+    exigeCoren: false,
+  });
+  const rebookPass252 =
+    rebookOk252.ok &&
+    !rebookOk252.consumesDailyQuota &&
+    !rebookRn09Block252.ok &&
+    rebookRn09Block252.code === 'RN09_COREN_REQUIRED' &&
+    !rebookQuotaBlock252.ok &&
+    rebookQuotaBlock252.code === 'PF_DAILY_LIMIT_REACHED';
+  push(
+    'QA-252',
+    'Implementador',
+    'Fatia 33B / Agendar Novamente (1 toque)',
+    'Reagendamento rápido reutiliza plantão aceito, bloqueia cuidador em vaga Coren (RN-09) e respeita cota PF 5/24h em novo chat',
+    'true',
+    String(rebookPass252),
+    rebookPass252
+  );
+
+  // Fatia 33B: Transparent batch funnel metrics (monotonic & zero NaN)
+  const funnelEmpty253 = computePjBatchFunnelMetrics([]);
+  const funnelSample253 = computePjBatchFunnelMetrics([
+    {
+      id: 'fn-1',
+      profissionalId: 'pro-1',
+      contratanteId: 'pj-1',
+      contratanteNome: 'ILPI',
+      contratanteTipo: 'company_pj',
+      criadaEmIso: '2026-12-20',
+      criadaNasUltimas24h: true,
+      mensagens: [
+        {
+          id: 'm1',
+          remetente: 'contratante',
+          autorNome: 'ILPI',
+          texto: 'Convite',
+          criadoEm: '09:00',
+          propostaPlantao: baseProp252,
+          propostaStatus: 'aceita',
+        },
+      ],
+    },
+    {
+      id: 'fn-2',
+      profissionalId: 'pro-2',
+      contratanteId: 'pj-1',
+      contratanteNome: 'ILPI',
+      contratanteTipo: 'company_pj',
+      criadaEmIso: '2026-12-20',
+      criadaNasUltimas24h: true,
+      mensagens: [
+        {
+          id: 'm2',
+          remetente: 'contratante',
+          autorNome: 'ILPI',
+          texto: 'Convite',
+          criadoEm: '09:05',
+          propostaPlantao: baseProp252,
+          propostaStatus: 'pendente',
+        },
+        {
+          id: 'm3',
+          remetente: 'profissional',
+          autorNome: 'Profissional',
+          texto: 'Estou analisando',
+          criadoEm: '09:10',
+        },
+      ],
+    },
+    {
+      id: 'fn-3',
+      profissionalId: 'pro-3',
+      contratanteId: 'pj-1',
+      contratanteNome: 'ILPI',
+      contratanteTipo: 'company_pj',
+      criadaEmIso: '2026-12-20',
+      criadaNasUltimas24h: true,
+      mensagens: [
+        {
+          id: 'm4',
+          remetente: 'contratante',
+          autorNome: 'ILPI',
+          texto: 'Convite',
+          criadoEm: '09:15',
+          propostaPlantao: baseProp252,
+          propostaStatus: 'pendente',
+        },
+      ],
+    },
+  ]);
+  const funnelOk253 =
+    funnelEmpty253.notified === 0 &&
+    funnelEmpty253.pctViewed === 0 &&
+    funnelSample253.notified === 3 &&
+    funnelSample253.viewed === 2 &&
+    funnelSample253.responded === 1 &&
+    funnelSample253.accepted === 1 &&
+    funnelSample253.accepted <= funnelSample253.responded &&
+    funnelSample253.responded <= funnelSample253.viewed &&
+    funnelSample253.viewed <= funnelSample253.notified;
+  push(
+    'QA-253',
+    'QA Crítico',
+    'Fatia 33B / Barra de Andamento de Lote PJ',
+    'Funil transparente (notificados -> visualizados -> respostas -> aceitos) mantém monotonicidade e zero NaN',
+    'true',
+    String(funnelOk253),
+    funnelOk253
+  );
+
+  // Fatia 33B: Monthly economy card calculation (R$ 0 commission, zero NaN)
+  const econOk254 = calculateAnnualEconomy({
+    plantoesMes: 8,
+    valorMedioPlantaoBrl: 300,
+    taxaIntermediacaoPct: 20,
+  });
+  const econZero254 = calculateAnnualEconomy({
+    plantoesMes: 0,
+    valorMedioPlantaoBrl: 0,
+    taxaIntermediacaoPct: 0,
+  });
+  const econPass254 =
+    econOk254.mensalidadeCareLinkBrl === 25 &&
+    Number.isFinite(econOk254.economiaAnualAno1Brl) &&
+    econOk254.economiaAnualAno1Brl > 0 &&
+    Number.isFinite(econZero254.economiaAnualAno1Brl);
+  push(
+    'QA-254',
+    'QA Crítico',
+    'Fatia 33B / Card Economia Mensal Profissional',
+    'Cálculo de economia mensal/anual fixa R$ 25/mês (R$ 0 comissão) sem NaN mesmo em entrada zerada',
+    'true',
+    String(econPass254),
+    econPass254
+  );
+
+  // Fatia 35: Support ticket pre-fill spec & short summary guard (WCAG 3.3.7)
+  const supSpec255 = buildCareLinkApiRequestSpec({
+    route: '/api/suporte/ticket',
+    method: 'POST',
+    body: {
+      categoria: 'duvida_geral',
+      regiaoLabel: 'Moema',
+      contextoTela: 'Explorar profissionais',
+      resumo: 'Preciso saber como funciona o envio de documento.',
+    },
+  });
+  const supSpecOk255 =
+    supSpec255.method === 'POST' &&
+    supSpec255.route === '/api/suporte/ticket' &&
+    typeof supSpec255.bodyJson === 'string' &&
+    supSpec255.bodyJson.includes('Moema');
+  push(
+    'QA-255',
+    'QA Crítico',
+    'Fatia 35 / Suporte Contextual (WCAG 3.3.7)',
+    'Contrato POST /api/suporte/ticket aceita contexto pré-preenchido sem exigir redigitação',
+    'true',
+    String(supSpecOk255),
+    supSpecOk255
+  );
+
+  // Fatia 35: A8 public projection guarantee for programmatic SEO routes (zero PII / Coren)
+  const publicCards256 = SEED_PROFESSIONALS.filter(
+    (p) => p.publicado && !p.anonimizadoLgpd && !p.suspensoPreventivo
+  ).map((p) => toPublicDirectoryCard(p));
+  const seoA8Ok256 =
+    publicCards256.length > 0 &&
+    publicCards256.every(
+      (c) =>
+        !('corenNumero' in c) &&
+        !('cpfHash' in c) &&
+        !('whatsappHash' in c) &&
+        !('nomeCompleto' in c)
+    );
+  push(
+    'QA-256',
+    'QA Crítico',
+    'Fatia 35 / SEO Hiperlocal A8',
+    'Projeção pública usada nas páginas SSR por bairro omite Coren, CPF, WhatsApp e nome completo',
+    'true',
+    String(seoA8Ok256),
+    seoA8Ok256
+  );
+
+  // Fatia 35: Accessible target & safe message normalization for support route errors (401/422/429/503)
+  const supErr401 = mapHttpStatusToSafeMessage(401, '').userMessage;
+  const supErr422 = mapHttpStatusToSafeMessage(422, '').userMessage;
+  const supErr429 = mapHttpStatusToSafeMessage(429, '').userMessage;
+  const supErr503 = mapHttpStatusToSafeMessage(503, '').userMessage;
+  const supErrOk257 =
+    supErr401.length > 10 &&
+    supErr422.length > 10 &&
+    supErr429.length > 10 &&
+    supErr503.length > 10 &&
+    !/postgres|supabase|stack|trace|sql/i.test(
+      `${supErr401} ${supErr422} ${supErr429} ${supErr503}`
+    );
+  push(
+    'QA-257',
+    'QA Crítico',
+    'Fatia 35 / Recovery & Linguagem Humana',
+    'Mensagens de erro 401/422/429/503 mantêm linguagem clara sem jargão técnico nas Camadas 1–2',
+    'true',
+    String(supErrOk257),
+    supErrOk257
   );
 
   return results;

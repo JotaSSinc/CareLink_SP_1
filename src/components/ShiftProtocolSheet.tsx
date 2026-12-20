@@ -19,6 +19,7 @@ import { CATEGORY_LABELS, toPublicDirectoryCard } from '../lib/carelinkRules';
 import {
   buildContingencyPlanB,
   detectSensitivePatientPii,
+  evaluateLc150ContinuityGuardrail,
   LGPD_MINIMIZATION_NOTICE,
   SHIFT_AGREEMENT_ACTIVITIES,
   SHIFT_AGREEMENT_MODEL_LABELS,
@@ -78,12 +79,18 @@ export function ShiftProtocolSheet({
   const [atividadesIds, setAtividadesIds] = useState<string[]>(['acompanhamento_rotina']);
   const [valorAcordadoBrl, setValorAcordadoBrl] = useState('300');
   const [avisoPrevioHoras, setAvisoPrevioHoras] = useState('12');
+  const [diasPorSemana, setDiasPorSemana] = useState(2);
   const [observacoesCurtas, setObservacoesCurtas] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [handoffIds, setHandoffIds] = useState<string[]>(['rotina_conforto']);
   const [handoffNotes, setHandoffNotes] = useState('');
   const [handoffError, setHandoffError] = useState<string | null>(null);
+
+  const lc150Guardrail = useMemo(
+    () => evaluateLc150ContinuityGuardrail({ diasPorSemana, actorRole: actor.role }),
+    [diasPorSemana, actor.role]
+  );
 
   const livePiiCheck = useMemo(
     () =>
@@ -350,6 +357,60 @@ export function ShiftProtocolSheet({
                   />
                 </label>
               </div>
+            </div>
+
+            {/* Educational weekly frequency guardrail (LC 150/2015 for Family PF) */}
+            <div className="rounded-2xl border border-black/[0.06] bg-[#f7f7f9] p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#0d0d12]">
+                  Frequência semanal com este profissional
+                </span>
+                <span className="font-mono text-xs font-bold tabular-nums text-[#6807aa]">
+                  {diasPorSemana} dia{diasPorSemana === 1 ? '' : 's'}/semana
+                </span>
+              </div>
+              <div className="grid grid-cols-7 gap-1.5" role="group" aria-label="Dias por semana">
+                {[1, 2, 3, 4, 5, 6, 7].map((day) => {
+                  const active = diasPorSemana === day;
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setDiasPorSemana(day)}
+                      className={`min-h-[44px] rounded-xl text-xs font-mono font-bold border carelink-spring cursor-pointer ${
+                        active
+                          ? day > 2 && actor.role === 'family_pf'
+                            ? 'bg-amber-600 text-white border-amber-600'
+                            : 'bg-[#820ad1] text-white border-[#820ad1]'
+                          : 'bg-white text-[#3a3a40] border-black/[0.08] hover:border-[#820ad1]/40'
+                      }`}
+                    >
+                      {day}d
+                    </button>
+                  );
+                })}
+              </div>
+              {lc150Guardrail.shouldWarn && (
+                <div
+                  role="note"
+                  className="rounded-xl border border-amber-300 bg-amber-50/90 p-3 space-y-1.5 text-[11px] text-amber-950"
+                >
+                  <p className="font-bold flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                    <span>{lc150Guardrail.title}</span>
+                  </p>
+                  <p className="leading-relaxed">{lc150Guardrail.message}</p>
+                  <ul className="list-disc pl-4 space-y-0.5 text-amber-900">
+                    {lc150Guardrail.suggestions.map((tip) => (
+                      <li key={tip}>{tip}</li>
+                    ))}
+                  </ul>
+                  <p className="text-[10px] text-amber-800/90 pt-0.5">
+                    {lc150Guardrail.disclaimer}
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Scope Checklist validated against clinical safety */}
