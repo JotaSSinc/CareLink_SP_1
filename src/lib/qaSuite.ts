@@ -4484,9 +4484,22 @@ export function runQaSuite(): QaTestCase[] {
     savedOk && loadedPj === 'pj' && invalidRejected === null && afterClear === null
   );
 
-  // QA-214: Rotas diretas (/p/:slug, ?p=:slug, #/p/:slug, /sou-enfermeiro, /admin, /docs, ?video=1) nunca são bloqueadas pelo Welcome Gate
-  const showsHomeFirstOpen = shouldShowWelcomeGate({ pathname: '/', savedMode: null });
-  const hidesHomeAfterChoice = !shouldShowWelcomeGate({ pathname: '/', savedMode: 'familia' });
+  // QA-214: Rotas diretas (/p/:slug, ?p=:slug, #/p/:slug, /sou-enfermeiro, /admin, /docs, ?video=1) nunca são bloqueadas e / sempre abre na escolha ao reiniciar
+  const showsHomeFirstOpen = shouldShowWelcomeGate({
+    pathname: '/',
+    savedMode: null,
+    hasChosenInSession: false,
+  });
+  const showsHomeOnReloadEvenWithSavedMode = shouldShowWelcomeGate({
+    pathname: '/',
+    savedMode: 'familia',
+    hasChosenInSession: false,
+  });
+  const hidesHomeAfterSessionChoice = !shouldShowWelcomeGate({
+    pathname: '/',
+    savedMode: 'familia',
+    hasChosenInSession: true,
+  });
   const bypassesAllDirectRoutes =
     isBypassWelcomeRoute('/p/camila-sp') &&
     isBypassWelcomeRoute('/', '?p=jota-moema') &&
@@ -4495,15 +4508,18 @@ export function runQaSuite(): QaTestCase[] {
     isBypassWelcomeRoute('/admin') &&
     isBypassWelcomeRoute('/docs') &&
     isBypassWelcomeRoute('/', '?video=1') &&
-    !shouldShowWelcomeGate({ pathname: '/p/camila-sp', savedMode: null });
+    !shouldShowWelcomeGate({ pathname: '/p/camila-sp', savedMode: null, hasChosenInSession: false });
   push(
     'QA-214',
     'Implementador',
-    'Welcome Gate / Bypass Deep-Link',
-    'Welcome Gate abre apenas na primeira visita de / sem escolha prévia e nunca bloqueia /p/:slug, ?p=, #/p/, /sou-enfermeiro, /admin ou /docs',
-    'true/true/true',
-    `${showsHomeFirstOpen}/${hidesHomeAfterChoice}/${bypassesAllDirectRoutes}`,
-    showsHomeFirstOpen && hidesHomeAfterChoice && bypassesAllDirectRoutes
+    'Welcome Gate / Reinício & Bypass Deep-Link',
+    'Welcome Gate sempre abre na tela inicial ao reiniciar em /, oculta após escolha na sessão e nunca bloqueia /p/:slug, ?p=, #/p/, /sou-enfermeiro, /admin ou /docs',
+    'true/true/true/true',
+    `${showsHomeFirstOpen}/${showsHomeOnReloadEvenWithSavedMode}/${hidesHomeAfterSessionChoice}/${bypassesAllDirectRoutes}`,
+    showsHomeFirstOpen &&
+      showsHomeOnReloadEvenWithSavedMode &&
+      hidesHomeAfterSessionChoice &&
+      bypassesAllDirectRoutes
   );
 
   // QA-215: Isolamento estrito por persona (PF vs PJ vs Pro) remove blocos cruzados e habilita Escala PJ só para PJ

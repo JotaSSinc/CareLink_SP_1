@@ -358,7 +358,7 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
 
   const [entryMode, setEntryMode] = useState<CareLinkEntryMode | null>(() => loadEntryMode());
-  const [forceWelcomeOpen, setForceWelcomeOpen] = useState<boolean>(false);
+  const [hasChosenInSession, setHasChosenInSession] = useState<boolean>(false);
 
   const [actor, setActor] = useState<CurrentActor>(() => {
     const initialMode = loadEntryMode();
@@ -549,7 +549,7 @@ export default function App() {
   const handleSelectEntryMode = (mode: CareLinkEntryMode) => {
     saveEntryMode(mode);
     setEntryMode(mode);
-    setForceWelcomeOpen(false);
+    setHasChosenInSession(true);
     if (mode === 'familia') {
       setProfileAccountKind(undefined);
       handleSwitchActor('family_pf');
@@ -563,6 +563,19 @@ export default function App() {
       handleSwitchActor('professional');
       openNurseLanding();
     }
+  };
+
+  const returnToWelcomeGate = () => {
+    setPublicSlugView(null);
+    setShowNurseLanding(false);
+    setShowDocsPortal(false);
+    setAdminMode(false);
+    setSelectedProfileId(null);
+    setHasChosenInSession(false);
+    if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+      window.history.pushState(null, '', '/');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const personaConfig = useMemo(
@@ -2307,6 +2320,7 @@ export default function App() {
 
   const exitAdminMode = () => {
     setAdminMode(false);
+    setHasChosenInSession(true);
     if (typeof window !== 'undefined' && isAdminUrl()) {
       window.history.pushState(null, '', '/');
     }
@@ -2436,13 +2450,13 @@ export default function App() {
     !showDocsPortal &&
     !showNurseLanding &&
     !isTechConsoleActive &&
-    (forceWelcomeOpen ||
-      shouldShowWelcomeGate({
-        pathname: typeof window !== 'undefined' ? window.location.pathname : '/',
-        search: typeof window !== 'undefined' ? window.location.search : '',
-        hash: typeof window !== 'undefined' ? window.location.hash : '',
-        savedMode: entryMode,
-      }));
+    shouldShowWelcomeGate({
+      pathname: typeof window !== 'undefined' ? window.location.pathname : '/',
+      search: typeof window !== 'undefined' ? window.location.search : '',
+      hash: typeof window !== 'undefined' ? window.location.hash : '',
+      savedMode: entryMode,
+      hasChosenInSession,
+    });
 
   if (showWelcomeGate) {
     return (
@@ -2472,6 +2486,7 @@ export default function App() {
           <NurseLandingView
             onStartOnboarding={() => leaveNurseLanding('perfil')}
             onExploreDirectory={() => leaveNurseLanding('explorar')}
+            onReturnWelcome={returnToWelcomeGate}
             onOpenVideo={() => setVideoModalOpen(true)}
             explainerVideoUrl={resolvedExplainerVideoUrl}
             referralCode={activeShareReferralCode}
@@ -2630,8 +2645,8 @@ export default function App() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-4 md:gap-8">
           <button
             type="button"
-            onClick={() => handleNavClick('explorar')}
-            aria-label="CareLink SP — Voltar para Explorar"
+            onClick={returnToWelcomeGate}
+            aria-label="CareLink SP — Voltar para a tela inicial"
             className="whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] rounded-xl min-h-[44px] flex items-center"
           >
             <BrandWordmark size="md" priority />
@@ -2690,6 +2705,22 @@ export default function App() {
       </header>
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-9">
+        {activeTab !== 'explorar' && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2 text-xs text-[#5e5e66]">
+              <span className="font-semibold text-[#0d0d12]">
+                Modo: {personaConfig.modeLabel}
+              </span>
+              <button
+                type="button"
+                onClick={returnToWelcomeGate}
+                className="min-h-[44px] px-3.5 rounded-full bg-white border border-black/[0.08] text-xs font-semibold text-[#820ad1] hover:border-[#820ad1] hover:bg-[#f6eefc]/60 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
+              >
+                ← Início · Trocar perfil
+              </button>
+            </div>
+          </div>
+        )}
         {activeTab === 'explorar' && (
           <DirectoryView
             professionals={publicDirectoryCards}
@@ -2723,7 +2754,7 @@ export default function App() {
             pjReferralBonusActive={pjReferralBenefits.fastReply15Unlocked}
             isCompanyPj={personaConfig.isPjMode}
             personaConfig={personaConfig}
-            onSwitchEntryMode={() => setForceWelcomeOpen(true)}
+            onSwitchEntryMode={returnToWelcomeGate}
             engagementAlerts={engagementAlerts}
             onActivatePjReferralBonus={handleActivatePjReferralBonus}
             actor={actor}

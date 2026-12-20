@@ -28,6 +28,7 @@ const OG_PREVIEW_URL = '/assets/og-carelink-sp.jpg';
 interface NurseLandingViewProps {
   onStartOnboarding: () => void;
   onExploreDirectory: () => void;
+  onReturnWelcome?: () => void;
   onOpenVideo?: () => void;
   explainerVideoUrl?: string;
   referralCode?: string;
@@ -60,6 +61,7 @@ const FAQ_ITEMS = [
 export function NurseLandingView({
   onStartOnboarding,
   onExploreDirectory,
+  onReturnWelcome,
   onOpenVideo,
   explainerVideoUrl,
   referralCode,
@@ -150,14 +152,24 @@ export function NurseLandingView({
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-6">
           <button
             type="button"
-            onClick={onExploreDirectory}
-            aria-label="CareLink SP — Voltar ao Diretório"
+            onClick={onReturnWelcome ?? onExploreDirectory}
+            aria-label="CareLink SP — Voltar para a tela inicial"
             className="whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] rounded-xl min-h-[44px] flex items-center"
           >
             <BrandWordmark size="md" priority />
           </button>
 
           <nav className="hidden sm:flex items-center gap-6 text-sm font-medium text-[#5e5e66]" aria-label="Links da página">
+            {onReturnWelcome && (
+              <button
+                type="button"
+                onClick={onReturnWelcome}
+                className="hover:text-[#820ad1] transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1 font-semibold text-[#820ad1]"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Início · Trocar perfil
+              </button>
+            )}
             <a href="#como-funciona" className="hover:text-[#111111] transition-colors whitespace-nowrap shrink-0">
               Como funciona
             </a>
@@ -169,18 +181,29 @@ export function NurseLandingView({
               onClick={onExploreDirectory}
               className="hover:text-[#111111] transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
               Diretório
             </button>
           </nav>
 
-          <button
-            type="button"
-            onClick={onStartOnboarding}
-            className="min-h-[44px] px-4 sm:px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] focus-visible:ring-offset-2 carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Criar perfil (60d)
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {onReturnWelcome && (
+              <button
+                type="button"
+                onClick={onReturnWelcome}
+                className="sm:hidden min-h-[44px] px-3 py-2 rounded-full bg-white border border-black/[0.08] text-xs font-semibold text-[#820ad1] hover:border-[#820ad1] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Início
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onStartOnboarding}
+              className="min-h-[44px] px-4 sm:px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] focus-visible:ring-offset-2 carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Criar perfil (60d)
+            </button>
+          </div>
         </div>
       </header>
 

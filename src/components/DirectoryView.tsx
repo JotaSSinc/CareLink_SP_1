@@ -795,9 +795,9 @@ export function DirectoryView({
               <button
                 type="button"
                 onClick={onSwitchEntryMode}
-                className="min-h-[36px] px-2.5 rounded-full bg-white border border-black/[0.08] text-[11px] font-semibold text-[#820ad1] hover:border-[#820ad1] cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-3.5 rounded-full bg-white border border-black/[0.08] text-xs font-semibold text-[#820ad1] hover:border-[#820ad1] hover:bg-[#f6eefc]/60 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
               >
-                Trocar modo
+                ← Início · Trocar perfil
               </button>
             )}
           </div>

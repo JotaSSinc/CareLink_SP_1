@@ -111,10 +111,11 @@ export function shouldShowWelcomeGate(params: {
   search?: string;
   hash?: string;
   savedMode: CareLinkEntryMode | null;
+  hasChosenInSession?: boolean;
 }): boolean {
-  const { pathname, search = '', hash = '', savedMode } = params;
+  const { pathname, search = '', hash = '', hasChosenInSession = false } = params;
   if (isBypassWelcomeRoute(pathname, search, hash)) return false;
-  return savedMode === null;
+  return !hasChosenInSession;
 }
 
 export interface PersonaFeedConfig {
