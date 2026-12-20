@@ -115,16 +115,16 @@ export function ShiftPassportModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="carelink-sheet-enter w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white border border-black/[0.08] shadow-[0_24px_64px_rgba(13,13,18,0.28)]"
+        className="carelink-sheet-enter w-full sm:max-w-3xl max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white border border-black/[0.08] shadow-[0_24px_64px_rgba(13,13,18,0.28)] pb-safe"
       >
-        <div className="px-5 sm:px-7 py-4 border-b border-black/[0.06] flex items-center justify-between gap-3">
+        <div className="px-4 sm:px-7 py-3.5 sm:py-4 border-b border-black/[0.06] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <BrandLogoMark size="sm" />
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] leading-tight">
                 Cartão Digital Verificável · 1080×1350
               </p>
-              <h2 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] tracking-tight truncate">
+              <h2 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] leading-tight tracking-tight break-words">
                 Passaporte CareLink
               </h2>
             </div>
@@ -218,7 +218,7 @@ export function ShiftPassportModal({
               <p className="text-[11px] font-semibold text-[#5e5e66]">
                 Prévia da mensagem pronta
               </p>
-              <p className="text-xs text-[#3a3a40] whitespace-pre-line leading-relaxed line-clamp-6">
+              <p className="text-xs text-[#3a3a40] whitespace-pre-line leading-relaxed break-words">
                 {whatsAppText}
               </p>
             </div>

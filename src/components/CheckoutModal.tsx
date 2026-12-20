@@ -121,7 +121,7 @@ export function CheckoutModal({
       aria-label="Checkout de assinatura"
     >
       <div
-        className="carelink-sheet-enter w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-[28px] max-h-[92vh] overflow-y-auto carelink-surface p-6 sm:p-7 space-y-5 shadow-2xl pb-safe"
+        className="carelink-sheet-enter w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-[28px] max-h-[92dvh] overflow-y-auto carelink-surface p-5 sm:p-7 space-y-4 sm:space-y-5 shadow-2xl pb-safe"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
@@ -174,7 +174,7 @@ export function CheckoutModal({
               </p>
               <div className="flex justify-between gap-2 text-[#3a3a40]">
                 <span>Assinante</span>
-                <span className="font-medium text-[#0d0d12] truncate">{target.nome}</span>
+                <span className="font-medium text-[#0d0d12] text-right break-words min-w-0">{target.nome}</span>
               </div>
               <div className="flex justify-between gap-2 text-[#3a3a40]">
                 <span>RPS / Protocolo</span>

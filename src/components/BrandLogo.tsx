@@ -73,7 +73,7 @@ export function BrandWordmark({
         </span>
         {subtitle && (
           <span
-            className={`text-[11px] font-medium truncate mt-0.5 ${
+            className={`text-[11px] font-medium leading-tight break-words mt-0.5 ${
               dark ? 'text-white/70' : 'text-[#5e5e66]'
             }`}
           >

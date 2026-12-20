@@ -637,14 +637,14 @@ export function ChatView({
                     size="sm"
                   />
                   <div className="min-w-0">
-                    <h2 className="text-sm font-bold text-[#0d0d12] truncate">
+                    <h2 className="text-sm font-bold leading-snug text-[#0d0d12] break-words">
                       {actor.role === 'professional'
                         ? activeConv.contratanteNome
                         : `${activePro?.nomePublico} · ${activePro ? CATEGORY_LABELS[activePro.categoria] : ''}`}
                     </h2>
-                    <p className="text-xs text-[#5e5e66] flex items-center gap-1 truncate">
-                      <Lock className="w-3 h-3 shrink-0 text-[#820ad1]" />
-                      <span className="truncate">Chat protegido · combine horários e valores aqui</span>
+                    <p className="text-xs text-[#5e5e66] flex items-start gap-1 leading-snug">
+                      <Lock className="w-3 h-3 shrink-0 text-[#820ad1] mt-0.5" />
+                      <span className="break-words min-w-0">Chat protegido · combine horários e valores aqui</span>
                     </p>
                   </div>
                 </div>
@@ -1043,7 +1043,7 @@ export function ChatView({
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#f7f7f9] border border-black/[0.06] px-3.5 py-2.5 text-xs">
                         <div className="min-w-0">
                           <p className="font-semibold text-[#111111]">{nextAction.title}</p>
-                          <p className="text-[11px] text-[#5e5e66] line-clamp-1">
+                          <p className="text-[11px] text-[#5e5e66] leading-snug">
                             {nextAction.description}
                           </p>
                         </div>
@@ -1272,7 +1272,7 @@ export function ChatView({
         >
           <form
             onSubmit={handleProposalSubmit}
-            className="w-full max-w-lg rounded-t-[28px] bg-white p-5 sm:p-6 shadow-2xl sm:rounded-[28px] space-y-4 max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-lg rounded-t-[28px] bg-white p-4 sm:p-6 pb-safe shadow-2xl sm:rounded-[28px] space-y-4 max-h-[90dvh] overflow-y-auto"
           >
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -1433,16 +1433,16 @@ export function ChatView({
           <form
             onSubmit={handleReviewSubmit}
             onClick={(e) => e.stopPropagation()}
-            className="carelink-sheet-enter w-full sm:max-w-md rounded-t-[28px] sm:rounded-[28px] bg-white p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+            className="carelink-sheet-enter w-full sm:max-w-md rounded-t-[28px] sm:rounded-[28px] bg-white p-4 sm:p-6 pb-safe shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <BrandLogoMark size="sm" />
                 <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] leading-tight">
                     Avaliação verificada · pós-plantão
                   </p>
-                  <h3 className="font-display text-lg font-bold text-[#0d0d12] truncate">
+                  <h3 className="font-display text-base sm:text-lg font-bold leading-tight text-[#0d0d12] break-words">
                     Como foi com {activePro?.nomePublico ?? 'o profissional'}?
                   </h3>
                 </div>

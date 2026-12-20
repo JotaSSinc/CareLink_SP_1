@@ -440,9 +440,9 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
     activeId === id ? 'block space-y-5' : 'hidden print:block print:space-y-5';
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#f7f7f9] text-[#0d0d12] print:bg-white">
+    <div className="min-h-[100dvh] overflow-x-hidden bg-[#f7f7f9] text-[#0d0d12] print:bg-white">
       <header className="sticky top-0 z-40 border-b border-black/[0.06] bg-[#f7f7f9]/90 backdrop-blur-xl print:hidden">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6">
+        <div className="mx-auto flex min-h-14 max-w-7xl items-center justify-between gap-2 px-4 py-1.5 sm:min-h-16 sm:gap-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -455,7 +455,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
             </button>
             <span className="inline-flex items-center gap-2 min-w-0">
               <BrandLogoMark size="xs" />
-              <span className="truncate font-display text-sm sm:text-base font-extrabold tracking-tight text-[#0d0d12]">
+              <span className="font-display text-xs sm:text-base font-extrabold leading-tight tracking-tight text-[#0d0d12]">
                 CareLink SP · Documentação
               </span>
             </span>

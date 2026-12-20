@@ -1155,7 +1155,7 @@ export function ProfileOnboardingView({
                           />
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white border border-black/[0.06] rounded-xl px-3.5 py-2.5">
-                          <span className="text-[#5e5e66] truncate">
+                          <span className="text-[#5e5e66] break-all min-w-0">
                             {onboardingEvidenceFile
                               ? `Anexo: ${onboardingEvidenceFile.name}`
                               : 'Carteira Coren-SP (opcional · PDF/JPG/PNG até 5 MB)'}
@@ -1249,7 +1249,7 @@ export function ProfileOnboardingView({
                           ))}
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white rounded-xl border border-amber-200 px-3.5 py-2.5">
-                          <span className="text-[#3a3a40] truncate">
+                          <span className="text-[#3a3a40] break-all min-w-0">
                             {onboardingEvidenceFile
                               ? `Comprovante: ${onboardingEvidenceFile.name}`
                               : 'Anexe PDF, JPG ou PNG (até 5 MB)'}
@@ -1566,15 +1566,15 @@ export function ProfileOnboardingView({
                             {gamified.publicPreview.iniciais}
                           </div>
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-bold text-[#111111]">
+                            <p className="text-sm font-bold leading-snug text-[#111111] break-words">
                               {gamified.publicPreview.nomePublico}
                             </p>
-                            <p className="truncate text-[11px] text-[#5e5e66]">
+                            <p className="text-[11px] leading-snug text-[#5e5e66] break-words">
                               {gamified.publicPreview.categoriaLabel} · {gamified.publicPreview.areaResumo}
                             </p>
                           </div>
                         </div>
-                        <p className="text-[11px] text-[#3a3a40] line-clamp-2">
+                        <p className="text-[11px] text-[#3a3a40] leading-relaxed break-words">
                           {gamified.publicPreview.bioResumo}
                         </p>
                         <p className="text-[11px] font-semibold text-[#820AD1]">
@@ -1671,7 +1671,7 @@ export function ProfileOnboardingView({
                     <p className="font-semibold">CNPJ validado no cadastro</p>
                     <p className="font-mono font-bold tabular-nums break-all">{pjValidatedDoc}</p>
                     {razaoSocial.trim() && (
-                      <p className="text-[11px] text-[#4e0580] truncate">{razaoSocial.trim()}</p>
+                      <p className="text-[11px] text-[#4e0580] break-words">{razaoSocial.trim()}</p>
                     )}
                   </div>
                 )}
@@ -1726,7 +1726,7 @@ export function ProfileOnboardingView({
                           className="flex items-center justify-between text-[11px] bg-[#f7f7f9] rounded-lg px-3 py-1.5 gap-2"
                         >
                           <div className="min-w-0">
-                            <p className="truncate text-[#3a3a40]">
+                            <p className="text-[#3a3a40] break-words leading-snug">
                               {tx.metodo.toUpperCase()} · {tx.alvoNome}
                             </p>
                             {tx.nfseRpsNumero && (
@@ -2325,7 +2325,7 @@ export function ProfileOnboardingView({
                         className="bg-[#f7f7f9] rounded-2xl p-3.5 text-xs space-y-1.5"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#0d0d12] truncate">{rev.autorNome}</span>
+                          <span className="font-semibold text-[#0d0d12] break-words min-w-0">{rev.autorNome}</span>
                           <span className="font-mono text-[#3a3a40] flex items-center gap-1 shrink-0 tabular-nums">
                             <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
                             {rev.nota.toFixed(1)}
@@ -2423,7 +2423,7 @@ export function ProfileOnboardingView({
                         className="flex items-center justify-between text-[11px] bg-[#f7f7f9] rounded-lg px-3 py-1.5 gap-2"
                       >
                         <div className="min-w-0">
-                          <p className="truncate text-[#3a3a40]">
+                          <p className="text-[#3a3a40] break-words leading-snug">
                             {tx.metodo.toUpperCase()} · {tx.alvoNome}
                           </p>
                           {tx.nfseRpsNumero && (

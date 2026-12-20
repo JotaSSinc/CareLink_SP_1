@@ -55,8 +55,8 @@ export function WelcomeGateView({
         </button>
       </header>
 
-      <main className="flex-1 flex items-center justify-center px-4 sm:px-6 py-3 sm:py-6">
-        <div className="w-full max-w-xl sm:max-w-2xl space-y-4 sm:space-y-6">
+      <main className="flex-1 flex items-center justify-center px-4 sm:px-6 pt-2 pb-5 sm:py-6 pb-safe">
+        <div className="w-full max-w-xl sm:max-w-2xl space-y-3.5 sm:space-y-6">
           <div className="text-center space-y-1.5 sm:space-y-2.5">
             <h1 className="font-display text-[24px] sm:text-4xl font-extrabold text-[#0d0d12] leading-[1.12] tracking-[-0.03em] text-balance">
               Cuidado verificado em São Paulo e Grande ABC.

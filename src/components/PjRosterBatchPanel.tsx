@@ -335,7 +335,7 @@ export function PjRosterBatchPanel({
                         : 'border-black/[0.06] bg-white text-[#0d0d12] hover:border-black/15'
                     }`}
                   >
-                    <span className="min-w-0 truncate">
+                    <span className="min-w-0 break-words leading-snug">
                       <strong className="font-semibold">{pro.nomePublico}</strong>{' '}
                       <span className="text-[11px] opacity-75">
                         · {CATEGORY_LABELS[pro.categoria]}
@@ -445,7 +445,7 @@ export function PjRosterBatchPanel({
           <form
             onSubmit={handleConfirmBatch}
             onClick={(e) => e.stopPropagation()}
-            className="carelink-sheet-enter w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white p-5 sm:p-6 shadow-2xl space-y-4"
+            className="carelink-sheet-enter w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white p-4 sm:p-6 pb-safe shadow-2xl space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div>

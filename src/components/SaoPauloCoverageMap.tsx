@@ -436,7 +436,7 @@ export function SaoPauloCoverageMap({
                       : 'bg-[#181820] border-white/[0.06] hover:border-white/20'
                   }`}
                 >
-                  <p className="text-xs font-bold text-white truncate">{region.label}</p>
+                  <p className="text-xs font-bold leading-snug text-white break-words">{region.label}</p>
                   <p className="text-[11px] font-mono text-[#a1a1ad] tabular-nums mt-1">
                     {stats?.totalPros ?? 0} ativos · {stats?.comSelo ?? 0} selo
                   </p>

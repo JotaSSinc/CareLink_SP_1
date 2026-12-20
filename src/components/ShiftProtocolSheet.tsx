@@ -201,7 +201,7 @@ export function ShiftProtocolSheet({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="carelink-sheet-enter w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white border border-black/[0.08] p-5 sm:p-6 shadow-[0_24px_60px_rgba(13,13,18,0.28)] space-y-5"
+        className="carelink-sheet-enter w-full sm:max-w-2xl max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white border border-black/[0.08] p-4 sm:p-6 pb-safe shadow-[0_24px_60px_rgba(13,13,18,0.28)] space-y-4 sm:space-y-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div>

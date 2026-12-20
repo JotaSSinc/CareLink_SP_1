@@ -87,7 +87,7 @@ export function PublicSlugProfileView({
 
   if (!profile || !model || !profile.publicado || profile.anonimizadoLgpd || profile.suspensoPreventivo) {
     return (
-      <div className="min-h-screen bg-[#f7f7f9] text-[#0d0d12] flex flex-col">
+      <div className="min-h-[100dvh] bg-[#f7f7f9] text-[#0d0d12] flex flex-col">
         <header className="sticky top-0 z-40 bg-[#f7f7f9]/90 backdrop-blur-xl border-b border-black/[0.06]">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
             <button
@@ -132,7 +132,7 @@ export function PublicSlugProfileView({
   }
 
   return (
-    <div className="min-h-screen bg-[#f7f7f9] editorial-ambient-glow text-[#0d0d12] pb-24 sm:pb-12">
+    <div className="min-h-[100dvh] bg-[#f7f7f9] editorial-ambient-glow text-[#0d0d12] pb-24 sm:pb-12">
       {/* Editorial Header with Official BrandLogoMark */}
       <header className="sticky top-0 z-40 bg-[#f7f7f9]/90 backdrop-blur-xl border-b border-black/[0.06]">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">

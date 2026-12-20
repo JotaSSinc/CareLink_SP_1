@@ -79,7 +79,7 @@ export function SpCoverageRadar({
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="font-display text-sm font-bold leading-tight truncate">
+            <p className="font-display text-sm font-bold leading-tight break-words">
               {pole.label}
             </p>
             <p

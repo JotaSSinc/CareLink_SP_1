@@ -366,20 +366,20 @@ export function OperationsView({
           },
           { label: 'Com Selo', value: String(kpis.seloCount), hint: 'CL-17 ≥ 4,70' },
         ].map((item) => (
-          <div key={item.label} className="bg-white carelink-surface rounded-[22px] px-4 py-3.5">
-            <p className="text-[11px] font-medium text-[#5e5e66] truncate">{item.label}</p>
+          <div key={item.label} className="bg-white carelink-surface rounded-[22px] px-4 py-3.5 min-w-0">
+            <p className="text-[11px] font-medium leading-snug text-[#5e5e66] break-words">{item.label}</p>
             <p className="font-mono text-2xl font-bold text-[#0d0d12] tabular-nums mt-1">
               {item.value}
             </p>
-            <p className="text-[11px] text-[#73737c] truncate mt-0.5">{item.hint}</p>
+            <p className="text-[11px] leading-snug text-[#73737c] break-words mt-0.5">{item.hint}</p>
           </div>
         ))}
-        <div className="bg-[#111116] text-white rounded-[22px] px-4 py-3.5 shadow-[0_8px_24px_rgba(13,13,18,0.14)]">
-          <p className="text-[11px] font-medium text-[#c88df5] truncate">MRR simulado</p>
+        <div className="bg-[#111116] text-white rounded-[22px] px-4 py-3.5 shadow-[0_8px_24px_rgba(13,13,18,0.14)] min-w-0">
+          <p className="text-[11px] font-medium leading-snug text-[#c88df5] break-words">MRR simulado</p>
           <p className="font-mono text-2xl font-bold text-white tabular-nums mt-1">
             {formatBRL(kpis.mrrSimulado)}
           </p>
-          <p className="text-[11px] text-[#a6a6b2] truncate mt-0.5">
+          <p className="text-[11px] leading-snug text-[#a6a6b2] break-words mt-0.5">
             {kpis.publishedCount} ativos · {conversations.length} chats
           </p>
         </div>
@@ -457,7 +457,7 @@ export function OperationsView({
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] font-semibold text-[#5e5e66] truncate">
+                      <span className="font-mono text-[10px] font-semibold text-[#5e5e66] break-words min-w-0 leading-tight">
                         {flag.code}
                       </span>
                       <span

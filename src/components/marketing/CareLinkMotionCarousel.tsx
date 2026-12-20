@@ -270,7 +270,7 @@ export function CareLinkMotionCarousel({ onStartOnboarding }: CareLinkMotionCaro
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-[11px] text-[#5e5e66]">Exibição pública protegida</p>
-                        <p className="font-display text-sm font-bold text-[#111111] mt-0.5 truncate">
+                        <p className="font-display text-sm font-bold leading-snug text-[#111111] mt-0.5 break-words">
                           Mariana S.
                         </p>
                         <p className="text-[#3a3a40]">Técnica de Enfermagem</p>
@@ -280,9 +280,9 @@ export function CareLinkMotionCarousel({ onStartOnboarding }: CareLinkMotionCaro
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1.5 text-[#111111] font-medium">
-                      <MapPin className="w-3.5 h-3.5 text-[#820ad1] shrink-0" aria-hidden="true" />
-                      <span className="truncate">Moema · Vila Mariana · Brooklin</span>
+                    <div className="flex items-start gap-1.5 text-[#111111] font-medium leading-snug">
+                      <MapPin className="w-3.5 h-3.5 text-[#820ad1] shrink-0 mt-0.5" aria-hidden="true" />
+                      <span className="break-words min-w-0">Moema · Vila Mariana · Brooklin</span>
                     </div>
 
                     <div className="pt-2.5 border-t border-[#e6e6eb] text-[11px] text-[#5e5e66]">

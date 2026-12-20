@@ -146,7 +146,7 @@ export function ProfileDrawer({
     >
       <div
         className={`carelink-sheet-enter w-full md:max-w-xl bg-white rounded-t-[28px] md:rounded-none md:h-full md:max-h-none border-t md:border-t-0 md:border-l border-black/[0.06] flex flex-col justify-between overflow-hidden shadow-[0_-12px_48px_rgba(13,13,18,0.14)] ${
-          expandedSheet ? 'max-h-[94vh]' : 'max-h-[84vh]'
+          expandedSheet ? 'max-h-[94dvh]' : 'max-h-[84dvh]'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
@@ -189,15 +189,15 @@ export function ProfileDrawer({
                 statusRing={ringStatus}
               />
               <div className="space-y-0.5 min-w-0">
-                <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] tracking-[-0.02em] truncate">
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] leading-tight tracking-[-0.02em] break-words">
                   {profile.nomePublico}
                 </h2>
                 <p className="text-sm font-medium text-[#3a3a40]">
                   {CATEGORY_LABELS[profile.categoria]}
                 </p>
-                <p className="text-xs text-[#5e5e66] flex items-center gap-1 pt-0.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#820ad1] shrink-0" />
-                  <span className="truncate">
+                <p className="text-xs text-[#5e5e66] flex items-start gap-1 pt-0.5 leading-snug">
+                  <MapPin className="w-3.5 h-3.5 text-[#820ad1] shrink-0 mt-0.5" />
+                  <span className="break-words min-w-0">
                     {areaPrincipal?.nome} · {areaPrincipal?.zonaLabel}
                   </span>
                 </p>

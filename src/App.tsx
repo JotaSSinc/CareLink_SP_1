@@ -2640,7 +2640,7 @@ export default function App() {
 
   if (isTechConsoleActive) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#f7f7f9] text-[#0d0d12]">
+      <div className="min-h-[100dvh] flex flex-col bg-[#f7f7f9] text-[#0d0d12]">
         <div
           role="region"
           aria-label="Área Técnica de Engenharia"
@@ -2765,7 +2765,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f7f7f9] editorial-ambient-glow text-[#0d0d12] pb-24 md:pb-0">
+    <div className="min-h-[100dvh] flex flex-col bg-[#f7f7f9] editorial-ambient-glow text-[#0d0d12] pb-24 md:pb-0">
       <NetworkResilienceBar />
       <header className="sticky top-0 z-40 bg-[#f7f7f9]/85 backdrop-blur-xl border-b border-black/[0.05]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-4 md:gap-8">

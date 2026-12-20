@@ -903,10 +903,10 @@ export function DirectoryView({
                   <Building2 className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
-                  <p className="font-display text-sm sm:text-base font-bold text-[#0d0d12] truncate">
+                  <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#0d0d12] break-words">
                     Escala Rápida &amp; Convite em Lote (PJ)
                   </p>
-                  <p className="text-xs text-[#5e5e66] truncate">
+                  <p className="text-xs text-[#5e5e66] leading-snug">
                     {activeFavoriteCount} favoritos salvos · {savedAvailable24hCount} disponíveis 24h
                   </p>
                 </div>
@@ -1329,7 +1329,7 @@ export function DirectoryView({
                       <div className="p-4 sm:p-5 space-y-2.5">
                         <div className="space-y-1">
                           <div className="flex items-start justify-between gap-2">
-                            <h3 className="font-display text-lg font-bold text-[#0d0d12] tracking-[-0.02em] group-hover:text-[#820ad1] transition-colors truncate">
+                            <h3 className="font-display text-lg font-bold leading-snug text-[#0d0d12] tracking-[-0.02em] group-hover:text-[#820ad1] transition-colors break-words min-w-0">
                               {pro.nomePublico}{' '}
                               <span className="font-sans font-normal text-sm text-[#5e5e66]">
                                 · {areaPrincipal?.nome || 'SP'}
@@ -1342,7 +1342,7 @@ export function DirectoryView({
                             )}
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-xs sm:text-sm text-[#5e5e66] truncate">
+                            <p className="text-xs sm:text-sm text-[#5e5e66]">
                               {CATEGORY_LABELS[pro.categoria]}
                             </p>
                             {metrics.seloRecomendacao && (
@@ -1365,7 +1365,7 @@ export function DirectoryView({
                             {visibleSpecs.map((label) => (
                               <span
                                 key={label}
-                                className="px-2 py-0.5 rounded-md bg-[#f7f7f9] text-[#3a3a40] text-[11px] font-medium max-w-[160px] truncate"
+                                className="px-2 py-0.5 rounded-md bg-[#f7f7f9] text-[#3a3a40] text-[11px] font-medium leading-snug break-words"
                               >
                                 {label}
                               </span>
@@ -1381,7 +1381,7 @@ export function DirectoryView({
                     </div>
 
                     <div className="px-4 sm:px-5 pb-4 pt-3 border-t border-black/[0.05] flex items-center justify-between gap-2 text-xs">
-                      <span className="text-[#5e5e66] font-mono tabular-nums inline-flex items-center gap-1.5 truncate">
+                      <span className="text-[#5e5e66] font-mono tabular-nums inline-flex items-center gap-1.5 shrink-0">
                         <Clock className="w-3.5 h-3.5 text-[#820ad1] shrink-0" />
                         <span>~{pro.tempoRespostaMin} min</span>
                       </span>
@@ -1455,10 +1455,10 @@ export function DirectoryView({
               <MapPin className="w-4 h-4" />
             </span>
             <div className="min-w-0">
-              <p className="font-display text-sm sm:text-base font-bold text-[#0d0d12] truncate">
+              <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#0d0d12] break-words">
                 Ver disponibilidade por região · 10 polos
               </p>
-              <p className="text-xs text-[#5e5e66] truncate">
+              <p className="text-xs text-[#5e5e66] leading-snug">
                 {selectedPoleId !== 'todas'
                   ? `Polo selecionado: ${getRadarPoleDefinition(selectedPoleId).label}`
                   : 'São Paulo (5 zonas) e Grande ABC (5 cidades)'}
@@ -1504,7 +1504,7 @@ export function DirectoryView({
           aria-label="Filtros do diretório"
         >
           <div
-            className="carelink-sheet-enter w-full sm:max-w-lg bg-white rounded-t-[28px] sm:rounded-[28px] max-h-[88vh] flex flex-col overflow-hidden shadow-[0_20px_60px_rgba(13,13,18,0.22)]"
+            className="carelink-sheet-enter w-full sm:max-w-lg bg-white rounded-t-[28px] sm:rounded-[28px] max-h-[88dvh] flex flex-col overflow-hidden shadow-[0_20px_60px_rgba(13,13,18,0.22)] pb-safe"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-6 py-4 border-b border-black/[0.06] flex items-center justify-between">
@@ -1752,7 +1752,7 @@ export function DirectoryView({
                 )
               )}
             </div>
-            <p className="text-xs font-medium truncate text-white/90">
+            <p className="text-xs font-medium leading-snug text-white/90 break-words">
               {comparedPros.map((p) => p.nomePublico.split(' ')[0]).join(' · ')}
             </p>
           </div>
@@ -1790,7 +1790,7 @@ export function DirectoryView({
           aria-label="Comparar profissionais selecionados"
         >
           <div
-            className="carelink-sheet-enter w-full sm:max-w-4xl bg-white rounded-t-[28px] sm:rounded-[28px] max-h-[90vh] flex flex-col overflow-hidden shadow-[0_20px_60px_rgba(13,13,18,0.22)]"
+            className="carelink-sheet-enter w-full sm:max-w-4xl bg-white rounded-t-[28px] sm:rounded-[28px] max-h-[90dvh] flex flex-col overflow-hidden shadow-[0_20px_60px_rgba(13,13,18,0.22)] pb-safe"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-6 py-4 border-b border-black/[0.06] flex items-center justify-between gap-3">
@@ -1833,7 +1833,7 @@ export function DirectoryView({
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h4 className="font-display text-base font-bold text-[#0d0d12] truncate">
+                          <h4 className="font-display text-base font-bold leading-snug text-[#0d0d12] break-words">
                             {pro.nomePublico}
                           </h4>
                           <p className="text-xs text-[#5e5e66]">{CATEGORY_LABELS[pro.categoria]}</p>
@@ -1968,7 +1968,7 @@ export function DirectoryView({
           onClick={() => setShowQuickShiftSheet(false)}
         >
           <div
-            className="w-full sm:max-w-3xl max-h-[90vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white border border-black/[0.08] p-5 sm:p-7 shadow-[0_24px_60px_rgba(13,13,18,0.28)] space-y-5"
+            className="w-full sm:max-w-3xl max-h-[90dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white border border-black/[0.08] p-4 sm:p-7 pb-safe shadow-[0_24px_60px_rgba(13,13,18,0.28)] space-y-4 sm:space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -2197,7 +2197,7 @@ export function DirectoryView({
                             : 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
                         }`}
                       >
-                        <span className="truncate">{spec.label}</span>
+                        <span className="leading-snug break-words min-w-0">{spec.label}</span>
                         {spec.exigeCoren && (
                           <span className="text-[10px] font-mono text-[#820ad1] shrink-0">Coren</span>
                         )}
@@ -2226,7 +2226,7 @@ export function DirectoryView({
                             : 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
                         }`}
                       >
-                        <span className="truncate">{spec.label}</span>
+                        <span className="leading-snug break-words min-w-0">{spec.label}</span>
                         <span className="text-[10px] font-mono text-[#820ad1] shrink-0">
                           {spec.exigeCoren ? 'Coren' : 'Geral'}
                         </span>

@@ -125,13 +125,13 @@ export function ExecutiveChartsSection({
               {maturityMilestones.map((bar) => (
                 <div key={`${bar.id}-label`} className="min-w-0">
                   <p
-                    className={`font-mono text-[11px] font-bold truncate ${
+                    className={`font-mono text-[10.5px] sm:text-[11px] font-bold leading-tight break-words ${
                       bar.isCurrent ? 'text-[#820ad1]' : 'text-[#0d0d12]'
                     }`}
                   >
                     {bar.label}
                   </p>
-                  <p className="text-[10px] text-[#5e5e66] truncate mt-0.5">
+                  <p className="text-[10px] leading-tight text-[#5e5e66] break-words mt-0.5">
                     {bar.shortNote}
                   </p>
                 </div>
@@ -242,8 +242,8 @@ export function ExecutiveChartsSection({
               const isZero = pole.hasZeroAvailability;
               return (
                 <div key={pole.poleId} className="space-y-1">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-medium text-[#0d0d12] truncate">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
+                    <span className="font-medium text-[#0d0d12] leading-snug break-words min-w-0">
                       {pole.label}
                       <span className="ml-1.5 font-mono text-[10px] text-[#73737c]">
                         {pole.group === 'Grande ABC' ? 'ABC' : 'Capital'}
@@ -332,7 +332,7 @@ export function ExecutiveChartsSection({
                         className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm"
                         style={{ backgroundColor: seg.color }}
                       />
-                      <span className="truncate">{seg.label}</span>
+                      <span className="leading-snug break-words">{seg.label}</span>
                     </span>
                     <span className="font-mono font-bold text-[#0d0d12] tabular-nums whitespace-nowrap">
                       {seg.count} ({seg.pctNum}%)
