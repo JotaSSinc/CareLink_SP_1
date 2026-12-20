@@ -29,6 +29,7 @@ import {
   computeTopPraiseTags,
   createDefaultReferralState,
   evaluatePjReferralBenefits,
+  evaluateProgressiveOnboardingDraft,
   formatBRL,
   formatPublicDisplayName,
   formatWhatsAppMask,
@@ -42,12 +43,13 @@ import {
   maskDocumentLGPD,
   ONBOARDING_SHIFT_PRESETS,
   onlyDigits,
+  PROFESSIONAL_ECONOMY_PROOF,
   sanitizarMensagemChat,
   SUBSCRIPTION_LABELS,
+  toPublicDirectoryCard,
   validarArquivoEvidencia,
   validarCNPJ,
   validarCPF,
-  validarCredencialOnboarding,
   validarDisponibilidadeTexto,
   validarNomeExibicao,
   validarWhatsAppE164,
@@ -63,6 +65,8 @@ import type {
   ProfessionalProfile,
   ReferralState,
 } from '../types/carelink';
+import { EconomyCalculatorCard } from './EconomyCalculatorCard';
+import { ShiftPassportModal } from './ShiftPassportModal';
 
 function formatCpfInput(raw: string): string {
   const digits = onlyDigits(raw).slice(0, 11);
@@ -169,11 +173,13 @@ export function ProfileOnboardingView({
     type: string;
     size: number;
   } | null>(null);
+  const [deferCredentialUpload, setDeferCredentialUpload] = useState(true);
   const [especialidadesIds, setEspecialidadesIds] = useState<string[]>(['ilpi_demencias']);
   const [disponibilidadeTexto, setDisponibilidadeTexto] = useState('Diurno 12x36 e fins de semana');
   const [bio, setBio] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [createdSlug, setCreatedSlug] = useState<string | null>(null);
+  const [createdDeferredDoc, setCreatedDeferredDoc] = useState(false);
   const [copiedCreatedSlug, setCopiedCreatedSlug] = useState(false);
   const [pjValidatedDoc, setPjValidatedDoc] = useState<string | null>(null);
 
@@ -199,6 +205,7 @@ export function ProfileOnboardingView({
   const [appealDraft, setAppealDraft] = useState('');
   const [appealError, setAppealError] = useState<string | null>(null);
   const [confirmAnon, setConfirmAnon] = useState(false);
+  const [showPassportModal, setShowPassportModal] = useState(false);
 
   useEffect(() => {
     if (!myManagedPro) return;
@@ -330,11 +337,12 @@ export function ProfileOnboardingView({
       return;
     }
 
-    const credCheck = validarCredencialOnboarding({
+    const credCheck = evaluateProgressiveOnboardingDraft({
       categoria,
       corenNumero,
       cuidadorDocTipo: categoria === 'cuidador' ? cuidadorDocTipo : undefined,
       evidenceFile: onboardingEvidenceFile,
+      deferCredentialUpload,
     });
     if (!credCheck.ok) {
       setFormError(credCheck.reason);
@@ -381,7 +389,7 @@ export function ProfileOnboardingView({
       cpfHash: trialCheck.cpfHash,
       whatsappHash: trialCheck.whatsappHash,
       cuidadorDocTipo: categoria === 'cuidador' ? cuidadorDocTipo : undefined,
-      statusVerificacao: 'pendente',
+      statusVerificacao: credCheck.statusVerificacao,
       assinaturaStatus: 'trial',
       trialDiasRestantes: 60,
       publicado: true,
@@ -393,12 +401,14 @@ export function ProfileOnboardingView({
 
     onCreateProfile(newPro);
     setCreatedSlug(slug);
+    setCreatedDeferredDoc(credCheck.deferredVerification);
     setStep(1);
     setNomeCompleto('');
     setCpf('');
     setWhatsapp('');
     setCorenNumero('');
     setOnboardingEvidenceFile(null);
+    setDeferCredentialUpload(true);
     setDisponibilidadeTexto('Diurno 12x36 e fins de semana');
     setBio('');
     setAceiteNaoClt(false);
@@ -718,10 +728,39 @@ export function ProfileOnboardingView({
               <div className="flex items-center justify-between border-b border-black/[0.05] pb-4">
                 <h2 className="font-display text-lg font-bold text-[#0d0d12]">
                   {step === 1
-                    ? 'Identidade e região principal'
-                    : 'Categoria e especialidades'}
+                    ? 'Identidade e região principal (~30s)'
+                    : 'Categoria, turnos e verificação'}
                 </h2>
                 <span className="font-mono text-xs font-semibold text-[#820ad1]">60 dias grátis</span>
+              </div>
+
+              {/* Transparent Economy Proof Card */}
+              <div className="rounded-2xl border border-[#e6e6eb] bg-[#f7f7f9] p-4 space-y-2.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="font-display text-sm font-bold text-[#0d0d12]">
+                    {PROFESSIONAL_ECONOMY_PROOF.headline}
+                  </p>
+                  <span className="font-mono text-[11px] font-semibold text-[#820ad1] tabular-nums">
+                    60 dias grátis · 100% seu
+                  </span>
+                </div>
+                <p className="text-xs text-[#5e5e66] leading-relaxed">
+                  {PROFESSIONAL_ECONOMY_PROOF.summary}
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                  {PROFESSIONAL_ECONOMY_PROOF.comparisonItems.map((item) => (
+                    <div
+                      key={item.label}
+                      className="rounded-xl bg-white border border-black/[0.06] px-3 py-2 space-y-0.5"
+                    >
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[#5e5e66]">
+                        {item.label}
+                      </p>
+                      <p className="text-xs font-bold text-[#0d0d12] tabular-nums">{item.carelink}</p>
+                      <p className="text-[11px] text-[#5e5e66]">vs. {item.agency}</p>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {createdSlug && (
@@ -730,7 +769,10 @@ export function ProfileOnboardingView({
                     <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
                     <div>
                       <strong>Perfil publicado na vitrine!</strong> Link:{' '}
-                      <span className="font-mono">/p/{createdSlug}</span>. Já disponível para famílias e em conferência de credencial.
+                      <span className="font-mono">/p/{createdSlug}</span>.{' '}
+                      {createdDeferredDoc
+                        ? 'Status inicial: Em conferência. Para conquistar o selo verificado, anexe seu Coren-SP ou certificado no Passo 2 dentro de Meu Perfil.'
+                        : 'Já disponível para famílias e em conferência de credencial.'}
                     </div>
                   </div>
                   <button
@@ -919,143 +961,200 @@ export function ProfileOnboardingView({
                     </div>
                   </div>
 
-                  {categoria !== 'cuidador' ? (
-                    <div id="onboarding-credential-section" className="space-y-3">
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-semibold text-[#0d0d12]">
-                          Número Coren-SP (5–8 dígitos · conferência privada)
-                        </label>
-                        <input
-                          id="onboarding-coren-input"
-                          type="text"
-                          value={corenNumero}
-                          onChange={(e) => setCorenNumero(e.target.value)}
-                          placeholder="Ex.: 1482091"
-                          className="w-full min-h-[44px] px-3.5 py-2.5 text-sm font-mono bg-[#f7f7f9] border border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white"
-                        />
+                  {/* Progressive Credential Step Selector (~30s onboarding vs. send now) */}
+                  <div
+                    id="onboarding-credential-section"
+                    className="rounded-2xl border border-black/[0.08] bg-[#f7f7f9] p-4 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-[#0d0d12]">
+                          Verificação de documento (Passo 2 opcional agora)
+                        </p>
+                        <p className="text-[11px] text-[#5e5e66]">
+                          Crie seu perfil em ~30s agora e anexe depois. O selo verificado só é liberado após conferência do documento.
+                        </p>
                       </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-[#f7f7f9] rounded-xl px-3.5 py-2.5">
-                        <span className="text-[#5e5e66] truncate">
-                          {onboardingEvidenceFile
-                            ? `Anexo: ${onboardingEvidenceFile.name}`
-                            : 'Carteira Coren-SP (opcional · PDF/JPG/PNG até 5 MB)'}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        aria-pressed={deferCredentialUpload}
+                        onClick={() => {
+                          setDeferCredentialUpload(true);
+                          setFormError(null);
+                        }}
+                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border text-left carelink-spring cursor-pointer ${
+                          deferCredentialUpload
+                            ? 'bg-[#0d0d12] border-[#0d0d12] text-white'
+                            : 'bg-white border-black/[0.08] text-[#0d0d12]'
+                        }`}
+                      >
+                        Anexar depois no Passo 2 (~30s)
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={!deferCredentialUpload}
+                        onClick={() => {
+                          setDeferCredentialUpload(false);
+                          setFormError(null);
+                        }}
+                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border text-left carelink-spring cursor-pointer ${
+                          !deferCredentialUpload
+                            ? 'bg-[#820ad1] border-[#820ad1] text-white'
+                            : 'bg-white border-black/[0.08] text-[#0d0d12]'
+                        }`}
+                      >
+                        Enviar {categoria === 'cuidador' ? 'certificado' : 'Coren-SP'} agora
+                      </button>
+                    </div>
+
+                    {deferCredentialUpload ? (
+                      <div className="rounded-xl bg-white border border-black/[0.06] px-3.5 py-2.5 text-xs text-[#3a3a40] flex items-start gap-2">
+                        <ShieldCheck className="w-4 h-4 text-[#820ad1] shrink-0 mt-0.5" />
+                        <span>
+                          Seu perfil entra imediatamente como <strong>Em conferência</strong> (sem selo verificado). Você pode enviar o documento a qualquer momento em <strong>Meu Perfil</strong>.
                         </span>
-                        <div className="flex items-center gap-3 shrink-0">
-                          {onboardingEvidenceFile && (
+                      </div>
+                    ) : categoria !== 'cuidador' ? (
+                      <div className="space-y-3 pt-1">
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-[#0d0d12]">
+                            Número Coren-SP (5–8 dígitos · conferência privada)
+                          </label>
+                          <input
+                            id="onboarding-coren-input"
+                            type="text"
+                            value={corenNumero}
+                            onChange={(e) => setCorenNumero(e.target.value)}
+                            placeholder="Ex.: 1482091"
+                            className="w-full min-h-[44px] px-3.5 py-2.5 text-sm font-mono bg-white border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                          />
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white border border-black/[0.06] rounded-xl px-3.5 py-2.5">
+                          <span className="text-[#5e5e66] truncate">
+                            {onboardingEvidenceFile
+                              ? `Anexo: ${onboardingEvidenceFile.name}`
+                              : 'Carteira Coren-SP (opcional · PDF/JPG/PNG até 5 MB)'}
+                          </span>
+                          <div className="flex items-center gap-3 shrink-0">
+                            {onboardingEvidenceFile && (
+                              <button
+                                type="button"
+                                onClick={() => setOnboardingEvidenceFile(null)}
+                                className="font-medium text-[#5e5e66] hover:text-red-700 cursor-pointer"
+                              >
+                                Remover
+                              </button>
+                            )}
+                            <label className="font-semibold text-[#820ad1] hover:underline cursor-pointer">
+                              Anexar documento
+                              <input
+                                type="file"
+                                accept=".pdf,.jpg,.jpeg,.png"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (!file) return;
+                                  const fileMeta = {
+                                    name: file.name,
+                                    type: file.type,
+                                    size: file.size,
+                                  };
+                                  const check = validarArquivoEvidencia(fileMeta);
+                                  if (!check.ok) {
+                                    setFormError(check.motivo || 'Arquivo de documento inválido.');
+                                    e.target.value = '';
+                                    return;
+                                  }
+                                  setFormError(null);
+                                  setOnboardingEvidenceFile(fileMeta);
+                                }}
+                                className="sr-only"
+                              />
+                            </label>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-3 bg-amber-50/70 border border-amber-200 rounded-2xl p-4">
+                        <div className="text-xs text-amber-950 flex items-start gap-2">
+                          <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                          <span>
+                            <strong>Critério para Cuidador(a):</strong> especialidades privativas com Coren ficam bloqueadas e a verificação exige formação ou comprovação de experiência.
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                          {(
+                            [
+                              { id: 'certificado_curso' as const, label: 'Certificado de curso (≥ 80h)' },
+                              { id: 'registro_experiencia_mei' as const, label: 'Experiência comprovada / MEI' },
+                            ]
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setCuidadorDocTipo(opt.id)}
+                              className={`min-h-[44px] px-3 py-2 rounded-xl border text-left font-semibold cursor-pointer ${
+                                cuidadorDocTipo === opt.id
+                                  ? 'bg-[#820ad1] border-[#820ad1] text-white'
+                                  : 'bg-white border-amber-200 text-[#0d0d12]'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white rounded-xl border border-amber-200 px-3.5 py-2.5">
+                          <span className="text-[#3a3a40] truncate">
+                            {onboardingEvidenceFile
+                              ? `Comprovante: ${onboardingEvidenceFile.name}`
+                              : 'Anexe PDF, JPG ou PNG (até 5 MB)'}
+                          </span>
+                          <div className="flex items-center gap-3 shrink-0">
                             <button
                               type="button"
-                              onClick={() => setOnboardingEvidenceFile(null)}
-                              className="font-medium text-[#5e5e66] hover:text-red-700 cursor-pointer"
+                              onClick={() =>
+                                setOnboardingEvidenceFile({
+                                  name: 'certificado-cuidador-sp.pdf',
+                                  type: 'application/pdf',
+                                  size: 420_000,
+                                })
+                              }
+                              className="font-semibold text-[#5e5e66] hover:text-[#0d0d12] cursor-pointer"
                             >
-                              Remover
+                              Usar certificado demo
                             </button>
-                          )}
-                          <label className="font-semibold text-[#820ad1] hover:underline cursor-pointer">
-                            Anexar documento
-                            <input
-                              type="file"
-                              accept=".pdf,.jpg,.jpeg,.png"
-                              onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                if (!file) return;
-                                const fileMeta = {
-                                  name: file.name,
-                                  type: file.type,
-                                  size: file.size,
-                                };
-                                const check = validarArquivoEvidencia(fileMeta);
-                                if (!check.ok) {
-                                  setFormError(check.motivo || 'Arquivo de documento inválido.');
-                                  e.target.value = '';
-                                  return;
-                                }
-                                setFormError(null);
-                                setOnboardingEvidenceFile(fileMeta);
-                              }}
-                              className="sr-only"
-                            />
-                          </label>
+                            <label className="font-semibold text-[#820ad1] hover:underline cursor-pointer">
+                              Anexar arquivo
+                              <input
+                                type="file"
+                                accept=".pdf,.jpg,.jpeg,.png"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (!file) return;
+                                  const fileMeta = {
+                                    name: file.name,
+                                    type: file.type,
+                                    size: file.size,
+                                  };
+                                  const check = validarArquivoEvidencia(fileMeta);
+                                  if (!check.ok) {
+                                    setFormError(check.motivo || 'Arquivo de comprovação inválido.');
+                                    e.target.value = '';
+                                    return;
+                                  }
+                                  setFormError(null);
+                                  setOnboardingEvidenceFile(fileMeta);
+                                }}
+                                className="sr-only"
+                              />
+                            </label>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-3 bg-amber-50/70 border border-amber-200 rounded-2xl p-4">
-                      <div className="text-xs text-amber-950 flex items-start gap-2">
-                        <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
-                        <span>
-                          <strong>Critério para Cuidador(a):</strong> especialidades privativas com Coren ficam bloqueadas e é obrigatório anexar formação ou comprovação de experiência.
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                        {(
-                          [
-                            { id: 'certificado_curso' as const, label: 'Certificado de curso (≥ 80h)' },
-                            { id: 'registro_experiencia_mei' as const, label: 'Experiência comprovada / MEI' },
-                          ]
-                        ).map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => setCuidadorDocTipo(opt.id)}
-                            className={`min-h-[44px] px-3 py-2 rounded-xl border text-left font-semibold cursor-pointer ${
-                              cuidadorDocTipo === opt.id
-                                ? 'bg-[#820ad1] border-[#820ad1] text-white'
-                                : 'bg-white border-amber-200 text-[#0d0d12]'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white rounded-xl border border-amber-200 px-3.5 py-2.5">
-                        <span className="text-[#3a3a40] truncate">
-                          {onboardingEvidenceFile
-                            ? `Comprovante: ${onboardingEvidenceFile.name}`
-                            : 'Anexe PDF, JPG ou PNG (até 5 MB)'}
-                        </span>
-                        <div className="flex items-center gap-3 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setOnboardingEvidenceFile({
-                                name: 'certificado-cuidador-sp.pdf',
-                                type: 'application/pdf',
-                                size: 420_000,
-                              })
-                            }
-                            className="font-semibold text-[#5e5e66] hover:text-[#0d0d12] cursor-pointer"
-                          >
-                            Usar certificado demo
-                          </button>
-                          <label className="font-semibold text-[#820ad1] hover:underline cursor-pointer">
-                            Anexar arquivo
-                            <input
-                              type="file"
-                              accept=".pdf,.jpg,.jpeg,.png"
-                              onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                if (!file) return;
-                                const fileMeta = {
-                                  name: file.name,
-                                  type: file.type,
-                                  size: file.size,
-                                };
-                                const check = validarArquivoEvidencia(fileMeta);
-                                if (!check.ok) {
-                                  setFormError(check.motivo || 'Arquivo de comprovação inválido.');
-                                  e.target.value = '';
-                                  return;
-                                }
-                                setFormError(null);
-                                setOnboardingEvidenceFile(fileMeta);
-                              }}
-                              className="sr-only"
-                            />
-                          </label>
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
 
                   <div className="space-y-2">
                     <label className="text-xs font-semibold text-[#0d0d12]">
@@ -1212,13 +1311,16 @@ export function ProfileOnboardingView({
                         <button
                           type="button"
                           onClick={() => {
+                            if (onboardingNextAction.actionKey === 'credential') {
+                              setDeferCredentialUpload(false);
+                            }
                             if (step === 1 && onboardingNextAction.actionKey !== 'areas') {
                               setStep(2);
                               return;
                             }
                             const targetId =
                               onboardingNextAction.actionKey === 'credential'
-                                ? 'onboarding-coren-input'
+                                ? 'onboarding-credential-section'
                                 : onboardingNextAction.actionKey === 'bio'
                                 ? 'onboarding-bio-input'
                                 : onboardingNextAction.actionKey === 'availability'
@@ -1343,26 +1445,38 @@ export function ProfileOnboardingView({
 
           {myManagedPro && (
             <div className="space-y-4 pt-3 border-t border-black/[0.05]">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-display font-bold text-[#0d0d12]">
                     {myManagedPro.nomePublico}
                   </p>
                   <p className="text-xs font-mono text-[#5e5e66]">/p/{myManagedPro.slug}</p>
                 </div>
-                <span
-                  className={`text-xs font-semibold ${
-                    myManagedPro.publicado ? 'text-emerald-800' : 'text-amber-800'
-                  }`}
-                >
-                  {myManagedPro.anonimizadoLgpd
-                    ? 'Anonimizado'
-                    : myManagedPro.suspensoPreventivo
-                    ? 'Suspenso'
-                    : myManagedPro.publicado
-                    ? 'Publicado'
-                    : 'Pausado'}
-                </span>
+                <div className="flex items-center gap-2">
+                  {!myManagedPro.anonimizadoLgpd && (
+                    <button
+                      type="button"
+                      onClick={() => setShowPassportModal(true)}
+                      className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f6eefc] border border-[#d9b8f1] text-xs font-semibold text-[#6807aa] hover:bg-[#ecdcf8] inline-flex items-center gap-1.5 carelink-spring cursor-pointer"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#820ad1]" />
+                      <span>Passaporte PNG</span>
+                    </button>
+                  )}
+                  <span
+                    className={`text-xs font-semibold ${
+                      myManagedPro.publicado ? 'text-emerald-800' : 'text-amber-800'
+                    }`}
+                  >
+                    {myManagedPro.anonimizadoLgpd
+                      ? 'Anonimizado'
+                      : myManagedPro.suspensoPreventivo
+                      ? 'Suspenso'
+                      : myManagedPro.publicado
+                      ? 'Publicado'
+                      : 'Pausado'}
+                  </span>
+                </div>
               </div>
 
               {profileCompletion && !myManagedPro.anonimizadoLgpd && (() => {
@@ -2033,6 +2147,20 @@ export function ProfileOnboardingView({
           )}
         </aside>
       </div>
+
+      {accountKind === 'professional' && (
+        <EconomyCalculatorCard
+          primaryActionLabel="Ir para meu cadastro acima"
+          onPrimaryAction={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        />
+      )}
+
+      <ShiftPassportModal
+        profile={myManagedPro ? toPublicDirectoryCard(myManagedPro) : null}
+        open={showPassportModal}
+        onClose={() => setShowPassportModal(false)}
+        onTrackShare={onTrackReferralShare}
+      />
     </div>
   );
 }

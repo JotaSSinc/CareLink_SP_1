@@ -37,7 +37,10 @@ import {
   getWeeklyShiftFlags,
   isNewlyVerifiedBoostEligible,
   isProfessionalAvailable24h,
+  matchQuickShiftRequest,
   parseDirectoryQuery,
+  QUICK_SHIFT_SLOT_META,
+  type QuickShiftSlot,
   SHIFT_FILTER_OPTIONS,
   sortProfessionalsByMatch,
   toggleCompareSelection,
@@ -52,8 +55,17 @@ import type {
   ProfessionalCategory,
   PublicProfessionalCard,
 } from '../types/carelink';
+import {
+  evaluateCareMatch,
+  getRadarPoleDefinition,
+  resolveAreaToRadarPole,
+  type CareMatchBriefing,
+  type CareMatchScenarioPreset,
+  type RadarPoleId,
+} from '../lib/careMatchEngine';
+import { CareMatchPanel } from './CareMatchPanel';
 import { ExplainerVideoTrigger } from './ExplainerVideoModal';
-import { SaoPauloCoverageMap } from './SaoPauloCoverageMap';
+import { SpCoverageRadar } from './SpCoverageRadar';
 
 interface DirectoryViewProps {
   professionals: PublicProfessionalCard[];
@@ -69,6 +81,12 @@ interface DirectoryViewProps {
   onNotify?: (message: string) => void;
   onSelectProfile: (profile: PublicProfessionalCard) => void;
   onStartChat?: (profile: PublicProfessionalCard) => void;
+  onQuickShiftInvite?: (params: {
+    profile: PublicProfessionalCard;
+    areaId: string;
+    shift: QuickShiftSlot;
+    specialtyId: string;
+  }) => void;
   onOpenNurseLanding: () => void;
   onGoToOnboarding: () => void;
   onSelectJourney?: (journey: 'familia' | 'instituicao' | 'profissional') => void;
@@ -290,6 +308,7 @@ export function DirectoryView({
   onNotify,
   onSelectProfile,
   onStartChat,
+  onQuickShiftInvite,
   onOpenNurseLanding,
   onGoToOnboarding,
   onSelectJourney,
@@ -340,11 +359,43 @@ export function DirectoryView({
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showCompareSheet, setShowCompareSheet] = useState(false);
   const [compareLimitNotice, setCompareLimitNotice] = useState(false);
+  const [showQuickShiftSheet, setShowQuickShiftSheet] = useState(false);
+  const [quickAreaId, setQuickAreaId] = useState<string>(AREAS_CATALOG[0]?.id ?? 'moema');
+  const [quickShift, setQuickShift] = useState<QuickShiftSlot>('diurno');
+  const [quickSpecialtyId, setQuickSpecialtyId] = useState<string>(
+    SPECIALTIES_CATALOG[0]?.id ?? 'home_care_nead'
+  );
   const [openCredentialPopoverId, setOpenCredentialPopoverId] = useState<string | null>(null);
+  const [openMatchPopoverId, setOpenMatchPopoverId] = useState<string | null>(null);
+  const [selectedPoleId, setSelectedPoleId] = useState<RadarPoleId | 'todas'>('todas');
+  const [activePresetId, setActivePresetId] = useState<CareMatchScenarioPreset['id'] | null>(null);
+  const [careMatchBriefing, setCareMatchBriefing] = useState<CareMatchBriefing>({
+    poleId: 'todas',
+    turno: 'qualquer',
+    exigeCoren: false,
+    categoriaMinima: 'todas',
+    especialidadesIds: [],
+    urgencia: 'normal',
+    textoLivre: '',
+  });
   const [isShuffling, setIsShuffling] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(6);
   const [heroError, setHeroError] = useState(false);
   const shuffleTimerRef = useRef<number | null>(null);
+
+  const quickShiftResult = useMemo(
+    () =>
+      matchQuickShiftRequest({
+        professionals,
+        areaId: quickAreaId,
+        shift: quickShift,
+        specialtyId: quickSpecialtyId,
+        areasCatalog: AREAS_CATALOG,
+        specialtiesCatalog: SPECIALTIES_CATALOG,
+        limit: 6,
+      }),
+    [professionals, quickAreaId, quickShift, quickSpecialtyId]
+  );
 
   const triggerFilterShimmer = () => {
     if (typeof window === 'undefined') return;
@@ -440,6 +491,80 @@ export function DirectoryView({
   );
 
   // Unified deterministic filter + Algorithmic Match (14-day newly verified boost, zero paid auction)
+  const careMatchResult = useMemo(() => {
+    const poleFromArea =
+      areaId !== 'todas' ? resolveAreaToRadarPole(areaId, AREAS_CATALOG) ?? undefined : undefined;
+    const poleFromZone: RadarPoleId | undefined =
+      zona === 'centro' ||
+      zona === 'zona_sul' ||
+      zona === 'zona_oeste' ||
+      zona === 'zona_leste' ||
+      zona === 'zona_norte'
+        ? zona
+        : undefined;
+    const resolvedPole: RadarPoleId | 'todas' =
+      selectedPoleId !== 'todas'
+        ? selectedPoleId
+        : careMatchBriefing.poleId && careMatchBriefing.poleId !== 'todas'
+        ? careMatchBriefing.poleId
+        : poleFromArea ?? poleFromZone ?? 'todas';
+
+    const mergedShift =
+      careMatchBriefing.turno !== 'qualquer'
+        ? careMatchBriefing.turno
+        : turno !== 'todos'
+        ? turno
+        : 'qualquer';
+
+    const mergedSpecs =
+      especialidadeId !== 'todas'
+        ? Array.from(new Set([...careMatchBriefing.especialidadesIds, especialidadeId]))
+        : careMatchBriefing.especialidadesIds;
+
+    return evaluateCareMatch({
+      briefing: {
+        ...careMatchBriefing,
+        poleId: resolvedPole,
+        areaId: areaId !== 'todas' ? areaId : undefined,
+        turno: mergedShift,
+        especialidadesIds: mergedSpecs,
+        urgencia: disponivel24h ? 'urgente_24h' : careMatchBriefing.urgencia,
+        categoriaMinima: categoria !== 'todas' ? categoria : careMatchBriefing.categoriaMinima,
+      },
+      professionals: publishedPros,
+      areasCatalog: AREAS_CATALOG,
+      specialtiesCatalog: SPECIALTIES_CATALOG,
+    });
+  }, [
+    publishedPros,
+    selectedPoleId,
+    careMatchBriefing,
+    zona,
+    areaId,
+    turno,
+    especialidadeId,
+    disponivel24h,
+    categoria,
+  ]);
+
+  const careMatchById = useMemo(() => {
+    const map = new Map<string, (typeof careMatchResult.elegiveis)[number]>();
+    for (const item of careMatchResult.elegiveis) {
+      map.set(item.profile.id, item);
+    }
+    return map;
+  }, [careMatchResult]);
+
+  const isCareMatchCustomActive = Boolean(
+    activePresetId ||
+      careMatchBriefing.textoLivre?.trim() ||
+      careMatchBriefing.exigeCoren ||
+      careMatchBriefing.urgencia === 'urgente_24h' ||
+      careMatchBriefing.turno !== 'qualquer' ||
+      careMatchBriefing.especialidadesIds.length > 0 ||
+      selectedPoleId !== 'todas'
+  );
+
   const filteredPros = useMemo(() => {
     const matched = filterDirectoryProfessionals({
       professionals: publishedPros,
@@ -458,8 +583,24 @@ export function DirectoryView({
       busca,
       expandToNeighborZones: expandNeighbors,
     });
+    const safeClinical = matched.filter((p) => {
+      if (careMatchResult.exigeCorenEfetivo && p.categoria === 'cuidador') return false;
+      if (selectedPoleId !== 'todas' && !expandNeighbors) {
+        const candidate = careMatchById.get(p.id);
+        if (candidate && candidate.proximityPct < 70) return false;
+      }
+      return true;
+    });
+    if (isCareMatchCustomActive && ordenacao === 'ranking') {
+      return [...safeClinical].sort((a, b) => {
+        const scoreA = careMatchById.get(a.id)?.score ?? 0;
+        const scoreB = careMatchById.get(b.id)?.score ?? 0;
+        if (scoreB !== scoreA) return scoreB - scoreA;
+        return a.tempoRespostaMin - b.tempoRespostaMin;
+      });
+    }
     return sortProfessionalsByMatch(
-      matched,
+      safeClinical,
       {
         zona,
         areaId,
@@ -485,6 +626,10 @@ export function DirectoryView({
     busca,
     expandNeighbors,
     ordenacao,
+    careMatchResult.exigeCorenEfetivo,
+    careMatchById,
+    selectedPoleId,
+    isCareMatchCustomActive,
   ]);
 
   const comparedPros = useMemo(
@@ -573,6 +718,17 @@ export function DirectoryView({
     triggerFilterShimmer();
     setZona('todas');
     setAreaId('todas');
+    setSelectedPoleId('todas');
+    setActivePresetId(null);
+    setCareMatchBriefing({
+      poleId: 'todas',
+      turno: 'qualquer',
+      exigeCoren: false,
+      categoriaMinima: 'todas',
+      especialidadesIds: [],
+      urgencia: 'normal',
+      textoLivre: '',
+    });
     setCategoria('todas');
     setEspecialidadeId('todas');
     setTurno('todos');
@@ -584,6 +740,22 @@ export function DirectoryView({
     setOrdenacao('ranking');
     setBusca('');
     setVisibleLimit(6);
+  };
+
+  const handleSelectRadarPole = (poleId: RadarPoleId | 'todas') => {
+    triggerFilterShimmer();
+    setSelectedPoleId(poleId);
+    setCareMatchBriefing((prev) => ({ ...prev, poleId, areaId: undefined }));
+    if (poleId === 'todas') {
+      setZona('todas');
+      setAreaId('todas');
+      setExpandNeighbors(false);
+      return;
+    }
+    const def = getRadarPoleDefinition(poleId);
+    setZona(def.macroZone);
+    setAreaId('todas');
+    setExpandNeighbors(false);
   };
 
   const clearShiftAndBadgeFilters = () => {
@@ -635,10 +807,10 @@ export function DirectoryView({
   return (
     <div className="space-y-8 sm:space-y-12">
       {/* Compact Editorial Health-Tech Hero */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center pt-1 sm:pt-3">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center pt-1 sm:pt-3 carelink-hero-aura rounded-[32px]">
         <div className="lg:col-span-7 space-y-5">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#5e5e66]">
-            <span>São Paulo · Enfermagem e Cuidados</span>
+            <span>São Paulo e Grande ABC · Enfermagem e Cuidados</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums text-[#820ad1] font-semibold">
               {verifiedFilteredCount} verificados
@@ -651,6 +823,14 @@ export function DirectoryView({
 
           <p className="text-sm sm:text-base text-[#5e5e66] leading-relaxed max-w-xl">
             Coren conferido, recomendações reais de famílias e clínicas e conversa direta sem taxa por plantão.
+          </p>
+
+          <p className="text-xs font-semibold text-[#3a3a40] flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="text-[#820ad1]">Zero comissão</span>
+            <span aria-hidden="true" className="text-black/25">·</span>
+            <span>Verificação Coren-SP</span>
+            <span aria-hidden="true" className="text-black/25">·</span>
+            <span>60 dias grátis para profissionais</span>
           </p>
 
           {/* Airbnb-style Floating Search Pill */}
@@ -726,6 +906,15 @@ export function DirectoryView({
                   <span>ILPI ou Clínica</span>
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={() => setShowQuickShiftSheet(true)}
+                className="min-h-[44px] px-4 rounded-full bg-[#820ad1] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-[0_6px_18px_rgba(130,10,209,0.24)] hover:bg-[#6807aa] active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Pedido Rápido de Plantão</span>
+              </button>
 
               <button
                 type="button"
@@ -1169,19 +1358,74 @@ export function DirectoryView({
         </section>
       )}
 
-      {/* Editorial Portrait Cards Directory */}
+      {/* Editorial Portrait Cards Directory + Unified CareMatch Panel */}
       <section id="diretorio" className="space-y-5 scroll-mt-20">
+        <CareMatchPanel
+          briefing={careMatchBriefing}
+          activePresetId={activePresetId}
+          matchResult={careMatchResult}
+          onUpdateBriefing={(next, presetId) => {
+            triggerFilterShimmer();
+            setCareMatchBriefing(next);
+            if (presetId !== undefined) setActivePresetId(presetId);
+            if (next.poleId && next.poleId !== selectedPoleId) {
+              setSelectedPoleId(next.poleId);
+              if (next.poleId === 'todas') {
+                setZona('todas');
+              } else {
+                setZona(getRadarPoleDefinition(next.poleId).macroZone);
+              }
+            }
+          }}
+          onSelectPreset={(preset) => {
+            triggerFilterShimmer();
+            const isSame = activePresetId === preset.id;
+            if (isSame) {
+              setActivePresetId(null);
+              setCareMatchBriefing((prev) => ({
+                ...prev,
+                turno: 'qualquer',
+                exigeCoren: false,
+                especialidadesIds: [],
+                urgencia: 'normal',
+                textoLivre: '',
+              }));
+              return;
+            }
+            setActivePresetId(preset.id);
+            setCareMatchBriefing((prev) => ({
+              ...prev,
+              ...preset.briefing,
+            }));
+          }}
+          onResetBriefing={() => {
+            triggerFilterShimmer();
+            setActivePresetId(null);
+            setSelectedPoleId('todas');
+            setCareMatchBriefing({
+              poleId: 'todas',
+              turno: 'qualquer',
+              exigeCoren: false,
+              categoriaMinima: 'todas',
+              especialidadesIds: [],
+              urgencia: 'normal',
+              textoLivre: '',
+            });
+          }}
+          onOpenQuickShiftSheet={() => setShowQuickShiftSheet(true)}
+        />
+
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
             <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] tracking-[-0.02em]">
-              Profissionais em São Paulo
+              Profissionais em São Paulo e Grande ABC
             </h2>
             <p className="text-xs sm:text-sm text-[#5e5e66] mt-0.5">
-              Especialistas selecionados por bairro, turno, credencial e elogios verificados.
+              Especialistas ordenados por compatibilidade de região, turno, credencial e elogios verificados.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            {hasActiveFilters && (
+            {(hasActiveFilters || isCareMatchCustomActive) && (
               <button
                 type="button"
                 onClick={resetFilters}
@@ -1492,9 +1736,10 @@ export function DirectoryView({
         ) : (
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {pagedPros.map((pro) => {
+              {pagedPros.map((pro, cardIdx) => {
                 const areaPrincipal = AREAS_CATALOG.find((a) => a.id === pro.areaPrincipalId);
                 const metrics = computeMetrics(pro);
+                const matchEntry = careMatchById.get(pro.id);
                 const specLabels = pro.especialidadesIds
                   .map((sid) => SPECIALTIES_CATALOG.find((s) => s.id === sid)?.label)
                   .filter((label): label is string => Boolean(label));
@@ -1503,25 +1748,29 @@ export function DirectoryView({
                 const latestReview = metrics.activeReviews[metrics.activeReviews.length - 1];
                 const isFavorite = favoriteIds.includes(pro.id);
                 const isCompared = compareIds.includes(pro.id);
+                const isMatchOpen = openMatchPopoverId === pro.id;
 
                 return (
                   <article
                     key={pro.id}
+                    style={{ animationDelay: `${Math.min(cardIdx, 5) * 45}ms` }}
                     onClick={() => {
                       setOpenCredentialPopoverId(null);
+                      setOpenMatchPopoverId(null);
                       onSelectProfile(pro);
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
                         setOpenCredentialPopoverId(null);
+                        setOpenMatchPopoverId(null);
                         onSelectProfile(pro);
                       }
                     }}
                     tabIndex={0}
                     role="button"
                     aria-label={`Abrir perfil de ${pro.nomePublico}`}
-                    className="bg-white rounded-[28px] overflow-hidden carelink-surface hover:shadow-[0_12px_32px_rgba(13,13,18,0.08)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] carelink-spring cursor-pointer flex flex-col justify-between group"
+                    className="carelink-stagger-card carelink-card-lift bg-white rounded-[28px] overflow-hidden carelink-surface active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] cursor-pointer flex flex-col justify-between group"
                   >
                     <div>
                       <EditorialCardMedia
@@ -1547,6 +1796,11 @@ export function DirectoryView({
                                 · {areaPrincipal?.nome || 'SP'}
                               </span>
                             </h3>
+                            {matchEntry && (
+                              <span className="font-mono text-xs font-bold tabular-nums px-2 py-0.5 rounded-lg bg-[#f6eefc] text-[#6807aa] shrink-0">
+                                {matchEntry.score}% compatível
+                              </span>
+                            )}
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="text-xs sm:text-sm text-[#5e5e66] truncate">
@@ -1565,6 +1819,59 @@ export function DirectoryView({
                             )}
                           </div>
                         </div>
+
+                        {/* Explainable CareMatch Breakdown Toggle */}
+                        {matchEntry && (
+                          <div onClick={(e) => e.stopPropagation()} className="space-y-2">
+                            <div className="flex items-center justify-between gap-2 text-[11px]">
+                              <span className="text-[#5e5e66] truncate">
+                                {matchEntry.proximityLabel}
+                              </span>
+                              <button
+                                type="button"
+                                aria-expanded={isMatchOpen}
+                                onClick={() =>
+                                  setOpenMatchPopoverId((curr) => (curr === pro.id ? null : pro.id))
+                                }
+                                className="min-h-[32px] font-semibold text-[#820ad1] hover:underline cursor-pointer shrink-0"
+                              >
+                                {isMatchOpen ? 'Ocultar critérios' : 'Por que este match?'}
+                              </button>
+                            </div>
+                            {isMatchOpen && (
+                              <div className="rounded-2xl bg-[#f7f7f9] border border-black/[0.06] p-3 space-y-2 text-[11px]">
+                                <div className="flex items-center justify-between font-semibold text-[#0d0d12]">
+                                  <span>Composição da compatibilidade</span>
+                                  <span className="font-mono tabular-nums text-[#820ad1]">
+                                    {matchEntry.score}/100
+                                  </span>
+                                </div>
+                                {matchEntry.breakdown.map((item) => {
+                                  const barPct = Math.round((item.points / item.maxPoints) * 100);
+                                  return (
+                                    <div key={item.id} className="space-y-0.5">
+                                      <div className="flex items-center justify-between gap-2 text-[#3a3a40]">
+                                        <span className="truncate">{item.label}</span>
+                                        <span className="font-mono tabular-nums font-semibold text-[#0d0d12] shrink-0">
+                                          +{item.points}/{item.maxPoints}
+                                        </span>
+                                      </div>
+                                      <div className="h-1.5 w-full rounded-full bg-black/[0.06] overflow-hidden">
+                                        <div
+                                          className="h-full rounded-full bg-[#820ad1]"
+                                          style={{ width: `${barPct}%` }}
+                                        />
+                                      </div>
+                                      <p className="text-[10px] text-[#5e5e66] leading-snug">
+                                        {item.detail}
+                                      </p>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         {/* Max 3 Specialty Micro-tags + +N indicator */}
                         {visibleSpecs.length > 0 && (
@@ -1662,24 +1969,21 @@ export function DirectoryView({
         )}
       </section>
 
-      {/* Bento Widget Dark Mode — "Radar SP" */}
-      <SaoPauloCoverageMap
+      {/* Radar SP & Grande ABC — 10 Poles Interactive Matrix (Zero SVG, 100% live counts) */}
+      <SpCoverageRadar
         professionals={publishedPros}
-        selectedZone={zona}
-        onSelectZone={(nextZone) => {
-          triggerFilterShimmer();
-          setZona(nextZone);
-          setAreaId('todas');
-          setExpandNeighbors(false);
-        }}
-        onSaveRegionAlert={
+        selectedPoleId={selectedPoleId}
+        onSelectPole={handleSelectRadarPole}
+        onSavePoleAlert={
           onSaveAvailabilityAlert
-            ? (regionId) =>
+            ? (macroZone, poleLabel) => {
                 onSaveAvailabilityAlert({
-                  zona: regionId,
+                  zona: macroZone,
                   turno,
                   disponivel24h,
-                })
+                });
+                onNotify?.(`Alerta salvo para ${poleLabel} e arredores.`);
+              }
             : undefined
         }
       />
@@ -1990,7 +2294,7 @@ export function DirectoryView({
                   Comparar lado a lado ({comparedPros.length}/3)
                 </h3>
                 <p className="text-xs text-[#5e5e66]">
-                  Credencial, Selo CL-17, tempo de resposta, turnos e bairros atendidos — sem exposição de dados pessoais.
+                  Compatibilidade CareMatch, credencial, Selo Recomendado, tempo de resposta, turnos e bairros — sem exposição de dados pessoais.
                 </p>
               </div>
               <button
@@ -2044,6 +2348,17 @@ export function DirectoryView({
                       </div>
 
                       <dl className="space-y-2 text-xs border-t border-black/[0.06] pt-3">
+                        {(() => {
+                          const match = careMatchById.get(pro.id);
+                          return match ? (
+                            <div className="flex items-center justify-between gap-2">
+                              <dt className="text-[#5e5e66]">CareMatch</dt>
+                              <dd className="font-mono font-bold tabular-nums text-[#820ad1]">
+                                {match.score}% ({match.proximityLabel})
+                              </dd>
+                            </div>
+                          ) : null;
+                        })()}
                         <div className="flex items-center justify-between gap-2">
                           <dt className="text-[#5e5e66]">Credencial</dt>
                           <dd className="font-semibold text-[#0d0d12]">
@@ -2133,6 +2448,234 @@ export function DirectoryView({
                   </div>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3-Tap Hybrid Quick Shift Request Sheet (RN-09, A5, A8) */}
+      {showQuickShiftSheet && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pedido Rápido de Plantão"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0d0d12]/55 backdrop-blur-sm p-0 sm:p-4"
+          onClick={() => setShowQuickShiftSheet(false)}
+        >
+          <div
+            className="w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white border border-black/[0.08] p-5 sm:p-7 shadow-[0_24px_60px_rgba(13,13,18,0.28)] space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
+                  3 toques · R$ 0 de comissão
+                </p>
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] tracking-tight mt-0.5">
+                  Pedido Rápido de Plantão
+                </h2>
+                <p className="text-xs text-[#5e5e66] mt-0.5">
+                  Escolha bairro, turno e especialidade para receber os perfis compatíveis e enviar convite direto no chat seguro.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQuickShiftSheet(false)}
+                aria-label="Fechar Pedido Rápido de Plantão"
+                className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f7f7f9] cursor-pointer shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Step 1: Bairro */}
+            <div className="space-y-2">
+              <label
+                htmlFor="quick-shift-area"
+                className="text-xs font-semibold text-[#0d0d12] flex items-center gap-1.5"
+              >
+                <span className="font-mono text-[#820ad1]">1.</span> Bairro ou cidade (SP e Grande ABC)
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {AREAS_CATALOG.slice(0, 6).map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    aria-pressed={quickAreaId === a.id}
+                    onClick={() => setQuickAreaId(a.id)}
+                    className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-xs font-semibold border carelink-spring cursor-pointer ${
+                      quickAreaId === a.id
+                        ? 'bg-[#0d0d12] border-[#0d0d12] text-white'
+                        : 'bg-[#f7f7f9] border-black/[0.06] text-[#3a3a40] hover:bg-white'
+                    }`}
+                  >
+                    {a.nome}
+                  </button>
+                ))}
+              </div>
+              <select
+                id="quick-shift-area"
+                value={quickAreaId}
+                onChange={(e) => setQuickAreaId(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 py-2 text-xs bg-[#f7f7f9] border border-black/[0.08] rounded-xl text-[#0d0d12] focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+              >
+                {AREAS_CATALOG.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.nome} · {a.zonaLabel}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Step 2: Turno */}
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-[#0d0d12] flex items-center gap-1.5">
+                <span className="font-mono text-[#820ad1]">2.</span> Turno desejado
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {(['diurno', 'noturno', 'fim_de_semana'] as QuickShiftSlot[]).map((slot) => (
+                  <button
+                    key={slot}
+                    type="button"
+                    aria-pressed={quickShift === slot}
+                    onClick={() => setQuickShift(slot)}
+                    className={`min-h-[44px] px-3.5 py-2 rounded-2xl text-xs font-semibold border text-left carelink-spring cursor-pointer ${
+                      quickShift === slot
+                        ? 'bg-[#820ad1] border-[#820ad1] text-white shadow-[0_4px_12px_rgba(130,10,209,0.22)]'
+                        : 'bg-white border-black/[0.08] text-[#0d0d12] hover:border-[#820ad1]/40'
+                    }`}
+                  >
+                    {QUICK_SHIFT_SLOT_META[slot].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Step 3: Especialidade */}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#0d0d12] flex items-center gap-1.5">
+                  <span className="font-mono text-[#820ad1]">3.</span> Tipo de cuidado / especialidade
+                </p>
+                {quickShiftResult.requiresCoren && (
+                  <span className="text-[11px] font-medium text-[#4e0580]">
+                    Exige Coren-SP ativo · apenas enfermagem elegível
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {SPECIALTIES_CATALOG.map((spec) => {
+                  const active = quickSpecialtyId === spec.id;
+                  return (
+                    <button
+                      key={spec.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setQuickSpecialtyId(spec.id)}
+                      className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs border text-left flex items-center justify-between gap-2 carelink-spring cursor-pointer ${
+                        active
+                          ? 'bg-[#f6eefc] border-[#820ad1] text-[#350458] font-semibold'
+                          : 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
+                      }`}
+                    >
+                      <span className="truncate">{spec.label}</span>
+                      {spec.exigeCoren && (
+                        <span className="text-[10px] font-mono text-[#820ad1] shrink-0">Coren</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Live Compatible Matches (A8 Public Projection only) */}
+            <div className="pt-3 border-t border-black/[0.06] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold text-[#0d0d12] tabular-nums">
+                  {quickShiftResult.matches.length} profissional(is) compatível(is) em {quickShiftResult.areaNome}
+                </p>
+                <span className="text-[11px] text-[#5e5e66]">
+                  Envio protegido no chat · zero comissão
+                </span>
+              </div>
+
+              {quickShiftResult.matches.length === 0 ? (
+                <div className="rounded-2xl border border-black/[0.06] bg-[#f7f7f9] p-4 text-xs text-[#5e5e66]">
+                  Nenhum perfil encontrado para esta combinação exata agora. Tente outro turno ou bairro vizinho.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {quickShiftResult.matches.map(({ profile: pro, reasons }) => {
+                    const metrics = computeMetrics(pro);
+                    return (
+                      <div
+                        key={pro.id}
+                        className="rounded-2xl border border-black/[0.07] bg-[#f7f7f9] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-display text-sm font-bold text-[#0d0d12]">
+                              {pro.nomePublico}
+                            </span>
+                            <span className="text-[11px] text-[#5e5e66]">
+                              {CATEGORY_LABELS[pro.categoria]}
+                            </span>
+                            <span className="text-[11px] font-semibold text-[#4e0580]">
+                              {pro.statusVerificacao === 'verificado'
+                                ? pro.categoria === 'cuidador'
+                                  ? 'Doc. Ativo'
+                                  : 'Coren Ativo'
+                                : 'Em conferência'}
+                            </span>
+                            {metrics.totalAvaliacoes > 0 && (
+                              <span className="inline-flex items-center gap-0.5 text-[11px] font-mono tabular-nums text-[#0d0d12]">
+                                <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                                {metrics.notaMedia.toFixed(1)}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-[#5e5e66]">
+                            {reasons.join(' · ')} · resposta ~{pro.tempoRespostaMin} min
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowQuickShiftSheet(false);
+                              onSelectProfile(pro);
+                            }}
+                            className="min-h-[44px] px-3.5 py-2 rounded-full bg-white border border-black/[0.08] text-xs font-semibold text-[#0d0d12] hover:border-[#820ad1] cursor-pointer"
+                          >
+                            Ver perfil
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowQuickShiftSheet(false);
+                              if (onQuickShiftInvite) {
+                                onQuickShiftInvite({
+                                  profile: pro,
+                                  areaId: quickAreaId,
+                                  shift: quickShift,
+                                  specialtyId: quickSpecialtyId,
+                                });
+                              } else {
+                                onStartChat?.(pro);
+                              }
+                            }}
+                            className="min-h-[44px] px-4 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                            Enviar convite
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         </div>

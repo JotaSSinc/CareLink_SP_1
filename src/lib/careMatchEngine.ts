@@ -1,0 +1,932 @@
+import { AREAS_CATALOG, SPECIALTIES_CATALOG } from '../data/seedData';
+import type {
+  AreaOption,
+  MacroZoneId,
+  ProfessionalCategory,
+  PublicProfessionalCard,
+  SpecialtyOption,
+} from '../types/carelink';
+import {
+  computeMetrics,
+  getWeeklyShiftFlags,
+  isProfessionalAvailable24h,
+  isSpecialtyAllowedForCategory,
+  toPublicDirectoryCard,
+} from './carelinkRules';
+
+export type RadarPoleId =
+  | 'centro'
+  | 'zona_sul'
+  | 'zona_oeste'
+  | 'zona_leste'
+  | 'zona_norte'
+  | 'santo_andre'
+  | 'sao_bernardo'
+  | 'sao_caetano'
+  | 'diadema'
+  | 'maua';
+
+export interface RadarPoleDefinition {
+  id: RadarPoleId;
+  label: string;
+  shortLabel: string;
+  group: 'Capital' | 'Grande ABC';
+  macroZone: MacroZoneId;
+  areaIds: string[];
+  neighbors: RadarPoleId[];
+}
+
+export const RADAR_10_POLES: readonly RadarPoleDefinition[] = [
+  {
+    id: 'centro',
+    label: 'Centro',
+    shortLabel: 'Centro',
+    group: 'Capital',
+    macroZone: 'centro',
+    areaIds: ['sp-ce-bela-vista', 'sp-ce-higienopolis'],
+    neighbors: ['zona_sul', 'zona_oeste', 'zona_norte', 'zona_leste'],
+  },
+  {
+    id: 'zona_sul',
+    label: 'Zona Sul',
+    shortLabel: 'Zona Sul',
+    group: 'Capital',
+    macroZone: 'zona_sul',
+    areaIds: [
+      'sp-zs-moema',
+      'sp-zs-brooklin',
+      'sp-zs-vila-mariana',
+      'sp-zs-itaim',
+      'sp-zs-santo-amaro',
+      'sp-zs-saude',
+    ],
+    neighbors: ['centro', 'zona_oeste', 'sao_caetano', 'diadema', 'sao_bernardo'],
+  },
+  {
+    id: 'zona_oeste',
+    label: 'Zona Oeste',
+    shortLabel: 'Zona Oeste',
+    group: 'Capital',
+    macroZone: 'zona_oeste',
+    areaIds: ['sp-zo-pinheiros', 'sp-zo-perdizes'],
+    neighbors: ['zona_sul', 'centro', 'zona_norte'],
+  },
+  {
+    id: 'zona_leste',
+    label: 'Zona Leste',
+    shortLabel: 'Zona Leste',
+    group: 'Capital',
+    macroZone: 'zona_leste',
+    areaIds: ['sp-zl-tatuape'],
+    neighbors: ['centro', 'zona_norte', 'sao_caetano', 'santo_andre', 'maua'],
+  },
+  {
+    id: 'zona_norte',
+    label: 'Zona Norte',
+    shortLabel: 'Zona Norte',
+    group: 'Capital',
+    macroZone: 'zona_norte',
+    areaIds: ['sp-zn-santana'],
+    neighbors: ['centro', 'zona_oeste', 'zona_leste'],
+  },
+  {
+    id: 'santo_andre',
+    label: 'Santo André',
+    shortLabel: 'Sto. André',
+    group: 'Grande ABC',
+    macroZone: 'grande_abc',
+    areaIds: ['abc-santo-andre'],
+    neighbors: ['sao_caetano', 'sao_bernardo', 'maua', 'zona_leste'],
+  },
+  {
+    id: 'sao_bernardo',
+    label: 'São Bernardo',
+    shortLabel: 'S. Bernardo',
+    group: 'Grande ABC',
+    macroZone: 'grande_abc',
+    areaIds: ['abc-sbc'],
+    neighbors: ['santo_andre', 'diadema', 'sao_caetano', 'zona_sul'],
+  },
+  {
+    id: 'sao_caetano',
+    label: 'São Caetano',
+    shortLabel: 'S. Caetano',
+    group: 'Grande ABC',
+    macroZone: 'grande_abc',
+    areaIds: ['abc-scs'],
+    neighbors: ['santo_andre', 'sao_bernardo', 'zona_sul', 'zona_leste'],
+  },
+  {
+    id: 'diadema',
+    label: 'Diadema',
+    shortLabel: 'Diadema',
+    group: 'Grande ABC',
+    macroZone: 'grande_abc',
+    areaIds: ['abc-diadema'],
+    neighbors: ['sao_bernardo', 'zona_sul', 'santo_andre'],
+  },
+  {
+    id: 'maua',
+    label: 'Mauá',
+    shortLabel: 'Mauá',
+    group: 'Grande ABC',
+    macroZone: 'grande_abc',
+    areaIds: ['abc-maua'],
+    neighbors: ['santo_andre', 'sao_caetano', 'zona_leste'],
+  },
+] as const;
+
+export interface RadarPoleNeighborSummary {
+  poleId: RadarPoleId;
+  label: string;
+  availableCount: number;
+  proximityPct: number;
+}
+
+export interface RadarPoleStats {
+  poleId: RadarPoleId;
+  label: string;
+  shortLabel: string;
+  group: 'Capital' | 'Grande ABC';
+  macroZone: MacroZoneId;
+  principalCount: number;
+  totalDisponiveis: number;
+  verificadosCoren: number;
+  disponiveis24h: number;
+  hasZeroAvailability: boolean;
+  neighborSuggestions: RadarPoleNeighborSummary[];
+}
+
+export interface SpRadarSnapshot {
+  poles: RadarPoleStats[];
+  totalActiveSpAbcPrincipal: number;
+  totalActiveCatalog: number;
+  totalVerifiedCoren: number;
+  totalAvailable24h: number;
+}
+
+export type CareMatchShift = 'qualquer' | 'diurno' | 'noturno' | '12x36' | 'fim_de_semana';
+export type CareMatchUrgency = 'normal' | 'urgente_24h';
+
+export interface CareMatchBriefing {
+  poleId?: RadarPoleId | 'todas';
+  areaId?: string;
+  turno: CareMatchShift;
+  exigeCoren: boolean;
+  categoriaMinima?: ProfessionalCategory | 'todas';
+  especialidadesIds: string[];
+  urgencia: CareMatchUrgency;
+  textoLivre?: string;
+}
+
+export interface CareMatchChip {
+  id: string;
+  kind: 'pole' | 'turno' | 'especialidade' | 'seguranca' | 'urgencia';
+  label: string;
+  value: string;
+}
+
+export interface CareMatchBreakdownItem {
+  id:
+    | 'aderencia_regiao'
+    | 'compatibilidade_turno'
+    | 'competencias_clinicas'
+    | 'verificacao_confianca'
+    | 'disponibilidade_urgencia';
+  label: string;
+  points: number;
+  maxPoints: number;
+  detail: string;
+}
+
+export interface CareMatchCandidate {
+  profile: PublicProfessionalCard;
+  score: number;
+  breakdown: CareMatchBreakdownItem[];
+  proximityPct: number;
+  proximityLabel: string;
+  primaryPoleId: RadarPoleId | null;
+  primaryPoleLabel: string;
+  seloDestaque: boolean;
+  notaMedia: number;
+  totalAvaliacoes: number;
+}
+
+export interface CareMatchResult {
+  elegiveis: CareMatchCandidate[];
+  bloqueadosPorSegurancaRN09: number;
+  exigeCorenEfetivo: boolean;
+  avisoSegurancaClinica: string | null;
+  detectedChips: CareMatchChip[];
+  effectivePoleId: RadarPoleId | 'todas';
+  effectiveShift: CareMatchShift;
+  effectiveUrgency: CareMatchUrgency;
+  effectiveSpecialtiesIds: string[];
+}
+
+export interface CareMatchScenarioPreset {
+  id: 'pos_op_noturno' | 'ilpi_urgente_24h' | 'idoso_diurno';
+  label: string;
+  subtitle: string;
+  briefing: Omit<CareMatchBriefing, 'poleId' | 'areaId'>;
+}
+
+export const CAREMATCH_SCENARIO_PRESETS: readonly CareMatchScenarioPreset[] = [
+  {
+    id: 'pos_op_noturno',
+    label: 'Pós-operatório acamado · 12h Noturno',
+    subtitle: 'Requer Coren-SP ativo para medicação e recuperação cirúrgica',
+    briefing: {
+      turno: 'noturno',
+      exigeCoren: true,
+      categoriaMinima: 'todas',
+      especialidadesIds: ['pos_operatorio', 'medicacao_acesso'],
+      urgencia: 'normal',
+      textoLivre: '',
+    },
+  },
+  {
+    id: 'ilpi_urgente_24h',
+    label: 'Cobertura urgente ILPI 24h',
+    subtitle: 'Prioriza enfermagem livre hoje com resposta rápida',
+    briefing: {
+      turno: '12x36',
+      exigeCoren: true,
+      categoriaMinima: 'todas',
+      especialidadesIds: ['ilpi_demencias', 'home_care_nead'],
+      urgencia: 'urgente_24h',
+      textoLivre: '',
+    },
+  },
+  {
+    id: 'idoso_diurno',
+    label: 'Acompanhamento idoso diurno',
+    subtitle: 'Apoio diurno em rotina domiciliar ou demências',
+    briefing: {
+      turno: 'diurno',
+      exigeCoren: false,
+      categoriaMinima: 'todas',
+      especialidadesIds: ['ilpi_demencias'],
+      urgencia: 'normal',
+      textoLivre: '',
+    },
+  },
+] as const;
+
+const CLINICAL_COREN_KEYWORDS: readonly { pattern: RegExp; label: string; specialtyId?: string }[] = [
+  { pattern: /\b(medicacao\s*ev|endovenos|acesso\s*venoso|puncao|soro|injetavel)\b/i, label: 'Medicação e acesso venoso', specialtyId: 'medicacao_acesso' },
+  { pattern: /\b(sonda|sondagem|traqueo|gastrostomia|dispositivo|aspiracao|oxigenio)\b/i, label: 'Dispositivos invasivos', specialtyId: 'dispositivos_invasivos' },
+  { pattern: /\b(curativo\s*complex|escara|ferida|lesao|estomia)\b/i, label: 'Curativos complexos', specialtyId: 'curativos_complexos' },
+  { pattern: /\b(uti|terapia\s*intensiva|alta\s*complexidade)\b/i, label: 'UTI adulto', specialtyId: 'uti_adulto' },
+  { pattern: /\b(pediatri|neonat|recem[\s-]nascido)\b/i, label: 'UTI pediátrica / neo', specialtyId: 'uti_ped_neo' },
+  { pattern: /\b(home\s*care|nead)\b/i, label: 'Home Care / NEAD', specialtyId: 'home_care_nead' },
+  { pattern: /\b(coren|enfermeir|tecnic[oa]\s*de\s*enfermagem|auxiliar\s*de\s*enfermagem)\b/i, label: 'Exige Coren-SP ativo' },
+];
+
+const GENERAL_CARE_KEYWORDS: readonly { pattern: RegExp; specialtyId: string; label: string }[] = [
+  { pattern: /\b(pos[\s-]*operatorio|cirurgia|alta\s*hospitalar|acamado)\b/i, specialtyId: 'pos_operatorio', label: 'Pós-operatório' },
+  { pattern: /\b(ilpi|casa\s*de\s*repouso|alzheimer|demencia|parkinson|idoso)\b/i, specialtyId: 'ilpi_demencias', label: 'ILPI / Demências' },
+  { pattern: /\b(hospital|internad|acompanhamento\s*hospitalar)\b/i, specialtyId: 'acompanhamento_hospitalar', label: 'Acompanhamento hospitalar' },
+  { pattern: /\b(paliativ|conforto)\b/i, specialtyId: 'cuidados_paliativos', label: 'Cuidados paliativos' },
+];
+
+const POLE_TEXT_KEYWORDS: readonly { pattern: RegExp; poleId: RadarPoleId }[] = [
+  { pattern: /\b(santo\s*andre)\b/i, poleId: 'santo_andre' },
+  { pattern: /\b(sao\s*bernardo|sbc)\b/i, poleId: 'sao_bernardo' },
+  { pattern: /\b(sao\s*caetano|scs)\b/i, poleId: 'sao_caetano' },
+  { pattern: /\b(diadema)\b/i, poleId: 'diadema' },
+  { pattern: /\b(maua)\b/i, poleId: 'maua' },
+  { pattern: /\b(moema|brooklin|vila\s*mariana|itaim|santo\s*amaro|saude|zona\s*sul)\b/i, poleId: 'zona_sul' },
+  { pattern: /\b(pinheiros|perdizes|zona\s*oeste)\b/i, poleId: 'zona_oeste' },
+  { pattern: /\b(bela\s*vista|higienopolis|paulista|centro)\b/i, poleId: 'centro' },
+  { pattern: /\b(tatuape|mooca|zona\s*leste)\b/i, poleId: 'zona_leste' },
+  { pattern: /\b(santana|tucuruvi|zona\s*norte)\b/i, poleId: 'zona_norte' },
+];
+
+function normalizeSearchText(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+export function resolveAreaToRadarPole(
+  areaId: string,
+  areasCatalog: AreaOption[] = AREAS_CATALOG
+): RadarPoleId | null {
+  const direct = RADAR_10_POLES.find((pole) => pole.areaIds.includes(areaId));
+  if (direct) return direct.id;
+
+  const area = areasCatalog.find((a) => a.id === areaId);
+  if (!area) return null;
+
+  const byName = normalizeSearchText(`${area.nome} ${area.municipio}`);
+  for (const rule of POLE_TEXT_KEYWORDS) {
+    if (rule.pattern.test(byName)) return rule.poleId;
+  }
+
+  const byMacro = RADAR_10_POLES.find(
+    (pole) => pole.group === 'Capital' && pole.macroZone === area.zonaMacro
+  );
+  return byMacro ? byMacro.id : null;
+}
+
+export function getRadarPoleDefinition(poleId: RadarPoleId): RadarPoleDefinition {
+  const found = RADAR_10_POLES.find((p) => p.id === poleId);
+  return found ?? RADAR_10_POLES[0];
+}
+
+export function getProfileCoveredPoles(
+  pro: PublicProfessionalCard,
+  areasCatalog: AreaOption[] = AREAS_CATALOG
+): { primaryPole: RadarPoleId | null; allPoles: RadarPoleId[] } {
+  const primaryPole = resolveAreaToRadarPole(pro.areaPrincipalId, areasCatalog);
+  const poleSet = new Set<RadarPoleId>();
+  if (primaryPole) poleSet.add(primaryPole);
+  for (const secId of pro.areasSecundariasIds) {
+    const p = resolveAreaToRadarPole(secId, areasCatalog);
+    if (p) poleSet.add(p);
+  }
+  return {
+    primaryPole,
+    allPoles: Array.from(poleSet),
+  };
+}
+
+export function computeSpRadarMetrics(
+  professionals: PublicProfessionalCard[],
+  areasCatalog: AreaOption[] = AREAS_CATALOG
+): SpRadarSnapshot {
+  const activePros = professionals.filter(
+    (p) => p.publicado && !p.suspensoPreventivo && !p.anonimizadoLgpd
+  );
+
+  const perPoleData = new Map<
+    RadarPoleId,
+    {
+      principalIds: Set<string>;
+      coveredIds: Set<string>;
+      verifiedCorenIds: Set<string>;
+      available24hIds: Set<string>;
+    }
+  >();
+
+  for (const pole of RADAR_10_POLES) {
+    perPoleData.set(pole.id, {
+      principalIds: new Set<string>(),
+      coveredIds: new Set<string>(),
+      verifiedCorenIds: new Set<string>(),
+      available24hIds: new Set<string>(),
+    });
+  }
+
+  let totalActiveSpAbcPrincipal = 0;
+
+  for (const pro of activePros) {
+    const { primaryPole, allPoles } = getProfileCoveredPoles(pro, areasCatalog);
+    if (primaryPole) {
+      totalActiveSpAbcPrincipal += 1;
+      const bucket = perPoleData.get(primaryPole);
+      if (bucket) bucket.principalIds.add(pro.id);
+    }
+    const isCorenVerified = pro.categoria !== 'cuidador' && pro.statusVerificacao === 'verificado';
+    const avail24h = isProfessionalAvailable24h(pro);
+    for (const poleId of allPoles) {
+      const bucket = perPoleData.get(poleId);
+      if (!bucket) continue;
+      bucket.coveredIds.add(pro.id);
+      if (isCorenVerified) bucket.verifiedCorenIds.add(pro.id);
+      if (avail24h) bucket.available24hIds.add(pro.id);
+    }
+  }
+
+  const poles: RadarPoleStats[] = RADAR_10_POLES.map((def) => {
+    const bucket = perPoleData.get(def.id);
+    const totalDisponiveis = bucket ? bucket.coveredIds.size : 0;
+    const neighborSuggestions: RadarPoleNeighborSummary[] = def.neighbors
+      .map((nId, idx) => {
+        const nDef = getRadarPoleDefinition(nId);
+        const nBucket = perPoleData.get(nId);
+        return {
+          poleId: nId,
+          label: nDef.label,
+          availableCount: nBucket ? nBucket.coveredIds.size : 0,
+          proximityPct: idx === 0 ? 75 : 70,
+        };
+      })
+      .sort((a, b) => b.availableCount - a.availableCount || b.proximityPct - a.proximityPct);
+
+    return {
+      poleId: def.id,
+      label: def.label,
+      shortLabel: def.shortLabel,
+      group: def.group,
+      macroZone: def.macroZone,
+      principalCount: bucket ? bucket.principalIds.size : 0,
+      totalDisponiveis,
+      verificadosCoren: bucket ? bucket.verifiedCorenIds.size : 0,
+      disponiveis24h: bucket ? bucket.available24hIds.size : 0,
+      hasZeroAvailability: totalDisponiveis === 0,
+      neighborSuggestions,
+    };
+  });
+
+  return {
+    poles,
+    totalActiveSpAbcPrincipal,
+    totalActiveCatalog: activePros.length,
+    totalVerifiedCoren: activePros.filter(
+      (p) => p.categoria !== 'cuidador' && p.statusVerificacao === 'verificado'
+    ).length,
+    totalAvailable24h: activePros.filter((p) => isProfessionalAvailable24h(p)).length,
+  };
+}
+
+export interface ParsedFreeTextBriefing {
+  detectedPoleId?: RadarPoleId;
+  detectedShift?: CareMatchShift;
+  detectedUrgency?: CareMatchUrgency;
+  detectedSpecialtiesIds: string[];
+  detectedRequiresCoren: boolean;
+  chips: CareMatchChip[];
+}
+
+export function parseFreeTextToBriefing(rawText: string): ParsedFreeTextBriefing {
+  const norm = normalizeSearchText(rawText);
+  if (!norm) {
+    return {
+      detectedSpecialtiesIds: [],
+      detectedRequiresCoren: false,
+      chips: [],
+    };
+  }
+
+  const chips: CareMatchChip[] = [];
+  const specSet = new Set<string>();
+  let detectedRequiresCoren = false;
+  let detectedPoleId: RadarPoleId | undefined;
+  let detectedShift: CareMatchShift | undefined;
+  let detectedUrgency: CareMatchUrgency | undefined;
+
+  for (const rule of POLE_TEXT_KEYWORDS) {
+    if (rule.pattern.test(norm)) {
+      detectedPoleId = rule.poleId;
+      const def = getRadarPoleDefinition(rule.poleId);
+      chips.push({
+        id: `pole:${rule.poleId}`,
+        kind: 'pole',
+        label: `Região: ${def.label}`,
+        value: rule.poleId,
+      });
+      break;
+    }
+  }
+
+  if (/\b(12x36)\b/i.test(norm)) {
+    detectedShift = '12x36';
+    chips.push({ id: 'turno:12x36', kind: 'turno', label: 'Escala 12x36', value: '12x36' });
+  } else if (/\b(noturn[oa]|noite|madrugada)\b/i.test(norm)) {
+    detectedShift = 'noturno';
+    chips.push({ id: 'turno:noturno', kind: 'turno', label: 'Turno Noturno', value: 'noturno' });
+  } else if (/\b(diurn[oa]|manha|tarde|dia)\b/i.test(norm)) {
+    detectedShift = 'diurno';
+    chips.push({ id: 'turno:diurno', kind: 'turno', label: 'Turno Diurno', value: 'diurno' });
+  } else if (/\b(fim\s*de\s*semana|fds|sabado|domingo)\b/i.test(norm)) {
+    detectedShift = 'fim_de_semana';
+    chips.push({
+      id: 'turno:fim_de_semana',
+      kind: 'turno',
+      label: 'Fim de semana',
+      value: 'fim_de_semana',
+    });
+  }
+
+  if (/\b(urgente|hoje|24h|agora|emergencia|imediato)\b/i.test(norm)) {
+    detectedUrgency = 'urgente_24h';
+    chips.push({
+      id: 'urgencia:urgente_24h',
+      kind: 'urgencia',
+      label: 'Urgência 24h',
+      value: 'urgente_24h',
+    });
+  }
+
+  for (const rule of CLINICAL_COREN_KEYWORDS) {
+    if (rule.pattern.test(norm)) {
+      detectedRequiresCoren = true;
+      if (rule.specialtyId && !specSet.has(rule.specialtyId)) {
+        specSet.add(rule.specialtyId);
+        chips.push({
+          id: `esp:${rule.specialtyId}`,
+          kind: 'especialidade',
+          label: rule.label,
+          value: rule.specialtyId,
+        });
+      }
+    }
+  }
+
+  if (detectedRequiresCoren) {
+    chips.push({
+      id: 'seguranca:coren',
+      kind: 'seguranca',
+      label: 'Exige Coren-SP',
+      value: 'coren',
+    });
+  }
+
+  for (const rule of GENERAL_CARE_KEYWORDS) {
+    if (rule.pattern.test(norm) && !specSet.has(rule.specialtyId)) {
+      specSet.add(rule.specialtyId);
+      chips.push({
+        id: `esp:${rule.specialtyId}`,
+        kind: 'especialidade',
+        label: rule.label,
+        value: rule.specialtyId,
+      });
+    }
+  }
+
+  return {
+    detectedPoleId,
+    detectedShift,
+    detectedUrgency,
+    detectedSpecialtiesIds: Array.from(specSet),
+    detectedRequiresCoren,
+    chips,
+  };
+}
+
+function sanitizeCardToPublicA8(card: PublicProfessionalCard): PublicProfessionalCard {
+  // Defensive A8 boundary: strips any extra private property if a full profile object was passed
+  return toPublicDirectoryCard(card as unknown as Parameters<typeof toPublicDirectoryCard>[0]);
+}
+
+function scoreRegionAdherence(
+  pro: PublicProfessionalCard,
+  targetPoleId: RadarPoleId | 'todas',
+  targetAreaId: string | undefined,
+  areasCatalog: AreaOption[]
+): { points: number; proximityPct: number; proximityLabel: string; detail: string; primaryPole: RadarPoleId | null } {
+  const { primaryPole, allPoles } = getProfileCoveredPoles(pro, areasCatalog);
+  const allAreaIds = [pro.areaPrincipalId, ...pro.areasSecundariasIds];
+
+  if (targetAreaId && targetAreaId !== 'todas' && allAreaIds.includes(targetAreaId)) {
+    const areaNome = areasCatalog.find((a) => a.id === targetAreaId)?.nome ?? 'bairro selecionado';
+    return {
+      points: 30,
+      proximityPct: 100,
+      proximityLabel: '100% mesma região',
+      detail: `Atendimento direto em ${areaNome}`,
+      primaryPole,
+    };
+  }
+
+  if (targetPoleId === 'todas') {
+    return {
+      points: 24,
+      proximityPct: 90,
+      proximityLabel: 'Ativo em SP / ABC',
+      detail: 'Cobertura ativa em São Paulo e Grande ABC',
+      primaryPole,
+    };
+  }
+
+  if (allPoles.includes(targetPoleId)) {
+    const def = getRadarPoleDefinition(targetPoleId);
+    const isPrimary = primaryPole === targetPoleId;
+    return {
+      points: 30,
+      proximityPct: 100,
+      proximityLabel: '100% mesma zona',
+      detail: isPrimary
+        ? `Polo principal em ${def.label}`
+        : `Atende diretamente o polo ${def.label}`,
+      primaryPole,
+    };
+  }
+
+  const targetDef = getRadarPoleDefinition(targetPoleId);
+  const neighborMatch = allPoles.find((p) => targetDef.neighbors.includes(p));
+  if (neighborMatch) {
+    const neighborDef = getRadarPoleDefinition(neighborMatch);
+    return {
+      points: 21,
+      proximityPct: 70,
+      proximityLabel: '70% eixo vizinho',
+      detail: `Atua no eixo vizinho (${neighborDef.label} → ${targetDef.label})`,
+      primaryPole,
+    };
+  }
+
+  return {
+    points: 10,
+    proximityPct: 35,
+    proximityLabel: 'Região ampliada SP',
+    detail: 'Disponível em outra região da Grande SP',
+    primaryPole,
+  };
+}
+
+function scoreShiftCompatibility(
+  pro: PublicProfessionalCard,
+  shift: CareMatchShift
+): { points: number; detail: string } {
+  if (shift === 'qualquer') {
+    return { points: 18, detail: 'Agenda flexível para o turno informado' };
+  }
+  const flags = getWeeklyShiftFlags(pro);
+  const txt = normalizeSearchText(pro.disponibilidadeTexto);
+
+  if (shift === 'diurno' && flags.diurno) {
+    return { points: 20, detail: 'Turno diurno confirmado na agenda' };
+  }
+  if (shift === 'noturno' && flags.noturno) {
+    return { points: 20, detail: 'Turno noturno confirmado na agenda' };
+  }
+  if (shift === 'fim_de_semana' && flags.fim_de_semana) {
+    return { points: 20, detail: 'Atende plantões de fim de semana' };
+  }
+  if (shift === '12x36' && (/12x36/.test(txt) || (flags.diurno && flags.noturno))) {
+    return { points: 20, detail: 'Compatível com escala 12x36' };
+  }
+  if (shift === '12x36' && (flags.diurno || flags.noturno)) {
+    return { points: 13, detail: 'Disponibilidade parcial para escala 12h' };
+  }
+  return { points: 5, detail: 'Turno diferente do preferencial — confirmar no chat' };
+}
+
+function scoreClinicalCompetencies(
+  pro: PublicProfessionalCard,
+  requestedSpecialties: string[],
+  specialtiesCatalog: SpecialtyOption[]
+): { points: number; detail: string } {
+  if (requestedSpecialties.length === 0) {
+    const count = pro.especialidadesIds.length;
+    const pts = count >= 3 ? 22 : count >= 1 ? 18 : 12;
+    return {
+      points: pts,
+      detail: `${count} especialidade(s) cadastrada(s) no perfil`,
+    };
+  }
+
+  const matched = requestedSpecialties.filter((id) => pro.especialidadesIds.includes(id));
+  const ratio = matched.length / requestedSpecialties.length;
+  const points = Math.round(ratio * 25);
+
+  if (matched.length === requestedSpecialties.length) {
+    return {
+      points: 25,
+      detail: `Atende 100% das ${requestedSpecialties.length} competência(s) pedida(s)`,
+    };
+  }
+  if (matched.length > 0) {
+    const matchedLabels = matched
+      .map((id) => specialtiesCatalog.find((s) => s.id === id)?.label ?? id)
+      .slice(0, 2)
+      .join(', ');
+    return {
+      points,
+      detail: `Compatível em ${matched.length}/${requestedSpecialties.length}: ${matchedLabels}`,
+    };
+  }
+  return {
+    points: 4,
+    detail: 'Categoria compatível; confirmar vivência específica no chat',
+  };
+}
+
+function scoreVerificationTrust(
+  pro: PublicProfessionalCard,
+  seloDestaque: boolean,
+  notaMedia: number,
+  totalAvaliacoes: number
+): { points: number; detail: string } {
+  if (seloDestaque) {
+    return {
+      points: 15,
+      detail: `Verificado + Destaque (nota ${notaMedia.toFixed(1)} em ${totalAvaliacoes} avaliações)`,
+    };
+  }
+  if (pro.statusVerificacao === 'verificado') {
+    return {
+      points: 11,
+      detail:
+        pro.categoria === 'cuidador'
+          ? 'Documentação conferida pela curadoria'
+          : 'Coren-SP conferido e ativo',
+    };
+  }
+  return {
+    points: 4,
+    detail: 'Credencial em conferência pela curadoria',
+  };
+}
+
+function scoreAvailabilityUrgency(
+  pro: PublicProfessionalCard,
+  urgency: CareMatchUrgency
+): { points: number; detail: string } {
+  const avail24h = isProfessionalAvailable24h(pro);
+  const replyMin = pro.tempoRespostaMin;
+
+  if (urgency === 'urgente_24h') {
+    if (avail24h && replyMin <= 15) {
+      return { points: 10, detail: `Livre nas próximas 24h · resposta ~${replyMin} min` };
+    }
+    if (avail24h) {
+      return { points: 8, detail: `Disponível hoje · resposta ~${replyMin} min` };
+    }
+    if (replyMin <= 20) {
+      return { points: 4, detail: `Resposta rápida (~${replyMin} min), checar vaga hoje` };
+    }
+    return { points: 1, detail: `Resposta média ~${replyMin} min` };
+  }
+
+  if (replyMin <= 15) {
+    return { points: 10, detail: `Resposta muito rápida (~${replyMin} min)` };
+  }
+  if (replyMin <= 25) {
+    return { points: 8, detail: `Resposta ágil (~${replyMin} min)` };
+  }
+  return { points: 5, detail: `Tempo médio de resposta ~${replyMin} min` };
+}
+
+export function evaluateCareMatch(params: {
+  briefing: CareMatchBriefing;
+  professionals: PublicProfessionalCard[];
+  areasCatalog?: AreaOption[];
+  specialtiesCatalog?: SpecialtyOption[];
+}): CareMatchResult {
+  const areasCatalog = params.areasCatalog ?? AREAS_CATALOG;
+  const specialtiesCatalog = params.specialtiesCatalog ?? SPECIALTIES_CATALOG;
+  const { briefing } = params;
+
+  const parsedFree = parseFreeTextToBriefing(briefing.textoLivre ?? '');
+
+  const effectivePoleId: RadarPoleId | 'todas' =
+    briefing.poleId && briefing.poleId !== 'todas'
+      ? briefing.poleId
+      : briefing.areaId && briefing.areaId !== 'todas'
+      ? resolveAreaToRadarPole(briefing.areaId, areasCatalog) ?? 'todas'
+      : parsedFree.detectedPoleId ?? 'todas';
+
+  const effectiveShift: CareMatchShift =
+    briefing.turno !== 'qualquer' ? briefing.turno : parsedFree.detectedShift ?? 'qualquer';
+
+  const effectiveUrgency: CareMatchUrgency =
+    briefing.urgencia === 'urgente_24h'
+      ? 'urgente_24h'
+      : parsedFree.detectedUrgency ?? 'normal';
+
+  const effectiveSpecialtiesIds = Array.from(
+    new Set([...briefing.especialidadesIds, ...parsedFree.detectedSpecialtiesIds])
+  );
+
+  const anySpecRequiresCoren = effectiveSpecialtiesIds.some((id) => {
+    const spec = specialtiesCatalog.find((s) => s.id === id);
+    return Boolean(spec?.exigeCoren);
+  });
+
+  const minCatRequiresCoren =
+    briefing.categoriaMinima === 'enfermeiro' ||
+    briefing.categoriaMinima === 'tecnico' ||
+    briefing.categoriaMinima === 'auxiliar';
+
+  const exigeCorenEfetivo = Boolean(
+    briefing.exigeCoren ||
+      anySpecRequiresCoren ||
+      parsedFree.detectedRequiresCoren ||
+      minCatRequiresCoren
+  );
+
+  const activePublicCards = params.professionals
+    .map(sanitizeCardToPublicA8)
+    .filter((p) => p.publicado && !p.suspensoPreventivo && !p.anonimizadoLgpd);
+
+  let bloqueadosPorSegurancaRN09 = 0;
+  const elegiveis: CareMatchCandidate[] = [];
+
+  for (const pro of activePublicCards) {
+    // Hard clinical safety gate (RN-09): mathematically exclude cuidador whenever Coren is required
+    if (exigeCorenEfetivo && pro.categoria === 'cuidador') {
+      bloqueadosPorSegurancaRN09 += 1;
+      continue;
+    }
+
+    // Also validate every requested specialty against category eligibility
+    const disallowedSpec = effectiveSpecialtiesIds.some((id) => {
+      const spec = specialtiesCatalog.find((s) => s.id === id);
+      return spec ? !isSpecialtyAllowedForCategory(spec, pro.categoria) : false;
+    });
+    if (disallowedSpec) {
+      bloqueadosPorSegurancaRN09 += 1;
+      continue;
+    }
+
+    if (
+      briefing.categoriaMinima &&
+      briefing.categoriaMinima !== 'todas' &&
+      briefing.categoriaMinima === 'enfermeiro' &&
+      pro.categoria !== 'enfermeiro'
+    ) {
+      continue;
+    }
+
+    const metrics = computeMetrics(pro);
+    const regionRes = scoreRegionAdherence(pro, effectivePoleId, briefing.areaId, areasCatalog);
+    const shiftRes = scoreShiftCompatibility(pro, effectiveShift);
+    const compRes = scoreClinicalCompetencies(pro, effectiveSpecialtiesIds, specialtiesCatalog);
+    const trustRes = scoreVerificationTrust(
+      pro,
+      metrics.seloRecomendacao,
+      metrics.notaMedia,
+      metrics.totalAvaliacoes
+    );
+    const urgencyRes = scoreAvailabilityUrgency(pro, effectiveUrgency);
+
+    const breakdown: CareMatchBreakdownItem[] = [
+      {
+        id: 'aderencia_regiao',
+        label: 'Aderência de região (SP/ABC)',
+        points: regionRes.points,
+        maxPoints: 30,
+        detail: regionRes.detail,
+      },
+      {
+        id: 'compatibilidade_turno',
+        label: 'Compatibilidade de turno',
+        points: shiftRes.points,
+        maxPoints: 20,
+        detail: shiftRes.detail,
+      },
+      {
+        id: 'competencias_clinicas',
+        label: 'Competências clínicas',
+        points: compRes.points,
+        maxPoints: 25,
+        detail: compRes.detail,
+      },
+      {
+        id: 'verificacao_confianca',
+        label: 'Verificação e reputação',
+        points: trustRes.points,
+        maxPoints: 15,
+        detail: trustRes.detail,
+      },
+      {
+        id: 'disponibilidade_urgencia',
+        label: 'Disponibilidade e agilidade',
+        points: urgencyRes.points,
+        maxPoints: 10,
+        detail: urgencyRes.detail,
+      },
+    ];
+
+    const score = breakdown.reduce((acc, item) => acc + item.points, 0);
+    const primaryPoleLabel = regionRes.primaryPole
+      ? getRadarPoleDefinition(regionRes.primaryPole).label
+      : areasCatalog.find((a) => a.id === pro.areaPrincipalId)?.zonaLabel ?? 'São Paulo';
+
+    elegiveis.push({
+      profile: pro,
+      score,
+      breakdown,
+      proximityPct: regionRes.proximityPct,
+      proximityLabel: regionRes.proximityLabel,
+      primaryPoleId: regionRes.primaryPole,
+      primaryPoleLabel,
+      seloDestaque: metrics.seloRecomendacao,
+      notaMedia: metrics.notaMedia,
+      totalAvaliacoes: metrics.totalAvaliacoes,
+    });
+  }
+
+  elegiveis.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (b.seloDestaque !== a.seloDestaque) return b.seloDestaque ? 1 : -1;
+    if (b.notaMedia !== a.notaMedia) return b.notaMedia - a.notaMedia;
+    if (a.profile.tempoRespostaMin !== b.profile.tempoRespostaMin) {
+      return a.profile.tempoRespostaMin - b.profile.tempoRespostaMin;
+    }
+    return a.profile.nomePublico.localeCompare(b.profile.nomePublico, 'pt-BR');
+  });
+
+  const avisoSegurancaClinica =
+    exigeCorenEfetivo && bloqueadosPorSegurancaRN09 > 0
+      ? 'Perfis sem registro Coren-SP foram ocultados automaticamente para segurança clínica.'
+      : null;
+
+  return {
+    elegiveis,
+    bloqueadosPorSegurancaRN09,
+    exigeCorenEfetivo,
+    avisoSegurancaClinica,
+    detectedChips: parsedFree.chips,
+    effectivePoleId,
+    effectiveShift,
+    effectiveUrgency,
+    effectiveSpecialtiesIds,
+  };
+}

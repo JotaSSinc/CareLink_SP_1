@@ -4040,4 +4040,247 @@ export function evaluateAcceptedProposalReviewShortcut(params: {
   };
 }
 
+export type QuickShiftSlot = 'diurno' | 'noturno' | 'fim_de_semana';
+
+export interface QuickShiftMatchItem {
+  profile: PublicProfessionalCard;
+  score: number;
+  reasons: string[];
+}
+
+export interface QuickShiftRequestResult {
+  areaNome: string;
+  zonaLabel: string;
+  shiftLabel: string;
+  specialtyLabel: string;
+  requiresCoren: boolean;
+  excludedCaregiversCount: number;
+  matches: QuickShiftMatchItem[];
+  proposalInput: {
+    bairro: string;
+    dataHora: string;
+    turno: string;
+    resumo: string;
+  };
+}
+
+export const QUICK_SHIFT_SLOT_META: Record<
+  QuickShiftSlot,
+  { label: string; shortLabel: string; defaultTimeLabel: string }
+> = {
+  diurno: {
+    label: 'Diurno 12x36 (07h–19h)',
+    shortLabel: 'Diurno 12x36',
+    defaultTimeLabel: 'Próximo plantão · 07h às 19h',
+  },
+  noturno: {
+    label: 'Noturno 12x36 (19h–07h)',
+    shortLabel: 'Noturno 12x36',
+    defaultTimeLabel: 'Próximo plantão · 19h às 07h',
+  },
+  fim_de_semana: {
+    label: 'Fim de semana / Cobertura',
+    shortLabel: 'Fim de semana',
+    defaultTimeLabel: 'Próximo fim de semana · horário a combinar',
+  },
+};
+
+/**
+ * R-113 (Fatia 23 · Vitrine Híbrida · RN-09 & A8):
+ * Matches compatible PublicProfessionalCard profiles for a 3-tap Quick Shift Request
+ * (Bairro + Turno + Especialidade). Strictly blocks 'cuidador' whenever the requested
+ * specialty requires Coren-SP (RN-09) and never accesses private/PII fields (A8).
+ */
+export function matchQuickShiftRequest(params: {
+  professionals: PublicProfessionalCard[];
+  areaId: string;
+  shift: QuickShiftSlot;
+  specialtyId: string;
+  areasCatalog: AreaOption[];
+  specialtiesCatalog: SpecialtyOption[];
+  limit?: number;
+}): QuickShiftRequestResult {
+  const area = params.areasCatalog.find((a) => a.id === params.areaId) ?? params.areasCatalog[0];
+  const specialty =
+    params.specialtiesCatalog.find((s) => s.id === params.specialtyId) ??
+    params.specialtiesCatalog[0];
+  const shiftMeta = QUICK_SHIFT_SLOT_META[params.shift];
+  const requiresCoren = Boolean(specialty?.exigeCoren);
+  const neighboringZones = area ? getNeighboringZones(area.zonaMacro) : [];
+  const limit = Math.max(1, Math.min(12, params.limit ?? 6));
+
+  let excludedCaregiversCount = 0;
+  const scored: QuickShiftMatchItem[] = [];
+
+  for (const pro of params.professionals) {
+    if (!pro.publicado || pro.anonimizadoLgpd || pro.suspensoPreventivo) continue;
+
+    // RN-09 hard gate: never match 'cuidador' for Coren-exclusive specialties
+    if (requiresCoren && !isSpecialtyAllowedForCategory(specialty, pro.categoria)) {
+      if (pro.categoria === 'cuidador') excludedCaregiversCount += 1;
+      continue;
+    }
+
+    let score = 0;
+    const reasons: string[] = [];
+
+    if (area) {
+      if (pro.areaPrincipalId === area.id) {
+        score += 45;
+        reasons.push(`Atua em ${area.nome}`);
+      } else if (pro.areasSecundariasIds.includes(area.id)) {
+        score += 32;
+        reasons.push(`Atende ${area.nome}`);
+      } else {
+        const proArea = params.areasCatalog.find((a) => a.id === pro.areaPrincipalId);
+        if (proArea && proArea.zonaMacro === area.zonaMacro) {
+          score += 18;
+          reasons.push(`Mesma região (${area.zonaLabel})`);
+        } else if (proArea && neighboringZones.includes(proArea.zonaMacro)) {
+          score += 8;
+          reasons.push('Região vizinha');
+        }
+      }
+    }
+
+    if (specialty && pro.especialidadesIds.includes(specialty.id)) {
+      score += 35;
+      reasons.push(specialty.label);
+    }
+
+    const shiftFlags = getWeeklyShiftFlags(pro);
+    const shiftMatches =
+      (params.shift === 'diurno' && shiftFlags.diurno) ||
+      (params.shift === 'noturno' && shiftFlags.noturno) ||
+      (params.shift === 'fim_de_semana' && shiftFlags.fim_de_semana);
+    if (shiftMatches) {
+      score += 20;
+      reasons.push(`Turno ${shiftMeta.shortLabel}`);
+    }
+
+    if (pro.statusVerificacao === 'verificado') {
+      score += 12;
+    }
+    if (pro.tempoRespostaMin <= 20) {
+      score += 8;
+    }
+
+    if (score > 0) {
+      scored.push({
+        profile: pro,
+        score,
+        reasons: reasons.slice(0, 3),
+      });
+    }
+  }
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.profile.tempoRespostaMin - b.profile.tempoRespostaMin;
+  });
+
+  const areaNome = area?.nome ?? 'São Paulo';
+  const zonaLabel = area?.zonaLabel ?? 'SP';
+  const specialtyLabel = specialty?.label ?? 'Acompanhamento de cuidados';
+
+  return {
+    areaNome,
+    zonaLabel,
+    shiftLabel: shiftMeta.label,
+    specialtyLabel,
+    requiresCoren,
+    excludedCaregiversCount,
+    matches: scored.slice(0, limit),
+    proposalInput: {
+      bairro: areaNome,
+      dataHora: shiftMeta.defaultTimeLabel,
+      turno: shiftMeta.shortLabel,
+      resumo: `Pedido rápido para ${specialtyLabel} em ${areaNome} (${zonaLabel}), turno ${shiftMeta.shortLabel}. Podemos alinhar os detalhes por aqui?`,
+    },
+  };
+}
+
+export interface ProgressiveOnboardingResult {
+  ok: true;
+  deferredVerification: boolean;
+  statusVerificacao: 'pendente';
+  canGrantVerifiedBadge: false;
+  corenNormalized?: string;
+  evidenceName: string;
+}
+
+/**
+ * R-114 (Fatia 23 · Onboarding Progressivo ~30s):
+ * Allows creating the initial professional profile before attaching Coren/certificate
+ * evidence (Step 2 verification), while strictly forbidding the verified badge until
+ * curadoria approves a real credential. If a Coren number or file IS informed now,
+ * delegates to validarCredencialOnboarding to block malformed credentials immediately.
+ */
+export function evaluateProgressiveOnboardingDraft(params: {
+  categoria: ProfessionalCategory;
+  corenNumero: string;
+  cuidadorDocTipo?: 'certificado_curso' | 'registro_experiencia_mei';
+  evidenceFile?: { name: string; type: string; size: number } | null;
+  deferCredentialUpload: boolean;
+}):
+  | ProgressiveOnboardingResult
+  | { ok: false; code: string; reason: string } {
+  const hasCorenText = params.corenNumero.trim().length > 0;
+  const hasFile = Boolean(params.evidenceFile);
+
+  if (params.deferCredentialUpload && !hasCorenText && !hasFile) {
+    return {
+      ok: true,
+      deferredVerification: true,
+      statusVerificacao: 'pendente',
+      canGrantVerifiedBadge: false,
+      corenNormalized: undefined,
+      evidenceName:
+        params.categoria === 'cuidador'
+          ? 'Pendente · enviar certificado no Passo 2'
+          : 'Pendente · enviar Coren-SP no Passo 2',
+    };
+  }
+
+  const strictCheck = validarCredencialOnboarding({
+    categoria: params.categoria,
+    corenNumero: params.corenNumero,
+    cuidadorDocTipo: params.cuidadorDocTipo,
+    evidenceFile: params.evidenceFile,
+  });
+  if (!strictCheck.ok) {
+    return strictCheck;
+  }
+
+  return {
+    ok: true,
+    deferredVerification: !hasFile,
+    statusVerificacao: 'pendente',
+    canGrantVerifiedBadge: false,
+    corenNormalized: strictCheck.corenNormalized,
+    evidenceName: strictCheck.evidenceName,
+  };
+}
+
+/**
+ * R-115 (Fatia 23 · Prova de Economia):
+ * Single source of truth for the transparent fixed-subscription vs. zero-commission
+ * value comparison shown on onboarding and /sou-enfermeiro.
+ */
+export const PROFESSIONAL_ECONOMY_PROOF = {
+  trialDays: 60,
+  monthlyFixedBrl: 25,
+  commissionBrl: 0,
+  pjMonthlyFixedBrl: 100,
+  headline: 'Assinatura fixa R$ 25/mês · R$ 0 de comissão por plantão',
+  summary:
+    'Comece com 60 dias grátis. Depois, pague um valor fixo menor que 1 hora de plantão e fique com 100% do valor combinado diretamente com famílias e clínicas.',
+  comparisonItems: [
+    { label: 'Primeiros 60 dias', carelink: 'R$ 0 (grátis)', agency: 'Desconto já no 1º plantão' },
+    { label: 'Mensalidade após trial', carelink: 'R$ 25/mês fixo', agency: 'Retenção de 30% a 40% por turno' },
+    { label: 'Comissão por plantão', carelink: 'R$ 0 sempre', agency: 'Descontada em cada cobertura' },
+  ],
+} as const;
+
+
 

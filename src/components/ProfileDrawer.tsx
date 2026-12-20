@@ -33,6 +33,7 @@ import type {
   SpecialtyOption,
 } from '../types/carelink';
 import { Avatar } from './Avatar';
+import { ShiftPassportModal } from './ShiftPassportModal';
 
 interface ProfileDrawerProps {
   profile: PublicProfessionalCard | null;
@@ -57,6 +58,7 @@ export function ProfileDrawer({
 }: ProfileDrawerProps) {
   const [expandedSheet, setExpandedSheet] = useState(false);
   const [showOgPreview, setShowOgPreview] = useState(false);
+  const [showPassportModal, setShowPassportModal] = useState(false);
   const [copiedSlug, setCopiedSlug] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -66,6 +68,7 @@ export function ProfileDrawer({
   useEffect(() => {
     setExpandedSheet(false);
     setShowOgPreview(false);
+    setShowPassportModal(false);
     setCopiedSlug(false);
     setCopiedInvite(false);
     setReporting(false);
@@ -442,14 +445,24 @@ export function ProfileDrawer({
 
           <div className="space-y-3 pt-3 border-t border-black/[0.05]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setShowOgPreview((v) => !v)}
-                className="min-h-[44px] text-xs font-semibold text-[#820ad1] hover:underline flex items-center gap-1.5 cursor-pointer"
-              >
-                <Share2 className="w-3.5 h-3.5" />
-                {showOgPreview ? 'Ocultar cartão WhatsApp' : 'Compartilhar no WhatsApp'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPassportModal(true)}
+                  className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f6eefc] border border-[#d9b8f1] text-xs font-semibold text-[#6807aa] hover:bg-[#ecdcf8] inline-flex items-center gap-1.5 carelink-spring cursor-pointer"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#820ad1]" />
+                  <span>Passaporte CareLink (PNG)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowOgPreview((v) => !v)}
+                  className="min-h-[44px] text-xs font-semibold text-[#820ad1] hover:underline flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  {showOgPreview ? 'Ocultar cartão WhatsApp' : 'Compartilhar no WhatsApp'}
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={handleCopy}
@@ -565,6 +578,13 @@ export function ProfileDrawer({
           </button>
         </div>
       </div>
+
+      <ShiftPassportModal
+        profile={profile}
+        open={showPassportModal}
+        onClose={() => setShowPassportModal(false)}
+        onTrackShare={onTrackShare}
+      />
     </div>
   );
 }

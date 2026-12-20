@@ -1,0 +1,517 @@
+import { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  ClipboardCheck,
+  Copy,
+  MessageSquare,
+  ShieldCheck,
+  Sparkles,
+  Users,
+  X,
+} from 'lucide-react';
+import { AREAS_CATALOG, SPECIALTIES_CATALOG } from '../data/seedData';
+import {
+  resolveAreaToRadarPole,
+  type CareMatchBriefing,
+} from '../lib/careMatchEngine';
+import { CATEGORY_LABELS, toPublicDirectoryCard } from '../lib/carelinkRules';
+import {
+  buildContingencyPlanB,
+  detectSensitivePatientPii,
+  LGPD_MINIMIZATION_NOTICE,
+  SHIFT_AGREEMENT_ACTIVITIES,
+  SHIFT_AGREEMENT_MODEL_LABELS,
+  type ShiftAgreementModel,
+  type ShiftAgreementStatus,
+  validateAndBuildShiftAgreement,
+} from '../lib/shiftProtocol';
+import type {
+  Conversation,
+  CurrentActor,
+  ProfessionalProfile,
+  PublicProfessionalCard,
+} from '../types/carelink';
+
+interface ShiftProtocolSheetProps {
+  open: boolean;
+  initialTab: 'acordo' | 'plano_b';
+  onClose: () => void;
+  actor: CurrentActor;
+  activePro: ProfessionalProfile;
+  activeConv: Conversation;
+  allProfessionals: ProfessionalProfile[];
+  allConversations: Conversation[];
+  favoriteIds: string[];
+  pfChatsUsed24h: number;
+  agreementStatus: ShiftAgreementStatus;
+  onUpdateAgreementStatus: (status: ShiftAgreementStatus) => void;
+  onSendAgreementToChat: (summaryText: string) => void;
+  onStartBackupChat?: (profile: PublicProfessionalCard) => void;
+}
+
+export function ShiftProtocolSheet({
+  open,
+  initialTab,
+  onClose,
+  actor,
+  activePro,
+  activeConv,
+  allProfessionals,
+  allConversations,
+  favoriteIds,
+  pfChatsUsed24h,
+  agreementStatus,
+  onUpdateAgreementStatus,
+  onSendAgreementToChat,
+  onStartBackupChat,
+}: ShiftProtocolSheetProps) {
+  const [tab, setTab] = useState<'acordo' | 'plano_b'>(initialTab);
+  const [modelo, setModelo] = useState<ShiftAgreementModel>('12x36');
+  const [turnoHorario, setTurnoHorario] = useState('07h às 19h');
+  const [bairroReferencia, setBairroReferencia] = useState(() => {
+    const area = AREAS_CATALOG.find((a) => a.id === activePro.areaPrincipalId);
+    return area ? `${area.nome} (${area.zonaLabel})` : 'Moema (Zona Sul)';
+  });
+  const [atividadesIds, setAtividadesIds] = useState<string[]>(['acompanhamento_rotina']);
+  const [valorAcordadoBrl, setValorAcordadoBrl] = useState('300');
+  const [avisoPrevioHoras, setAvisoPrevioHoras] = useState('12');
+  const [observacoesCurtas, setObservacoesCurtas] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
+
+  const livePiiCheck = useMemo(
+    () =>
+      detectSensitivePatientPii(`${turnoHorario} ${bairroReferencia} ${observacoesCurtas}`),
+    [turnoHorario, bairroReferencia, observacoesCurtas]
+  );
+
+  const planBResult = useMemo(() => {
+    const contactedIds = new Set<string>([activePro.id]);
+    for (const conv of allConversations) {
+      if (conv.contratanteId === activeConv.contratanteId) {
+        contactedIds.add(conv.profissionalId);
+      }
+    }
+
+    const pole = resolveAreaToRadarPole(activePro.areaPrincipalId, AREAS_CATALOG) ?? 'todas';
+    const requiresCoren =
+      activePro.categoria !== 'cuidador' ||
+      atividadesIds.some(
+        (id) => SHIFT_AGREEMENT_ACTIVITIES.find((a) => a.id === id)?.exigeCoren
+      );
+
+    const briefing: CareMatchBriefing = {
+      poleId: pole,
+      areaId: activePro.areaPrincipalId,
+      turno: modelo === 'avulso' ? 'qualquer' : modelo,
+      exigeCoren: requiresCoren,
+      especialidadesIds: activePro.especialidadesIds.slice(0, 2),
+      urgencia: 'urgente_24h',
+    };
+
+    return buildContingencyPlanB({
+      briefing,
+      professionals: allProfessionals.map(toPublicDirectoryCard),
+      alreadyContactedProIds: Array.from(contactedIds),
+      actorRole: actor.role,
+      pfChatsUsed24h,
+      pjAssinaturaAtiva: actor.pjAssinaturaAtiva,
+      favoriteIds,
+      limit: 3,
+      areasCatalog: AREAS_CATALOG,
+      specialtiesCatalog: SPECIALTIES_CATALOG,
+    });
+  }, [
+    activePro,
+    allConversations,
+    activeConv.contratanteId,
+    atividadesIds,
+    modelo,
+    allProfessionals,
+    actor.role,
+    actor.pjAssinaturaAtiva,
+    pfChatsUsed24h,
+    favoriteIds,
+  ]);
+
+  if (!open) return null;
+
+  const toggleActivity = (actId: string) => {
+    const act = SHIFT_AGREEMENT_ACTIVITIES.find((a) => a.id === actId);
+    if (!act) return;
+    if (act.exigeCoren && activePro.categoria === 'cuidador') {
+      setFormError(
+        'Para segurança clínica, atividades privativas de enfermagem exigem profissional com Coren-SP ativo.'
+      );
+      return;
+    }
+    setFormError(null);
+    setAtividadesIds((prev) =>
+      prev.includes(actId) ? prev.filter((id) => id !== actId) : [...prev, actId]
+    );
+  };
+
+  const buildValidated = () =>
+    validateAndBuildShiftAgreement({
+      draft: {
+        turnoHorario,
+        modelo,
+        atividadesIds,
+        bairroReferencia,
+        valorAcordadoBrl: Number(valorAcordadoBrl),
+        avisoPrevioHoras: Number(avisoPrevioHoras),
+        observacoesCurtas,
+      },
+      professionalCategory: activePro.categoria,
+      professionalPublicName: activePro.nomePublico,
+    });
+
+  const handleCopySummary = () => {
+    const res = buildValidated();
+    if (!res.ok) {
+      setFormError(res.reason);
+      return;
+    }
+    setFormError(null);
+    navigator.clipboard?.writeText(res.summaryText).catch(() => {});
+    setCopiedSummary(true);
+    window.setTimeout(() => setCopiedSummary(false), 2200);
+  };
+
+  const handleSendToChat = () => {
+    const res = buildValidated();
+    if (!res.ok) {
+      setFormError(res.reason);
+      return;
+    }
+    setFormError(null);
+    onUpdateAgreementStatus('enviado');
+    onSendAgreementToChat(res.summaryText);
+    onClose();
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Protocolo de Acordo de Plantão e Plano B"
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0d0d12]/55 backdrop-blur-sm p-0 sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="carelink-sheet-enter w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white border border-black/[0.08] p-5 sm:p-6 shadow-[0_24px_60px_rgba(13,13,18,0.28)] space-y-5"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
+              Organização direta · sem comissão
+            </p>
+            <h3 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12]">
+              Protocolo de Plantão &amp; Contingência
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar protocolo"
+            className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f7f7f9] cursor-pointer shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Mode Switcher */}
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#f7f7f9] border border-black/[0.06]">
+          <button
+            type="button"
+            aria-pressed={tab === 'acordo'}
+            onClick={() => setTab('acordo')}
+            className={`min-h-[44px] px-4 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 carelink-spring cursor-pointer ${
+              tab === 'acordo' ? 'bg-[#0d0d12] text-white' : 'text-[#5e5e66] hover:text-[#0d0d12]'
+            }`}
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            <span>Acordo de Plantão</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={tab === 'plano_b'}
+            onClick={() => setTab('plano_b')}
+            className={`min-h-[44px] px-4 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 carelink-spring cursor-pointer ${
+              tab === 'plano_b' ? 'bg-[#820ad1] text-white' : 'text-[#5e5e66] hover:text-[#0d0d12]'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Plano B ({planBResult.backups.length})</span>
+          </button>
+        </div>
+
+        {tab === 'acordo' ? (
+          <div className="space-y-4">
+            {/* Mandatory LGPD Minimization Notice */}
+            <div className="rounded-2xl bg-[#f6eefc]/85 border border-[#d9b8f1] px-4 py-3 flex items-start gap-2.5 text-xs text-[#350458]">
+              <ShieldCheck className="w-4 h-4 text-[#820ad1] shrink-0 mt-0.5" />
+              <p className="leading-relaxed font-medium">{LGPD_MINIMIZATION_NOTICE}</p>
+            </div>
+
+            {/* Local Protocol Status Selector */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#5e5e66]">Status do protocolo local:</span>
+              <div className="flex items-center gap-1.5">
+                {(['rascunho', 'enviado', 'confirmado'] as ShiftAgreementStatus[]).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => onUpdateAgreementStatus(st)}
+                    className={`min-h-[36px] px-3 rounded-full text-[11px] font-semibold capitalize cursor-pointer ${
+                      agreementStatus === st
+                        ? st === 'confirmado'
+                          ? 'bg-emerald-700 text-white'
+                          : 'bg-[#0d0d12] text-white'
+                        : 'bg-[#f7f7f9] text-[#5e5e66] hover:bg-[#ececf2]'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="space-y-1 text-xs font-semibold text-[#5e5e66]">
+                <span>Modelo</span>
+                <select
+                  value={modelo}
+                  onChange={(e) => setModelo(e.target.value as ShiftAgreementModel)}
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                >
+                  {(Object.keys(SHIFT_AGREEMENT_MODEL_LABELS) as ShiftAgreementModel[]).map((m) => (
+                    <option key={m} value={m}>
+                      {SHIFT_AGREEMENT_MODEL_LABELS[m]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1 text-xs font-semibold text-[#5e5e66]">
+                <span>Turno / horário</span>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={turnoHorario}
+                  onChange={(e) => setTurnoHorario(e.target.value)}
+                  placeholder="Ex.: 07h às 19h"
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                />
+              </label>
+
+              <label className="space-y-1 text-xs font-semibold text-[#5e5e66]">
+                <span>Bairro / referência (sem endereço completo)</span>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={bairroReferencia}
+                  onChange={(e) => setBairroReferencia(e.target.value)}
+                  placeholder="Ex.: Próximo ao Metrô Moema"
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-2">
+                <label className="space-y-1 text-xs font-semibold text-[#5e5e66]">
+                  <span>Valor direto (R$)</span>
+                  <input
+                    type="number"
+                    min={50}
+                    max={5000}
+                    step={10}
+                    value={valorAcordadoBrl}
+                    onChange={(e) => setValorAcordadoBrl(e.target.value)}
+                    className="w-full min-h-[44px] px-3 py-2 text-xs font-mono tabular-nums text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  />
+                </label>
+
+                <label className="space-y-1 text-xs font-semibold text-[#5e5e66]">
+                  <span>Aviso prévio (h)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={168}
+                    value={avisoPrevioHoras}
+                    onChange={(e) => setAvisoPrevioHoras(e.target.value)}
+                    className="w-full min-h-[44px] px-3 py-2 text-xs font-mono tabular-nums text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Scope Checklist validated against clinical safety */}
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-[#0d0d12]">
+                Escopo de atividades ({CATEGORY_LABELS[activePro.categoria]})
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {SHIFT_AGREEMENT_ACTIVITIES.map((act) => {
+                  const selected = atividadesIds.includes(act.id);
+                  const blockedForCuidador = act.exigeCoren && activePro.categoria === 'cuidador';
+                  return (
+                    <button
+                      key={act.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => toggleActivity(act.id)}
+                      className={`min-h-[44px] px-3 py-2 rounded-xl border text-left text-xs flex items-center justify-between gap-2 carelink-spring cursor-pointer ${
+                        blockedForCuidador
+                          ? 'bg-[#f7f7f9] border-black/[0.05] text-slate-400 line-through'
+                          : selected
+                          ? 'bg-[#f6eefc] border-[#820ad1] text-[#350458] font-semibold'
+                          : 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
+                      }`}
+                    >
+                      <span>{act.label}</span>
+                      {act.exigeCoren && (
+                        <span className="text-[10px] font-mono shrink-0">
+                          {blockedForCuidador ? 'Coren' : 'Enf.'}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <label className="block space-y-1 text-xs font-semibold text-[#5e5e66]">
+              <span>Observações curtas (sem CPF, telefone ou diagnóstico)</span>
+              <input
+                type="text"
+                maxLength={180}
+                value={observacoesCurtas}
+                onChange={(e) => setObservacoesCurtas(e.target.value)}
+                placeholder="Ex.: passagem de plantão às 07h, alimentação no local..."
+                className="w-full min-h-[44px] px-3.5 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+              />
+            </label>
+
+            {livePiiCheck.hasSensitiveAlert && (
+              <div
+                role="alert"
+                className="rounded-2xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 flex items-start gap-2 text-xs text-amber-950"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                <span>{livePiiCheck.warnings[0]}</span>
+              </div>
+            )}
+
+            {formError && !livePiiCheck.hasSensitiveAlert && (
+              <p
+                role="alert"
+                className="rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-800"
+              >
+                {formError}
+              </p>
+            )}
+
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={handleCopySummary}
+                className="min-h-[44px] flex-1 px-4 py-2 rounded-full bg-[#f7f7f9] border border-black/[0.08] text-xs font-semibold text-[#0d0d12] hover:bg-[#ececf2] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {copiedSummary ? (
+                  <>
+                    <Check className="w-4 h-4 text-emerald-700" />
+                    <span>Resumo copiado!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4" />
+                    <span>Copiar Resumo do Acordo</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                disabled={livePiiCheck.hasSensitiveAlert}
+                onClick={handleSendToChat}
+                className="min-h-[44px] flex-1 px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-bold hover:bg-[#6807aa] active:scale-[0.98] disabled:opacity-50 carelink-spring inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <ClipboardCheck className="w-4 h-4" />
+                <span>Registrar acordo no chat</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div
+              className={`rounded-2xl px-4 py-3 border text-xs flex items-start gap-2.5 ${
+                planBResult.quotaBlocked
+                  ? 'bg-red-50 border-red-200 text-red-900'
+                  : 'bg-[#f6eefc]/85 border-[#d9b8f1] text-[#350458]'
+              }`}
+            >
+              <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-[#820ad1]" />
+              <div className="space-y-0.5">
+                <p className="font-semibold">{planBResult.quotaMessage}</p>
+                {planBResult.avisoSegurancaClinica && (
+                  <p className="opacity-90">{planBResult.avisoSegurancaClinica}</p>
+                )}
+              </div>
+            </div>
+
+            {planBResult.backups.length === 0 ? (
+              <div className="rounded-2xl border border-black/[0.06] bg-[#f7f7f9] p-5 text-center text-xs text-[#5e5e66]">
+                Não há outros profissionais compatíveis livres fora das conversas já iniciadas para este perfil.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {planBResult.backups.map((candidate) => (
+                  <div
+                    key={candidate.profile.id}
+                    className="rounded-2xl border border-black/[0.08] bg-[#f7f7f9] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-display text-sm font-bold text-[#0d0d12]">
+                          {candidate.profile.nomePublico}
+                        </span>
+                        <span className="font-mono text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-md bg-[#f6eefc] text-[#6807aa]">
+                          {candidate.score}% compatível
+                        </span>
+                        {favoriteIds.includes(candidate.profile.id) && (
+                          <span className="text-[11px] font-semibold text-[#820ad1]">
+                            ★ Favorito
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#5e5e66]">
+                        {CATEGORY_LABELS[candidate.profile.categoria]} · {candidate.primaryPoleLabel} ·{' '}
+                        {candidate.proximityLabel} · ~{candidate.profile.tempoRespostaMin} min
+                      </p>
+                    </div>
+
+                    {onStartBackupChat && (
+                      <button
+                        type="button"
+                        disabled={!planBResult.canDispatchNow}
+                        onClick={() => {
+                          onStartBackupChat(candidate.profile);
+                          onClose();
+                        }}
+                        className="min-h-[44px] px-4 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed carelink-spring inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>Acionar Plano B</span>
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

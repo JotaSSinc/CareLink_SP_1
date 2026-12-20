@@ -30,14 +30,14 @@
 
 ## 3. Diferenciais Competitivos Implementados
 
-1. **Verificação documental com proteção LGPD:** o número do Coren-SP, CPF, WhatsApp e anexos passam por conferência administrativa em cofre privado — na vitrine pública aparece apenas o status verificado (`Coren Ativo` / `Doc. Ativo`), nunca os dados literais.
-2. **Radar SP por macro-região, bairro e turno:** busca e ordenação por **9 opções de filtro regional** (incluindo Zona Sul, Grande ABC, Centro, Zona Oeste, Zona Norte, Zona Leste, Campinas e Baixada Santista), turno (`diurno`, `noturno`, `12x36`, `fim_de_semana`) e disponibilidade nas próximas 24h.
-3. **Chat blindado contra vazamento e scraping:** antes do envio, o filtro automático bloqueia telefone, e-mail, links, `@handle`, chave Pix, números por extenso e caracteres Unicode disfarçados, permitindo negociação via **proposta estruturada de plantão** (`Pendente → Aceita | Recusada | Contraproposta`).
-4. **Selo Recomendado sem leilão pago:** profissionais verificados com **`>= 3` avaliações** e média **`>= 4,70`** (`470 bps`, cálculo inteiro sem erro de ponto flutuante) recebem o selo de destaque. Recém-verificados contam com boost temporário de **14 dias** (`NEWLY_VERIFIED_BOOST_DAYS = 14`) para suprir plantões com resposta rápida (`<= 20 min`).
-5. **Crescimento orgânico embutido:** links de indicação com `?ref=` sem PII (limite de 20 eventos/24h e anti-auto-indicação), níveis de embaixador (`Rede Inicial`, `Indicador Bronze`, `Indicador Prata`), vídeo oficial `16:9` pronto para compartilhamento no WhatsApp (`?video=1&ref=`) e comparador público de até 3 perfis.
-6. **Separação limpa em 3 camadas (pronta para demo executiva):**
+1. **Verificação documental com proteção LGPD:** o número do Coren-SP, CPF, WhatsApp e anexos passam por conferência administrativa em cofre privado — na vitrine pública e no **Passaporte CareLink (PNG 1080×1350)** aparece apenas o status verificado (`Coren Ativo` / `Doc. Ativo`), nunca os dados literais.
+2. **Radar Vivo SP & Grande ABC (10 polos) + CareMatch Engine:** matriz interativa de **10 polos** (`5 Capital + 5 Grande ABC`) com contagem real da sessão, transparência em polos zerados (`Diadema`/`Mauá`) com expansão 1-toque para vizinhos, cenários prontos em 1 toque, texto curto que vira chips editáveis, score `0–100` explicável e exclusão matemática de cuidadores quando o caso exige Coren-SP (`RN-09`).
+3. **Chat blindado + Protocolo de Acordo de Plantão & Plano B:** filtro automático `A4` bloqueia telefone, CPF, e-mail, links, `@handle`, chave Pix e homógrafos Unicode; checklist de acordo no chat com aviso de minimização LGPD e **Plano B** com os próximos 2–3 reservas compatíveis (respeitando cota PF `5/24h` e priorizando favoritos PJ).
+4. **Onboarding Progressivo (~30s) + Calculadora Zero Comissão:** o profissional cria o perfil inicial em segundos antes do envio da carteira Coren-SP (sem liberar selo verificado antes da curadoria) e simula a economia anual (**60 dias grátis · R$ 25/mês fixo vs. R$ 0 de comissão**).
+5. **Selo Recomendado sem leilão pago + crescimento orgânico:** verificados com `>= 3` avaliações e média `>= 4,70` (`470 bps`) recebem destaque; boost de 14 dias para recém-verificados rápidos (`<= 20 min`), links `?ref=`, Passaporte PNG e vídeo oficial `16:9`.
+6. **Separação limpa em 3 camadas + Deck CEO standalone (`docs/apresentacao-ceo.html`):**
    - **Camada 1 — Pública & Onboarding:** vitrine limpa e seletor direto de jornada (**Sou Família**, **Sou Clínica / ILPI (PJ)**, **Sou Profissional**), sem ruído técnico.
-   - **Camada 2 — Área do Usuário:** header contextual (`Minha Clínica (PJ)` / `Meu Perfil` / `Criar perfil`), conversas, disponibilidade e assinatura.
+   - **Camada 2 — Área do Usuário:** header contextual (`Minha Clínica (PJ)` / `Meu Perfil` / `Criar perfil`), conversas, Acordo + Plano B, Passaporte PNG, disponibilidade e assinatura.
    - **Camada 3 — Ambiente Técnico (QA & Simulação):** isolado no rodapé (`/admin`, `/dev`, `/engenharia`), fora do fluxo de clientes.
 
 ---
@@ -59,9 +59,9 @@
 
 | Dimensão | Pronto Hoje no Repositório | Entra na Fase de Backend / Go-Live |
 | :--- | :--- | :--- |
-| **Interface e UX (Mobile-first 360–430px e Desktop)** | Completo: 3 camadas, alvos de toque `>= 44px`, vídeo oficial `16:9` (sem prompt interno) e assets enxutos (`3.1M`). | Validação visual em dispositivos físicos reais e no domínio oficial. |
-| **Regras de domínio e LGPD** | Completo: `src/lib/carelinkRules.ts` + projeção pública `A8` + `177/177` asserções QA. | Execução autoritativa no servidor com banco PostgreSQL e RLS. |
-| **Contratos de API/BFF, Webhooks e Segurança Edge** | Completo em código: `worker/index.ts`, `wrangler.toml`, `supabaseStore.ts`, `carelinkApi.ts`, `workerRouter.ts`, `workerAdapter.ts`, `webhooks.ts`, `security.ts` (JWT Web Crypto) + `116/116` testes CloudOps. | Deploy real na **Cloudflare**, `wrangler secret put` e virada `VITE_DATA_MODE=api` em produção. |
+| **Interface e UX (Mobile-first 360–430px e Desktop)** | Completo: 3 camadas, Design Upgrade Quiet Luxury + Nubank Pulse, Radar 10 polos, CareMatch, Passaporte PNG, Acordo + Plano B, alvos `>= 44px` e assets enxutos (`3.1M`). | Validação visual em dispositivos físicos reais e no domínio oficial. |
+| **Regras de domínio e LGPD** | Completo: `carelinkRules.ts` + `careMatchEngine.ts` + `shiftPassport.ts` + `shiftProtocol.ts` + `A8` + **`192/192` asserções QA**. | Execução autoritativa no servidor com banco PostgreSQL e RLS. |
+| **Contratos de API/BFF, Webhooks e Segurança Edge** | Completo em código: `worker/index.ts`, `wrangler.toml`, `supabaseStore.ts`, `carelinkApi.ts`, `workerRouter.ts`, `workerAdapter.ts`, `webhooks.ts`, `security.ts` (JWT Web Crypto) + **`116/116` testes CloudOps**. | Deploy real na **Cloudflare**, `wrangler secret put` e virada `VITE_DATA_MODE=api` em produção. |
 | **Banco de dados, Auth e Storage privado** | Migrations SQL (`0001`, `0002`), seed, invariantes (`tabela_aberta.sql`), suíte `pgTAP` e adapter REST/RLS (`TTL <= 180s`) prontos em disco. | Provisionamento **Supabase Pro (`sa-east-1`)**, execução de migrations/`pgTAP`, Auth real e bucket privado `evidencias`. |
 | **Pagamentos, NFSe e WhatsApp** | FSM de billing, HMAC, idempotência, DLQ/outbox e payloads NFSe modelados e testados localmente. | Contas reais e chaves em nuvem (gateway PIX/cartão, emissor NFSe SP e WhatsApp Cloud API). |
-| **Governança e CI/CD** | `AGENTS.md`, `HANDOFF.md`, `infra/GO_LIVE_RUNBOOK.md` e `.github/workflows/carelink-ci-cd.yml` **corrigido na Fatia 19** (invariantes SQL alinhadas + fallback de instalação). | Validação remota no GitHub Actions (`JotaSSInc/CareLink_SP_1`), política Cuidador vs. Coren (`D3`) e revisão jurídica final (Termos/LGPD — `D4`). |
+| **Governança, Deck CEO e CI/CD** | `docs/apresentacao-ceo.html` (8 slides), `docs/index.html`, `AGENTS.md`, `HANDOFF.md`, `infra/GO_LIVE_RUNBOOK.md` e `.github/workflows/carelink-ci-cd.yml` prontos em disco (**`308/308` testes verdes**). | Validação remota no GitHub Actions (`JotaSSInc/CareLink_SP_1`), política Cuidador vs. Coren (`D3`) e revisão jurídica/marca (`D4`). |

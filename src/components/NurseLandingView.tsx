@@ -13,13 +13,15 @@ import {
   buildExplainerVideoWhatsAppShareUrl,
   buildReferralCode,
   buildWhatsAppReferralShareUrl,
+  PROFESSIONAL_ECONOMY_PROOF,
   validateExplainerVideoUrl,
 } from '../lib/carelinkRules';
+import { EconomyCalculatorCard } from './EconomyCalculatorCard';
 import { ExplainerVideoTrigger } from './ExplainerVideoModal';
 import { CareLinkMotionCarousel } from './marketing/CareLinkMotionCarousel';
 
 const NURSE_HERO_URL = '/src/assets/images/nurse_invite_hero_1797698667468.jpg';
-const OG_PREVIEW_URL = '/src/assets/images/carelink_og_preview_1797698669024.jpg';
+const OG_PREVIEW_URL = '/assets/og-carelink-sp.jpg';
 
 interface NurseLandingViewProps {
   onStartOnboarding: () => void;
@@ -212,8 +214,8 @@ export function NurseLandingView({
                 </button>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <p className="text-xs text-[#ecdcf8]">
-                  60 dias grátis · depois R$ 25/mês · cancele em 1 clique
+                <p className="text-xs font-medium text-[#f3e8fc]">
+                  Zero comissão · Verificação Coren-SP · 60 dias grátis para profissionais
                 </p>
                 {onOpenVideo && (
                   <ExplainerVideoTrigger
@@ -272,6 +274,50 @@ export function NurseLandingView({
             </div>
           ))}
         </section>
+
+        {/* Objective Economy Proof: R$ 25/mês fixo (60d grátis) vs. R$ 0 comissão */}
+        <section
+          aria-label="Comparativo de economia para profissionais"
+          className="rounded-[28px] border border-[#e6e6eb] bg-white p-6 sm:p-8 shadow-[0_2px_12px_rgba(17,17,17,0.04)] space-y-5"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div className="space-y-1 max-w-2xl">
+              <p className="text-xs font-semibold text-[#820ad1]">Conta simples e transparente</p>
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] tracking-tight">
+                {PROFESSIONAL_ECONOMY_PROOF.headline}
+              </h2>
+              <p className="text-sm text-[#5e5e66] leading-relaxed">
+                {PROFESSIONAL_ECONOMY_PROOF.summary}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onStartOnboarding}
+              className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#0d0d12] text-white text-xs font-semibold hover:bg-[#23232e] active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Criar perfil em ~30s
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {PROFESSIONAL_ECONOMY_PROOF.comparisonItems.map((item) => (
+              <div
+                key={item.label}
+                className="rounded-2xl border border-black/[0.06] bg-[#f7f7f9] p-4 space-y-1.5 carelink-card-lift"
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5e5e66]">
+                  {item.label}
+                </p>
+                <p className="font-display text-lg font-bold text-[#0d0d12] tabular-nums">
+                  {item.carelink}
+                </p>
+                <p className="text-xs text-[#5e5e66]">Agência tradicional: {item.agency}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Interactive Annual Economy Calculator ("Zero Comissão") */}
+        <EconomyCalculatorCard onPrimaryAction={onStartOnboarding} />
 
         {/* Official Explainer Video Showcase (inline 16:9 with fallback trigger) */}
         {safeVideoUrl && isDirectVideo ? (

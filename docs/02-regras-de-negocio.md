@@ -1,6 +1,6 @@
 # 02 — Regras de Negócio Implementadas (CareLink SP)
 
-> **Fonte única de verdade (Single Source of Truth):** todas as regras abaixo refletem diretamente `src/lib/carelinkRules.ts`, `src/types/carelink.ts`, `src/data/seedData.ts` e o espelho de servidor em `src/server/workerAdapter.ts` e `src/server/webhooks.ts`.
+> **Fonte única de verdade (Single Source of Truth):** todas as regras abaixo refletem diretamente `src/lib/carelinkRules.ts`, `src/lib/careMatchEngine.ts`, `src/lib/shiftPassport.ts`, `src/lib/shiftProtocol.ts`, `src/types/carelink.ts`, `src/data/seedData.ts` e o espelho de servidor em `src/server/workerAdapter.ts` e `src/server/webhooks.ts`.
 
 ---
 
@@ -47,7 +47,9 @@
 - **Favoritos e Comparador blindado (`A8`):**
   - `toggleFavoriteProfileId`: persiste favoritos no estado local.
   - `toggleCompareSelection`: permite comparar até **3 perfis públicos** lado a lado usando exclusivamente a projeção `PublicProfessionalCard` (`A8`).
-- **Radar SP e Empty States Acionáveis:** toque em regiões no mapa (`SaoPauloCoverageMap`) aplica o filtro; quando não há resultados, a interface oferece limpeza de filtros de turno/selo, expansão para bairros vizinhos e criação de alerta de disponibilidade (`buildAvailabilityAlert`).
+- **Radar SP & Grande ABC (10 polos — `SpCoverageRadar.tsx` / `computeSpRadarMetrics`):** matriz zero-SVG de 10 polos (`Centro`, `Zona Sul`, `Zona Oeste`, `Zona Leste`, `Zona Norte`, `Santo André`, `São Bernardo`, `São Caetano`, `Diadema`, `Mauá`) com contagem real da sessão. Polos sem cobertura imediata (`Diadema` e `Mauá` na base seed) exibem honestamente `0 disponíveis` com sugestão 1-toque de polos vizinhos e alerta de disponibilidade (`buildAvailabilityAlert`).
+- **CareMatch Engine (`src/lib/careMatchEngine.ts` / `CareMatchPanel.tsx`):** 3 cenários 1-toque, parser determinístico de texto curto → chips editáveis, exclusão matemática de `cuidador` quando `exigeCoren` ou termo clínico for detectado (`RN-09`), score explicável `0–100` (`breakdown[]` com soma exata) e blindagem `A8`.
+- **Passaporte CareLink (PNG 1080×1350) & Calculadora Zero Comissão (`src/lib/shiftPassport.ts`):** projeção pública estrita (`buildPassportPayload`) removendo CPF/WhatsApp/e-mail/Coren literal, selo `Destaque` condicionado estritamente a `CL-17`, e calculadora anual (`calculateAnnualEconomy`) livre de `NaN`/divisão por zero com aviso explícito de referência ilustrativa editável.
 - **Flywheel de indicação orgânica (`?ref=`):**
   - Códigos sanitizados (`sanitizeReferralCode`) sem PII.
   - Limite anti-abuso: **`REFERRAL_MAX_DAILY_EVENTS = 20`** eventos por 24h, bloqueio de auto-indicação (`403`) e idempotência (`409`).
@@ -77,6 +79,9 @@
   - **`pendente` → `recusada`**
   - **`pendente` → `contraproposta`** (abre bottom-sheet com novos termos e passa novamente pelo filtro `A4`)
 - **Sugestão de próxima ação:** `getChatNextActionSuggestion` orienta ambos os lados para evitar conversas travadas.
+- **Protocolo de Acordo de Plantão & Plano B (`src/lib/shiftProtocol.ts` / `ShiftProtocolSheet.tsx`):**
+  - Checklist de acordo no chat bloqueia atividades privativas de enfermagem para `cuidador` (`RN-09`), exibe aviso obrigatório LGPD de minimização, detecta e trava CPF/telefone antes do envio (`detectSensitivePatientPii`) e mantém status local (`Rascunho → Enviado → Confirmado`).
+  - **Plano B de Contingência (`buildContingencyPlanB`):** sugere 2–3 reservas compatíveis excluindo profissionais já contatados, respeitando `RN-09`, aplicando a cota PF `5/24h` (`quotaBlocked` ao atingir 5) e priorizando favoritos para clínicas PJ com assinatura ativa.
 
 ### Avaliações, Réplica, Contestação e Denúncias (`REQ-06` / `REQ-09`)
 - **Avaliação condicionada a diálogo prévio:** `canSubmitReviewOnConversation` exige conversa prévia válida, unicidade (`409`) e até **3 tags de elogio** (`TOO_MANY_PRAISE_TAGS`).

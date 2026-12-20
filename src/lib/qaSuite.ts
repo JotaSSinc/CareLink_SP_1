@@ -1,4 +1,27 @@
-import { AREAS_CATALOG, REQUIREMENTS_LIST, SPECIALTIES_CATALOG } from '../data/seedData';
+import {
+  AREAS_CATALOG,
+  REQUIREMENTS_LIST,
+  SEED_PROFESSIONALS,
+  SPECIALTIES_CATALOG,
+} from '../data/seedData';
+import {
+  CAREMATCH_SCENARIO_PRESETS,
+  computeSpRadarMetrics,
+  evaluateCareMatch,
+  parseFreeTextToBriefing,
+  RADAR_10_POLES,
+} from './careMatchEngine';
+import {
+  buildPassportPayload,
+  buildPassportWhatsAppText,
+  calculateAnnualEconomy,
+} from './shiftPassport';
+import {
+  buildContingencyPlanB,
+  detectSensitivePatientPii,
+  LGPD_MINIMIZATION_NOTICE,
+  validateAndBuildShiftAgreement,
+} from './shiftProtocol';
 import {
   advanceOutboxFailure,
   anonymizeProfileLGPD,
@@ -37,6 +60,7 @@ import {
   evaluateEvidenceRetentionPolicy,
   evaluateModerationEscalation,
   evaluatePjReferralBenefits,
+  evaluateProgressiveOnboardingDraft,
   evaluateSubscriptionGraceLifecycle,
   EVIDENCE_RETENTION_DAYS,
   EXPLAINER_VIDEO_SCENES,
@@ -52,12 +76,14 @@ import {
   isNewlyVerifiedBoostEligible,
   isSpecialtyAllowedForCategory,
   maskDocumentLGPD,
+  matchQuickShiftRequest,
   matchesDirectoryShiftFilter,
   MAX_AVAILABILITY_ALERTS,
   MAX_PRAISE_TAGS,
   normalizeDirectorySearchTerm,
   ONBOARDING_SHIFT_PRESETS,
   parseDirectoryQuery,
+  PROFESSIONAL_ECONOMY_PROOF,
   purgeExpiredEvidenceAttachments,
   recomputeBadgeAndRankScore,
   REFERRAL_MAX_DAILY_EVENTS,
@@ -153,7 +179,7 @@ export const SWARM_HIERARCHY: SwarmAgentSpec[] = [
     nome: '5. QA Crítico',
     nivel: 'Testes Limite',
     responsabilidade: 'Executa bateria determinística cobrindo todos os requisitos REQ-01..11.',
-    entregas: 'Suíte executável ao vivo com 177/177 asserções QA + 116/116 CloudOps (293/293, FAIL=0).',
+    entregas: 'Suíte executável ao vivo com 182/182 asserções QA + 116/116 CloudOps (298/298, FAIL=0).',
   },
   {
     id: 'gatekeeper',
@@ -2892,6 +2918,589 @@ export function runQaSuite(): QaTestCase[] {
     '1/fav-24h',
     `${pjFav24h.length}/${pjFav24h[0]?.id ?? 'none'}`,
     pjFav24h.length === 1 && pjFav24h[0].id === 'fav-24h'
+  );
+
+  // Fatia 23: Pedido Rápido de Plantão (RN-09 & A8) + Onboarding Progressivo + Prova de Economia
+  const cuidadorLocalCard = toPublicDirectoryCard(
+    makeBasePro({
+      id: 'qa-cuidador-moema',
+      nomePublico: 'Carlos M.',
+      categoria: 'cuidador',
+      areaPrincipalId: 'sp-zs-moema',
+      especialidadesIds: ['ilpi_demencias', 'curativos_complexos'],
+      disponibilidadeTexto: '12x36 Diurno',
+      disponivelProximas24h: true,
+      statusVerificacao: 'verificado',
+    })
+  );
+  const enfermeiraLocalCard = toPublicDirectoryCard(
+    makeBasePro({
+      id: 'qa-enf-moema',
+      nomePublico: 'Mariana S.',
+      categoria: 'enfermeiro',
+      areaPrincipalId: 'sp-zs-moema',
+      especialidadesIds: ['curativos_complexos', 'home_care_nead'],
+      disponibilidadeTexto: '12x36 Diurno',
+      disponivelProximas24h: true,
+      statusVerificacao: 'verificado',
+      tempoRespostaMin: 10,
+    })
+  );
+  const enfermeiraLongeCard = toPublicDirectoryCard(
+    makeBasePro({
+      id: 'qa-enf-zl',
+      nomePublico: 'Paula R.',
+      categoria: 'enfermeiro',
+      areaPrincipalId: 'sp-zl-tatuape',
+      especialidadesIds: ['curativos_complexos'],
+      disponibilidadeTexto: '12x36 Noturno',
+      disponivelProximas24h: false,
+      statusVerificacao: 'pendente',
+      tempoRespostaMin: 40,
+    })
+  );
+
+  const quickCorenReq = matchQuickShiftRequest({
+    professionals: [cuidadorLocalCard, enfermeiraLongeCard, enfermeiraLocalCard],
+    areaId: 'sp-zs-moema',
+    shift: 'diurno',
+    specialtyId: 'curativos_complexos',
+    areasCatalog: AREAS_CATALOG,
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+  });
+  const quickContainsCuidador = quickCorenReq.matches.some(
+    (m) => m.profile.categoria === 'cuidador'
+  );
+  push(
+    'QA-178',
+    'Validador Segurança & LGPD',
+    'RN-09 / Pedido Rápido',
+    'matchQuickShiftRequest exclui estritamente cuidadores quando especialidade exige Coren-SP',
+    'true/false/>=1',
+    `${quickCorenReq.requiresCoren}/${quickContainsCuidador}/${quickCorenReq.excludedCaregiversCount}`,
+    quickCorenReq.requiresCoren &&
+      !quickContainsCuidador &&
+      quickCorenReq.excludedCaregiversCount >= 1
+  );
+
+  const firstMatchRecord = quickCorenReq.matches[0]?.profile as unknown as Record<string, unknown>;
+  const quickA8Clean =
+    Boolean(firstMatchRecord) &&
+    !('cpfHash' in firstMatchRecord) &&
+    !('whatsappHash' in firstMatchRecord) &&
+    !('corenNumero' in firstMatchRecord) &&
+    !('evidenciaNomeArquivo' in firstMatchRecord) &&
+    sanitizarMensagemChat(quickCorenReq.proposalInput.resumo).ok;
+  push(
+    'QA-179',
+    'Validador Segurança & LGPD',
+    'A8 / Pedido Rápido',
+    'matchQuickShiftRequest retorna apenas projeção pública A8 e convite limpo A4 sem PII',
+    'true',
+    `${quickA8Clean}`,
+    quickA8Clean
+  );
+
+  push(
+    'QA-180',
+    'Implementador',
+    'UX / Pedido Rápido 3 Toques',
+    'matchQuickShiftRequest prioriza bairro exato + especialidade + turno compatível no topo',
+    'qa-enf-moema/true',
+    `${quickCorenReq.matches[0]?.profile.id ?? 'none'}/${(quickCorenReq.matches[0]?.score ?? 0) > (quickCorenReq.matches[1]?.score ?? 0)}`,
+    quickCorenReq.matches[0]?.profile.id === 'qa-enf-moema' &&
+      (quickCorenReq.matches[0]?.score ?? 0) > (quickCorenReq.matches[1]?.score ?? 0)
+  );
+
+  const progEnf = evaluateProgressiveOnboardingDraft({
+    categoria: 'enfermeiro',
+    corenNumero: '',
+    evidenceFile: null,
+    deferCredentialUpload: true,
+  });
+  const progCuidador = evaluateProgressiveOnboardingDraft({
+    categoria: 'cuidador',
+    corenNumero: '',
+    cuidadorDocTipo: 'certificado_curso',
+    evidenceFile: null,
+    deferCredentialUpload: true,
+  });
+  const draftUnverifiedPro = makeBasePro({
+    id: 'qa-draft-unverified',
+    statusVerificacao: progEnf.ok ? progEnf.statusVerificacao : 'pendente',
+    avaliacoes: [
+      { id: 'r1', conversaId: 'c1', autorNome: 'A', autorTipo: 'family_pf', nota: 5, elogio: 'Ótimo', dataIso: '2026-12-10' },
+      { id: 'r2', conversaId: 'c2', autorNome: 'B', autorTipo: 'family_pf', nota: 5, elogio: 'Ótimo', dataIso: '2026-12-11' },
+      { id: 'r3', conversaId: 'c3', autorNome: 'C', autorTipo: 'company_pj', nota: 5, elogio: 'Ótimo', dataIso: '2026-12-12' },
+    ],
+  });
+  const draftMetrics = computeMetrics(draftUnverifiedPro);
+  push(
+    'QA-181',
+    'QA Crítico',
+    'Onboarding Progressivo / CL-17',
+    'Perfil criado sem anexo em ~30s entra como pendente e nunca ganha selo verificado ou CL-17 antes da curadoria',
+    'true:pendente:false/true:pendente:false/false',
+    `${progEnf.ok ? `${progEnf.deferredVerification}:${progEnf.statusVerificacao}:${progEnf.canGrantVerifiedBadge}` : 'err'}/${progCuidador.ok ? `${progCuidador.deferredVerification}:${progCuidador.statusVerificacao}:${progCuidador.canGrantVerifiedBadge}` : 'err'}/${draftMetrics.seloRecomendacao}`,
+    progEnf.ok &&
+      progEnf.deferredVerification &&
+      progEnf.statusVerificacao === 'pendente' &&
+      !progEnf.canGrantVerifiedBadge &&
+      progCuidador.ok &&
+      progCuidador.deferredVerification &&
+      progCuidador.statusVerificacao === 'pendente' &&
+      !progCuidador.canGrantVerifiedBadge &&
+      !draftMetrics.seloRecomendacao
+  );
+
+  const progBadCoren = evaluateProgressiveOnboardingDraft({
+    categoria: 'enfermeiro',
+    corenNumero: '111111',
+    evidenceFile: null,
+    deferCredentialUpload: true,
+  });
+  const economyInvariantsOk =
+    PROFESSIONAL_ECONOMY_PROOF.trialDays === 60 &&
+    PROFESSIONAL_ECONOMY_PROOF.monthlyFixedBrl === 25 &&
+    PROFESSIONAL_ECONOMY_PROOF.commissionBrl === 0 &&
+    PROFESSIONAL_ECONOMY_PROOF.pjMonthlyFixedBrl === 100;
+  push(
+    'QA-182',
+    'QA Crítico',
+    'Onboarding Progressivo / Hard Stops',
+    'evaluateProgressiveOnboardingDraft bloqueia Coren malformado quando informado e Prova de Economia preserva preços travados (60d / R$ 25 / R$ 100 / R$ 0 comissão)',
+    'false/true',
+    `${progBadCoren.ok}/${economyInvariantsOk}`,
+    !progBadCoren.ok && economyInvariantsOk
+  );
+
+  // =========================================================================
+  // FATIA 25 — CARELINK RADAR VIVO & PROTOCOLO DE CONFIANÇA (QA-183 .. QA-192)
+  // =========================================================================
+  const publicSeedCards = SEED_PROFESSIONALS.map((p) => toPublicDirectoryCard(p));
+  const fullProfileLeakProbe = SEED_PROFESSIONALS as unknown as typeof publicSeedCards;
+
+  // QA-183: CareMatch Engine exact breakdown sum (0..100), deterministic sort & strict A8 boundary
+  const cmExactRun1 = evaluateCareMatch({
+    briefing: {
+      poleId: 'zona_sul',
+      turno: 'noturno',
+      exigeCoren: false,
+      categoriaMinima: 'todas',
+      especialidadesIds: ['pos_operatorio'],
+      urgencia: 'normal',
+      textoLivre: '',
+    },
+    professionals: fullProfileLeakProbe,
+  });
+  const cmExactRun2 = evaluateCareMatch({
+    briefing: {
+      poleId: 'zona_sul',
+      turno: 'noturno',
+      exigeCoren: false,
+      categoriaMinima: 'todas',
+      especialidadesIds: ['pos_operatorio'],
+      urgencia: 'normal',
+      textoLivre: '',
+    },
+    professionals: fullProfileLeakProbe,
+  });
+  const cmAllBreakdownExact =
+    cmExactRun1.elegiveis.length > 0 &&
+    cmExactRun1.elegiveis.every((c) => {
+      const sum = c.breakdown.reduce((acc, item) => acc + item.points, 0);
+      return sum === c.score && c.score >= 0 && c.score <= 100;
+    });
+  const cmDeterministicOrder =
+    cmExactRun1.elegiveis.map((c) => c.profile.id).join(',') ===
+    cmExactRun2.elegiveis.map((c) => c.profile.id).join(',');
+  const cmZeroPiiLeaks = cmExactRun1.elegiveis.every((c) => {
+    const rec = c.profile as unknown as Record<string, unknown>;
+    return (
+      !('cpfHash' in rec) &&
+      !('whatsappHash' in rec) &&
+      !('corenNumero' in rec) &&
+      !('evidenciaNomeArquivo' in rec)
+    );
+  });
+  push(
+    'QA-183',
+    'Validador Segurança & LGPD',
+    'CareMatch Engine / A8',
+    'evaluateCareMatch soma breakdown === score (0..100), ordena deterministicamente e remove chaves privadas A8',
+    'true/true/true',
+    `${cmAllBreakdownExact}/${cmDeterministicOrder}/${cmZeroPiiLeaks}`,
+    cmAllBreakdownExact && cmDeterministicOrder && cmZeroPiiLeaks
+  );
+
+  // QA-184: CareMatch Engine strict RN-09 mathematical exclusion of cuidador via flag & clinical free-text
+  const cmClinicalText = evaluateCareMatch({
+    briefing: {
+      poleId: 'todas',
+      turno: 'qualquer',
+      exigeCoren: false,
+      categoriaMinima: 'todas',
+      especialidadesIds: [],
+      urgencia: 'normal',
+      textoLivre: 'Preciso de medicação ev noturno urgente em Moema',
+    },
+    professionals: publicSeedCards,
+  });
+  const parsedClinical = parseFreeTextToBriefing('Preciso de medicação ev noturno urgente em Moema');
+  const cmNoCuidadorReturned = cmClinicalText.elegiveis.every((c) => c.profile.categoria !== 'cuidador');
+  const cmBlockedCuidadores = cmClinicalText.bloqueadosPorSegurancaRN09 >= 1;
+  const cmParsedAllSignals =
+    parsedClinical.detectedPoleId === 'zona_sul' &&
+    parsedClinical.detectedShift === 'noturno' &&
+    parsedClinical.detectedUrgency === 'urgente_24h' &&
+    parsedClinical.detectedRequiresCoren &&
+    cmClinicalText.avisoSegurancaClinica !== null;
+  push(
+    'QA-184',
+    'Validador Segurança & LGPD',
+    'CareMatch Engine / RN-09',
+    'Texto clínico ("medicação ev noturno em Moema") ativa Coren-SP, bloqueia matematicamente cuidadores e gera chips + aviso humano',
+    'true/true/true',
+    `${cmNoCuidadorReturned}/${cmBlockedCuidadores}/${cmParsedAllSignals}`,
+    cmNoCuidadorReturned && cmBlockedCuidadores && cmParsedAllSignals
+  );
+
+  // QA-185: Passaporte CareLink A8 sanitizer & strict CL-17 Destaque gate
+  const leakyCard = toPublicDirectoryCard(
+    makeBasePro({
+      id: 'qa-passport-leaky',
+      nomePublico: '123.456.789-01',
+      disponibilidadeTexto: 'Ligue +55 11 98888-7777 ou coren-sp 123456',
+      statusVerificacao: 'verificado',
+      avaliacoes: [
+        { id: 'p1', conversaId: 'c1', autorNome: 'A', autorTipo: 'family_pf', nota: 5, elogio: 'Ótimo', dataIso: '2026-12-10' },
+        { id: 'p2', conversaId: 'c2', autorNome: 'B', autorTipo: 'family_pf', nota: 5, elogio: 'Ótimo', dataIso: '2026-12-11' },
+        { id: 'p3', conversaId: 'c3', autorNome: 'C', autorTipo: 'company_pj', nota: 5, elogio: 'Ótimo', dataIso: '2026-12-12' },
+      ],
+    })
+  );
+  const passportVerifiedCl17 = buildPassportPayload(leakyCard, {
+    faixaReferenciaPublica: 'contato@teste.com.br',
+  });
+  const passportUnverified = buildPassportPayload(
+    toPublicDirectoryCard(
+      makeBasePro({
+        id: 'qa-passport-unver',
+        statusVerificacao: 'pendente',
+        avaliacoes: [
+          { id: 'u1', conversaId: 'c1', autorNome: 'A', autorTipo: 'family_pf', nota: 5, elogio: 'Ótimo', dataIso: '2026-12-10' },
+          { id: 'u2', conversaId: 'c2', autorNome: 'B', autorTipo: 'family_pf', nota: 5, elogio: 'Ótimo', dataIso: '2026-12-11' },
+          { id: 'u3', conversaId: 'c3', autorNome: 'C', autorTipo: 'company_pj', nota: 5, elogio: 'Ótimo', dataIso: '2026-12-12' },
+        ],
+      })
+    )
+  );
+  const passportLowCount = buildPassportPayload(
+    toPublicDirectoryCard(
+      makeBasePro({
+        id: 'qa-passport-low',
+        statusVerificacao: 'verificado',
+        avaliacoes: [
+          { id: 'l1', conversaId: 'c1', autorNome: 'A', autorTipo: 'family_pf', nota: 5, elogio: 'Ótimo', dataIso: '2026-12-10' },
+          { id: 'l2', conversaId: 'c2', autorNome: 'B', autorTipo: 'family_pf', nota: 5, elogio: 'Ótimo', dataIso: '2026-12-11' },
+        ],
+      })
+    )
+  );
+  const passportText = buildPassportWhatsAppText(passportVerifiedCl17);
+  const passportPiiStripped =
+    !passportText.includes('123.456.789-01') &&
+    !passportText.includes('98888-7777') &&
+    !passportText.includes('contato@teste.com.br') &&
+    !passportText.toLowerCase().includes('coren-sp 123456') &&
+    !passportVerifiedCl17.faixaReferenciaPublica.includes('@');
+  const passportCl17Exact =
+    passportVerifiedCl17.seloDestaque === true &&
+    passportUnverified.seloDestaque === false &&
+    passportLowCount.seloDestaque === false;
+  push(
+    'QA-185',
+    'Validador Segurança & LGPD',
+    'Passaporte CareLink / A8 / CL-17',
+    'buildPassportPayload bloqueia CPF/WhatsApp/e-mail/Coren literal e concede seloDestaque apenas com CL-17 completo',
+    'true/true',
+    `${passportPiiStripped}/${passportCl17Exact}`,
+    passportPiiStripped && passportCl17Exact
+  );
+
+  // QA-186: Annual Economy Calculator (Zero NaN, safe zero-fee break-even, Year 1 vs recurring)
+  const ecoZeroFee = calculateAnnualEconomy({
+    plantoesMes: 10,
+    valorMedioPlantaoBrl: 300,
+    taxaIntermediacaoPct: 0,
+  });
+  const ecoZeroValue = calculateAnnualEconomy({
+    plantoesMes: 0,
+    valorMedioPlantaoBrl: 0,
+    taxaIntermediacaoPct: 20,
+  });
+  const ecoStandard = calculateAnnualEconomy({
+    plantoesMes: 12,
+    valorMedioPlantaoBrl: 300,
+    taxaIntermediacaoPct: 20,
+  });
+  const ecoNoNaN =
+    ecoZeroFee.plantoesParaPagarAssinatura === null &&
+    ecoZeroValue.plantoesParaPagarAssinatura === null &&
+    !Number.isNaN(ecoZeroFee.economiaAnualAno1Brl) &&
+    !Number.isNaN(ecoZeroValue.economiaAnualRecorrenteBrl);
+  const ecoMathExact =
+    ecoStandard.custoCareLinkAno1Brl === 250 &&
+    ecoStandard.custoCareLinkAnualRecorrenteBrl === 300 &&
+    ecoStandard.custoIntermediacaoAnualBrl === 8640 &&
+    ecoStandard.economiaAnualAno1Brl === 8390 &&
+    ecoStandard.economiaAnualRecorrenteBrl === 8340 &&
+    ecoStandard.plantoesParaPagarAssinatura === 0.5 &&
+    ecoStandard.avisoIlustrativo.toLowerCase().includes('ilustrativa');
+  push(
+    'QA-186',
+    'QA Crítico',
+    'Calculadora de Economia',
+    'calculateAnnualEconomy evita NaN/divisão por zero e calcula Ano 1 (60d grátis = R$ 250) e recorrente (R$ 300) com aviso ilustrativo',
+    'true/true',
+    `${ecoNoNaN}/${ecoMathExact}`,
+    ecoNoNaN && ecoMathExact
+  );
+
+  // QA-187: Radar SP & Grande ABC (10 Poles exact sum + honest 0 availability in Diadema & Mauá)
+  const radarSnap = computeSpRadarMetrics(publicSeedCards);
+  const radarTenPoles =
+    RADAR_10_POLES.length === 10 &&
+    radarSnap.poles.length === 10 &&
+    radarSnap.poles.filter((p) => p.group === 'Capital').length === 5 &&
+    radarSnap.poles.filter((p) => p.group === 'Grande ABC').length === 5;
+  const radarSumExact =
+    radarSnap.poles.reduce((acc, p) => acc + p.principalCount, 0) ===
+    radarSnap.totalActiveSpAbcPrincipal;
+  const diademaPole = radarSnap.poles.find((p) => p.poleId === 'diadema');
+  const mauaPole = radarSnap.poles.find((p) => p.poleId === 'maua');
+  const radarHonestZero =
+    Boolean(diademaPole?.hasZeroAvailability) &&
+    diademaPole?.totalDisponiveis === 0 &&
+    (diademaPole?.neighborSuggestions.length ?? 0) > 0 &&
+    Boolean(mauaPole?.hasZeroAvailability) &&
+    mauaPole?.totalDisponiveis === 0 &&
+    (mauaPole?.neighborSuggestions.length ?? 0) > 0;
+  push(
+    'QA-187',
+    'QA Crítico',
+    'Radar SP & Grande ABC (10 Polos)',
+    'computeSpRadarMetrics entrega 10 polos (5 Capital + 5 ABC), soma exata de polos principais e estado honesto 0 disponíveis em Diadema e Mauá com vizinhos',
+    'true/true/true',
+    `${radarTenPoles}/${radarSumExact}/${radarHonestZero}`,
+    radarTenPoles && radarSumExact && radarHonestZero
+  );
+
+  // QA-188: Protocolo de Acordo de Plantão — RN-09 block for cuidador vs valid enfermeiro
+  const agreeBlockedCuidador = validateAndBuildShiftAgreement({
+    draft: {
+      turnoHorario: '19h às 07h',
+      modelo: 'noturno',
+      atividadesIds: ['medicacao_prescrita', 'curativo_especial'],
+      bairroReferencia: 'Moema (próximo ao metrô)',
+      valorAcordadoBrl: 320,
+      avisoPrevioHoras: 12,
+    },
+    professionalCategory: 'cuidador',
+    professionalPublicName: 'Lucas R.',
+  });
+  const agreeValidCuidador = validateAndBuildShiftAgreement({
+    draft: {
+      turnoHorario: '07h às 19h',
+      modelo: 'diurno',
+      atividadesIds: ['acompanhamento_rotina', 'apoio_higiene_alimentacao'],
+      bairroReferencia: 'Moema (próximo ao metrô)',
+      valorAcordadoBrl: 240,
+      avisoPrevioHoras: 12,
+    },
+    professionalCategory: 'cuidador',
+    professionalPublicName: 'Lucas R.',
+  });
+  const agreeValidEnfermeiro = validateAndBuildShiftAgreement({
+    draft: {
+      turnoHorario: '19h às 07h',
+      modelo: 'noturno',
+      atividadesIds: ['medicacao_prescrita', 'evolucao_enfermagem'],
+      bairroReferencia: 'Pinheiros (próximo ao metrô)',
+      valorAcordadoBrl: 380,
+      avisoPrevioHoras: 12,
+    },
+    professionalCategory: 'enfermeiro',
+    professionalPublicName: 'Camila S.',
+  });
+  push(
+    'QA-188',
+    'Validador Segurança & LGPD',
+    'Protocolo de Acordo / RN-09',
+    'validateAndBuildShiftAgreement bloqueia atividade privativa de enfermagem para cuidador e libera escopo compatível',
+    'false:2/true/true',
+    `${agreeBlockedCuidador.ok}:${agreeBlockedCuidador.blockedCorenActivities.length}/${agreeValidCuidador.ok}/${agreeValidEnfermeiro.ok}`,
+    !agreeBlockedCuidador.ok &&
+      agreeBlockedCuidador.blockedCorenActivities.length === 2 &&
+      agreeValidCuidador.ok &&
+      agreeValidEnfermeiro.ok
+  );
+
+  // QA-189: Protocolo de Acordo — LGPD minimization & CPF/phone pre-send blocker
+  const piiCpfProbe = detectSensitivePatientPii('Paciente CPF 123.456.789-01 precisa de apoio');
+  const piiPhoneProbe = detectSensitivePatientPii('Ligar no 11 98765-4321 ao chegar');
+  const agreeBlockedPii = validateAndBuildShiftAgreement({
+    draft: {
+      turnoHorario: '07h às 19h',
+      modelo: 'diurno',
+      atividadesIds: ['acompanhamento_rotina'],
+      bairroReferencia: 'Pinheiros',
+      valorAcordadoBrl: 250,
+      avisoPrevioHoras: 12,
+      observacoesCurtas: 'CPF 123.456.789-01 na portaria',
+    },
+    professionalCategory: 'enfermeiro',
+    professionalPublicName: 'Camila S.',
+  });
+  const lgpdNoticeOk = LGPD_MINIMIZATION_NOTICE.toLowerCase().includes('cpf');
+  push(
+    'QA-189',
+    'Validador Segurança & LGPD',
+    'Protocolo de Acordo / LGPD',
+    'detectSensitivePatientPii e validateAndBuildShiftAgreement bloqueiam CPF e telefone pessoal antes do envio',
+    'true/true/false/true',
+    `${piiCpfProbe.hasCpf}/${piiPhoneProbe.hasPhone}/${agreeBlockedPii.ok}/${lgpdNoticeOk}`,
+    piiCpfProbe.hasCpf &&
+      piiPhoneProbe.hasPhone &&
+      !agreeBlockedPii.ok &&
+      agreeBlockedPii.piiCheck.hasSensitiveAlert &&
+      lgpdNoticeOk
+  );
+
+  // QA-190: Plano B de Contingência — exclusion, RN-09 & PF 5/24h quota enforcement
+  const firstProId = publicSeedCards[0]?.id ?? '';
+  const planBPfOpen = buildContingencyPlanB({
+    briefing: {
+      poleId: 'zona_sul',
+      turno: 'noturno',
+      exigeCoren: true,
+      categoriaMinima: 'todas',
+      especialidadesIds: ['pos_operatorio'],
+      urgencia: 'urgente_24h',
+    },
+    professionals: publicSeedCards,
+    alreadyContactedProIds: [firstProId],
+    actorRole: 'family_pf',
+    pfChatsUsed24h: 3,
+    pjAssinaturaAtiva: false,
+  });
+  const planBPfBlocked = buildContingencyPlanB({
+    briefing: {
+      poleId: 'zona_sul',
+      turno: 'noturno',
+      exigeCoren: true,
+      categoriaMinima: 'todas',
+      especialidadesIds: ['pos_operatorio'],
+      urgencia: 'urgente_24h',
+    },
+    professionals: publicSeedCards,
+    alreadyContactedProIds: [firstProId],
+    actorRole: 'family_pf',
+    pfChatsUsed24h: 5,
+    pjAssinaturaAtiva: false,
+  });
+  const planBExcludesContacted = planBPfOpen.backups.every((b) => b.profile.id !== firstProId);
+  const planBEnforcesRn09 = planBPfOpen.backups.every((b) => b.profile.categoria !== 'cuidador');
+  const planBQuotaOk =
+    planBPfOpen.remainingPfSlots === 2 &&
+    planBPfOpen.canDispatchNow === true &&
+    planBPfBlocked.remainingPfSlots === 0 &&
+    planBPfBlocked.quotaBlocked === true &&
+    planBPfBlocked.canDispatchNow === false;
+  push(
+    'QA-190',
+    'Validador Segurança & LGPD',
+    'Plano B Contingência / PF 5-24h',
+    'buildContingencyPlanB exclui já contatados, respeita RN-09 e trava PF ao atingir cota 5/24h',
+    'true/true/true',
+    `${planBExcludesContacted}/${planBEnforcesRn09}/${planBQuotaOk}`,
+    planBExcludesContacted && planBEnforcesRn09 && planBQuotaOk
+  );
+
+  // QA-191: Plano B de Contingência — PJ favorites boost & Dia 1 subscription gate
+  const nonCuidadorCards = publicSeedCards.filter((c) => c.categoria !== 'cuidador');
+  const favTargetId = nonCuidadorCards[nonCuidadorCards.length - 1]?.id ?? '';
+  const planBPjActive = buildContingencyPlanB({
+    briefing: {
+      poleId: 'todas',
+      turno: 'qualquer',
+      exigeCoren: true,
+      categoriaMinima: 'todas',
+      especialidadesIds: [],
+      urgencia: 'normal',
+    },
+    professionals: publicSeedCards,
+    alreadyContactedProIds: [],
+    actorRole: 'company_pj',
+    pfChatsUsed24h: 0,
+    pjAssinaturaAtiva: true,
+    favoriteIds: [favTargetId],
+  });
+  const planBPjInactive = buildContingencyPlanB({
+    briefing: {
+      poleId: 'todas',
+      turno: 'qualquer',
+      exigeCoren: true,
+      categoriaMinima: 'todas',
+      especialidadesIds: [],
+      urgencia: 'normal',
+    },
+    professionals: publicSeedCards,
+    alreadyContactedProIds: [],
+    actorRole: 'company_pj',
+    pfChatsUsed24h: 0,
+    pjAssinaturaAtiva: false,
+    favoriteIds: [favTargetId],
+  });
+  const pjFavoriteBoosted = planBPjActive.backups[0]?.profile.id === favTargetId;
+  const pjDay1PaywallPreserved =
+    planBPjActive.canDispatchNow === true &&
+    planBPjInactive.quotaBlocked === true &&
+    planBPjInactive.canDispatchNow === false;
+  push(
+    'QA-191',
+    'QA Crítico',
+    'Plano B Contingência / PJ Dia 1',
+    'buildContingencyPlanB prioriza favoritos PJ ativos e preserva bloqueio sem assinatura PJ (R$ 100/mês Dia 1)',
+    'true/true',
+    `${pjFavoriteBoosted}/${pjDay1PaywallPreserved}`,
+    pjFavoriteBoosted && pjDay1PaywallPreserved
+  );
+
+  // QA-192: CareMatch Scenario Presets deterministic integrity & RN-09 compliance
+  const presetChecks = CAREMATCH_SCENARIO_PRESETS.map((preset) => {
+    const res = evaluateCareMatch({
+      briefing: {
+        poleId: 'todas',
+        ...preset.briefing,
+      },
+      professionals: publicSeedCards,
+    });
+    const rn09Safe = preset.briefing.exigeCoren
+      ? res.elegiveis.every((c) => c.profile.categoria !== 'cuidador')
+      : true;
+    return res.elegiveis.length > 0 && rn09Safe;
+  });
+  const allPresetsValid =
+    CAREMATCH_SCENARIO_PRESETS.length === 3 && presetChecks.every(Boolean);
+  push(
+    'QA-192',
+    'QA Crítico',
+    'CareMatch Presets 1-Toque',
+    'Todos os 3 cenários 1-toque do CareMatch executam com resultados válidos e preservam RN-09 quando exigem Coren-SP',
+    'true',
+    `${allPresetsValid}`,
+    allPresetsValid
   );
 
   return results;

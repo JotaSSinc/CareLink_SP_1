@@ -9,17 +9,17 @@
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
 │  CAMADA 1 · Pública e Onboarding (/ , /sou-enfermeiro)               │
-│  • DirectoryView + SaoPauloCoverageMap + ExplainerVideoModal (16:9)  │
-│  • NurseLandingView + Seletor de Jornada (Família / PJ / Pro)        │
+│  • DirectoryView + SpCoverageRadar (10 polos) + CareMatchPanel       │
+│  • NurseLandingView + EconomyCalculatorCard + ExplainerVideoModal    │
 │  • Zero menção a QA, kill switches, agentes, simuladores ou REQ-*    │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │
 ┌───────────────────────────────▼──────────────────────────────────────┐
 │  CAMADA 2 · Área do Usuário (Operação do Produto)                    │
 │  • Header contextual: Minha Clínica (PJ) | Meu Perfil | Criar perfil │
-│  • ProfileOnboardingView (edição segura, turnos, preview LGPD, ref)  │
-│  • ChatView (chat blindado, proposta/contraproposta) + CheckoutModal │
-│  • ProfileDrawer (card público A8, compartilhar link/convite)        │
+│  • ProfileOnboardingView (onboarding ~30s, turnos, Passaporte PNG)   │
+│  • ChatView (A4, propostas, ShiftProtocolSheet Acordo + Plano B)     │
+│  • ProfileDrawer (card público A8 + ShiftPassportModal PNG 1080×1350)│
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │ (Link único discreto no rodapé ou
                                 │  rotas /admin, /dev, /engenharia)
@@ -40,17 +40,24 @@
 | :--- | :--- |
 | `src/App.tsx` | Orquestrador de estado global, roteamento client-side (`/`, `/sou-enfermeiro`, `/admin`, `/dev`, `/engenharia`, query params `?ref=`, `?video=1`), persistência em sandbox local (`localStorage`) e renderização isolada das 3 camadas. |
 | `src/types/carelink.ts` | Contratos TypeScript canônicos e projeção pública `PublicProfessionalCard` (`A8`). |
-| `src/lib/carelinkRules.ts` | Motor puro de domínio: validações (CPF/CNPJ/WhatsApp/Coren), `A4`, `A5`, `A8`, `RN-09`, `CL-17`, Match 14d, Billing, Carência, NFSe, LGPD, indicação `?ref=` e vídeo oficial. |
+| `src/lib/carelinkRules.ts` | Motor puro de domínio: validações (CPF/CNPJ/WhatsApp/Coren), `A4`, `A5`, `A8`, `RN-09`, `CL-17`, Match 14d, Onboarding ~30s, Billing, Carência, NFSe, LGPD, indicação `?ref=` e vídeo oficial. |
+| `src/lib/careMatchEngine.ts` | Motor determinístico do **CareMatch Engine** (cenários 1-toque, parser de texto curto → chips, exclusão matemática `RN-09`, score explicável `0..100`) e métricas do **Radar SP & ABC (10 polos)**. |
+| `src/lib/shiftPassport.ts` | Sanitizador `A8` + trava `CL-17` para o **Passaporte CareLink (Canvas 1080×1350 PNG)** e **Calculadora de Economia Anual ("Zero Comissão")**. |
+| `src/lib/shiftProtocol.ts` | Motor do **Protocolo de Acordo de Plantão** (`RN-09`, minimização LGPD, bloqueio pré-envio de CPF/telefone) e **Plano B de Contingência** (exclusão de já contatados, cota PF `5/24h` e favoritos PJ). |
 | `src/data/seedData.ts` | Catálogos (`MACRO_ZONES`, `AREAS_CATALOG`, `SPECIALTIES_CATALOG`), requisitos (`11/11`), controles de segurança e dados sintéticos de demonstração (`C12`). |
-| `src/components/DirectoryView.tsx` | Vitrine pública, seletor de jornada na primeira dobra, filtros, ordenação por Match, favoritos, comparador `A8`, Radar SP e player inline `16:9`. |
-| `src/components/SaoPauloCoverageMap.tsx` | Mapa interativo de regiões de SP e Grande ABC integrado aos filtros da vitrine. |
-| `src/components/NurseLandingView.tsx` | Landing de conversão `/sou-enfermeiro` com player `16:9`, compartilhamento WhatsApp e CTA fixo mobile dentro do teto de 15%. |
+| `src/components/DirectoryView.tsx` | Vitrine pública, seletor de jornada na primeira dobra, **CareMatchPanel**, **SpCoverageRadar (10 polos)**, score explicável nos cards, favoritos PJ 24h, comparador `A8` e player inline `16:9`. |
+| `src/components/SpCoverageRadar.tsx` | Matriz zero-SVG dos **10 polos SP & Grande ABC** (5 Capital + 5 ABC) com contagem real da sessão e estado honesto `0 disponíveis` + sugestão de polos vizinhos. |
+| `src/components/CareMatchPanel.tsx` | Painel interativo de cenários em 1 toque, entrada de texto curto, chips editáveis e aviso clínico humano (`RN-09`). |
+| `src/components/ShiftPassportModal.tsx` | Modal de visualização e exportação PNG (`1080×1350` via HTML5 Canvas, zero SVG) e cópia WhatsApp do Passaporte CareLink. |
+| `src/components/EconomyCalculatorCard.tsx` | Calculadora interativa de economia anual ("Zero Comissão") com sliders, taxa ilustrativa editável e aviso transparente. |
+| `src/components/ShiftProtocolSheet.tsx` | Sheet de duas abas no chat: **Acordo de Plantão** (checklist protegido LGPD/RN-09) e **Plano B** (reservas imediatas respeitando cota PF `5/24h` e favoritos PJ). |
+| `src/components/NurseLandingView.tsx` | Landing de conversão `/sou-enfermeiro` com prova de confiança acima da dobra, `EconomyCalculatorCard`, player `16:9`, compartilhamento WhatsApp e CTA fixo mobile. |
 | `src/components/ExplainerVideoModal.tsx` | Modal do vídeo oficial `16:9` (com fallback storyboard `9:16` caso não haja URL de vídeo) e compartilhamento `?video=1&ref=`. *(Sem aba/prompt interno.)* |
-| `src/components/ProfileDrawer.tsx` | Gaveta pública do profissional (`A8`) com reputação, tags de elogio, ações de contato/favorito e atribuição de compartilhamento (`onTrackShare`). |
-| `src/components/ProfileOnboardingView.tsx` | Cadastro/edição de perfil profissional e conta PJ, envio de evidência Coren/cuidador, preview ao vivo LGPD, turnos semanais, assinatura/cancelamento e link de indicação `?ref=`. |
-| `src/components/ChatView.tsx` | Chat blindado (`A4`), cota PF (`5/24h`), envio e resposta de propostas estruturadas (`aceita/recusada/contraproposta`), bottom-sheet de contraproposta, avaliações e denúncias. |
+| `src/components/ProfileDrawer.tsx` | Gaveta pública do profissional (`A8`) com reputação, tags de elogio, gatilho para **Passaporte CareLink (PNG)** e atribuição de compartilhamento (`onTrackShare`). |
+| `src/components/ProfileOnboardingView.tsx` | Cadastro progressivo (~30s) e edição segura de perfil/conta PJ, presets 1-toque, `EconomyCalculatorCard`, Passaporte PNG, preview ao vivo LGPD, turnos semanais e assinatura/cancelamento. |
+| `src/components/ChatView.tsx` | Chat blindado (`A4`), cota PF (`5/24h`), envio e resposta de propostas estruturadas (`aceita/recusada/contraproposta`), gatilhos **Acordo** e **Plano B**, avaliações (`REQ-06`) e denúncias. |
 | `src/components/CheckoutModal.tsx` | Checkout em bottom-sheet para assinatura fixa (`R$ 25` Pro / `R$ 100` PJ) e exibição/cópia do protocolo RPS/NFSe. |
-| `src/components/OperationsView.tsx` | Console interno: Kill Switches & QA (`177/177`), Fila Coren, Denúncias, LGPD, Outbox e matriz `REQ & A1–A18`. *(Chunk lazy)* |
+| `src/components/OperationsView.tsx` | Console interno: Kill Switches & QA (**`192/192`**), Fila Coren, Denúncias, LGPD, Outbox e matriz `REQ & A1–A18`. *(Chunk lazy)* |
 | `src/components/SimulatorView.tsx` | Simulador financeiro SaaS (receita PJ + Pro, break-even de infraestrutura). *(Chunk lazy)* |
 | `src/components/TechPersonasPanel.tsx` | Troca rápida de personas (`Empresa PJ`, `Família PF`, `Pro ativa`, `Pro expirada`), status de assinatura, sessão demo, inadimplência PJ e avanço de carência (`+6 dias`). *(Chunk lazy)* |
 | `src/components/ErrorBoundary.tsx` | Barreira de erro global para evitar tela branca em falhas inesperadas de renderização. |
@@ -98,7 +105,7 @@ Acessível **apenas** via link discreto **`Ambiente Técnico · QA & Simulação
 Composto por 3 áreas:
 1. **Operação & QA (`OperationsView.tsx`):**
    - **Kill Switches (`FeatureFlags`):** liga/desliga `Disparos WhatsApp`, `Envio no Chat` e `Checkout PIX/Cartão`.
-   - **Testes QA:** execução interativa e filtro (`Todos`, `Aprovados`, `Falhas`) das **177 asserções** em tempo real.
+   - **Testes QA:** execução interativa e filtro (`Todos`, `Aprovados`, `Falhas`) das **192 asserções** em tempo real.
    - **Fila Coren:** aprovação/rejeição de credenciais pendentes com motivo auditável.
    - **Denúncias:** triagem (`Todas`, `Abertas`, `Resolvidas`), retirada auditada de avaliação (`CL-17`) e decisão de recurso de suspensão.
    - **LGPD:** visualização de `consentLogs` e ações de auditoria/exportação/anonimização.

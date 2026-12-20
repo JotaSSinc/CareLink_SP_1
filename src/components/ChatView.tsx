@@ -4,12 +4,14 @@ import {
   ArrowLeft,
   CalendarClock,
   CheckCircle2,
+  ClipboardCheck,
   Flag,
   Lock,
   Search,
   Send,
   ShieldCheck,
   Star,
+  Users,
   X,
 } from 'lucide-react';
 import { AREAS_CATALOG } from '../data/seedData';
@@ -28,15 +30,18 @@ import {
   SHIFT_CARE_PROFILES,
   SHIFT_PROPOSAL_WINDOWS,
 } from '../lib/carelinkRules';
+import type { ShiftAgreementStatus } from '../lib/shiftProtocol';
 import type {
   Conversation,
   CurrentActor,
   PraiseTagId,
   ProfessionalProfile,
+  PublicProfessionalCard,
   ShiftProposalWindow,
   StructuredShiftProposal,
 } from '../types/carelink';
 import { Avatar } from './Avatar';
+import { ShiftProtocolSheet } from './ShiftProtocolSheet';
 
 interface ChatViewProps {
   actor: CurrentActor;
@@ -75,6 +80,8 @@ interface ChatViewProps {
   onOpenCheckoutPro: (pro: ProfessionalProfile) => void;
   onOpenCheckoutPj: () => void;
   onRestoreSession: () => void;
+  favoriteIds?: string[];
+  onStartBackupChat?: (profile: PublicProfessionalCard) => void;
 }
 
 const SYNTHETIC_BLUR_PREVIEW = [
@@ -117,6 +124,8 @@ export function ChatView({
   onOpenCheckoutPro,
   onOpenCheckoutPj,
   onRestoreSession,
+  favoriteIds = [],
+  onStartBackupChat,
 }: ChatViewProps) {
   const [draft, setDraft] = useState('');
   const [convSearch, setConvSearch] = useState('');
@@ -143,6 +152,10 @@ export function ChatView({
   const [proposalValue, setProposalValue] = useState<string>('300');
   const [proposalNotes, setProposalNotes] = useState<string>('');
   const [proposalError, setProposalError] = useState<string | null>(null);
+  const [protocolSheetMode, setProtocolSheetMode] = useState<'acordo' | 'plano_b' | null>(null);
+  const [agreementStatusByConv, setAgreementStatusByConv] = useState<
+    Record<string, ShiftAgreementStatus>
+  >({});
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   // Mobile ergonomics: jump straight to the thread when a conversation is opened externally
@@ -1074,6 +1087,30 @@ export function ChatView({
                           <CalendarClock className="w-3.5 h-3.5" />
                           <span>Proposta de plantão</span>
                         </button>
+                        {activePro && (
+                          <button
+                            type="button"
+                            disabled={!chatEnabled}
+                            onClick={() => setProtocolSheetMode('acordo')}
+                            className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] border border-black/[0.06] text-[#0d0d12] font-semibold inline-flex items-center gap-1.5 hover:border-[#820ad1]/40 hover:text-[#6807aa] transition-colors cursor-pointer"
+                          >
+                            <ClipboardCheck className="w-3.5 h-3.5 text-[#820ad1]" />
+                            <span>
+                              Acordo (
+                              {agreementStatusByConv[activeConv.id] ?? 'rascunho'})
+                            </span>
+                          </button>
+                        )}
+                        {actor.role !== 'professional' && activePro && (
+                          <button
+                            type="button"
+                            onClick={() => setProtocolSheetMode('plano_b')}
+                            className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] border border-black/[0.06] text-[#0d0d12] font-semibold inline-flex items-center gap-1.5 hover:border-[#820ad1]/40 hover:text-[#6807aa] transition-colors cursor-pointer"
+                          >
+                            <Users className="w-3.5 h-3.5 text-[#820ad1]" />
+                            <span>Plano B</span>
+                          </button>
+                        )}
                         {actor.role === 'professional' ? (
                           <>
                             <button
@@ -1326,6 +1363,28 @@ export function ChatView({
             </div>
           </form>
         </div>
+      )}
+
+      {protocolSheetMode && activeConv && activePro && (
+        <ShiftProtocolSheet
+          key={`${activeConv.id}-${protocolSheetMode}`}
+          open={Boolean(protocolSheetMode)}
+          initialTab={protocolSheetMode}
+          onClose={() => setProtocolSheetMode(null)}
+          actor={actor}
+          activePro={activePro}
+          activeConv={activeConv}
+          allProfessionals={professionals}
+          allConversations={conversations}
+          favoriteIds={favoriteIds}
+          pfChatsUsed24h={pfChatsUsed24h}
+          agreementStatus={agreementStatusByConv[activeConv.id] ?? 'rascunho'}
+          onUpdateAgreementStatus={(nextStatus) =>
+            setAgreementStatusByConv((prev) => ({ ...prev, [activeConv.id]: nextStatus }))
+          }
+          onSendAgreementToChat={(summaryText) => onSendMessage(activeConv.id, summaryText)}
+          onStartBackupChat={onStartBackupChat}
+        />
       )}
     </div>
   );

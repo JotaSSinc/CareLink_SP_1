@@ -42,6 +42,7 @@ import {
   SEED_OUTBOX,
   SEED_PROFESSIONALS,
   SEED_REPORTS,
+  SPECIALTIES_CATALOG,
 } from './data/seedData';
 import { carelinkApi } from './lib/carelinkApi';
 import {
@@ -49,13 +50,16 @@ import {
   applyQuickWeeklyAvailability,
   buildAvailabilityAlert,
   buildReferralCode,
+  buildStructuredShiftProposal,
   canAccessMessageContent,
   computeProactiveEngagementAlerts,
   createDefaultReferralState,
   DEFAULT_EXPLAINER_VIDEO_URL,
   evaluatePjReferralBenefits,
+  isSpecialtyAllowedForCategory,
   normalizeUnicodeForSecurity,
   purgeExpiredEvidenceAttachments,
+  type QuickShiftSlot,
   resolveReviewContestation,
   sanitizeReferralCode,
   toPublicDirectoryCard,
@@ -510,6 +514,115 @@ export default function App() {
     setSelectedProfileId(null);
     setActiveTab('conversas');
     showToast(`Conversa segura aberta com ${profile.nomePublico}.`);
+  };
+
+  const handleQuickShiftInvite = (params: {
+    profile: PublicProfessionalCard;
+    areaId: string;
+    shift: QuickShiftSlot;
+    specialtyId: string;
+  }) => {
+    const { profile, areaId, shift, specialtyId } = params;
+    if (!actor.sessaoAutenticada) {
+      showToast('Sessão encerrada. Entre novamente em Meu Perfil para enviar convites.');
+      return;
+    }
+    if (!profile.publicado || profile.anonimizadoLgpd || profile.suspensoPreventivo) {
+      showToast('Este perfil está pausado, suspenso ou indisponível no momento.');
+      return;
+    }
+    if (!featureFlags.chatEnabled) {
+      showToast('Envio temporariamente indisponível. Tente novamente em instantes.');
+      return;
+    }
+
+    const specialty = SPECIALTIES_CATALOG.find((s) => s.id === specialtyId);
+    if (specialty && !isSpecialtyAllowedForCategory(specialty, profile.categoria)) {
+      showToast('Esta especialidade exige profissional com Coren-SP ativo.');
+      return;
+    }
+
+    const effectiveRole = actor.role === 'professional' ? 'company_pj' : actor.role;
+    const effectiveContratanteId = effectiveRole === 'family_pf' ? 'pf-demo' : 'pj-demo';
+    const effectiveContratanteNome =
+      effectiveRole === 'family_pf' ? 'Família Oliveira (PF)' : 'ILPI Vila Nova (PJ)';
+
+    if (actor.role === 'professional') {
+      handleSwitchActor('company_pj');
+    }
+
+    const existing = conversations.find(
+      (c) => c.profissionalId === profile.id && c.contratanteId === effectiveContratanteId
+    );
+    if (!existing && effectiveRole === 'family_pf' && pfChatsUsed24h >= 5) {
+      showToast('Limite diário atingido: máximo de 5 novas conversas em 24 horas.');
+      return;
+    }
+
+    const tomorrowIso = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const janela =
+      shift === 'diurno' ? 'diurno_12h' : shift === 'noturno' ? 'noturno_12h' : 'avulso';
+    const proposalRes = buildStructuredShiftProposal({
+      areaId,
+      janela,
+      dataIso: tomorrowIso,
+      valorCombinadoBrl: 280,
+      perfilAla: specialty?.label ?? 'Acompanhamento de cuidados',
+      observacoes: 'Convite rápido enviado pela vitrine. Valor e horários finais a combinar direto sem comissão.',
+      areasCatalog: AREAS_CATALOG,
+    });
+    if (!proposalRes.ok) {
+      showToast(proposalRes.reason);
+      return;
+    }
+
+    const nowMs = Date.now();
+    const guard = carelinkApi.sandbox.sendChatMessage({
+      chatEnabled: featureFlags.chatEnabled,
+      conteudo: proposalRes.formattedText,
+      recentTimestampsMs: rateLimitTimestamps,
+      nowMs,
+    });
+    if (!guard.ok) {
+      showToast(guard.userMessage);
+      return;
+    }
+
+    const inviteMsg = {
+      id: `msg-${nowMs}`,
+      remetente: 'contratante' as const,
+      autorNome: effectiveContratanteNome,
+      texto: guard.data.sanitizedText,
+      criadoEm: new Date(nowMs).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+      propostaPlantao: proposalRes.proposta,
+      propostaStatus: 'pendente' as const,
+    };
+
+    if (existing) {
+      setConversations((prev) =>
+        prev.map((c) => (c.id === existing.id ? { ...c, mensagens: [...c.mensagens, inviteMsg] } : c))
+      );
+      setSelectedConversationId(existing.id);
+    } else {
+      const newConvId = `conv-${nowMs}`;
+      const newConv: Conversation = {
+        id: newConvId,
+        profissionalId: profile.id,
+        contratanteId: effectiveContratanteId,
+        contratanteNome: effectiveContratanteNome,
+        contratanteTipo: effectiveRole,
+        criadaEmIso: new Date(nowMs).toISOString(),
+        criadaNasUltimas24h: true,
+        mensagens: [inviteMsg],
+      };
+      setConversations((prev) => [newConv, ...prev]);
+      setSelectedConversationId(newConvId);
+    }
+
+    setRateLimitTimestamps((prev) => [...prev, nowMs]);
+    setSelectedProfileId(null);
+    setActiveTab('conversas');
+    showToast(`Convite de plantão enviado para ${profile.nomePublico} no chat seguro.`);
   };
 
   const handleSendMessage = (
@@ -2305,6 +2418,7 @@ export default function App() {
             onNotify={showToast}
             onSelectProfile={(pro) => setSelectedProfileId(pro.id)}
             onStartChat={handleStartChat}
+            onQuickShiftInvite={handleQuickShiftInvite}
             onOpenNurseLanding={openNurseLanding}
             onGoToOnboarding={() => {
               setProfileAccountKind('professional');
@@ -2363,6 +2477,8 @@ export default function App() {
                 setActor((prev) => ({ ...prev, sessaoAutenticada: true }));
                 showToast('Sessão restaurada.');
               }}
+              favoriteIds={favoriteProfileIds}
+              onStartBackupChat={handleStartChat}
             />
           )}
           {activeTab === 'perfil' && (

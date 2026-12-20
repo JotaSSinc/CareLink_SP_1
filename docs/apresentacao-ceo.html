@@ -1,0 +1,1038 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CareLink SP — Apresentação Executiva para o CEO</title>
+  <meta name="description" content="Apresentação executiva standalone do CareLink SP: tese de mercado, modelo comercial zero comissão, CareMatch, Radar 10 polos SP/ABC, governança 308/308, simulador MRR/ARR e decisões D1-D5." />
+  <style>
+    :root {
+      --bg: #f7f7f9;
+      --surface: #ffffff;
+      --surface-soft: #f1f1f5;
+      --ink: #0d0d12;
+      --ink-soft: #3a3a40;
+      --muted: #5e5e66;
+      --line: rgba(13, 13, 18, 0.08);
+      --line-strong: #e2e2ea;
+      --accent: #820ad1;
+      --accent-dark: #6807aa;
+      --accent-soft: #f6eefc;
+      --accent-line: #d9b8f1;
+      --ok-bg: #ecfdf3;
+      --ok-ink: #14532d;
+      --ok-line: #bbf7d0;
+      --ok-solid: #15803d;
+      --warn-bg: #fffbeb;
+      --warn-ink: #78350f;
+      --warn-line: #fde68a;
+      --warn-solid: #d97706;
+      --radius: 26px;
+      --radius-md: 18px;
+      --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --shadow: 0 10px 34px rgba(13, 13, 18, 0.05);
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background:
+        radial-gradient(circle at 92% 4%, rgba(130, 10, 209, 0.08), transparent 36%),
+        radial-gradient(circle at 8% 82%, rgba(13, 13, 18, 0.04), transparent 38%),
+        var(--bg);
+      color: var(--ink);
+      line-height: 1.58;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: clip;
+    }
+
+    h1, h2, h3, h4 { font-family: var(--font-display); margin: 0; text-wrap: balance; }
+    p { margin: 0 0 12px; }
+    .mono, code { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* Top Control Bar */
+    .deck-bar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(247, 247, 249, 0.9);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(13, 13, 18, 0.07);
+    }
+    .deck-bar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 8px 16px;
+      min-height: 60px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      text-decoration: none;
+      min-height: 44px;
+    }
+    .brand-mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 800;
+    }
+    .bar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn {
+      min-height: 44px;
+      padding: 0 15px;
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 160ms var(--ease), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+    }
+    .btn:hover { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-dark); }
+    .btn:active { transform: scale(0.98); }
+    .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; }
+    .btn-dark { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .btn-dark:hover { background: #23232e; border-color: #23232e; color: #fff; }
+
+    /* Progress Strip */
+    .progress-track {
+      height: 3px;
+      width: 100%;
+      background: rgba(13, 13, 18, 0.06);
+    }
+    .progress-fill {
+      height: 100%;
+      width: 12.5%;
+      background: linear-gradient(90deg, #820ad1, #b34df5);
+      transition: width 260ms var(--ease);
+    }
+
+    /* Deck Stage */
+    .deck-stage {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 20px 16px 88px;
+    }
+    @media (min-width: 768px) {
+      .deck-stage { padding: 30px 24px 96px; }
+    }
+
+    .slide {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius);
+      padding: 24px 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 22px;
+      animation: slideIn 220ms var(--ease) both;
+    }
+    @media (min-width: 768px) {
+      .slide { padding: 40px 44px; min-height: 580px; }
+    }
+    .slide.active { display: block; }
+    body.single-page-mode .slide { display: block; min-height: auto; }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .slide { animation: none; }
+      * { transition-duration: 0.01ms !important; }
+    }
+
+    .slide-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 16px;
+      margin-bottom: 22px;
+      border-bottom: 1px solid var(--line);
+    }
+    .slide-kicker {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+    .slide-num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      background: var(--surface-soft);
+      padding: 5px 11px;
+      border-radius: 999px;
+    }
+
+    .hero-title {
+      font-size: clamp(1.9rem, 4.2vw, 3.15rem);
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      line-height: 1.08;
+      margin-bottom: 16px;
+    }
+    .slide-title {
+      font-size: clamp(1.45rem, 2.8vw, 2.15rem);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      margin-bottom: 10px;
+    }
+    .lead {
+      font-size: 15.5px;
+      color: var(--muted);
+      max-width: 68ch;
+      margin-bottom: 20px;
+    }
+
+    /* Dark Cover Feature Box */
+    .dark-panel {
+      background: #0d0d12;
+      color: #ffffff;
+      border-radius: 22px;
+      padding: 24px;
+      border: 1px solid #24242e;
+    }
+    .dark-panel p { color: #d1d1dc; }
+
+    /* Grids */
+    .grid-2 { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    @media (min-width: 720px) {
+      .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+
+    .kpi-card {
+      background: var(--bg);
+      border: 1px solid var(--line-strong);
+      border-radius: 18px;
+      padding: 16px;
+    }
+    .kpi-val {
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+    }
+    .kpi-val.accent { color: var(--accent); }
+    .kpi-val.ok { color: var(--ok-solid); }
+    .kpi-label { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    .box {
+      background: var(--bg);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-md);
+      padding: 18px;
+    }
+    .box.white { background: #fff; }
+    .box.accent { background: var(--accent-soft); border-color: var(--accent-line); color: #4e0580; }
+    .box.ok { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok-ink); }
+    .box.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-ink); }
+    .box h3 { font-size: 15.5px; font-weight: 700; margin-bottom: 6px; }
+    .box p { font-size: 13.5px; margin: 0; color: var(--ink-soft); }
+    .box.accent p { color: #4e0580; }
+    .box.ok p { color: var(--ok-ink); }
+    .box.warn p { color: var(--warn-ink); }
+
+    ul.clean { margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; color: var(--ink-soft); }
+    ul.clean li { margin-bottom: 6px; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; border: 1px solid var(--line-strong); border-radius: 18px; margin: 14px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 520px; background: #fff; }
+    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { background: var(--bg); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    tr:last-child td { border-bottom: 0; }
+
+    /* Pure CSS Bars (Zero SVG) */
+    .bar-list { display: grid; gap: 12px; margin-top: 12px; }
+    .bar-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; margin-bottom: 5px; }
+    .bar-head strong { color: var(--ink); }
+    .bar-head span { font-family: var(--font-mono); font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .bar-track { height: 11px; border-radius: 999px; background: var(--surface-soft); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 220ms var(--ease); }
+    .bar-fill.ink { background: var(--ink); }
+    .bar-fill.ok { background: var(--ok-solid); }
+    .bar-fill.warn { background: var(--warn-solid); }
+    .bar-fill.slate { background: #6e6e7a; }
+
+    /* Status tags */
+    .tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    .tag-ok { background: var(--ok-bg); color: var(--ok-ink); border: 1px solid var(--ok-line); }
+    .tag-accent { background: var(--accent-soft); color: var(--accent-dark); border: 1px solid var(--accent-line); }
+    .tag-warn { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-line); }
+
+    /* Interactive Simulator Controls */
+    .sim-wrap { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 14px; }
+    @media (min-width: 840px) { .sim-wrap { grid-template-columns: 1.1fr 0.9fr; } }
+    .slider-group { margin-bottom: 14px; }
+    .slider-label { display: flex; justify-content: space-between; align-items: baseline; font-size: 13.5px; font-weight: 700; margin-bottom: 6px; }
+    .slider-num { font-family: var(--font-mono); font-size: 16px; color: var(--accent); font-variant-numeric: tabular-nums; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); height: 8px; cursor: pointer; }
+    .preset-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .preset-chip {
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+      background: #fff;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .preset-chip:hover, .preset-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    .sim-big { font-family: var(--font-display); font-size: clamp(1.9rem, 3.2vw, 2.6rem); font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+
+    /* Decision Cards */
+    .decision-list { display: grid; gap: 10px; margin-top: 12px; }
+    .decision-row {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      padding: 14px 16px;
+      border-radius: 16px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg);
+    }
+    @media (min-width: 720px) {
+      .decision-row { grid-template-columns: 88px 1.2fr 1fr; align-items: center; gap: 14px; }
+    }
+    .decision-id { font-family: var(--font-mono); font-size: 12px; font-weight: 800; color: var(--accent); }
+
+    /* Bottom Deck Navigation */
+    .deck-footer-nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 35;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid rgba(13, 13, 18, 0.08);
+    }
+    body.single-page-mode .deck-footer-nav { display: none; }
+    .deck-footer-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .slide-dots {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+    }
+    .dot-btn {
+      min-width: 36px;
+      min-height: 36px;
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg);
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .dot-btn.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+    @media (max-width: 640px) {
+      .hide-sm { display: none !important; }
+    }
+
+    @media print {
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .deck-bar, .deck-footer-nav, .no-print, .preset-strip, input[type="range"] {
+        display: none !important;
+      }
+      body { background: #ffffff !important; font-size: 12px; }
+      .deck-stage { padding: 0; max-width: 100%; }
+      .slide {
+        display: block !important;
+        min-height: auto !important;
+        box-shadow: none !important;
+        border: 1px solid #d8d8e2 !important;
+        margin: 0 0 18px !important;
+        padding: 24px !important;
+        page-break-after: always;
+        break-after: page;
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+      .slide:last-of-type { page-break-after: auto; break-after: auto; }
+      .grid-2, .sim-wrap { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+      .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+      .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="deck-bar">
+    <div class="deck-bar-inner">
+      <a class="brand" href="./index.html" aria-label="Voltar ao Portal de Documentação CareLink SP">
+        <span class="brand-mark" aria-hidden="true">C</span>
+        <span>CareLink SP · Deck CEO</span>
+      </a>
+      <div class="bar-actions">
+        <a class="btn hide-sm" href="./index.html">← Portal Docs</a>
+        <button type="button" id="btn-mode" class="btn" aria-pressed="false">Modo Corrido</button>
+        <button type="button" id="btn-print" class="btn hide-sm">Imprimir / PDF</button>
+        <a
+          class="btn btn-primary"
+          href="https://ais-pre-k3ls3ep3dgsxtunwgobhu7-502106899410.us-west2.run.app"
+          target="_blank"
+          rel="noopener noreferrer"
+        >Abrir App ↗</a>
+      </div>
+    </div>
+    <div class="progress-track" aria-hidden="true">
+      <div id="progress-fill" class="progress-fill"></div>
+    </div>
+  </header>
+
+  <main class="deck-stage">
+    <!-- SLIDE 01: CAPA -->
+    <section class="slide active" data-slide="1" aria-label="Slide 1: Capa Executiva">
+      <div class="slide-top">
+        <span class="slide-kicker">Apresentação Executiva · CareLink SP · Edição 3 (Fatia 25)</span>
+        <span class="slide-num">01 / 08</span>
+      </div>
+
+      <div class="dark-panel" style="margin-bottom:20px;">
+        <p class="mono" style="font-size:12px;color:#d9b8f1;margin-bottom:10px;">SÃO PAULO &amp; GRANDE ABC · SAAS B2B2C DE ENFERMAGEM E CUIDADOS</p>
+        <h1 class="hero-title" style="color:#ffffff;">Infraestrutura confiável de plantões com zero comissão por atendimento.</h1>
+        <p style="font-size:16px;max-width:66ch;margin-bottom:20px;">
+          Conectamos <strong>Famílias (PF)</strong>, <strong>Clínicas &amp; ILPIs (PJ)</strong> e <strong>Profissionais de Enfermagem e Cuidados</strong> via busca explicável (CareMatch), Radar Vivo em 10 polos SP/ABC, Passaporte verificável (PNG) e Protocolo de Acordo protegido pela LGPD.
+        </p>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;" class="no-print">
+          <a
+            class="btn btn-primary"
+            href="https://ais-pre-k3ls3ep3dgsxtunwgobhu7-502106899410.us-west2.run.app"
+            target="_blank"
+            rel="noopener noreferrer"
+          >Abrir App Publicado ↗</a>
+          <a class="btn" href="./index.html" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.22);">Portal de Documentação</a>
+          <a class="btn" href="https://github.com/JotaSSInc/CareLink_SP_1" target="_blank" rel="noopener noreferrer" style="background:rgba(255,255,255,0.06);color:#e4e4ec;border-color:rgba(255,255,255,0.18);">Repositório GitHub ↗</a>
+        </div>
+      </div>
+
+      <div class="grid-4">
+        <div class="kpi-card">
+          <div class="kpi-val accent">R$ 0</div>
+          <div class="kpi-label">Comissão por plantão negociado</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val">10 polos</div>
+          <div class="kpi-label">Radar Vivo (5 Capital + 5 ABC)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val ok">308/308</div>
+          <div class="kpi-label">Testes verdes (192 QA + 116 CloudOps)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val">0</div>
+          <div class="kpi-label">Segredos server-side no bundle cliente</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 02: PROBLEMA VS TESE E DIFERENCIAIS -->
+    <section class="slide" data-slide="2" aria-label="Slide 2: Problema vs. Tese e Radar Vivo">
+      <div class="slide-top">
+        <span class="slide-kicker">02 · Problema vs. Tese de Produto (Fatias 23–25)</span>
+        <span class="slide-num">02 / 08</span>
+      </div>
+      <h2 class="slide-title">Do garimpo informal no WhatsApp para um motor de decisão em 1 toque.</h2>
+      <p class="lead">Em vez de cobrar 20%–30% por plantão ou virar mais um classificado estático, o CareLink SP entrega liquidez organizada, segurança clínica e prova de economia imediata.</p>
+
+      <div class="grid-2" style="margin-bottom:14px;">
+        <div class="box warn">
+          <span class="tag tag-warn">MERCADO ATUAL (FRICÇÃO)</span>
+          <h3>Agências caras ou grupos abertos sem filtro</h3>
+          <ul class="clean">
+            <li>Profissionais perdem até 20%–30% por plantão e expõem telefone/CPF em grupos públicos.</li>
+            <li>Famílias em urgência pós-operatória garimpam anúncios sem saber quem tem Coren-SP ativo.</li>
+            <li>Clínicas e ILPIs perdem horas reagindo a faltas de última hora sem plano de contingência.</li>
+          </ul>
+        </div>
+        <div class="box ok">
+          <span class="tag tag-ok">TESE CARELINK SP (IMPLEMENTADA)</span>
+          <h3>Assinatura fixa + 4 pilares de confiança</h3>
+          <ul class="clean">
+            <li><strong>CareMatch Engine:</strong> cenários em 1 toque, texto curto vira chips editáveis, score 0–100 explicável e exclusão matemática de cuidadores quando exige Coren-SP.</li>
+            <li><strong>Radar SP &amp; ABC (10 polos):</strong> contagem real da base, transparência em polos zerados (Diadema/Mauá) com expansão para eixos vizinhos.</li>
+            <li><strong>Passaporte PNG + Calculadora:</strong> cartão 1080×1350 sem PII para WhatsApp + prova interativa de economia anual.</li>
+            <li><strong>Protocolo de Acordo + Plano B:</strong> checklist no chat com bloqueio de CPF/telefone + 2–3 reservas imediatas.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="box accent">
+        <strong>Onboarding Progressivo (~30s):</strong> o profissional publica o perfil inicial em segundos e anexa a carteira Coren-SP ou certificado no Passo 2 — mantendo o selo <em>Verificado</em> e o destaque estritamente travados até a conferência editorial.
+      </div>
+    </section>
+
+    <!-- SLIDE 03: MODELO COMERCIAL -->
+    <section class="slide" data-slide="3" aria-label="Slide 3: Modelo Comercial">
+      <div class="slide-top">
+        <span class="slide-kicker">03 · Modelo Comercial Travado no Domínio e no Servidor</span>
+        <span class="slide-num">03 / 08</span>
+      </div>
+      <h2 class="slide-title">Receita recorrente previsível, sem intermediação financeira de plantões.</h2>
+      <p class="lead">Os preços oficiais estão travados no código de domínio e nos contratos BFF (`2500` e `10000` centavos) — o cliente não pode adulterar o valor no checkout.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Público</th>
+              <th>Mensalidade Fixa</th>
+              <th>Trial / Cota</th>
+              <th>Comissão</th>
+              <th>Regras de Proteção</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Famílias (PF)</strong></td>
+              <td class="mono"><strong>R$ 0</strong> (Gratuito)</td>
+              <td>5 novas conversas / 24h</td>
+              <td class="mono" style="color:var(--ok-solid);font-weight:700;">R$ 0</td>
+              <td>Cota anti-spam/scraping; avaliação apenas após diálogo prévio.</td>
+            </tr>
+            <tr>
+              <td><strong>Profissionais</strong></td>
+              <td class="mono"><strong>R$ 25,00</strong> / mês</td>
+              <td>60 dias grátis (1 por CPF/WhatsApp)</td>
+              <td class="mono" style="color:var(--ok-solid);font-weight:700;">R$ 0</td>
+              <td>Carência de 5 dias, cancelamento em 1 clique e hash antifraude pós-LGPD.</td>
+            </tr>
+            <tr>
+              <td><strong>Clínicas &amp; ILPIs (PJ)</strong></td>
+              <td class="mono"><strong>R$ 100,00</strong> / mês</td>
+              <td>Cobrança desde o Dia 1</td>
+              <td class="mono" style="color:var(--ok-solid);font-weight:700;">R$ 0</td>
+              <td>Favoritos 24h, Plano B priorizando favoritos e NFSe SP (LC 116 01.05).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-2">
+        <div class="box">
+          <h3>Matemática de Retenção para o Profissional</h3>
+          <p>Com 60 dias grátis, o <strong>Ano 1 custa R$ 250</strong> (10 mensalidades de R$ 25). A partir do Ano 2, <strong>R$ 300/ano</strong>. Um único plantão direto sem comissão de agência já paga meses de assinatura.</p>
+        </div>
+        <div class="box warn">
+          <h3>Ponto de Decisão Comercial (Cold-Start PJ Mês 1)</h3>
+          <p>A regra oficial cobra <strong>R$ 100/mês no Dia 1</strong>. Na entrada em cada bairro, o CEO pode optar por piloto assistido para as primeiras clínicas âncora antes de abrir cobrança aberta.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 04: STATUS REAL VS NAO EXECUTADO -->
+    <section class="slide" data-slide="4" aria-label="Slide 4: Status Real vs. Não Executado">
+      <div class="slide-top">
+        <span class="slide-kicker">04 · Transparência Radical (Regra Zero-Bluff CMF v3.1.0)</span>
+        <span class="slide-num">04 / 08</span>
+      </div>
+      <h2 class="slide-title">O que já foi verificado hoje vs. o que depende de provisionamento em nuvem.</h2>
+      <p class="lead">Nenhuma integração sem runtime remoto conectado é reportada como concluída em produção. Esta matriz separa prova real executada de etapas pendentes.</p>
+
+      <div class="grid-3">
+        <div class="box ok">
+          <span class="tag tag-ok">EXECUTADO &amp; VERIFICADO LOCAL</span>
+          <h3>Produto, Motor &amp; BFF em Disco</h3>
+          <ul class="clean">
+            <li>3 camadas separadas (Pública, Usuário e Ambiente Técnico `/admin`).</li>
+            <li>CareMatch, Radar 10 polos, Passaporte Canvas PNG, Acordo + Plano B.</li>
+            <li>TypeScript `0` erros, `192/192` QA, `116/116` CloudOps (`308/308`).</li>
+            <li>Build estrito (`ALLOW_DEMO_RESET=false`) e `0` segredos no bundle.</li>
+            <li>JWT Web Crypto (`HS256`/`RS256` JWKS) e adapter `supabaseStore.ts`.</li>
+          </ul>
+        </div>
+
+        <div class="box accent">
+          <span class="tag tag-accent">PRONTO EM CÓDIGO (ESPECIFICADO)</span>
+          <h3>Infraestrutura &amp; Contratos Cloud</h3>
+          <ul class="clean">
+            <li>`worker/index.ts` + `wrangler.toml` (Cloudflare Worker + Cron 5 min).</li>
+            <li>Migrations SQL (`0001`, `0002`), seed oficial e `tabela_aberta.sql`.</li>
+            <li>Suíte `pgTAP` (`0001_matriz_acesso.test.sql` · 45 asserções).</li>
+            <li>CI/CD `.github/workflows/carelink-ci-cd.yml` alinhado.</li>
+            <li>Cliente desacoplado `carelinkApi.ts` pronto para `VITE_DATA_MODE=api`.</li>
+          </ul>
+        </div>
+
+        <div class="box warn">
+          <span class="tag tag-warn">NÃO EXECUTADO (CONTA REMOTA)</span>
+          <h3>Depende de Cutover Humano</h3>
+          <ul class="clean">
+            <li>Push remoto Git + verificação ao vivo no GitHub Actions/Pages.</li>
+            <li>Provisionamento **Supabase Pro (`sa-east-1`)** + execução real de `pgTAP`.</li>
+            <li>Deploy real no **Cloudflare Worker** + `wrangler secret put`.</li>
+            <li>Contas reais: Gateway PIX/Cartão, NFSe SP e Meta WhatsApp Cloud API.</li>
+            <li>Revisão jurídica (D4), registro de marca e aprovação final (Trava 7).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 05: QUALIDADE, SEGURANCA E LGPD -->
+    <section class="slide" data-slide="5" aria-label="Slide 5: Qualidade, Segurança e Privacidade">
+      <div class="slide-top">
+        <span class="slide-kicker">05 · Qualidade Verificada, Segurança &amp; LGPD por Desenho</span>
+        <span class="slide-num">05 / 08</span>
+      </div>
+      <h2 class="slide-title">308 asserções determinísticas verdes com privacidade garantida no código.</h2>
+      <p class="lead">Cada módulo novo (CareMatch, Radar 10 polos, Passaporte PNG, Calculadora, Protocolo de Acordo e Plano B) nasceu acompanhado de testes determinísticos e blindagem LGPD.</p>
+
+      <div class="grid-2">
+        <div class="box white">
+          <h3>Distribuição Real das Suítes (308/308 · FAIL=0)</h3>
+          <div class="bar-list">
+            <div>
+              <div class="bar-head"><strong>CloudOps, BFF, JWT &amp; Supabase Store</strong><span>116 / 116 (37,7%)</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:100%;"></div></div>
+            </div>
+            <div>
+              <div class="bar-head"><strong>Validador Segurança &amp; LGPD (qaSuite)</strong><span>89 / 89 (28,9%)</span></div>
+              <div class="bar-track"><div class="bar-fill ink" style="width:76.7%;"></div></div>
+            </div>
+            <div>
+              <div class="bar-head"><strong>QA Crítico — Regras de Borda (qaSuite)</strong><span>50 / 50 (16,2%)</span></div>
+              <div class="bar-track"><div class="bar-fill ok" style="width:43.1%;"></div></div>
+            </div>
+            <div>
+              <div class="bar-head"><strong>Implementador — Fluxos &amp; UX (qaSuite)</strong><span>45 / 45 (14,6%)</span></div>
+              <div class="bar-track"><div class="bar-fill warn" style="width:38.8%;"></div></div>
+            </div>
+            <div>
+              <div class="bar-head"><strong>Arquiteto &amp; Contratos (qaSuite)</strong><span>8 / 8 (2,6%)</span></div>
+              <div class="bar-track"><div class="bar-fill slate" style="width:12%;"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="box">
+          <h3>Blindagens Invioláveis Ativas</h3>
+          <ul class="clean">
+            <li><strong>Projeção Pública Estrita:</strong> vitrine, CareMatch, comparador e Passaporte PNG omitem CPF, WhatsApp, nome completo, Coren literal, anexos e hashes.</li>
+            <li><strong>Segurança Clínica Matemática:</strong> cuidadores são excluídos automaticamente sempre que o turno ou procedimento exigir Coren-SP.</li>
+            <li><strong>Chat &amp; Acordo Protegidos:</strong> bloqueio de telefone, CPF, e-mail, link, chave Pix e homógrafos Unicode antes do envio.</li>
+            <li><strong>Cofre Privado de Evidências:</strong> validação de magic bytes (≤ 5 MB), URL assinada curta (≤ 180s) e expurgo `30d / 7d / 0d`.</li>
+            <li><strong>Isolamento Total de Engenharia:</strong> zero jargão técnico nas telas do cliente e `0` segredos de servidor no bundle compilado.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 06: SIMULADOR INTERATIVO MRR / ARR -->
+    <section class="slide" data-slide="6" aria-label="Slide 6: Simulador Interativo MRR/ARR">
+      <div class="slide-top">
+        <span class="slide-kicker">06 · Simulador Financeiro Interativo (Unit Economics)</span>
+        <span class="slide-num">06 / 08</span>
+      </div>
+      <h2 class="slide-title">Alavancagem de assinatura fixa sobre infraestrutura enxuta.</h2>
+      <p class="lead">Ajuste os controles abaixo para testar cenários de receita recorrente e ponto de equilíbrio operacional em São Paulo e Grande ABC.</p>
+
+      <div class="sim-wrap">
+        <div class="box">
+          <div class="slider-group">
+            <div class="slider-label">
+              <label for="sim-pros">Profissionais Pagantes (R$ 25/mês)</label>
+              <span id="out-pros" class="slider-num">800</span>
+            </div>
+            <input id="sim-pros" type="range" min="0" max="10000" step="50" value="800" />
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-label">
+              <label for="sim-pj">Clínicas / ILPIs PJ Ativas (R$ 100/mês)</label>
+              <span id="out-pj" class="slider-num">80</span>
+            </div>
+            <input id="sim-pj" type="range" min="0" max="1000" step="5" value="80" />
+          </div>
+
+          <div class="slider-group" style="margin-bottom:6px;">
+            <div class="slider-label">
+              <label for="sim-cost">Custo Fixo Mensal Estimado (Cloud + Operação)</label>
+              <span id="out-cost" class="slider-num">R$ 2.500</span>
+            </div>
+            <input id="sim-cost" type="range" min="200" max="30000" step="100" value="2500" />
+          </div>
+
+          <div class="preset-strip no-print">
+            <button type="button" class="preset-chip" data-preset="piloto">Piloto SP (200 Pro · 20 PJ)</button>
+            <button type="button" class="preset-chip active" data-preset="tracao">Tração SP/ABC (800 Pro · 80 PJ)</button>
+            <button type="button" class="preset-chip" data-preset="escala">Escala SP (3.200 Pro · 200 PJ)</button>
+          </div>
+        </div>
+
+        <div class="dark-panel" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+          <div>
+            <p class="mono" style="font-size:11.5px;color:#d9b8f1;margin-bottom:4px;">MRR ILUSTRATIVO MENSAL</p>
+            <div id="res-mrr" class="sim-big">R$ 28.000</div>
+            <p id="res-split" class="mono" style="font-size:12.5px;color:#c7c7d6;margin-top:6px;">Profissionais: R$ 20.000 · PJ: R$ 8.000</p>
+          </div>
+
+          <div class="grid-2">
+            <div style="background:rgba(255,255,255,0.06);border-radius:14px;padding:12px;">
+              <div style="font-size:11.5px;color:#b8b8c8;">ARR Anualizado</div>
+              <div id="res-arr" class="mono" style="font-size:17px;font-weight:700;color:#fff;margin-top:3px;">R$ 336.000</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.06);border-radius:14px;padding:12px;">
+              <div style="font-size:11.5px;color:#b8b8c8;">Saldo sobre Custo Fixo</div>
+              <div id="res-net" class="mono" style="font-size:17px;font-weight:700;color:#6ee7b7;margin-top:3px;">+R$ 25.500</div>
+            </div>
+          </div>
+
+          <div style="background:rgba(255,255,255,0.06);border-radius:14px;padding:12px;">
+            <div style="display:flex;justify-content:space-between;font-size:12px;color:#dedee8;margin-bottom:6px;">
+              <span>Cobertura de Break-Even</span>
+              <span id="res-be" class="mono" style="font-weight:700;">11,2× custo fixo</span>
+            </div>
+            <div style="height:8px;border-radius:999px;background:rgba(255,255,255,0.14);overflow:hidden;">
+              <div id="res-bar-pros" style="height:100%;width:71%;background:#b34df5;float:left;"></div>
+              <div id="res-bar-pj" style="height:100%;width:29%;background:#6ee7b7;float:left;"></div>
+            </div>
+            <p style="font-size:11px;color:#b8b8c8;margin:6px 0 0;">Roxo: receita Profissionais · Verde: receita PJ</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="box warn" style="margin-top:14px;">
+        <strong>Aviso transparente:</strong> simulação ilustrativa editável baseada apenas nos preços oficiais (`R$ 25/mês` Pro e `R$ 100/mês` PJ) e no custo fixo informado acima — <strong>não</strong> representa projeção garantida, tráfego real nem faturamento auditado.
+      </div>
+    </section>
+
+    <!-- SLIDE 07: 5 DECISOES DO CEO -->
+    <section class="slide" data-slide="7" aria-label="Slide 7: 5 Decisões Executivas do CEO">
+      <div class="slide-top">
+        <span class="slide-kicker">07 · 5 Decisões Executivas do CEO (Travas Humanas)</span>
+        <span class="slide-num">07 / 08</span>
+      </div>
+      <h2 class="slide-title">Decisões que destravam a virada de Sandbox para Produção Real.</h2>
+      <p class="lead">A arquitetura e o código estão prontos para corte. Estes são os cinco pontos estratégicos que exigem aprovação humana direta.</p>
+
+      <div class="decision-list">
+        <div class="decision-row">
+          <div class="decision-id">DECISÃO 01<br />(D1)</div>
+          <div><strong>Repositório Privado &amp; Rotina de Deploy</strong><br /><span style="font-size:13px;color:var(--muted);">Definir momento de tornar o repositório privado e ativar Docker + Supabase/Wrangler CLI.</span></div>
+          <div style="font-size:13px;"><strong>Recomendação:</strong> manter `/docs` público para vitrine executiva ou mover código-fonte para privado antes do Go-Live.</div>
+        </div>
+        <div class="decision-row">
+          <div class="decision-id">DECISÃO 02<br />(D2)</div>
+          <div><strong>Gateway PIX/Cartão + WhatsApp Cloud API</strong><br /><span style="font-size:13px;color:var(--muted);">Escolher provedor oficial (ex.: Asaas), conta Meta WABA verificada e emissor NFSe SP.</span></div>
+          <div style="font-size:13px;"><strong>Recomendação:</strong> iniciar com PIX recorrente + webhook HMAC validado em homologação sintética.</div>
+        </div>
+        <div class="decision-row">
+          <div class="decision-id">DECISÃO 03<br />(D3)</div>
+          <div><strong>Critério Editorial: Cuidador vs. Coren-SP</strong><br /><span style="font-size:13px;color:var(--muted);">Validar lista de documentos aceitos para cuidadores (certificado/MEI/referência) e SLA de conferência.</span></div>
+          <div style="font-size:13px;"><strong>Recomendação:</strong> manter bloqueio automático de cuidadores em procedimentos invasivos já ativo no CareMatch e Acordo.</div>
+        </div>
+        <div class="decision-row">
+          <div class="decision-id">DECISÃO 04<br />(D4 + MARCA)</div>
+          <div><strong>Jurídico, LGPD &amp; Registro de Marca</strong><br /><span style="font-size:13px;color:var(--muted);">Revisão formal dos Termos/LGPD e checagem INPI quanto a colisões nominais no setor de saúde.</span></div>
+          <div style="font-size:13px;"><strong>Recomendação:</strong> parecer jurídico/INPI antes de escalar mídia paga (hard stop de marca preservado até decisão).</div>
+        </div>
+        <div class="decision-row">
+          <div class="decision-id">DECISÃO 05<br />(D5 + PJ)</div>
+          <div><strong>Go-Live Cloud SP/ABC &amp; Cold-Start PJ</strong><br /><span style="font-size:13px;color:var(--muted);">Aprovar provisionamento Supabase Pro (`sa-east-1`) + Cloudflare Worker e política de clínicas âncora no Mês 1.</span></div>
+          <div style="font-size:13px;"><strong>Recomendação:</strong> focar densidade inicial na Zona Sul + Santo André/SBC/SCS antes de abrir expansão paga para Diadema e Mauá.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 08: PROXIMOS PASSOS E CUTOVER -->
+    <section class="slide" data-slide="8" aria-label="Slide 8: Próximos Passos e Plano de Corte">
+      <div class="slide-top">
+        <span class="slide-kicker">08 · Plano de Corte (Cutover) &amp; Próximos Passos</span>
+        <span class="slide-num">08 / 08</span>
+      </div>
+      <h2 class="slide-title">Roteiro direto da demonstração de hoje até os primeiros plantões reais.</h2>
+      <p class="lead">Quatro marcos objetivos sem reescrever o produto — aproveitando 100% dos contratos BFF, Worker e migrations já prontos no repositório.</p>
+
+      <div class="grid-4" style="margin-bottom:18px;">
+        <div class="box">
+          <span class="tag tag-accent">ETAPA 1</span>
+          <h3>Sync &amp; Demo</h3>
+          <p>Sincronizar GitHub + Publish do link público e conduzir testes com 10 profissionais e 3 clínicas piloto.</p>
+        </div>
+        <div class="box">
+          <span class="tag tag-accent">ETAPA 2</span>
+          <h3>Banco SP &amp; Auth</h3>
+          <p>Subir Supabase Pro (`sa-east-1`) com PITR, rodar migrations `0001`/`0002`, `pgTAP` e bucket `evidencias`.</p>
+        </div>
+        <div class="box">
+          <span class="tag tag-accent">ETAPA 3</span>
+          <h3>Worker &amp; API</h3>
+          <p>Injetar secrets (`wrangler secret put`), publicar Worker + Cron 5 min e virar `VITE_DATA_MODE=api`.</p>
+        </div>
+        <div class="box ok">
+          <span class="tag tag-ok">ETAPA 4</span>
+          <h3>Go-Live (Trava 7)</h3>
+          <p>Validar webhooks PIX/WhatsApp em homologação sintética, revisar D3/D4 e liberar tráfego real SP/ABC.</p>
+        </div>
+      </div>
+
+      <div class="dark-panel">
+        <h3 style="font-size:18px;margin-bottom:8px;">Acessos Rápidos da Apresentação</h3>
+        <p style="font-size:14px;margin-bottom:16px;">Compartilhe esta apresentação ou salve em PDF para a diretoria. Todos os números refletem o estado real verificado em disco.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;" class="no-print">
+          <a
+            class="btn btn-primary"
+            href="https://ais-pre-k3ls3ep3dgsxtunwgobhu7-502106899410.us-west2.run.app"
+            target="_blank"
+            rel="noopener noreferrer"
+          >Testar App CareLink SP ↗</a>
+          <a class="btn" href="./index.html" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.22);">Abrir Portal Docs Completo</a>
+          <a class="btn" href="https://github.com/JotaSSInc/CareLink_SP_1" target="_blank" rel="noopener noreferrer" style="background:rgba(255,255,255,0.06);color:#e4e4ec;border-color:rgba(255,255,255,0.18);">Ver Repositório GitHub ↗</a>
+          <button type="button" id="btn-print-end" class="btn" style="background:#fff;color:#0d0d12;">Salvar PDF Executivo</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="deck-footer-nav" aria-label="Navegação entre slides">
+    <div class="deck-footer-inner">
+      <button type="button" id="btn-prev" class="btn">← Anterior</button>
+      <div id="slide-dots" class="slide-dots" role="tablist" aria-label="Selecionar slide"></div>
+      <button type="button" id="btn-next" class="btn btn-dark">Próximo →</button>
+    </div>
+  </nav>
+
+  <script>
+    (function () {
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const total = slides.length;
+      let current = 1;
+      let singlePage = false;
+
+      const progressFill = document.getElementById('progress-fill');
+      const dotsWrap = document.getElementById('slide-dots');
+      const btnPrev = document.getElementById('btn-prev');
+      const btnNext = document.getElementById('btn-next');
+      const btnMode = document.getElementById('btn-mode');
+      const btnPrint = document.getElementById('btn-print');
+      const btnPrintEnd = document.getElementById('btn-print-end');
+
+      function formatBRL(v) {
+        return new Intl.NumberFormat('pt-BR', {
+          style: 'currency',
+          currency: 'BRL',
+          maximumFractionDigits: 0,
+        }).format(v);
+      }
+
+      function formatInt(v) {
+        return new Intl.NumberFormat('pt-BR').format(v);
+      }
+
+      function renderDots() {
+        dotsWrap.innerHTML = '';
+        for (let i = 1; i <= total; i++) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'dot-btn' + (i === current ? ' active' : '');
+          b.textContent = String(i).padStart(2, '0');
+          b.setAttribute('aria-label', 'Ir para slide ' + i);
+          b.addEventListener('click', function () { goTo(i); });
+          dotsWrap.appendChild(b);
+        }
+      }
+
+      function goTo(index) {
+        current = Math.max(1, Math.min(total, index));
+        slides.forEach(function (el, idx) {
+          el.classList.toggle('active', idx + 1 === current);
+        });
+        progressFill.style.width = ((current / total) * 100).toFixed(2) + '%';
+        btnPrev.disabled = current === 1;
+        btnNext.disabled = current === total;
+        renderDots();
+        if (!singlePage) {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }
+
+      btnPrev.addEventListener('click', function () { goTo(current - 1); });
+      btnNext.addEventListener('click', function () { goTo(current + 1); });
+
+      btnMode.addEventListener('click', function () {
+        singlePage = !singlePage;
+        document.body.classList.toggle('single-page-mode', singlePage);
+        btnMode.textContent = singlePage ? 'Modo Slides' : 'Modo Corrido';
+        btnMode.setAttribute('aria-pressed', String(singlePage));
+        progressFill.style.width = singlePage ? '100%' : ((current / total) * 100).toFixed(2) + '%';
+      });
+
+      function doPrint() { window.print(); }
+      btnPrint.addEventListener('click', doPrint);
+      if (btnPrintEnd) btnPrintEnd.addEventListener('click', doPrint);
+
+      window.addEventListener('keydown', function (e) {
+        if (singlePage) return;
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+          e.preventDefault();
+          goTo(current + 1);
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+          e.preventDefault();
+          goTo(current - 1);
+        }
+      });
+
+      // Interactive MRR/ARR Simulator (Slide 06)
+      const inpPros = document.getElementById('sim-pros');
+      const inpPj = document.getElementById('sim-pj');
+      const inpCost = document.getElementById('sim-cost');
+      const outPros = document.getElementById('out-pros');
+      const outPj = document.getElementById('out-pj');
+      const outCost = document.getElementById('out-cost');
+      const resMrr = document.getElementById('res-mrr');
+      const resSplit = document.getElementById('res-split');
+      const resArr = document.getElementById('res-arr');
+      const resNet = document.getElementById('res-net');
+      const resBe = document.getElementById('res-be');
+      const resBarPros = document.getElementById('res-bar-pros');
+      const resBarPj = document.getElementById('res-bar-pj');
+      const presetBtns = Array.from(document.querySelectorAll('.preset-chip'));
+
+      function updateSim() {
+        const pros = Number(inpPros.value) || 0;
+        const pj = Number(inpPj.value) || 0;
+        const cost = Math.max(1, Number(inpCost.value) || 200);
+        const revPros = pros * 25;
+        const revPj = pj * 100;
+        const mrr = revPros + revPj;
+        const arr = mrr * 12;
+        const net = mrr - cost;
+        const mult = mrr / cost;
+
+        outPros.textContent = formatInt(pros);
+        outPj.textContent = formatInt(pj);
+        outCost.textContent = formatBRL(cost);
+        resMrr.textContent = formatBRL(mrr);
+        resSplit.textContent = 'Profissionais: ' + formatBRL(revPros) + ' · PJ: ' + formatBRL(revPj);
+        resArr.textContent = formatBRL(arr);
+        resNet.textContent = (net >= 0 ? '+' : '') + formatBRL(net);
+        resNet.style.color = net >= 0 ? '#6ee7b7' : '#fcd34d';
+        resBe.textContent = mult >= 1
+          ? mult.toFixed(1).replace('.', ',') + '× custo fixo'
+          : (mult * 100).toFixed(0) + '% do custo fixo';
+
+        if (mrr > 0) {
+          const pPros = Math.round((revPros / mrr) * 100);
+          resBarPros.style.width = pPros + '%';
+          resBarPj.style.width = (100 - pPros) + '%';
+        } else {
+          resBarPros.style.width = '0%';
+          resBarPj.style.width = '0%';
+        }
+      }
+
+      inpPros.addEventListener('input', function () {
+        presetBtns.forEach(function (b) { b.classList.remove('active'); });
+        updateSim();
+      });
+      inpPj.addEventListener('input', function () {
+        presetBtns.forEach(function (b) { b.classList.remove('active'); });
+        updateSim();
+      });
+      inpCost.addEventListener('input', updateSim);
+
+      const presets = {
+        piloto: { pros: 200, pj: 20, cost: 1500 },
+        tracao: { pros: 800, pj: 80, cost: 2500 },
+        escala: { pros: 3200, pj: 200, cost: 8000 },
+      };
+      presetBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const key = btn.getAttribute('data-preset');
+          const p = presets[key];
+          if (!p) return;
+          inpPros.value = String(p.pros);
+          inpPj.value = String(p.pj);
+          inpCost.value = String(p.cost);
+          presetBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+          updateSim();
+        });
+      });
+
+      updateSim();
+      goTo(1);
+    })();
+  </script>
+</body>
+</html>

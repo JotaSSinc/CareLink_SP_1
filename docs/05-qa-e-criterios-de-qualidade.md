@@ -1,24 +1,25 @@
 # 05 — QA, Evidências e Critérios de Qualidade (CareLink SP)
 
-> **Status consolidado (Fatia 22 · `2026-12-19`):**
-> - **Suíte de Domínio, UX e LGPD (`src/lib/qaSuite.ts`):** **`177/177` aprovados (`FAIL=0`)**
+> **Status consolidado (Fatia 25 · `2026-12-20`):**
+> - **Suíte de Domínio, UX e LGPD (`src/lib/qaSuite.ts`):** **`192/192` aprovados (`FAIL=0`)**
 > - **Suíte CloudOps, BFF e Segurança Edge (`src/server/cloudOps.test.ts`):** **`116/116` aprovados (`FAIL=0`)**
+> - **Total Combinado:** **`308/308` aprovados (`FAIL=0`)**
 > - **TypeScript / Lint (`tsc --noEmit`):** **`0` erros**
 > - **Build estrito (`ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build`):** **verde (`SERVER_SECRETS_IN_BUNDLE=0`)**
 
 ---
 
-## 1. Suíte de Domínio & LGPD (`src/lib/qaSuite.ts` — `177` asserções)
+## 1. Suíte de Domínio & LGPD (`src/lib/qaSuite.ts` — `192` asserções)
 
-As asserções são determinísticas (`QA-01` a `QA-177`) e também podem ser executadas interativamente dentro do app em **`Ambiente Técnico · QA & Simulação → Operação & QA`**.
+As asserções são determinísticas (`QA-01` a `QA-192`) e também podem ser executadas interativamente dentro do app em **`Ambiente Técnico · QA & Simulação → Operação & QA`**.
 
 | Grupo (`agente`) | Quantidade | O que Valida |
 | :--- | :---: | :--- |
-| **Validador Segurança & LGPD** | **`81/81`** | Projeção pública `A8` (zero vazamento de CPF/WhatsApp/Coren/anexos/hashes), sanitização `A4` do chat (inclusive homógrafos e números por extenso), cota PF `5/24h`, retenção `30d/7d/0d`, exportação/anonimização Art. 18, CSV anti-injection, validação de URL de vídeo, compartilhamento WhatsApp sem PII e bloqueio `RN-09` nos presets de onboarding (`QA-168..QA-177`). |
-| **QA Crítico** | **`44/44`** | Casos de borda de regras de negócio: `RN-09` (`cuidador` bloqueado em `exigeCoren`), unicidade de trial pós-anonimização, selo `CL-17` em basis points (`>= 470 bps` + `>= 3` avaliações + verificado), carência de 5 dias, cancelamento em 1 clique, contestação/retirada auditada de avaliações, escalonamento S2 e trava `REQ-06` no atalho pós-aceite do chat. |
-| **Implementador** | **`44/44`** | Fluxos principais de onboarding (inclusive presets 1-toque de categoria/turno e próximo passo de `Força do perfil`), edição segura de perfil, busca/filtros (`?turno=`, `?disp24h=`, `?fav=`, `?fast15=`, `?ord=match` + filtro PJ Favoritos 24h), comparador `A8`, proposta estruturada (`pendente → aceita \| recusada \| contraproposta`), flywheel `?ref=` (`REFERRAL_MAX_DAILY_EVENTS = 20`) e vídeo oficial `16:9`. |
+| **Validador Segurança & LGPD** | **`89/89`** | Projeção pública `A8` (vitrine, CareMatch, comparador e Passaporte PNG sem CPF/WhatsApp/e-mail/Coren literal), sanitização `A4` do chat, exclusão matemática `RN-09` no CareMatch e no Protocolo de Acordo, bloqueio pré-envio de CPF/telefone (LGPD), cota PF `5/24h` no chat e no Plano B, retenção `30d/7d/0d`, exportação/anonimização Art. 18 e CSV anti-injection (`QA-183..QA-190`). |
+| **QA Crítico** | **`50/50`** | Casos de borda de regras de negócio: `RN-09`, unicidade de trial pós-anonimização, selo `CL-17` (`>= 470 bps` + `>= 3` avaliações + verificado), onboarding progressivo ~30s sem selo indevido, Calculadora Zero Comissão sem `NaN`/divisão por zero, Radar 10 polos com soma exata e estado honesto `0 disponíveis` em Diadema/Mauá, Plano B PJ Dia 1, presets CareMatch 1-toque, carência de 5 dias, cancelamento 1 clique e escalonamento S2. |
+| **Implementador** | **`45/45`** | Fluxos principais de onboarding (presets 1-toque de categoria/turno e próximo passo de `Força do perfil`), Pedido Rápido, busca/filtros (`?turno=`, `?disp24h=`, `?fav=`, `?fast15=`, `?ord=match` + filtro PJ Favoritos 24h), comparador `A8`, proposta estruturada (`pendente → aceita \| recusada \| contraproposta`), flywheel `?ref=` (`REFERRAL_MAX_DAILY_EVENTS = 20`) e vídeo oficial `16:9`. |
 | **Arquiteto & Decompositor** | **`8/8`** | Contratos de estrutura, integridade do estado local, boost de recém-verificados (`14d` / `<= 20 min`), disponibilidade semanal e metadados de requisitos. |
-| **Total** | **`177/177`** | **100% aprovado, sem regressões.** |
+| **Total** | **`192/192`** | **100% aprovado, sem regressões.** |
 
 ---
 
@@ -32,24 +33,24 @@ Valida a camada de servidor/borda sem precisar de nuvem remota conectada:
 
 ---
 
-## 3. Verificações Estruturais Já Confirmadas (Fatia 22)
+## 3. Verificações Estruturais Já Confirmadas (Fatia 25)
 
-- `LAYER_1_2_HITS=0`: zero jargão técnico (`kill switch`, `Ferramentas de teste`, `Simulador SaaS`, `Operação & QA`, `6 agentes`, `REQ-*`) nas telas públicas e de usuário.
-- `UI_PROMPT_HITS=0` e `DIST_PROMPT_HITS=0`: aba e textos de prompt/roteiro interno removidos do modal de vídeo e ausentes do bundle compilado.
-- `SERVER_SECRETS_IN_BUNDLE=0` e `CI_ASSETS_SECRET_HITS=0` em `dist/`.
+- `LAYER_1_2_HITS=0`: zero jargão técnico (`kill switch`, `Ferramentas de teste`, `Simulador SaaS`, `Operação & QA`, `6 agentes`, `REQ-*`, `RN-09`, `CL-17`, `A8`, `bps`) nas telas públicas e de usuário.
+- `ZERO_SVG_NEW_VISUALS=OK`: `SpCoverageRadar.tsx`, `CareMatchPanel.tsx`, `ShiftPassportModal.tsx` (HTML5 Canvas) e `docs/apresentacao-ceo.html` com zero `<svg>` e zero Mermaid.
+- `SERVER_SECRETS_IN_BUNDLE=0` em `dist/` e `DOCS_SECRETS=0` em `docs/`.
 - `PUBLIC_ASSETS_SIZE=3.1M` e `DIST_ASSETS_SIZE=3.1M` (`ORPHAN_SCREENSHOTS_PUBLIC=0`, `ORPHAN_SCREENSHOTS_DIST=0`).
 - `CI_SQL_INVARIANTS=OK` e `SQL_SEC_DEFINER_OK=30`: todas as checagens do `.github/workflows/carelink-ci-cd.yml` passam localmente.
-- Ergonomia mobile-first (`360px–430px`): alvos interativos padronizados em `>= 44×44px` e teto de altura sticky `<= 15%` da viewport (selo sobre foto mantido compacto visualmente com expansão de toque via `after:-inset-2`).
+- Ergonomia mobile-first (`360px–430px`): alvos interativos padronizados em `>= 44×44px`, zero overflow horizontal e suporte integral a `prefers-reduced-motion`.
 
 ---
 
 ## 4. Itens Resolvidos & Pendências Restantes (`NÃO EXECUTADO`)
 
-1. **Achado em CI (`.github/workflows/carelink-ci-cd.yml`):** **RESOLVIDO na Fatia 19** — greps SQL alinhados às invariantes reais de `infra/supabase/checks/tabela_aberta.sql` e fallback seguro de instalação (`npm ci` / `npm install --no-audit --no-fund`).
+1. **CI Gate (`.github/workflows/carelink-ci-cd.yml`):** **RESOLVIDO na Fatia 19** — greps SQL alinhados às invariantes reais de `infra/supabase/checks/tabela_aberta.sql` e fallback seguro de instalação (`npm ci` / `npm install --no-audit --no-fund`).
 2. **Cloudflare Worker + JWT Web Crypto + Adapter Supabase (`worker/index.ts`, `wrangler.toml`, `src/server/supabaseStore.ts`, `src/lib/carelinkApi.ts`):** **IMPLEMENTADO nas Fatias 19–22** — verificação Web Crypto (`HS256`/`RS256` JWKS) fail-closed, `ADMIN_EMAIL_ALLOWLIST`, adapter `fetch` com RLS + URLs assinadas (`TTL <= 180s`) e cliente frontend desacoplado via `VITE_DATA_MODE`.
-3. **Screenshots órfãos:** **RESOLVIDO** (7 arquivos antigos e 1 print temporário removidos; `7.4M → 3.1M`).
-4. **Verificações marcadas como `NÃO EXECUTADO` (sem runtime remoto conectado):**
-   - Execução remota do GitHub Actions em `JotaSSInc/CareLink_SP_1`
+3. **Radar Vivo, CareMatch, Passaporte PNG, Acordo + Plano B & Deck CEO (`Fatias 23–25`):** **IMPLEMENTADO** — 10 polos SP/ABC sem SVG, score explicável `0–100`, Passaporte 1080×1350 Canvas, Calculadora Zero Comissão, checklist LGPD + Plano B no chat e `docs/apresentacao-ceo.html`.
+4. **Verificações marcadas como `NÃO EXECUTADO` (sem runtime/git remoto conectado):**
+   - `git push` remoto e execução remota do GitHub Actions / GitHub Pages em `JotaSSInc/CareLink_SP_1`
    - Execução real das migrations e dos testes `pgTAP` (`infra/supabase/tests/0001_matriz_acesso.test.sql`) no PostgreSQL
    - Deploy remoto do **Cloudflare Worker** (`wrangler deploy`), `wrangler secret put` e virada `VITE_DATA_MODE=api` contra Supabase Pro SP real
    - Webhooks reais (gateway PIX/cartão e Meta WhatsApp Cloud API), emissão real de NFSe e conferência em dispositivos físicos.
@@ -60,10 +61,10 @@ Valida a camada de servidor/borda sem precisar de nuvem remota conectada:
 
 Todos os itens abaixo precisam estar **verdes no mesmo commit/SHA** antes de abrir tráfego real:
 1. Pipeline de CI verde no GitHub Actions (`JotaSSInc/CareLink_SP_1`, preferencialmente em repositório privado antes do Go-Live).
-2. `npm run lint`, `qaSuite` (`177/177`), `cloudOps` (`116/116`) e build estrito (`ALLOW_DEMO_RESET=false`, `SERVER_SECRETS_IN_BUNDLE=0`) aprovados.
+2. `npm run lint`, `qaSuite` (`192/192`), `cloudOps` (`116/116`) e build estrito (`ALLOW_DEMO_RESET=false`, `SERVER_SECRETS_IN_BUNDLE=0`) aprovados.
 3. Migrations `0001` e `0002` + seed aplicados no **Supabase Pro (`sa-east-1`)**, `tabela_aberta.sql` sem violações e `pgTAP` (`0001_matriz_acesso.test.sql`) verde.
 4. Bucket privado `evidencias` validado (bloqueio de leitura pública anônima + URL assinada `TTL <= 180s` + expurgo `30d/7d/0d`).
 5. **Cloudflare Worker** publicado com `worker/index.ts`, `wrangler.toml`, verificação JWT Supabase, Cron Trigger (`*/5 * * * *`), DNS/TLS, Turnstile e todos os secrets injetados fora do código.
 6. Webhooks reais de pagamento e WhatsApp testados com assinatura HMAC e idempotência em homologação sintética.
-7. Revisão jurídica final dos Termos de Uso/LGPD (`D4`) e definição editorial oficial para Cuidador vs. Coren-SP (`D3`).
+7. Revisão jurídica final dos Termos de Uso/LGPD + marca INPI (`D4`) e definição editorial oficial para Cuidador vs. Coren-SP (`D3`).
 8. **Aprovação humana explícita** do responsável (`Trava 7` do CMF v3.1.0), plano de rollback e backup/PITR verificados (`RPO <= 15m`, `RTO <= 60m`).

@@ -41,6 +41,8 @@ interface NavMeta {
 
 const PUBLISHED_APP_URL =
   'https://ais-pre-k3ls3ep3dgsxtunwgobhu7-502106899410.us-west2.run.app';
+const CEO_DECK_URL =
+  'https://jotassinc.github.io/CareLink_SP_1/docs/apresentacao-ceo.html';
 
 const INFRA_COST_BRL = 180;
 
@@ -96,10 +98,10 @@ const CHAPTERS: NavMeta[] = [
     id: 'qa',
     num: '05',
     title: 'QA & Qualidade',
-    subtitle: 'Cadeia de 6 agentes, suítes 177/177 + 116/116 (293/293) e Go-Live.',
+    subtitle: 'Cadeia de 6 agentes, suítes 192/192 + 116/116 (308/308) e Go-Live.',
     fileName: 'docs/05-qa-e-criterios-de-qualidade.md',
     searchText:
-      'qa 177 cloudops 116 293 agentes cadeia recursiva arquiteto implementador corretor gatekeeper seguranca 81 critico 44 implementador 44 arquiteto 8 jwt supabase tsc build ci cd tabela_aberta nao executado pgtap go-live producao',
+      'qa 192 cloudops 116 308 agentes cadeia recursiva arquiteto implementador corretor gatekeeper seguranca 89 critico 50 implementador 45 arquiteto 8 carematch radar 10 polos passaporte png acordo plano b jwt supabase tsc build ci cd tabela_aberta nao executado pgtap go-live producao',
   },
   {
     id: 'roadmap',
@@ -114,10 +116,10 @@ const CHAPTERS: NavMeta[] = [
     id: 'tech-sim',
     num: '07',
     title: 'Ambiente Técnico & Simulador',
-    subtitle: 'Gráfico Donut SVG (293/293), simulador MRR/ARR e mapa operacional.',
+    subtitle: 'Gráfico Donut (308/308), simulador MRR/ARR e mapa operacional.',
     fileName: 'Camada 3 · Espelho Executivo',
     searchText:
-      'ambiente tecnico simulador financeiro saas mrr arr break-even infra cloud grafico donut svg barras kill switches whatsapp chat checkout fila coren denuncias s2 lgpd 30d 7d 0d outbox personas pj pf mariana camila',
+      'ambiente tecnico simulador financeiro saas mrr arr break-even infra cloud grafico donut barras kill switches whatsapp chat checkout fila coren denuncias s2 lgpd 30d 7d 0d outbox personas pj pf mariana camila',
   },
 ];
 
@@ -137,9 +139,9 @@ const AGENT_CHAIN = [
     shortStage: '02 · Execução',
     name: 'Implementador (Frontend/UX)',
     shortName: 'Implementador UX',
-    metric: '44/44 fluxos',
+    metric: '45/45 fluxos',
     desc: 'Constrói as 3 camadas com tokens #820AD1 / #F7F7F9, mobile-first (≥ 44px) e estados completos.',
-    deliverable: '44/44 asserções de fluxos, onboarding 1 toque, escala PJ 24h, Radar SP e propostas.',
+    deliverable: '45/45 asserções de fluxos, onboarding ~30s, CareMatch, Radar 10 polos e propostas.',
     dark: false,
   },
   {
@@ -147,9 +149,9 @@ const AGENT_CHAIN = [
     shortStage: '03 · Auditoria',
     name: 'Validador Segurança & LGPD',
     shortName: 'Segurança & LGPD',
-    metric: '81/81 blindagens',
+    metric: '89/89 blindagens',
     desc: 'Audita RBAC, filtro Unicode A4, rate limit, magic bytes de upload, kill switches e LGPD Art. 18.',
-    deliverable: '81/81 asserções: projeção A8, RN-09, rate limit 30/min, CSV CWE-1236, S2 e anonimização.',
+    deliverable: '89/89 asserções: projeção A8, RN-09 no CareMatch/Acordo, Passaporte PNG sem PII, cota PF e anonimização.',
     dark: false,
   },
   {
@@ -159,7 +161,7 @@ const AGENT_CHAIN = [
     shortName: 'Corretor (Auto-Fix)',
     metric: '0 erros TS/Lint',
     desc: 'Corrige regressões, erros de tipagem e desvios de contrato em ciclo contínuo antes do fechamento.',
-    deliverable: 'Zero erros TS/lint, retry A10 corrigido, CI Gate alinhado e zero segredos no bundle.',
+    deliverable: 'Zero erros TS/lint, higiene estática limpa, CI Gate alinhado e zero segredos no bundle.',
     dark: false,
   },
   {
@@ -167,9 +169,9 @@ const AGENT_CHAIN = [
     shortStage: '05 · Testes Limite',
     name: 'QA Crítico',
     shortName: 'QA Crítico',
-    metric: '293/293 · FAIL=0',
+    metric: '308/308 · FAIL=0',
     desc: 'Executa bateria determinística cobrindo todos os requisitos de borda, BFF, JWT Web Crypto e RLS.',
-    deliverable: '177/177 asserções QA + 116/116 CloudOps = 293/293 (FAIL=0).',
+    deliverable: '192/192 asserções QA + 116/116 CloudOps = 308/308 (FAIL=0).',
     dark: false,
   },
   {
@@ -179,16 +181,16 @@ const AGENT_CHAIN = [
     shortName: 'Aprovador Final',
     metric: 'Build estrito OK',
     desc: 'Libera somente com build estrito limpo, 100% QA verde, aderência visual e zero vazamento de PII.',
-    deliverable: 'Gate E5: ALLOW_DEMO_RESET=false, 293/293 aprovados e pronto para Trava 7 humana.',
+    deliverable: 'Gate E5: ALLOW_DEMO_RESET=false, 308/308 aprovados e pronto para Trava 7 humana.',
     dark: true,
   },
 ] as const;
 
 const COVERAGE_SLICES = [
   { label: 'CloudOps, BFF, JWT & Supabase Store', count: 116, color: '#820ad1' },
-  { label: 'Validador Segurança & LGPD', count: 81, color: '#0d0d12' },
-  { label: 'QA Crítico (cenários limite)', count: 44, color: '#15803d' },
-  { label: 'Implementador (fluxos & UX)', count: 44, color: '#d97706' },
+  { label: 'Validador Segurança & LGPD', count: 89, color: '#0d0d12' },
+  { label: 'QA Crítico (cenários limite)', count: 50, color: '#15803d' },
+  { label: 'Implementador (fluxos & UX)', count: 45, color: '#d97706' },
   { label: 'Arquiteto & Decompositor', count: 8, color: '#6e6e7a' },
 ] as const;
 
@@ -538,10 +540,10 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
           </nav>
 
           <div className="hidden rounded-2xl border border-[#e2e2ea] bg-white p-4 text-xs text-[#5e5e66] lg:block">
-            <p className="font-display font-bold text-[#0d0d12]">Baseline verificada (Fatia 22)</p>
+            <p className="font-display font-bold text-[#0d0d12]">Baseline verificada (Fatia 25)</p>
             <p className="mt-1 leading-relaxed tabular-nums">
-              11/11 requisitos · 293/293 testes (177 QA + 116 CloudOps, FAIL=0) · JWT Web Crypto +
-              Supabase REST/RLS · Assets em 3,1 MB.
+              11/11 requisitos · 308/308 testes (192 QA + 116 CloudOps, FAIL=0) · CareMatch, Radar
+              10 polos, Passaporte PNG, Acordo + Plano B · Assets em 3,1 MB.
             </p>
           </div>
         </aside>
@@ -577,7 +579,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
           <div className={sectionClass('overview')}>
             <section className="rounded-[28px] border border-[#e2e2ea] bg-white p-6 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-9 print:shadow-none print:break-inside-avoid">
               <p className="text-xs font-semibold text-[#820ad1]">
-                CareLink SP · Portal Executivo &amp; Técnico (Fatia 22)
+                CareLink SP · Portal Executivo &amp; Técnico (Fatia 25)
               </p>
               <h1 className="mt-2 font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#0d0d12] text-balance">
                 Enfermagem e cuidados em São Paulo com zero comissão por plantão.
@@ -585,7 +587,8 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
               <p className="mt-3 max-w-2xl text-sm sm:text-base leading-relaxed text-[#5e5e66]">
                 Dossiê executivo standalone para apresentação ao CEO e handoff no GitHub. Todo o
                 conteúdo reflete exatamente o que já está implementado e validado no código hoje —
-                com 293/293 testes determinísticos verdes e zero segredos no cliente.
+                com 308/308 testes determinísticos verdes, CareMatch, Radar 10 polos e zero segredos
+                no cliente.
               </p>
               <div className="mt-5 flex flex-wrap gap-2.5 print:hidden">
                 <a
@@ -597,19 +600,21 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                   Abrir App CareLink SP
                   <ExternalLink className="h-4 w-4" />
                 </a>
+                <a
+                  href={CEO_DECK_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#0d0d12] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#23232d] whitespace-nowrap"
+                >
+                  Apresentação CEO (Slides)
+                  <ExternalLink className="h-4 w-4" />
+                </a>
                 <button
                   type="button"
                   onClick={() => handleSelect('tech-sim')}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#0d0d12] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#23232d] cursor-pointer whitespace-nowrap"
-                >
-                  Abrir Simulador &amp; Gráficos
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelect('ceo')}
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#e2e2ea] bg-white px-5 text-sm font-semibold text-[#0d0d12] transition-colors hover:bg-[#f7f7f9] cursor-pointer whitespace-nowrap"
                 >
-                  Resumo do CEO
+                  Simulador &amp; Gráficos
                 </button>
                 <button
                   type="button"
@@ -626,7 +631,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                 { val: 'R$ 0', label: 'Comissão por plantão', accent: true },
                 { val: '60d', label: 'Grátis para Pro (1/CPF)', accent: false },
                 { val: 'R$ 25', label: 'Pro/mês · PJ R$ 100', accent: false },
-                { val: '177/177', label: 'Testes QA verdes', accent: false },
+                { val: '192/192', label: 'Testes QA verdes', accent: false },
                 { val: '116/116', label: 'CloudOps & BFF verdes', accent: false },
                 { val: '3,1 MB', label: 'Assets públicos ativos', accent: false },
               ].map((kpi) => (
@@ -843,7 +848,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                 <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-[#3a3a40]">
                   <li>Interface mobile-first (≥ 44px) em 3 camadas limpas para demo executiva.</li>
                   <li>Vídeo oficial 16:9 integrado na Vitrine e na landing Sou Enfermeiro.</li>
-                  <li>Motor de regras, blindagem LGPD (A8), 177/177 QA e 116/116 CloudOps.</li>
+                  <li>Motor de regras, CareMatch, Radar 10 polos, Passaporte PNG, Acordo + Plano B, 192/192 QA e 116/116 CloudOps.</li>
                   <li>Contratos BFF, migrations SQL, seed e testes pgTAP prontos em disco.</li>
                 </ul>
               </div>
@@ -901,7 +906,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
               </h2>
               <ul className="list-disc space-y-1.5 pl-5">
                 <li>
-                  9 opções regionais (incl. Grande ABC com normalização{' '}
+                  Radar SP &amp; ABC com 10 polos (5 Capital + 5 Grande ABC com normalização{' '}
                   <code>abc ↔ grande_abc</code>), turnos diurno/noturno/12x36/fim de semana,
                   disponibilidade 24h, favoritos e comparador blindado de até 3 perfis.
                 </li>
@@ -1097,7 +1102,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
             </div>
 
             <div className="rounded-2xl border border-[#bbf7d0] bg-[#ecfdf3] p-4 text-sm text-[#14532d] tabular-nums">
-              <strong>Baseline verde (293/293):</strong> QA <code>177/177</code> · CloudOps{' '}
+              <strong>Baseline verde (308/308):</strong> QA <code>192/192</code> · CloudOps{' '}
               <code>116/116</code> · <code>FAIL=0</code> · TypeScript <code>0 erros</code> · JWT
               Web Crypto + Supabase REST/RLS · Assets <code>3,1 MB</code>.
             </div>
@@ -1152,7 +1157,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
 
             <div className="space-y-3 pt-2">
               <h2 className="font-display text-base font-bold text-[#0d0d12]">
-                Distribuição real dos 293 testes (FAIL=0)
+                Distribuição real dos 308 testes (FAIL=0)
               </h2>
               {donutSegments.map((seg) => (
                 <div key={seg.label} className="space-y-1">
@@ -1273,7 +1278,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
               </div>
 
               <h2 className="mt-5 font-display text-lg font-bold text-[#0d0d12]">
-                1. Cobertura Real da Suíte QA Crítico &amp; CloudOps (293/293 · FAIL=0)
+                1. Cobertura Real da Suíte QA Crítico &amp; CloudOps (308/308 · FAIL=0)
               </h2>
               <div className="mt-4 grid grid-cols-1 items-center gap-6 md:grid-cols-[220px_minmax(0,1fr)]">
                 <div className="flex justify-center">
@@ -1281,7 +1286,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                     viewBox="0 0 220 220"
                     className="h-[205px] w-[205px]"
                     role="img"
-                    aria-label="Gráfico Donut de distribuição dos 293 testes aprovados: 116 CloudOps, 81 Segurança e LGPD, 44 QA Crítico, 44 Implementador e 8 Arquiteto"
+                    aria-label="Gráfico Donut de distribuição dos 308 testes aprovados: 116 CloudOps, 89 Segurança e LGPD, 50 QA Crítico, 45 Implementador e 8 Arquiteto"
                   >
                     <circle
                       cx="110"

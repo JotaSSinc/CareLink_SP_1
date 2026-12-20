@@ -22,7 +22,7 @@ A vitrine pública, o comparador, as respostas de `GET /api/vitrine` e o SSR de 
 - `apelacaoMotivo`
 - `bloqueadoPorModeracao`
 
-CPF e WhatsApp nunca compõem a vitrine pública nem payloads de ranking/match, links de indicação (`?ref=`) ou compartilhamento de vídeo (`?video=1&ref=`).
+CPF e WhatsApp nunca compõem a vitrine pública nem payloads de ranking/CareMatch, **Passaporte CareLink (PNG 1080×1350)** (`buildPassportPayload` descarta padrões de CPF, telefone, e-mail e Coren literal), links de indicação (`?ref=`) ou compartilhamento de vídeo (`?video=1&ref=`). No **Protocolo de Acordo de Plantão** (`src/lib/shiftProtocol.ts`), um aviso obrigatório de minimização LGPD e um detector determinístico bloqueiam CPF e telefone pessoal antes do envio no chat.
 
 ---
 
