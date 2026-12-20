@@ -31,7 +31,7 @@ Antes de propor planos ou modificar código, execute a leitura canônica em disc
 | :--- | :--- | :--- |
 | Tipos e projeções (`A8`) | `src/types/carelink.ts` | Proibido criar tipos paralelos em UI. |
 | Motor de domínio & LGPD | `src/lib/carelinkRules.ts` | UI nunca duplica CPF, Coren-SP, `A4`, Billing ou LGPD. |
-| Motores Radar Vivo & Protocolo | `src/lib/{careMatchEngine,shiftPassport,shiftProtocol}.ts` | CareMatch (`RN-09`/score 0–100), Radar 10 polos, Passaporte PNG (`A8`/`CL-17`), Acordo + Plano B (`5/24h`). |
+| Motores Radar Vivo, Protocolo & Ciclo | `src/lib/{careMatchEngine,shiftPassport,shiftProtocol,cycleAndOpsEngine}.ts` | CareMatch (`RN-09`/score 0–100), Radar 10 polos, Passaporte PNG (`A8`/`CL-17`), Acordo + Confirmação Mútua + Plano B (`5/24h`), Lote PJ, `/p/:slug` (`A8`), Banners humanos e Rascunhos sem PII. |
 | Entrypoint Cloudflare Worker & Deploy *(Trilha Crítica)* | `worker/index.ts` + `wrangler.toml` | Entrypoint oficial (`fetch` + cron `*/5 * * * *`), verificação JWT Web Crypto fail-closed e binding `ASSETS` SPA. |
 | Adapter Persistência Supabase | `src/server/supabaseStore.ts` | REST/RLS com JWT do usuário, `service_role` isolado em rotas server-side e URL assinada (`TTL <= 180s`). |
 | Roteador HTTP Edge (BFF) | `src/server/workerRouter.ts` | Ponto único de despacho Web `Request -> Response`. |
@@ -39,7 +39,7 @@ Antes de propor planos ou modificar código, execute a leitura canônica em disc
 | Webhooks, Outbox & Billing FSM | `src/server/webhooks.ts` | Idempotência, HMAC, DLQ e NFSe LC 116 `01.05`. |
 | Primitivas Edge & Segurança | `src/server/security.ts` | JWT Web Crypto, magic bytes, CSP nonce, rate limit, anti-poluição JSON, PII scrub. |
 | Requisitos (`11/11`) & Seeds | `src/data/seedData.ts` | Dados sintéticos somente; proibido PII real (`C12`). |
-| Suites de Verificação | `src/lib/qaSuite.ts` + `src/server/cloudOps.test.ts` | Toda regra alterada exige teste determinístico co-evoluído (`192/192` + `116/116` = `308/308`). |
+| Suites de Verificação | `src/lib/qaSuite.ts` + `src/server/cloudOps.test.ts` | Toda regra alterada exige teste determinístico co-evoluído (`200/200` + `116/116` = `316/316`). |
 
 ---
 

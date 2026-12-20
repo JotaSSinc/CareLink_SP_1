@@ -167,7 +167,14 @@ export interface Conversation {
   criadaNasUltimas24h: boolean;
   mensagens: ChatMessage[];
   avaliacaoFeita?: boolean;
+  plantaoConfirmadoContratante?: boolean;
+  plantaoConfirmadoProfissional?: boolean;
+  plantaoConcluidoEm?: string;
 }
+
+export type PjRosterListId = 'plantao_noturno' | 'urgencia_24h' | 'pos_operatorio';
+
+export type PjRosterAssignments = Record<PjRosterListId, string[]>;
 
 export interface OutboxNotification {
   id: string;
@@ -223,7 +230,9 @@ export interface ConsentLogEntry {
     | 'proposta_contraproposta'
     | 'disponibilidade_atualizada'
     | 'indicacao_profissional_gerada'
-    | 'indicacao_pj_validada';
+    | 'indicacao_pj_validada'
+    | 'plantao_confirmado_mutuo'
+    | 'convite_lote_pj';
   titular: string;
   versaoTermo: string;
   detalhe: string;

@@ -44,8 +44,14 @@
 | `src/lib/careMatchEngine.ts` | Motor determinístico do **CareMatch Engine** (cenários 1-toque, parser de texto curto → chips, exclusão matemática `RN-09`, score explicável `0..100`) e métricas do **Radar SP & ABC (10 polos)**. |
 | `src/lib/shiftPassport.ts` | Sanitizador `A8` + trava `CL-17` para o **Passaporte CareLink (Canvas 1080×1350 PNG)** e **Calculadora de Economia Anual ("Zero Comissão")**. |
 | `src/lib/shiftProtocol.ts` | Motor do **Protocolo de Acordo de Plantão** (`RN-09`, minimização LGPD, bloqueio pré-envio de CPF/telefone) e **Plano B de Contingência** (exclusão de já contatados, cota PF `5/24h` e favoritos PJ). |
+| `src/lib/cycleAndOpsEngine.ts` | Motor da Fatia 26: confirmação mútua de plantão (`REQ-06`) + reputação viva (`CL-17`), Listas & Disparo em Lote PJ (`RN-09`/`A4`/`A8`), parser/modelo `/p/:slug` (`A8`), banners humanos de assinatura (`5/24h`) e rascunhos resilientes LGPD-safe. |
 | `src/data/seedData.ts` | Catálogos (`MACRO_ZONES`, `AREAS_CATALOG`, `SPECIALTIES_CATALOG`), requisitos (`11/11`), controles de segurança e dados sintéticos de demonstração (`C12`). |
-| `src/components/DirectoryView.tsx` | Vitrine pública, seletor de jornada na primeira dobra, **CareMatchPanel**, **SpCoverageRadar (10 polos)**, score explicável nos cards, favoritos PJ 24h, comparador `A8` e player inline `16:9`. |
+| `src/components/BrandLogo.tsx` | Identidade visual oficial (`BrandLogoMark` / `BrandWordmark`) aplicada em cabeçalhos, modais, `/p/:slug`, Passaporte PNG e portais `/docs`. |
+| `src/components/DirectoryView.tsx` | Vitrine pública, seletor de jornada na primeira dobra, **CareMatchPanel**, **SpCoverageRadar (10 polos)**, **PjRosterBatchPanel**, score explicável nos cards, favoritos PJ 24h, comparador `A8`, skeletons sem salto e player `16:9`. |
+| `src/components/PjRosterBatchPanel.tsx` | Operação PJ: Listas de Escala Rápida (*Plantão Noturno*, *Urgência 24h*, *Pós-Operatório*), Disparo de Convite Estruturado em Lote (`RN-09`/`A4`/`A8`) e mini-painel de status das respostas ao vivo. |
+| `src/components/PublicSlugProfileView.tsx` | Página pública standalone `/p/:slug` (e `?p=slug`) otimizada para WhatsApp/Passaporte, com `BrandLogoMark`, selo `CL-17` condicional, avaliações reais e blindagem `A8`. |
+| `src/components/AccountStatusBanner.tsx` | Banners humanos sem jargão técnico para os 6 estados de assinatura (Trial 60d, Fim de trial, Carência 5d, Pausada, Cancelamento 1 clique e Cota PF `5/24h`). |
+| `src/components/NetworkResilienceBar.tsx` | Barra amigável de resiliência 3G/4G com detecção offline e botão **Tentar novamente** (`>= 44px`). |
 | `src/components/SpCoverageRadar.tsx` | Matriz zero-SVG dos **10 polos SP & Grande ABC** (5 Capital + 5 ABC) com contagem real da sessão e estado honesto `0 disponíveis` + sugestão de polos vizinhos. |
 | `src/components/CareMatchPanel.tsx` | Painel interativo de cenários em 1 toque, entrada de texto curto, chips editáveis e aviso clínico humano (`RN-09`). |
 | `src/components/ShiftPassportModal.tsx` | Modal de visualização e exportação PNG (`1080×1350` via HTML5 Canvas, zero SVG) e cópia WhatsApp do Passaporte CareLink. |
@@ -53,11 +59,11 @@
 | `src/components/ShiftProtocolSheet.tsx` | Sheet de duas abas no chat: **Acordo de Plantão** (checklist protegido LGPD/RN-09) e **Plano B** (reservas imediatas respeitando cota PF `5/24h` e favoritos PJ). |
 | `src/components/NurseLandingView.tsx` | Landing de conversão `/sou-enfermeiro` com prova de confiança acima da dobra, `EconomyCalculatorCard`, player `16:9`, compartilhamento WhatsApp e CTA fixo mobile. |
 | `src/components/ExplainerVideoModal.tsx` | Modal do vídeo oficial `16:9` (com fallback storyboard `9:16` caso não haja URL de vídeo) e compartilhamento `?video=1&ref=`. *(Sem aba/prompt interno.)* |
-| `src/components/ProfileDrawer.tsx` | Gaveta pública do profissional (`A8`) com reputação, tags de elogio, gatilho para **Passaporte CareLink (PNG)** e atribuição de compartilhamento (`onTrackShare`). |
-| `src/components/ProfileOnboardingView.tsx` | Cadastro progressivo (~30s) e edição segura de perfil/conta PJ, presets 1-toque, `EconomyCalculatorCard`, Passaporte PNG, preview ao vivo LGPD, turnos semanais e assinatura/cancelamento. |
-| `src/components/ChatView.tsx` | Chat blindado (`A4`), cota PF (`5/24h`), envio e resposta de propostas estruturadas (`aceita/recusada/contraproposta`), gatilhos **Acordo** e **Plano B**, avaliações (`REQ-06`) e denúncias. |
+| `src/components/ProfileDrawer.tsx` | Gaveta pública do profissional (`A8`) com reputação, tags de elogio, gatilho para `/p/:slug`, **Passaporte CareLink (PNG)** e atribuição de compartilhamento (`onTrackShare`). |
+| `src/components/ProfileOnboardingView.tsx` | Cadastro progressivo (~30s) com rascunho automático LGPD-safe, edição segura de perfil/conta PJ, presets 1-toque, `AccountStatusBanner`, `EconomyCalculatorCard`, Passaporte PNG e preview ao vivo LGPD. |
+| `src/components/ChatView.tsx` | Chat blindado (`A4`), cota PF (`5/24h`), rascunho automático por conversa, envio otimista, propostas estruturadas, **Acordo**, **Confirmar Plantão Realizado + Avaliação Rápida**, **Plano B** e denúncias. |
 | `src/components/CheckoutModal.tsx` | Checkout em bottom-sheet para assinatura fixa (`R$ 25` Pro / `R$ 100` PJ) e exibição/cópia do protocolo RPS/NFSe. |
-| `src/components/OperationsView.tsx` | Console interno: Kill Switches & QA (**`192/192`**), Fila Coren, Denúncias, LGPD, Outbox e matriz `REQ & A1–A18`. *(Chunk lazy)* |
+| `src/components/OperationsView.tsx` | Console interno: Kill Switches & QA (**`200/200`**), Fila Coren, Denúncias, LGPD, Outbox e matriz `REQ & A1–A18`. *(Chunk lazy)* |
 | `src/components/SimulatorView.tsx` | Simulador financeiro SaaS (receita PJ + Pro, break-even de infraestrutura). *(Chunk lazy)* |
 | `src/components/TechPersonasPanel.tsx` | Troca rápida de personas (`Empresa PJ`, `Família PF`, `Pro ativa`, `Pro expirada`), status de assinatura, sessão demo, inadimplência PJ e avanço de carência (`+6 dias`). *(Chunk lazy)* |
 | `src/components/ErrorBoundary.tsx` | Barreira de erro global para evitar tela branca em falhas inesperadas de renderização. |
@@ -105,7 +111,7 @@ Acessível **apenas** via link discreto **`Ambiente Técnico · QA & Simulação
 Composto por 3 áreas:
 1. **Operação & QA (`OperationsView.tsx`):**
    - **Kill Switches (`FeatureFlags`):** liga/desliga `Disparos WhatsApp`, `Envio no Chat` e `Checkout PIX/Cartão`.
-   - **Testes QA:** execução interativa e filtro (`Todos`, `Aprovados`, `Falhas`) das **192 asserções** em tempo real.
+   - **Testes QA:** execução interativa e filtro (`Todos`, `Aprovados`, `Falhas`) das **200 asserções** em tempo real.
    - **Fila Coren:** aprovação/rejeição de credenciais pendentes com motivo auditável.
    - **Denúncias:** triagem (`Todas`, `Abertas`, `Resolvidas`), retirada auditada de avaliação (`CL-17`) e decisão de recurso de suspensão.
    - **LGPD:** visualização de `consentLogs` e ações de auditoria/exportação/anonimização.

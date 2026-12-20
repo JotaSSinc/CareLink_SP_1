@@ -23,6 +23,26 @@ import {
   validateAndBuildShiftAgreement,
 } from './shiftProtocol';
 import {
+  applyMutualShiftConfirmation,
+  buildPjBatchInvitePlan,
+  buildPublicSlugPageModel,
+  clearChatMessageDraft,
+  clearSafeOnboardingDraft,
+  createDefaultPjRosters,
+  evaluateShiftCompletionEligibility,
+  loadChatMessageDraft,
+  loadSafeOnboardingDraft,
+  ONBOARDING_DRAFT_STORAGE_KEY,
+  parsePublicSlugFromLocation,
+  recomputeLiveReputationWithReview,
+  resolveHumanSubscriptionBanner,
+  saveChatMessageDraft,
+  saveSafeOnboardingDraft,
+  summarizePjBatchResponses,
+  toggleProfileInPjRoster,
+  type StorageLike,
+} from './cycleAndOpsEngine';
+import {
   advanceOutboxFailure,
   anonymizeProfileLGPD,
   aplicarEdicaoSeguraPerfil,
@@ -3501,6 +3521,481 @@ export function runQaSuite(): QaTestCase[] {
     'true',
     `${allPresetsValid}`,
     allPresetsValid
+  );
+
+  // ============================================================================
+  // FATIA 26: Fechamento de Ciclo, Poder PJ, Conversão /p/:slug & Resiliência Mobile
+  // ============================================================================
+
+  // QA-193: Mutual shift completion + REQ-06 prior dialogue requirement
+  const syntheticProForCycle = makeBasePro({
+    id: 'pro-f26-cycle',
+    statusVerificacao: 'verificado',
+    avaliacoes: [
+      {
+        id: 'rev-f26-1',
+        autorNome: 'Família Sintética A',
+        autorTipo: 'family_pf',
+        nota: 5,
+        elogio: 'Atendimento pontual e cuidadoso.',
+        dataIso: '2026-12-10',
+        tagsElogio: ['pontualidade'],
+      },
+      {
+        id: 'rev-f26-2',
+        autorNome: 'Família Sintética B',
+        autorTipo: 'family_pf',
+        nota: 5,
+        elogio: 'Excelente comunicação durante o plantão.',
+        dataIso: '2026-12-12',
+        tagsElogio: ['comunicacao_clara'],
+      },
+    ],
+  });
+  const pfActorCycle = {
+    id: 'pf-sintetico-1',
+    role: 'family_pf' as const,
+    nome: 'Família Sintética C',
+    sessaoAutenticada: true,
+    pfChatsUltimas24h: 1,
+    pjAssinaturaAtiva: false,
+  };
+  const proActorCycle = {
+    id: syntheticProForCycle.id,
+    role: 'professional' as const,
+    nome: syntheticProForCycle.nomePublico,
+    sessaoAutenticada: true,
+    profissionalId: syntheticProForCycle.id,
+    pfChatsUltimas24h: 0,
+    pjAssinaturaAtiva: false,
+  };
+  const oneWayConv: Conversation = {
+    id: 'conv-f26-oneway',
+    profissionalId: syntheticProForCycle.id,
+    contratanteId: 'pf-sintetico-1',
+    contratanteNome: 'Família Sintética C',
+    contratanteTipo: 'family_pf',
+    criadaEmIso: '2026-12-19T10:00:00.000Z',
+    criadaNasUltimas24h: true,
+    mensagens: [
+      {
+        id: 'm-f26-1',
+        remetente: 'contratante',
+        autorNome: 'Família Sintética C',
+        texto: 'Proposta de plantão noturno em Moema.',
+        criadoEm: '19/12 10:00',
+        propostaStatus: 'aceita',
+        propostaPlantao: validProposal.ok ? validProposal.proposta : undefined,
+      },
+    ],
+  };
+  const cycleBlockedDialogue = evaluateShiftCompletionEligibility({
+    actor: pfActorCycle,
+    conversation: oneWayConv,
+    targetPro: syntheticProForCycle,
+  });
+  const twoWayConv: Conversation = {
+    ...oneWayConv,
+    id: 'conv-f26-twoway',
+    mensagens: [
+      ...oneWayConv.mensagens,
+      {
+        id: 'm-f26-2',
+        remetente: 'profissional',
+        autorNome: syntheticProForCycle.nomePublico,
+        texto: 'Confirmado, chego às 19h para o plantão.',
+        criadoEm: '19/12 10:05',
+      },
+    ],
+  };
+  const step1Confirm = applyMutualShiftConfirmation({
+    conversation: twoWayConv,
+    actorRole: 'family_pf',
+    timestampLabel: '20/12 07:10',
+  });
+  const step2Confirm = applyMutualShiftConfirmation({
+    conversation: step1Confirm.updatedConversation,
+    actorRole: 'professional',
+    timestampLabel: '20/12 07:12',
+  });
+  const afterMutualElig = evaluateShiftCompletionEligibility({
+    actor: pfActorCycle,
+    conversation: step2Confirm.updatedConversation,
+    targetPro: syntheticProForCycle,
+  });
+  const proViewMutualElig = evaluateShiftCompletionEligibility({
+    actor: proActorCycle,
+    conversation: step2Confirm.updatedConversation,
+    targetPro: syntheticProForCycle,
+  });
+  push(
+    'QA-193',
+    'Validador Segurança & LGPD',
+    'Fatia 26 / REQ-06 + Fechamento Mútuo',
+    'Confirmação mútua de plantão exige diálogo prévio (REQ-06), registra aceite bilateral e libera avaliação rápida apenas ao contratante',
+    'DIALOGUE_REQUIRED/false/true/true/false',
+    `${cycleBlockedDialogue.reason}/${step1Confirm.bothConfirmed}/${step2Confirm.bothConfirmed}/${afterMutualElig.canOpenQuickReview}/${proViewMutualElig.canOpenQuickReview}`,
+    !cycleBlockedDialogue.eligible &&
+      cycleBlockedDialogue.reason === 'DIALOGUE_REQUIRED' &&
+      !step1Confirm.bothConfirmed &&
+      step2Confirm.bothConfirmed &&
+      Boolean(step2Confirm.updatedConversation.plantaoConcluidoEm) &&
+      afterMutualElig.canOpenQuickReview &&
+      !proViewMutualElig.canOpenQuickReview
+  );
+
+  // QA-194: CL-17 exact integer basis-point boundary (469 bps vs 470 bps + verified requirement)
+  const mkRev = (idx: number, nota: 1 | 2 | 3 | 4 | 5) => ({
+    id: `rev-bps-${idx}`,
+    autorNome: `Avaliador Sintético ${idx}`,
+    autorTipo: 'family_pf' as const,
+    nota,
+    elogio: 'Avaliação sintética de teste determinístico.',
+    dataIso: '2026-12-15',
+  });
+  // 12x5 + 1x1 = 61 / 13 = 4.6923 -> 469 bps (< 470 => false)
+  const profile469 = makeBasePro({
+    id: 'pro-f26-469',
+    statusVerificacao: 'verificado',
+    avaliacoes: [
+      ...Array.from({ length: 12 }, (_, i) => mkRev(i + 1, 5)),
+      mkRev(13, 1),
+    ],
+  });
+  // 7x5 + 3x4 = 47 / 10 = 4.70 -> 470 bps (>= 470 & >=3 & verificado => true)
+  const profile470 = makeBasePro({
+    id: 'pro-f26-470',
+    statusVerificacao: 'verificado',
+    avaliacoes: [
+      ...Array.from({ length: 7 }, (_, i) => mkRev(i + 20, 5)),
+      ...Array.from({ length: 3 }, (_, i) => mkRev(i + 30, 4)),
+    ],
+  });
+  const profile500Unverified = makeBasePro({
+    id: 'pro-f26-unver',
+    statusVerificacao: 'pendente',
+    avaliacoes: [mkRev(40, 5), mkRev(41, 5), mkRev(42, 5)],
+  });
+  const m469 = recomputeBadgeAndRankScore(profile469);
+  const m470 = recomputeBadgeAndRankScore(profile470);
+  const m500Unver = recomputeBadgeAndRankScore(profile500Unverified);
+  push(
+    'QA-194',
+    'QA Crítico',
+    'Fatia 26 / CL-17 Fronteira BPS',
+    'CL-17 exige exatamente >= 470 bps inteiros, >= 3 avaliações e credencial verificada (469 bps bloqueado, 470 bps liberado)',
+    '469:false/470:true/500:false',
+    `${m469.notaMediaBps}:${m469.seloRecomendacao}/${m470.notaMediaBps}:${m470.seloRecomendacao}/${m500Unver.notaMediaBps}:${m500Unver.seloRecomendacao}`,
+    m469.notaMediaBps === 469 &&
+      m469.seloRecomendacao === false &&
+      m470.notaMediaBps === 470 &&
+      m470.seloRecomendacao === true &&
+      m500Unver.notaMediaBps === 500 &&
+      m500Unver.seloRecomendacao === false
+  );
+
+  // QA-195: Live reputation recomputation activates and revokes CL-17 in real time
+  const liveActivated = recomputeLiveReputationWithReview(syntheticProForCycle, {
+    id: 'rev-live-3',
+    autorNome: 'Família Sintética C',
+    autorTipo: 'family_pf',
+    nota: 5,
+    elogio: 'Plantão excelente com postura técnica.',
+    dataIso: '2026-12-20',
+    tagsElogio: ['pontualidade', 'postura_etica'],
+  });
+  const liveRevoked = recomputeLiveReputationWithReview(liveActivated.updatedProfile, {
+    id: 'rev-live-4',
+    autorNome: 'Família Sintética D',
+    autorTipo: 'family_pf',
+    nota: 2,
+    elogio: 'Atraso na troca de turno.',
+    dataIso: '2026-12-21',
+    tagsElogio: [],
+  });
+  push(
+    'QA-195',
+    'Implementador',
+    'Fatia 26 / Reputação Viva CL-17',
+    'recomputeLiveReputationWithReview ativa selo CL-17 ao atingir 3ª avaliação (500 bps) e revoga em tempo real quando média cai abaixo de 470 bps (425 bps)',
+    '500:true/425:false',
+    `${liveActivated.notaMediaBps}:${liveActivated.seloRecomendacao}/${liveRevoked.notaMediaBps}:${liveRevoked.seloRecomendacao}`,
+    liveActivated.totalAvaliacoes === 3 &&
+      liveActivated.notaMediaBps === 500 &&
+      liveActivated.seloRecomendacao === true &&
+      liveRevoked.totalAvaliacoes === 4 &&
+      liveRevoked.notaMediaBps === 425 &&
+      liveRevoked.seloRecomendacao === false
+  );
+
+  // QA-196: PJ Batch Invite enforces Dia 1 paywall, RN-09 caregiver exclusion, A4 anti-bypass and A8 projection
+  const caregiverCard = publicSeedCards.find((p) => p.categoria === 'cuidador');
+  const nurseCard = publicSeedCards.find((p) => p.categoria === 'enfermeiro');
+  const techCard = publicSeedCards.find((p) => p.categoria === 'tecnico');
+  const mixedBatchIds = [caregiverCard?.id, nurseCard?.id, techCard?.id].filter(
+    (id): id is string => Boolean(id)
+  );
+  const batchPaywall = buildPjBatchInvitePlan({
+    listId: 'urgencia_24h',
+    memberIds: mixedBatchIds,
+    professionals: publicSeedCards,
+    actor: { role: 'company_pj', pjAssinaturaAtiva: false },
+    areaId: 'sp-zs-moema',
+    janela: 'plantao_24h',
+    dataIso: '2026-12-28',
+    valorReferenciaBrl: 520,
+    exigeCoren: true,
+  });
+  const batchBypass = buildPjBatchInvitePlan({
+    listId: 'urgencia_24h',
+    memberIds: mixedBatchIds,
+    professionals: publicSeedCards,
+    actor: { role: 'company_pj', pjAssinaturaAtiva: true },
+    areaId: 'sp-zs-moema',
+    janela: 'plantao_24h',
+    dataIso: '2026-12-28',
+    valorReferenciaBrl: 520,
+    exigeCoren: true,
+    observacoes: 'Chamar no whats 11 98888-7777 antes do plantão',
+  });
+  const batchOk = buildPjBatchInvitePlan({
+    listId: 'urgencia_24h',
+    memberIds: mixedBatchIds,
+    professionals: publicSeedCards,
+    actor: { role: 'company_pj', pjAssinaturaAtiva: true },
+    areaId: 'sp-zs-moema',
+    janela: 'plantao_24h',
+    dataIso: '2026-12-28',
+    valorReferenciaBrl: 520,
+    exigeCoren: true,
+    observacoes: 'Passagem de plantão na ala geriátrica às 07h.',
+  });
+  const batchTargetsA8Clean =
+    batchOk.ok &&
+    batchOk.eligibleTargets.every((t) => {
+      const rec = t as unknown as Record<string, unknown>;
+      return !('cpfHash' in rec) && !('whatsappHash' in rec) && !('corenNumero' in rec);
+    });
+  push(
+    'QA-196',
+    'Validador Segurança & LGPD',
+    'Fatia 26 / Disparo em Lote PJ (RN-09 + A4 + A8)',
+    'buildPjBatchInvitePlan bloqueia PJ inativo (Dia 1) e bypass A4, exclui cuidador em vaga Coren-SP (RN-09) e mantém projeção A8',
+    'PJ_INACTIVE_PAYWALL/BYPASS_BLOCKED/true/true',
+    `${!batchPaywall.ok ? batchPaywall.code : 'ok'}/${!batchBypass.ok ? batchBypass.code : 'ok'}/${batchOk.ok && batchOk.excludedCaregivers.length === 1 && batchOk.eligibleTargets.every((p) => p.categoria !== 'cuidador')}/${batchTargetsA8Clean}`,
+    !batchPaywall.ok &&
+      batchPaywall.code === 'PJ_INACTIVE_PAYWALL' &&
+      !batchBypass.ok &&
+      batchBypass.code === 'BYPASS_BLOCKED' &&
+      batchOk.ok &&
+      batchOk.excludedCaregivers.length === 1 &&
+      batchOk.eligibleTargets.length >= 2 &&
+      batchOk.eligibleTargets.every((p) => p.categoria !== 'cuidador') &&
+      Boolean(batchOk.clinicalWarning) &&
+      batchTargetsA8Clean
+  );
+
+  // QA-197: Public /p/:slug route parser & strict A8 shield
+  const slugFromPath = parsePublicSlugFromLocation('/p/camila-silva/', '');
+  const slugFromQuery = parsePublicSlugFromLocation('/', '?p=rafael-souza');
+  const slugInvalid = parsePublicSlugFromLocation('/p/../../etc', '');
+  const sensitiveProfile = makeBasePro({
+    id: 'pro-f26-slug',
+    slug: 'camila-silva-sp',
+    nomeCompleto: 'Camila Silva Segredo Privado',
+    nomePublico: 'Camila S.',
+    corenNumero: 'COREN-SP 554433-ENF',
+    cpfHash: 'cpf_hash_super_privado',
+    whatsappHash: 'wa_hash_super_privado',
+    evidenciaNomeArquivo: 'carteira-coren-privada.pdf',
+    bloqueadoPorModeracao: false,
+    statusVerificacao: 'verificado',
+    avaliacoes: [mkRev(50, 5), mkRev(51, 5), mkRev(52, 5)],
+  });
+  const slugModel = buildPublicSlugPageModel(sensitiveProfile);
+  const slugJson = JSON.stringify(slugModel);
+  const slugShielded =
+    !slugJson.includes('Segredo Privado') &&
+    !slugJson.includes('554433') &&
+    !slugJson.includes('cpf_hash_super_privado') &&
+    !slugJson.includes('wa_hash_super_privado') &&
+    !slugJson.includes('carteira-coren-privada') &&
+    !slugJson.includes('bloqueadoPorModeracao');
+  push(
+    'QA-197',
+    'Validador Segurança & LGPD',
+    'Fatia 26 / Página Pública /p/:slug (A8)',
+    'parsePublicSlugFromLocation e buildPublicSlugPageModel validam slug e blindam 100% dos campos sensíveis A8',
+    'camila-silva/rafael-souza/null/true/true',
+    `${slugFromPath}/${slugFromQuery}/${String(slugInvalid)}/${slugModel.seloDestaque}/${slugShielded}`,
+    slugFromPath === 'camila-silva' &&
+      slugFromQuery === 'rafael-souza' &&
+      slugInvalid === null &&
+      slugModel.canonicalPath === '/p/camila-silva-sp' &&
+      slugModel.seloDestaque === true &&
+      slugShielded
+  );
+
+  // QA-198: Human subscription banners (all states) + PF 5/24h exact boundary + zero technical jargon
+  const banners = [
+    resolveHumanSubscriptionBanner({ role: 'professional', status: 'trial', trialDiasRestantes: 42 }),
+    resolveHumanSubscriptionBanner({ role: 'professional', status: 'trial', trialDiasRestantes: 5 }),
+    resolveHumanSubscriptionBanner({ role: 'professional', status: 'past_due', carenciaDiasRestantes: 3 }),
+    resolveHumanSubscriptionBanner({ role: 'professional', status: 'expirado' }),
+    resolveHumanSubscriptionBanner({ role: 'professional', status: 'ativo' }),
+    resolveHumanSubscriptionBanner({ role: 'company_pj', status: 'ativo', pjAssinaturaAtiva: true }),
+    resolveHumanSubscriptionBanner({ role: 'company_pj', status: 'expirado', pjAssinaturaAtiva: false }),
+    resolveHumanSubscriptionBanner({ role: 'family_pf', pfChatsUsed24h: 4 }),
+    resolveHumanSubscriptionBanner({ role: 'family_pf', pfChatsUsed24h: 5 }),
+  ];
+  const jargonRegex = /\b(RN-09|CL-17|A4|A8|DTO|bps|REQ-0\d)\b|kill switch/i;
+  const zeroJargonBanners = banners.every(
+    (b) =>
+      !jargonRegex.test(b.badge) &&
+      !jargonRegex.test(b.titulo) &&
+      !jargonRegex.test(b.descricao) &&
+      !jargonRegex.test(b.ctaLabel ?? '') &&
+      !jargonRegex.test(b.secondaryCtaLabel ?? '')
+  );
+  const pf4Banner = banners[7];
+  const pf5Banner = banners[8];
+  const pfQuotaExact =
+    pf4Banner.id === 'pf_cota_ok' &&
+    pf4Banner.remainingCount === 1 &&
+    pf5Banner.id === 'pf_cota_atingida' &&
+    pf5Banner.remainingCount === 0;
+  const statesMatched =
+    banners[0].id === 'pro_trial_ativo' &&
+    banners[1].id === 'pro_trial_fim' &&
+    banners[2].id === 'pro_carencia' &&
+    banners[3].id === 'pro_expirado' &&
+    banners[4].id === 'pro_ativo' &&
+    Boolean(banners[4].secondaryCtaLabel);
+  push(
+    'QA-198',
+    'QA Crítico',
+    'Fatia 26 / Estados Humanos & Cota PF 5/24h',
+    'resolveHumanSubscriptionBanner cobre os 6 estados sem jargão técnico e aplica fronteira exata PF 5/24h (5º chat ok, 6º bloqueado)',
+    'true/true/true',
+    `${statesMatched}/${pfQuotaExact}/${zeroJargonBanners}`,
+    statesMatched && pfQuotaExact && zeroJargonBanners
+  );
+
+  // QA-199: Chat & Onboarding draft persistence strips sensitive PII (LGPD-safe)
+  const memStoreMap = new Map<string, string>();
+  const mockStorage: StorageLike = {
+    getItem: (k) => memStoreMap.get(k) ?? null,
+    setItem: (k, v) => {
+      memStoreMap.set(k, v);
+    },
+    removeItem: (k) => {
+      memStoreMap.delete(k);
+    },
+  };
+  saveChatMessageDraft('conv-draft-1', 'Olá, tenho disponibilidade para o plantão noturno.', mockStorage);
+  const loadedChatDraft = loadChatMessageDraft('conv-draft-1', mockStorage);
+  clearChatMessageDraft('conv-draft-1', mockStorage);
+  const clearedChatDraft = loadChatMessageDraft('conv-draft-1', mockStorage);
+
+  saveSafeOnboardingDraft(
+    {
+      accountKind: 'professional',
+      step: 1,
+      categoria: 'enfermeiro',
+      areaPrincipalId: 'sp-zs-moema',
+      areasSecundarias: ['sp-zs-vila-mariana'],
+      especialidadesIds: ['pos_operatorio'],
+      disponibilidadeTexto: 'Noturno 12x36',
+      bio: 'Enfermeira com experiência em pós-operatório.',
+      cpf: '52998224725',
+      corenNumero: 'COREN-SP 998877-ENF',
+      whatsapp: '+5511999990000',
+      cnpj: '11222333000181',
+    },
+    mockStorage
+  );
+  const rawOnboardingJson = memStoreMap.get(ONBOARDING_DRAFT_STORAGE_KEY) ?? '';
+  const loadedOnboarding = loadSafeOnboardingDraft(mockStorage);
+  clearSafeOnboardingDraft(mockStorage);
+  const draftPiiStripped =
+    !rawOnboardingJson.includes('52998224725') &&
+    !rawOnboardingJson.includes('998877') &&
+    !rawOnboardingJson.includes('999990000') &&
+    !rawOnboardingJson.includes('11222333000181');
+  push(
+    'QA-199',
+    'Validador Segurança & LGPD',
+    'Fatia 26 / Rascunho Resiliente LGPD',
+    'Persistência de rascunho de chat e onboarding restaura campos seguros e descarta CPF, Coren, WhatsApp e CNPJ do storage',
+    'true/true/true',
+    `${loadedChatDraft.includes('noturno') && clearedChatDraft === ''}/${loadedOnboarding?.categoria === 'enfermeiro' && loadedOnboarding.areaPrincipalId === 'sp-zs-moema'}/${draftPiiStripped}`,
+    loadedChatDraft.includes('noturno') &&
+      clearedChatDraft === '' &&
+      loadedOnboarding?.categoria === 'enfermeiro' &&
+      loadedOnboarding.areaPrincipalId === 'sp-zs-moema' &&
+      draftPiiStripped &&
+      loadSafeOnboardingDraft(mockStorage) === null
+  );
+
+  // QA-200: PJ Quick Rosters & Live Response Dashboard summary
+  const initialRosters = createDefaultPjRosters([nurseCard?.id ?? 'pro-1']);
+  const toggledRosters = toggleProfileInPjRoster(
+    initialRosters,
+    'pos_operatorio',
+    techCard?.id ?? 'pro-2'
+  );
+  const pjConvs: Conversation[] = [
+    {
+      ...twoWayConv,
+      id: 'conv-pj-1',
+      profissionalId: nurseCard?.id ?? 'pro-1',
+      contratanteTipo: 'company_pj',
+      mensagens: [
+        {
+          id: 'm-pj-1',
+          remetente: 'contratante',
+          autorNome: 'Clínica Sintética PJ',
+          texto: 'Convite de escala',
+          criadoEm: '19/12 12:00',
+          propostaStatus: 'aceita',
+          propostaPlantao: validProposal.ok ? validProposal.proposta : undefined,
+        },
+      ],
+    },
+    {
+      ...twoWayConv,
+      id: 'conv-pj-2',
+      profissionalId: techCard?.id ?? 'pro-2',
+      contratanteTipo: 'company_pj',
+      mensagens: [
+        {
+          id: 'm-pj-2',
+          remetente: 'contratante',
+          autorNome: 'Clínica Sintética PJ',
+          texto: 'Convite de escala',
+          criadoEm: '19/12 12:01',
+          propostaStatus: 'pendente',
+          propostaPlantao: validProposal.ok ? validProposal.proposta : undefined,
+        },
+      ],
+    },
+  ];
+  const pjSummary = summarizePjBatchResponses({
+    conversations: pjConvs,
+    professionals: publicSeedCards,
+  });
+  push(
+    'QA-200',
+    'Implementador',
+    'Fatia 26 / Listas PJ & Painel de Respostas',
+    'Listas rápidas PJ gerenciam membros por escala e summarizePjBatchResponses consolida status de convites em tempo real',
+    'true/2:1:1',
+    `${toggledRosters.pos_operatorio.includes(techCard?.id ?? 'pro-2')}/${pjSummary.totalDispatched}:${pjSummary.aceitos}:${pjSummary.pendentes}`,
+    toggledRosters.pos_operatorio.includes(techCard?.id ?? 'pro-2') &&
+      pjSummary.totalDispatched === 2 &&
+      pjSummary.aceitos === 1 &&
+      pjSummary.pendentes === 1 &&
+      pjSummary.recusados === 0
   );
 
   return results;

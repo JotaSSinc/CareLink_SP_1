@@ -24,12 +24,19 @@ import {
   evaluateAcceptedProposalReviewShortcut,
   getChatNextActionSuggestion,
   MAX_PRAISE_TAGS,
-  PRAISE_TAGS_CATALOG,
   REPORT_REASONS,
   sanitizarMensagemChat,
   SHIFT_CARE_PROFILES,
   SHIFT_PROPOSAL_WINDOWS,
 } from '../lib/carelinkRules';
+import {
+  clearChatMessageDraft,
+  evaluateShiftCompletionEligibility,
+  loadChatMessageDraft,
+  QUICK_REVIEW_TAGS,
+  resolveHumanSubscriptionBanner,
+  saveChatMessageDraft,
+} from '../lib/cycleAndOpsEngine';
 import type { ShiftAgreementStatus } from '../lib/shiftProtocol';
 import type {
   Conversation,
@@ -40,7 +47,9 @@ import type {
   ShiftProposalWindow,
   StructuredShiftProposal,
 } from '../types/carelink';
+import { AccountStatusBanner } from './AccountStatusBanner';
 import { Avatar } from './Avatar';
+import { BrandLogoMark } from './BrandLogo';
 import { ShiftProtocolSheet } from './ShiftProtocolSheet';
 
 interface ChatViewProps {
@@ -82,6 +91,7 @@ interface ChatViewProps {
   onRestoreSession: () => void;
   favoriteIds?: string[];
   onStartBackupChat?: (profile: PublicProfessionalCard) => void;
+  onConfirmShiftCompleted?: (conversaId: string) => void;
 }
 
 const SYNTHETIC_BLUR_PREVIEW = [
@@ -126,8 +136,11 @@ export function ChatView({
   onRestoreSession,
   favoriteIds = [],
   onStartBackupChat,
+  onConfirmShiftCompleted,
 }: ChatViewProps) {
   const [draft, setDraft] = useState('');
+  const [draftRestoredNotice, setDraftRestoredNotice] = useState(false);
+  const [optimisticSending, setOptimisticSending] = useState(false);
   const [convSearch, setConvSearch] = useState('');
   const [mobileShowThread, setMobileShowThread] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -237,6 +250,20 @@ export function ChatView({
     return check.ok ? null : check.motivo || 'Evite compartilhar telefone, link, Pix ou e-mail no chat.';
   }, [draft]);
 
+  // Restore persisted draft whenever active conversation switches (3G/4G resilience)
+  useEffect(() => {
+    if (!activeConv?.id) return;
+    const saved = loadChatMessageDraft(activeConv.id);
+    setDraft(saved);
+    setDraftRestoredNotice(Boolean(saved.trim()));
+  }, [activeConv?.id]);
+
+  // Persist chat draft automatically on change
+  useEffect(() => {
+    if (!activeConv?.id) return;
+    saveChatMessageDraft(activeConv.id, draft);
+  }, [activeConv?.id, draft]);
+
   const activeMessageCount = activeConv?.mensagens.length ?? 0;
   useEffect(() => {
     if (!activeConv || isPaywallBlocked) return;
@@ -264,8 +291,12 @@ export function ChatView({
     }
 
     setErrorMsg(null);
+    setOptimisticSending(true);
     onSendMessage(activeConv.id, draft.trim());
+    clearChatMessageDraft(activeConv.id);
     setDraft('');
+    setDraftRestoredNotice(false);
+    window.setTimeout(() => setOptimisticSending(false), 320);
   };
 
   const toggleReviewTag = (tagId: PraiseTagId) => {
@@ -371,6 +402,40 @@ export function ChatView({
     ? getChatNextActionSuggestion({ actor, conversation: activeConv })
     : null;
 
+  const shiftCompletion = activeConv
+    ? evaluateShiftCompletionEligibility({
+        actor,
+        conversation: activeConv,
+        targetPro: activePro,
+        agreementConfirmedLocally: agreementStatusByConv[activeConv.id] === 'confirmado',
+      })
+    : null;
+
+  const chatAccountBanner = useMemo(() => {
+    if (actor.role === 'family_pf') {
+      return resolveHumanSubscriptionBanner({
+        role: 'family_pf',
+        pfChatsUsed24h,
+      });
+    }
+    if (actor.role === 'company_pj' && (!actor.pjAssinaturaAtiva || actor.pjAssinaturaStatus === 'past_due')) {
+      return resolveHumanSubscriptionBanner({
+        role: 'company_pj',
+        status: actor.pjAssinaturaStatus,
+        pjAssinaturaAtiva: actor.pjAssinaturaAtiva,
+      });
+    }
+    if (actor.role === 'professional' && linkedPro && linkedPro.assinaturaStatus !== 'ativo') {
+      return resolveHumanSubscriptionBanner({
+        role: 'professional',
+        status: linkedPro.assinaturaStatus,
+        trialDiasRestantes: linkedPro.trialDiasRestantes,
+        carenciaDiasRestantes: linkedPro.carenciaDiasRestantes,
+      });
+    }
+    return null;
+  }, [actor, linkedPro, pfChatsUsed24h]);
+
   const pendingCount = activeConv ? Math.max(1, activeConv.mensagens.length) : 1;
 
   return (
@@ -411,12 +476,26 @@ export function ChatView({
           <button
             type="button"
             onClick={onOpenCheckoutPj}
-            className="self-start sm:self-auto px-4 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] cursor-pointer"
+            className="self-start sm:self-auto min-h-[44px] px-4 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] cursor-pointer"
           >
             Ativar plano PJ · R$ 100/mês
           </button>
         )}
       </div>
+
+      {chatAccountBanner && (
+        <AccountStatusBanner
+          banner={chatAccountBanner}
+          compact
+          onPrimaryAction={
+            actor.role === 'company_pj'
+              ? onOpenCheckoutPj
+              : actor.role === 'professional' && linkedPro
+              ? () => onOpenCheckoutPro(linkedPro)
+              : undefined
+          }
+        />
+      )}
 
       {!chatEnabled && (
         <div
@@ -635,86 +714,7 @@ export function ChatView({
                 </div>
               )}
 
-              {showReviewForm && (
-                <form
-                  onSubmit={handleReviewSubmit}
-                  className="bg-[#f6eefc] border-b border-[#d9b8f1] p-4 space-y-3"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#0d0d12]">
-                      Como foi o atendimento?
-                    </span>
-                    <div className="flex items-center gap-1">
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <button
-                          key={n}
-                          type="button"
-                          onClick={() => setReviewNota(n)}
-                          aria-label={`Nota ${n}`}
-                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-white/70 transition-colors cursor-pointer"
-                        >
-                          <Star
-                            className={`w-5 h-5 ${
-                              n <= reviewNota ? 'fill-amber-500 text-amber-500' : 'text-slate-300'
-                            }`}
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] font-medium text-[#5e5e66]">
-                      <span>Selecione até {MAX_PRAISE_TAGS} elogios rápidos (opcional)</span>
-                      <span className="font-mono tabular-nums">
-                        {reviewTags.length}/{MAX_PRAISE_TAGS}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {PRAISE_TAGS_CATALOG.map((tag) => {
-                        const selected = reviewTags.includes(tag.id);
-                        return (
-                          <button
-                            key={tag.id}
-                            type="button"
-                            aria-pressed={selected}
-                            onClick={() => toggleReviewTag(tag.id)}
-                            className={`min-h-[44px] px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
-                              selected
-                                ? 'bg-[#820ad1] border-[#820ad1] text-white'
-                                : 'bg-white border-[#d9b8f1] text-[#4e0580] hover:bg-[#ecdcf8]'
-                            }`}
-                          >
-                            {tag.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      value={reviewElogio}
-                      onChange={(e) => {
-                        setReviewElogio(e.target.value);
-                        if (reviewError) setReviewError(null);
-                      }}
-                      placeholder="Conte brevemente sua experiência..."
-                      className="flex-1 min-h-[44px] px-3.5 py-2 text-sm bg-white border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
-                    />
-                    <button
-                      type="submit"
-                      className="min-h-[44px] px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] whitespace-nowrap cursor-pointer"
-                    >
-                      Publicar avaliação
-                    </button>
-                  </div>
-                  {reviewError && (
-                    <p role="alert" className="text-xs font-medium text-red-700">
-                      {reviewError}
-                    </p>
-                  )}
-                </form>
-              )}
+              {/* Quick Review Modal is rendered at dialog level below */}
 
               {isPaywallBlocked ? (
                 <div className="relative flex-1 min-h-[380px] bg-[#f7f7f9] overflow-hidden flex items-center justify-center p-5 sm:p-8">
@@ -1071,6 +1071,54 @@ export function ChatView({
                       </div>
                     )}
 
+                    {/* Mutual Shift Completion Strip (1-tap "Confirmar Plantão Realizado") */}
+                    {shiftCompletion?.hasAcceptedAgreement && (
+                      <div className="rounded-2xl border border-emerald-200 bg-emerald-50/75 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <div className="flex items-start gap-2 text-xs text-emerald-950">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                          <div className="space-y-0.5">
+                            <p className="font-semibold leading-snug">
+                              {shiftCompletion.bothConfirmed
+                                ? 'Plantão realizado confirmado pelas duas partes'
+                                : 'Fechamento de plantão · R$ 0 de comissão'}
+                            </p>
+                            <p className="text-[11px] text-emerald-900 leading-snug">
+                              {shiftCompletion.statusMessage}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {shiftCompletion.eligible && !shiftCompletion.actorAlreadyConfirmed && onConfirmShiftCompleted && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onConfirmShiftCompleted(activeConv.id);
+                                if (actor.role !== 'professional' && !activeConv.avaliacaoFeita) {
+                                  setShowReviewForm(true);
+                                }
+                              }}
+                              className="min-h-[44px] px-4 py-1.5 rounded-full bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 active:scale-[0.98] carelink-spring whitespace-nowrap cursor-pointer"
+                            >
+                              Confirmar Plantão Realizado
+                            </button>
+                          )}
+                          {shiftCompletion.canOpenQuickReview && !activeConv.avaliacaoFeita && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowReportForm(false);
+                                setShowProposalForm(false);
+                                setShowReviewForm(true);
+                              }}
+                              className="min-h-[44px] px-4 py-1.5 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring whitespace-nowrap cursor-pointer"
+                            >
+                              Avaliar atendimento
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <button
@@ -1160,6 +1208,7 @@ export function ChatView({
                         )}
                       </div>
                       <span className="font-mono text-[#5e5e66] tabular-nums">
+                        {draftRestoredNotice && draft.trim() ? 'Rascunho salvo · ' : ''}
                         {draft.length}/1.000 · {rateStatus.remaining}/30 min
                       </span>
                     </div>
@@ -1188,7 +1237,9 @@ export function ChatView({
                         className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#820ad1] text-white text-sm font-semibold hover:bg-[#6807aa] disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <Send className="w-4 h-4" />
-                        <span className="hidden sm:inline">Enviar</span>
+                        <span className="hidden sm:inline">
+                          {optimisticSending ? 'Enviado ✓' : 'Enviar'}
+                        </span>
                       </button>
                     </form>
                   </div>
@@ -1359,6 +1410,136 @@ export function ChatView({
                 className="min-h-[44px] flex-1 rounded-full bg-[#820ad1] px-5 text-sm font-semibold text-white hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer"
               >
                 {counterTargetMessageId ? 'Enviar contraproposta' : 'Enviar proposta'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Clean Quick Review Modal (1-5 stars + 4 objective tags, recalculates live reputation) */}
+      {showReviewForm && activeConv && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Avaliação rápida do atendimento"
+          onClick={() => setShowReviewForm(false)}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0d0d12]/60 backdrop-blur-sm p-0 sm:p-4"
+        >
+          <form
+            onSubmit={handleReviewSubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="carelink-sheet-enter w-full sm:max-w-md rounded-t-[28px] sm:rounded-[28px] bg-white p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <BrandLogoMark size="sm" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
+                    Avaliação verificada · pós-plantão
+                  </p>
+                  <h3 className="font-display text-lg font-bold text-[#0d0d12] truncate">
+                    Como foi com {activePro?.nomePublico ?? 'o profissional'}?
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowReviewForm(false)}
+                aria-label="Fechar avaliação"
+                className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f7f7f9] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-[#f7f7f9] border border-black/[0.05] p-4 flex flex-col items-center gap-2">
+              <div className="flex items-center gap-1">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setReviewNota(n)}
+                    aria-label={`Nota ${n} de 5`}
+                    className="min-w-[48px] min-h-[48px] flex items-center justify-center rounded-full hover:bg-white transition-colors cursor-pointer"
+                  >
+                    <Star
+                      className={`w-7 h-7 transition-transform ${
+                        n <= reviewNota
+                          ? 'fill-amber-500 text-amber-500 scale-105'
+                          : 'text-slate-300'
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+              <span className="font-mono text-xs font-bold text-[#0d0d12] tabular-nums">
+                {reviewNota},0 de 5,0 estrelas
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-[#5e5e66]">
+                <span>Destaques objetivos (até {MAX_PRAISE_TAGS})</span>
+                <span className="font-mono tabular-nums">
+                  {reviewTags.length}/{MAX_PRAISE_TAGS}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {QUICK_REVIEW_TAGS.map((tag) => {
+                  const selected = reviewTags.includes(tag.id);
+                  return (
+                    <button
+                      key={tag.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => toggleReviewTag(tag.id)}
+                      className={`min-h-[44px] px-3 py-2 rounded-2xl text-xs font-semibold border transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-[#820ad1] border-[#820ad1] text-white'
+                          : 'bg-[#f7f7f9] border-black/[0.08] text-[#0d0d12] hover:border-[#820ad1]/40'
+                      }`}
+                    >
+                      {selected ? `✓ ${tag.label}` : tag.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <label className="block space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+              <span>Comentário curto sobre o atendimento</span>
+              <input
+                type="text"
+                value={reviewElogio}
+                maxLength={280}
+                onChange={(e) => {
+                  setReviewElogio(e.target.value);
+                  if (reviewError) setReviewError(null);
+                }}
+                placeholder="Ex.: Pontual, atenciosa e excelente cuidado técnico."
+                className="w-full min-h-[44px] px-3.5 py-2 text-sm text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white"
+              />
+            </label>
+
+            {reviewError && (
+              <p role="alert" className="text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                {reviewError}
+              </p>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowReviewForm(false)}
+                className="min-h-[44px] flex-1 rounded-full border border-black/[0.08] bg-white px-4 text-sm font-semibold text-[#0d0d12] hover:bg-[#f7f7f9] cursor-pointer"
+              >
+                Agora não
+              </button>
+              <button
+                type="submit"
+                className="min-h-[44px] flex-1 rounded-full bg-[#820ad1] px-5 text-sm font-semibold text-white hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer"
+              >
+                Publicar avaliação
               </button>
             </div>
           </form>

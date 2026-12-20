@@ -49,12 +49,17 @@ import {
 } from '../lib/carelinkRules';
 import type {
   AvailabilityAlert,
+  Conversation,
+  CurrentActor,
   DirectoryShiftFilter,
   DirectorySortMode,
   MacroZoneId,
+  PjRosterAssignments,
+  PjRosterListId,
   ProactiveEngagementAlert,
   ProfessionalCategory,
   PublicProfessionalCard,
+  StructuredShiftProposal,
 } from '../types/carelink';
 import {
   evaluateCareMatch,
@@ -66,6 +71,7 @@ import {
 } from '../lib/careMatchEngine';
 import { CareMatchPanel } from './CareMatchPanel';
 import { ExplainerVideoTrigger } from './ExplainerVideoModal';
+import { PjRosterBatchPanel } from './PjRosterBatchPanel';
 import { SpCoverageRadar } from './SpCoverageRadar';
 
 interface DirectoryViewProps {
@@ -99,6 +105,19 @@ interface DirectoryViewProps {
   isCompanyPj?: boolean;
   engagementAlerts?: ProactiveEngagementAlert[];
   onActivatePjReferralBonus?: () => void;
+  actor?: CurrentActor;
+  pjRosters?: PjRosterAssignments;
+  conversations?: Conversation[];
+  onToggleRosterMember?: (listId: PjRosterListId, profileId: string) => void;
+  onDispatchBatchInvite?: (params: {
+    listId: PjRosterListId;
+    targets: PublicProfessionalCard[];
+    proposal: StructuredShiftProposal;
+    messageText: string;
+    excludedCaregiversCount: number;
+  }) => void;
+  onOpenConversation?: (conversationId: string) => void;
+  onOpenCheckoutPj?: () => void;
 }
 
 type CareContext = 'familia' | 'instituicao';
@@ -321,6 +340,13 @@ export function DirectoryView({
   isCompanyPj = false,
   engagementAlerts = [],
   onActivatePjReferralBonus,
+  actor,
+  pjRosters,
+  conversations = [],
+  onToggleRosterMember,
+  onDispatchBatchInvite,
+  onOpenConversation,
+  onOpenCheckoutPj,
 }: DirectoryViewProps) {
   const safeExplainerVideoUrl = useMemo(
     () => validateExplainerVideoUrl(explainerVideoUrl),
@@ -1421,6 +1447,20 @@ export function DirectoryView({
           }}
           onOpenQuickShiftSheet={() => setShowQuickShiftSheet(true)}
         />
+
+        {isCompanyPj && actor && pjRosters && onToggleRosterMember && onDispatchBatchInvite && (
+          <PjRosterBatchPanel
+            actor={actor}
+            professionals={professionals}
+            favoriteIds={favoriteIds}
+            rosters={pjRosters}
+            conversations={conversations}
+            onToggleRosterMember={onToggleRosterMember}
+            onDispatchBatchInvite={onDispatchBatchInvite}
+            onOpenConversation={onOpenConversation}
+            onOpenCheckoutPj={onOpenCheckoutPj}
+          />
+        )}
 
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>

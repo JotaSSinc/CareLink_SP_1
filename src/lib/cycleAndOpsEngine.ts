@@ -1,0 +1,953 @@
+import { AREAS_CATALOG, SPECIALTIES_CATALOG } from '../data/seedData';
+import type {
+  AreaOption,
+  Conversation,
+  CurrentActor,
+  PjRosterAssignments,
+  PjRosterListId,
+  PraiseTagId,
+  ProfessionalCategory,
+  ProfessionalProfile,
+  PublicProfessionalCard,
+  ReviewItem,
+  ShiftProposalWindow,
+  SpecialtyOption,
+  StructuredShiftProposal,
+  SubscriptionStatus,
+  UserRole,
+} from '../types/carelink';
+import {
+  buildStructuredShiftProposal,
+  canSubmitReviewOnConversation,
+  CATEGORY_LABELS,
+  computeTopPraiseTags,
+  recomputeBadgeAndRankScore,
+  sanitizarMensagemChat,
+  toPublicDirectoryCard,
+  VERIFICATION_LABELS,
+} from './carelinkRules';
+import { PF_DAILY_CHAT_LIMIT } from './shiftProtocol';
+
+// ============================================================================
+// 1. FECHAMENTO DO CICLO DE PLANTÃO & REPUTAÇÃO VIVA (REQ-06 + CL-17)
+// ============================================================================
+
+export interface QuickReviewTagOption {
+  id: PraiseTagId;
+  label: string;
+}
+
+export const QUICK_REVIEW_TAGS: readonly QuickReviewTagOption[] = [
+  { id: 'pontualidade', label: 'Pontualidade' },
+  { id: 'postura_etica', label: 'Postura' },
+  { id: 'pos_operatorio', label: 'Cuidado Técnico' },
+  { id: 'comunicacao_clara', label: 'Comunicação' },
+] as const;
+
+export interface ShiftCompletionEligibility {
+  eligible: boolean;
+  hasAcceptedAgreement: boolean;
+  hasMutualDialogue: boolean;
+  actorAlreadyConfirmed: boolean;
+  bothConfirmed: boolean;
+  canOpenQuickReview: boolean;
+  statusMessage: string;
+  reason?: string;
+}
+
+export function evaluateShiftCompletionEligibility(params: {
+  actor: CurrentActor;
+  conversation: Conversation;
+  targetPro: ProfessionalProfile | null;
+  agreementConfirmedLocally?: boolean;
+}): ShiftCompletionEligibility {
+  const { actor, conversation, targetPro, agreementConfirmedLocally = false } = params;
+
+  const hasAcceptedProposal = conversation.mensagens.some(
+    (m) => Boolean(m.propostaPlantao) && m.propostaStatus === 'aceita'
+  );
+  const hasAcceptedAgreement = hasAcceptedProposal || agreementConfirmedLocally;
+
+  const hasHirerMsg = conversation.mensagens.some((m) => m.remetente === 'contratante');
+  const hasProMsg = conversation.mensagens.some((m) => m.remetente === 'profissional');
+  const hasMutualDialogue = hasHirerMsg && hasProMsg;
+
+  const contractorConfirmed = Boolean(conversation.plantaoConfirmadoContratante);
+  const proConfirmed = Boolean(conversation.plantaoConfirmadoProfissional);
+  const actorAlreadyConfirmed =
+    actor.role === 'professional' ? proConfirmed : contractorConfirmed;
+  const bothConfirmed = contractorConfirmed && proConfirmed;
+
+  if (!hasAcceptedAgreement) {
+    return {
+      eligible: false,
+      hasAcceptedAgreement: false,
+      hasMutualDialogue,
+      actorAlreadyConfirmed,
+      bothConfirmed,
+      canOpenQuickReview: false,
+      statusMessage: 'Aceite uma proposta ou confirme o acordo antes de encerrar o plantão.',
+      reason: 'AGREEMENT_REQUIRED',
+    };
+  }
+
+  if (!hasMutualDialogue) {
+    return {
+      eligible: false,
+      hasAcceptedAgreement: true,
+      hasMutualDialogue: false,
+      actorAlreadyConfirmed,
+      bothConfirmed,
+      canOpenQuickReview: false,
+      statusMessage:
+        'A confirmação do plantão e a avaliação exigem troca prévia de mensagens entre as duas partes.',
+      reason: 'DIALOGUE_REQUIRED',
+    };
+  }
+
+  const reviewCheck = canSubmitReviewOnConversation({
+    actor,
+    conversation,
+    targetPro,
+    nota: 5,
+    elogio: 'Plantão realizado com cuidado e pontualidade.',
+    tagsElogio: ['pontualidade'],
+  });
+
+  const canOpenQuickReview =
+    actor.role !== 'professional' &&
+    !conversation.avaliacaoFeita &&
+    reviewCheck.ok &&
+    (contractorConfirmed || bothConfirmed);
+
+  if (bothConfirmed) {
+    return {
+      eligible: true,
+      hasAcceptedAgreement: true,
+      hasMutualDialogue: true,
+      actorAlreadyConfirmed: true,
+      bothConfirmed: true,
+      canOpenQuickReview,
+      statusMessage:
+        'Plantão confirmado por ambas as partes (acerto direto, R$ 0 de comissão).',
+    };
+  }
+
+  if (actorAlreadyConfirmed) {
+    return {
+      eligible: true,
+      hasAcceptedAgreement: true,
+      hasMutualDialogue: true,
+      actorAlreadyConfirmed: true,
+      bothConfirmed: false,
+      canOpenQuickReview,
+      statusMessage:
+        actor.role === 'professional'
+          ? 'Sua confirmação foi registrada. Aguardando confirmação do contratante.'
+          : 'Sua confirmação foi registrada. Você já pode avaliar o atendimento.',
+    };
+  }
+
+  return {
+    eligible: true,
+    hasAcceptedAgreement: true,
+    hasMutualDialogue: true,
+    actorAlreadyConfirmed: false,
+    bothConfirmed: false,
+    canOpenQuickReview: false,
+    statusMessage:
+      'Plantão concluído? Confirme a realização para registrar o encerramento e liberar a avaliação rápida.',
+  };
+}
+
+export function applyMutualShiftConfirmation(params: {
+  conversation: Conversation;
+  actorRole: UserRole;
+  timestampLabel: string;
+}): {
+  updatedConversation: Conversation;
+  bothConfirmed: boolean;
+} {
+  const { conversation, actorRole, timestampLabel } = params;
+  const nextContratante =
+    actorRole === 'professional'
+      ? Boolean(conversation.plantaoConfirmadoContratante)
+      : true;
+  const nextProfissional =
+    actorRole === 'professional'
+      ? true
+      : Boolean(conversation.plantaoConfirmadoProfissional);
+  const bothConfirmed = nextContratante && nextProfissional;
+
+  return {
+    updatedConversation: {
+      ...conversation,
+      plantaoConfirmadoContratante: nextContratante,
+      plantaoConfirmadoProfissional: nextProfissional,
+      plantaoConcluidoEm: bothConfirmed
+        ? conversation.plantaoConcluidoEm ?? timestampLabel
+        : conversation.plantaoConcluidoEm,
+    },
+    bothConfirmed,
+  };
+}
+
+export interface LiveReputationSnapshot {
+  updatedProfile: ProfessionalProfile;
+  totalAvaliacoes: number;
+  notaMediaBps: number;
+  notaMedia: number;
+  seloRecomendacao: boolean;
+  rankScore: number;
+}
+
+export function recomputeLiveReputationWithReview(
+  profile: ProfessionalProfile,
+  newReview: ReviewItem
+): LiveReputationSnapshot {
+  const updatedProfile: ProfessionalProfile = {
+    ...profile,
+    avaliacoes: [newReview, ...profile.avaliacoes],
+  };
+  const metrics = recomputeBadgeAndRankScore(updatedProfile);
+  return {
+    updatedProfile,
+    totalAvaliacoes: metrics.totalAvaliacoes,
+    notaMediaBps: metrics.notaMediaBps,
+    notaMedia: metrics.notaMedia,
+    seloRecomendacao: metrics.seloRecomendacao,
+    rankScore: metrics.rankScore,
+  };
+}
+
+// ============================================================================
+// 2. OPERAÇÃO PJ — LISTAS DE ESCALA RÁPIDA & DISPARO EM LOTE (RN-09 + A4 + A8)
+// ============================================================================
+
+export interface PjRosterPresetMeta {
+  id: PjRosterListId;
+  label: string;
+  descricaoCurta: string;
+  defaultWindow: ShiftProposalWindow;
+  defaultExigeCoren: boolean;
+  defaultValorBrl: number;
+}
+
+export const PJ_ROSTER_PRESETS: readonly PjRosterPresetMeta[] = [
+  {
+    id: 'plantao_noturno',
+    label: 'Plantão Noturno',
+    descricaoCurta: 'Cobertura de ala e vigília 19h–07h',
+    defaultWindow: 'noturno_12h',
+    defaultExigeCoren: false,
+    defaultValorBrl: 340,
+  },
+  {
+    id: 'urgencia_24h',
+    label: 'Urgência 24h',
+    descricaoCurta: 'Substituição imediata em falta de escala',
+    defaultWindow: 'plantao_24h',
+    defaultExigeCoren: true,
+    defaultValorBrl: 520,
+  },
+  {
+    id: 'pos_operatorio',
+    label: 'Pós-Operatório',
+    descricaoCurta: 'Curativos, medicação e cuidados privativos Coren-SP',
+    defaultWindow: 'diurno_12h',
+    defaultExigeCoren: true,
+    defaultValorBrl: 380,
+  },
+] as const;
+
+export function createDefaultPjRosters(
+  seedFavoriteIds: string[] = []
+): PjRosterAssignments {
+  return {
+    plantao_noturno: seedFavoriteIds.slice(0, 3),
+    urgencia_24h: [],
+    pos_operatorio: [],
+  };
+}
+
+export function toggleProfileInPjRoster(
+  rosters: PjRosterAssignments,
+  listId: PjRosterListId,
+  profileId: string
+): PjRosterAssignments {
+  const current = rosters[listId] ?? [];
+  const exists = current.includes(profileId);
+  return {
+    ...rosters,
+    [listId]: exists
+      ? current.filter((id) => id !== profileId)
+      : [...current, profileId],
+  };
+}
+
+export type PjBatchInvitePlanResult =
+  | {
+      ok: true;
+      listId: PjRosterListId;
+      eligibleTargets: PublicProfessionalCard[];
+      excludedCaregivers: PublicProfessionalCard[];
+      excludedUnavailableCount: number;
+      proposal: StructuredShiftProposal;
+      messageText: string;
+      clinicalWarning: string | null;
+    }
+  | {
+      ok: false;
+      code:
+        | 'PJ_INACTIVE_PAYWALL'
+        | 'EMPTY_LIST'
+        | 'NO_ELIGIBLE_TARGETS'
+        | 'INVALID_PROPOSAL'
+        | 'BYPASS_BLOCKED';
+      reason: string;
+      excludedCaregivers: PublicProfessionalCard[];
+    };
+
+export function buildPjBatchInvitePlan(params: {
+  listId: PjRosterListId;
+  memberIds: string[];
+  professionals: PublicProfessionalCard[];
+  actor: Pick<CurrentActor, 'role' | 'pjAssinaturaAtiva'>;
+  areaId: string;
+  janela: ShiftProposalWindow;
+  dataIso: string;
+  valorReferenciaBrl: number;
+  exigeCoren: boolean;
+  observacoes?: string;
+  areasCatalog?: AreaOption[];
+}): PjBatchInvitePlanResult {
+  const {
+    listId,
+    memberIds,
+    professionals,
+    actor,
+    areaId,
+    janela,
+    dataIso,
+    valorReferenciaBrl,
+    exigeCoren,
+    observacoes = '',
+    areasCatalog = AREAS_CATALOG,
+  } = params;
+
+  if (actor.role !== 'company_pj' || !actor.pjAssinaturaAtiva) {
+    return {
+      ok: false,
+      code: 'PJ_INACTIVE_PAYWALL',
+      reason:
+        'Ative o plano institucional (R$ 100/mês) para disparar convites estruturados em lote.',
+      excludedCaregivers: [],
+    };
+  }
+
+  const uniqueIds = Array.from(new Set(memberIds.filter(Boolean)));
+  if (uniqueIds.length === 0) {
+    return {
+      ok: false,
+      code: 'EMPTY_LIST',
+      reason: 'Adicione ao menos 1 profissional à lista antes de disparar o convite.',
+      excludedCaregivers: [],
+    };
+  }
+
+  // Enforce A4 anti-bypass on optional notes before building proposals
+  if (observacoes.trim()) {
+    const cleanCheck = sanitizarMensagemChat(observacoes);
+    if (!cleanCheck.ok) {
+      return {
+        ok: false,
+        code: 'BYPASS_BLOCKED',
+        reason:
+          cleanCheck.motivo ??
+          'Remova telefone, e-mail, links ou dados pessoais das observações antes de enviar.',
+        excludedCaregivers: [],
+      };
+    }
+  }
+
+  const presetMeta =
+    PJ_ROSTER_PRESETS.find((p) => p.id === listId) ?? PJ_ROSTER_PRESETS[0];
+
+  const proposalBuild = buildStructuredShiftProposal({
+    areaId,
+    janela,
+    dataIso,
+    valorCombinadoBrl: valorReferenciaBrl,
+    perfilAla: presetMeta.label,
+    observacoes: observacoes.trim() || undefined,
+    areasCatalog,
+  });
+
+  if (!proposalBuild.ok) {
+    return {
+      ok: false,
+      code: 'INVALID_PROPOSAL',
+      reason: proposalBuild.reason,
+      excludedCaregivers: [],
+    };
+  }
+
+  // Strictly project all members through A8 public projection
+  const publicMap = new Map<string, PublicProfessionalCard>();
+  for (const rawPro of professionals) {
+    const safePro = toPublicDirectoryCard(
+      rawPro as unknown as Parameters<typeof toPublicDirectoryCard>[0]
+    );
+    publicMap.set(safePro.id, safePro);
+  }
+
+  const eligibleTargets: PublicProfessionalCard[] = [];
+  const excludedCaregivers: PublicProfessionalCard[] = [];
+  let excludedUnavailableCount = 0;
+
+  for (const id of uniqueIds) {
+    const pro = publicMap.get(id);
+    if (!pro || !pro.publicado || pro.anonimizadoLgpd || pro.suspensoPreventivo) {
+      excludedUnavailableCount += 1;
+      continue;
+    }
+    if (exigeCoren && pro.categoria === 'cuidador') {
+      excludedCaregivers.push(pro);
+      continue;
+    }
+    eligibleTargets.push(pro);
+  }
+
+  if (eligibleTargets.length === 0) {
+    return {
+      ok: false,
+      code: 'NO_ELIGIBLE_TARGETS',
+      reason:
+        excludedCaregivers.length > 0
+          ? 'Nenhum profissional da lista possui Coren-SP para esta vaga. Cuidadores foram protegidos e excluídos automaticamente.'
+          : 'Nenhum profissional disponível nesta lista no momento.',
+      excludedCaregivers,
+    };
+  }
+
+  const clinicalWarning =
+    excludedCaregivers.length > 0
+      ? `${excludedCaregivers.length} cuidador(es) removido(s) automaticamente porque esta vaga exige Coren-SP ativo.`
+      : null;
+
+  const formattedDate = dataIso.split('-').reverse().join('/');
+  const messageText = `Convite de escala (${presetMeta.label}): ${proposalBuild.proposta.janelaLabel} em ${proposalBuild.proposta.areaNome} (${formattedDate}) · Referência R$ ${proposalBuild.proposta.valorReferenciaBrl} (acerto direto, R$ 0 comissão).`;
+
+  return {
+    ok: true,
+    listId,
+    eligibleTargets,
+    excludedCaregivers,
+    excludedUnavailableCount,
+    proposal: proposalBuild.proposta,
+    messageText,
+    clinicalWarning,
+  };
+}
+
+export interface PjBatchResponseSummary {
+  totalDispatched: number;
+  pendentes: number;
+  aceitos: number;
+  contrapropostas: number;
+  recusados: number;
+  items: {
+    conversationId: string;
+    profissionalId: string;
+    profissionalNome: string;
+    status: 'pendente' | 'aceita' | 'contraproposta' | 'recusada';
+    valorBrl: number;
+    areaNome: string;
+    janelaLabel: string;
+  }[];
+}
+
+export function summarizePjBatchResponses(params: {
+  conversations: Conversation[];
+  professionals: PublicProfessionalCard[];
+}): PjBatchResponseSummary {
+  const proMap = new Map(params.professionals.map((p) => [p.id, p]));
+  const items: PjBatchResponseSummary['items'] = [];
+
+  for (const conv of params.conversations) {
+    if (conv.contratanteTipo !== 'company_pj') continue;
+    const latestProposalMsg = [...conv.mensagens]
+      .reverse()
+      .find((m) => Boolean(m.propostaPlantao));
+    if (!latestProposalMsg?.propostaPlantao) continue;
+    const pro = proMap.get(conv.profissionalId);
+    const status = latestProposalMsg.propostaStatus ?? 'pendente';
+    items.push({
+      conversationId: conv.id,
+      profissionalId: conv.profissionalId,
+      profissionalNome: pro?.nomePublico ?? 'Profissional',
+      status,
+      valorBrl: latestProposalMsg.propostaPlantao.valorReferenciaBrl,
+      areaNome: latestProposalMsg.propostaPlantao.areaNome,
+      janelaLabel: latestProposalMsg.propostaPlantao.janelaLabel,
+    });
+  }
+
+  return {
+    totalDispatched: items.length,
+    pendentes: items.filter((i) => i.status === 'pendente').length,
+    aceitos: items.filter((i) => i.status === 'aceita').length,
+    contrapropostas: items.filter((i) => i.status === 'contraproposta').length,
+    recusados: items.filter((i) => i.status === 'recusada').length,
+    items,
+  };
+}
+
+// ============================================================================
+// 3. PERFIL PÚBLICO /p/:slug (BLINDAGEM A8 + CONVERSÃO WHATSAPP)
+// ============================================================================
+
+export function parsePublicSlugFromLocation(
+  pathname: string,
+  search: string
+): string | null {
+  const cleanPath = pathname.trim().replace(/\/+$/, '');
+  const match = cleanPath.match(/^\/p\/([a-z0-9-]+)$/i);
+  if (match?.[1]) {
+    return match[1].toLowerCase();
+  }
+  const param = new URLSearchParams(search).get('p')?.trim().toLowerCase();
+  if (param && /^[a-z0-9-]+$/i.test(param)) {
+    return param;
+  }
+  return null;
+}
+
+export interface PublicSlugPageModel {
+  publicCard: PublicProfessionalCard;
+  categoriaLabel: string;
+  verificacaoLabel: string;
+  verificadoCoren: boolean;
+  areaPrincipalNome: string;
+  zonaPrincipalLabel: string;
+  areasSecundariasNomes: string[];
+  especialidadesNomes: string[];
+  turnosLabels: string[];
+  notaMedia: number;
+  notaMediaBps: number;
+  totalAvaliacoes: number;
+  seloDestaque: boolean;
+  topPraiseTags: { id: PraiseTagId; label: string; count: number }[];
+  avaliacoesPublicas: {
+    id: string;
+    autorNome: string;
+    autorTipoLabel: string;
+    nota: number;
+    elogio: string;
+    dataLabel: string;
+    replicaProfissional?: string;
+  }[];
+  canonicalPath: string;
+}
+
+const SHIFT_LABEL_MAP: Record<string, string> = {
+  diurno: 'Diurno',
+  noturno: 'Noturno',
+  fim_de_semana: 'Fins de semana',
+};
+
+export function buildPublicSlugPageModel(
+  rawProfile: ProfessionalProfile | PublicProfessionalCard,
+  areasCatalog: AreaOption[] = AREAS_CATALOG,
+  specialtiesCatalog: SpecialtyOption[] = SPECIALTIES_CATALOG
+): PublicSlugPageModel {
+  // Always pass through A8 public projection first — strips PII, hashes, Coren literal, moderation internals
+  const publicCard = toPublicDirectoryCard(rawProfile as ProfessionalProfile);
+  const metrics = recomputeBadgeAndRankScore(publicCard);
+
+  const areaPrincipal = areasCatalog.find((a) => a.id === publicCard.areaPrincipalId);
+  const areasSecundariasNomes = publicCard.areasSecundariasIds
+    .map((id) => areasCatalog.find((a) => a.id === id)?.nome)
+    .filter((v): v is string => Boolean(v));
+
+  const especialidadesNomes = publicCard.especialidadesIds
+    .map((id) => specialtiesCatalog.find((s) => s.id === id)?.label)
+    .filter((v): v is string => Boolean(v));
+
+  const turnosLabels =
+    publicCard.turnosAtivos && publicCard.turnosAtivos.length > 0
+      ? publicCard.turnosAtivos.map((k) => SHIFT_LABEL_MAP[k] ?? k)
+      : [publicCard.disponibilidadeTexto || 'Horário a combinar'];
+
+  const activeReviews = publicCard.avaliacoes.filter((rev) => !rev.retirada);
+  const topPraiseTags = computeTopPraiseTags(activeReviews, 3);
+
+  const avaliacoesPublicas = activeReviews.map((rev) => ({
+    id: rev.id,
+    autorNome: rev.autorNome,
+    autorTipoLabel: rev.autorTipo === 'company_pj' ? 'Clínica / ILPI' : 'Família verificada',
+    nota: rev.nota,
+    elogio: rev.elogio,
+    dataLabel: rev.dataIso.split('-').reverse().join('/'),
+    replicaProfissional: rev.replicaProfissional,
+  }));
+
+  const isCaregiver = publicCard.categoria === 'cuidador';
+  const verificadoCoren = publicCard.statusVerificacao === 'verificado' && !isCaregiver;
+  const verificacaoLabel =
+    publicCard.statusVerificacao === 'verificado'
+      ? isCaregiver
+        ? 'Documentação conferida'
+        : 'Coren-SP verificado'
+      : VERIFICATION_LABELS[publicCard.statusVerificacao];
+
+  return {
+    publicCard,
+    categoriaLabel: CATEGORY_LABELS[publicCard.categoria],
+    verificacaoLabel,
+    verificadoCoren,
+    areaPrincipalNome: areaPrincipal?.nome ?? 'São Paulo',
+    zonaPrincipalLabel: areaPrincipal?.zonaLabel ?? 'São Paulo e ABC',
+    areasSecundariasNomes,
+    especialidadesNomes,
+    turnosLabels,
+    notaMedia: metrics.notaMedia,
+    notaMediaBps: metrics.notaMediaBps,
+    totalAvaliacoes: metrics.totalAvaliacoes,
+    seloDestaque: metrics.seloRecomendacao,
+    topPraiseTags,
+    avaliacoesPublicas,
+    canonicalPath: `/p/${publicCard.slug}`,
+  };
+}
+
+// ============================================================================
+// 4. ESTADOS DE ASSINATURA HUMANOS & RESILIÊNCIA MOBILE (RASCUNHOS SEM PII)
+// ============================================================================
+
+export type AccountBannerTone = 'purple' | 'emerald' | 'amber' | 'rose';
+
+export interface HumanAccountBanner {
+  id:
+    | 'pro_trial_ativo'
+    | 'pro_trial_fim'
+    | 'pro_carencia'
+    | 'pro_expirado'
+    | 'pro_ativo'
+    | 'pj_ativo'
+    | 'pj_carencia'
+    | 'pj_inativo'
+    | 'pf_cota_ok'
+    | 'pf_cota_atingida';
+  tone: AccountBannerTone;
+  badge: string;
+  titulo: string;
+  descricao: string;
+  ctaLabel?: string;
+  secondaryCtaLabel?: string;
+  remainingCount?: number;
+  limitCount?: number;
+}
+
+export function resolveHumanSubscriptionBanner(params: {
+  role: UserRole;
+  status?: SubscriptionStatus;
+  trialDiasRestantes?: number;
+  carenciaDiasRestantes?: number;
+  pjAssinaturaAtiva?: boolean;
+  pfChatsUsed24h?: number;
+}): HumanAccountBanner {
+  const {
+    role,
+    status = 'ativo',
+    trialDiasRestantes = 0,
+    carenciaDiasRestantes = 5,
+    pjAssinaturaAtiva = true,
+    pfChatsUsed24h = 0,
+  } = params;
+
+  if (role === 'family_pf') {
+    const used = Math.max(0, Math.floor(pfChatsUsed24h));
+    const remaining = Math.max(0, PF_DAILY_CHAT_LIMIT - used);
+    if (remaining <= 0) {
+      return {
+        id: 'pf_cota_atingida',
+        tone: 'amber',
+        badge: `${PF_DAILY_CHAT_LIMIT}/${PF_DAILY_CHAT_LIMIT} usadas hoje`,
+        titulo: 'Você atingiu o limite gratuito de 5 novas conversas em 24h',
+        descricao:
+          'Suas conversas já abertas continuam livres para responder e combinar plantões. Novas aberturas voltam automaticamente assim que completar 24 horas.',
+        remainingCount: 0,
+        limitCount: PF_DAILY_CHAT_LIMIT,
+      };
+    }
+    return {
+      id: 'pf_cota_ok',
+      tone: 'purple',
+      badge: `${remaining} de ${PF_DAILY_CHAT_LIMIT} disponíveis hoje`,
+      titulo: 'Acesso gratuito para famílias ativo',
+      descricao: `Você ainda pode iniciar ${remaining} nova(s) conversa(s) nas próximas 24 horas — sempre sem taxa nem comissão.`,
+      remainingCount: remaining,
+      limitCount: PF_DAILY_CHAT_LIMIT,
+    };
+  }
+
+  if (role === 'company_pj') {
+    if (status === 'past_due') {
+      return {
+        id: 'pj_carencia',
+        tone: 'amber',
+        badge: `Carência · ${Math.max(1, carenciaDiasRestantes)}d restantes`,
+        titulo: 'Seu plano institucional está em período de carência',
+        descricao:
+          'Sua clínica mantém acesso às escalas e mensagens por até 5 dias. Regularize a mensalidade de R$ 100/mês para evitar interrupção.',
+        ctaLabel: 'Regularizar agora · R$ 100/mês',
+      };
+    }
+    if (!pjAssinaturaAtiva || status === 'expirado') {
+      return {
+        id: 'pj_inativo',
+        tone: 'rose',
+        badge: 'Assinatura pausada',
+        titulo: 'Ative o plano da clínica para liberar contatos e escalas em lote',
+        descricao:
+          'Com R$ 100/mês fixos (sem comissão por plantão), sua equipe dispara convites em lote e conversa de forma ilimitada desde o Dia 1.',
+        ctaLabel: 'Ativar plano institucional · R$ 100/mês',
+      };
+    }
+    return {
+      id: 'pj_ativo',
+      tone: 'emerald',
+      badge: 'Plano Institucional Ativo',
+      titulo: 'Clínica com acesso ilimitado desde o Dia 1',
+      descricao:
+        'Disparo de escalas em lote, listas rápidas e conversas ilimitadas por R$ 100/mês fixos, com R$ 0 de comissão e cancelamento em 1 clique.',
+      secondaryCtaLabel: 'Cancelar recorrência em 1 clique',
+    };
+  }
+
+  // Professional role
+  if (status === 'trial') {
+    const days = Math.max(0, Math.round(trialDiasRestantes));
+    if (days <= 10) {
+      return {
+        id: 'pro_trial_fim',
+        tone: 'amber',
+        badge: `Últimos ${days} dia(s) grátis`,
+        titulo: 'Seu período gratuito de 60 dias está chegando ao fim',
+        descricao:
+          'Ative o plano fixo de R$ 25/mês (R$ 0 de comissão por plantão) para continuar recebendo e respondendo propostas sem interrupção.',
+        ctaLabel: 'Garantir plano · R$ 25/mês',
+      };
+    }
+    return {
+      id: 'pro_trial_ativo',
+      tone: 'purple',
+      badge: `60 dias grátis · ${days}d restantes`,
+      titulo: 'Seu período gratuito está ativo',
+      descricao:
+        'Aproveite a vitrine completa, Passaporte digital e conversas diretas com R$ 0 de comissão. Depois do período grátis, apenas R$ 25/mês fixos.',
+      ctaLabel: 'Ativar antecipado · R$ 25/mês',
+    };
+  }
+
+  if (status === 'past_due') {
+    const grace = Math.max(1, Math.min(5, Math.round(carenciaDiasRestantes)));
+    return {
+      id: 'pro_carencia',
+      tone: 'amber',
+      badge: `Carência de 5 dias · ${grace}d restantes`,
+      titulo: 'Pagamento pendente — seu perfil segue visível na carência',
+      descricao:
+        'Regularize a mensalidade de R$ 25/mês antes do fim dos 5 dias de carência para manter suas respostas abertas no chat.',
+      ctaLabel: 'Regularizar assinatura · R$ 25/mês',
+    };
+  }
+
+  if (status === 'expirado') {
+    return {
+      id: 'pro_expirado',
+      tone: 'rose',
+      badge: 'Assinatura pausada',
+      titulo: 'Suas respostas no chat estão temporariamente bloqueadas',
+      descricao:
+        'Reative por R$ 25/mês fixos para ler novas oportunidades de plantão no seu bairro e responder diretamente, com zero comissão.',
+      ctaLabel: 'Reativar agora · R$ 25/mês',
+    };
+  }
+
+  return {
+    id: 'pro_ativo',
+    tone: 'emerald',
+    badge: 'Plano Profissional Ativo',
+    titulo: 'Perfil ativo na vitrine com R$ 0 de comissão',
+    descricao:
+      'Mensalidade fixa de R$ 25/mês, renovação transparente e cancelamento em 1 clique sem fidelidade.',
+    secondaryCtaLabel: 'Cancelar recorrência em 1 clique',
+  };
+}
+
+// Safe Draft Persistence (never persists sensitive CPF, Coren literal, or WhatsApp)
+export const CHAT_DRAFT_STORAGE_PREFIX = 'carelink_chat_draft_v1:';
+export const ONBOARDING_DRAFT_STORAGE_KEY = 'carelink_onboarding_draft_v1';
+
+export interface SafeOnboardingDraft {
+  accountKind: 'professional' | 'company_pj';
+  step: 1 | 2;
+  categoria: ProfessionalCategory;
+  areaPrincipalId: string;
+  areasSecundarias: string[];
+  especialidadesIds: string[];
+  disponibilidadeTexto: string;
+  bio: string;
+  savedAtIso: string;
+}
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+function getSafeBrowserStorage(custom?: StorageLike | null): StorageLike | null {
+  if (custom !== undefined) return custom;
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function saveChatMessageDraft(
+  conversationId: string,
+  text: string,
+  storage?: StorageLike | null
+): boolean {
+  const store = getSafeBrowserStorage(storage);
+  if (!store || !conversationId) return false;
+  const key = `${CHAT_DRAFT_STORAGE_PREFIX}${conversationId}`;
+  try {
+    const trimmed = text.slice(0, 1000);
+    if (!trimmed.trim()) {
+      store.removeItem(key);
+    } else {
+      store.setItem(key, trimmed);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadChatMessageDraft(
+  conversationId: string,
+  storage?: StorageLike | null
+): string {
+  const store = getSafeBrowserStorage(storage);
+  if (!store || !conversationId) return '';
+  try {
+    return store.getItem(`${CHAT_DRAFT_STORAGE_PREFIX}${conversationId}`) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function clearChatMessageDraft(
+  conversationId: string,
+  storage?: StorageLike | null
+): void {
+  const store = getSafeBrowserStorage(storage);
+  if (!store || !conversationId) return;
+  try {
+    store.removeItem(`${CHAT_DRAFT_STORAGE_PREFIX}${conversationId}`);
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+/**
+ * Persists only non-sensitive onboarding fields (explicitly strips CPF, Coren, WhatsApp, CNPJ).
+ */
+export function saveSafeOnboardingDraft(
+  draft: Omit<SafeOnboardingDraft, 'savedAtIso'> & Record<string, unknown>,
+  storage?: StorageLike | null
+): SafeOnboardingDraft | null {
+  const store = getSafeBrowserStorage(storage);
+  if (!store) return null;
+
+  const cleanDraft: SafeOnboardingDraft = {
+    accountKind: draft.accountKind === 'company_pj' ? 'company_pj' : 'professional',
+    step: draft.step === 2 ? 2 : 1,
+    categoria: draft.categoria,
+    areaPrincipalId: String(draft.areaPrincipalId || 'sp-zs-moema'),
+    areasSecundarias: Array.isArray(draft.areasSecundarias)
+      ? draft.areasSecundarias.slice(0, 4).map(String)
+      : [],
+    especialidadesIds: Array.isArray(draft.especialidadesIds)
+      ? draft.especialidadesIds.slice(0, 8).map(String)
+      : [],
+    disponibilidadeTexto: String(draft.disponibilidadeTexto || '').slice(0, 160),
+    bio: String(draft.bio || '').slice(0, 500),
+    savedAtIso: new Date().toISOString(),
+  };
+
+  try {
+    store.setItem(ONBOARDING_DRAFT_STORAGE_KEY, JSON.stringify(cleanDraft));
+    return cleanDraft;
+  } catch {
+    return null;
+  }
+}
+
+export function loadSafeOnboardingDraft(
+  storage?: StorageLike | null
+): SafeOnboardingDraft | null {
+  const store = getSafeBrowserStorage(storage);
+  if (!store) return null;
+  try {
+    const raw = store.getItem(ONBOARDING_DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SafeOnboardingDraft>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const validCategories: ProfessionalCategory[] = [
+      'enfermeiro',
+      'tecnico',
+      'auxiliar',
+      'cuidador',
+    ];
+    if (!parsed.categoria || !validCategories.includes(parsed.categoria)) {
+      return null;
+    }
+    return {
+      accountKind: parsed.accountKind === 'company_pj' ? 'company_pj' : 'professional',
+      step: parsed.step === 2 ? 2 : 1,
+      categoria: parsed.categoria,
+      areaPrincipalId: typeof parsed.areaPrincipalId === 'string' ? parsed.areaPrincipalId : 'sp-zs-moema',
+      areasSecundarias: Array.isArray(parsed.areasSecundarias)
+        ? parsed.areasSecundarias.slice(0, 4).map(String)
+        : [],
+      especialidadesIds: Array.isArray(parsed.especialidadesIds)
+        ? parsed.especialidadesIds.slice(0, 8).map(String)
+        : [],
+      disponibilidadeTexto:
+        typeof parsed.disponibilidadeTexto === 'string'
+          ? parsed.disponibilidadeTexto.slice(0, 160)
+          : '',
+      bio: typeof parsed.bio === 'string' ? parsed.bio.slice(0, 500) : '',
+      savedAtIso: typeof parsed.savedAtIso === 'string' ? parsed.savedAtIso : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function clearSafeOnboardingDraft(storage?: StorageLike | null): void {
+  const store = getSafeBrowserStorage(storage);
+  if (!store) return;
+  try {
+    store.removeItem(ONBOARDING_DRAFT_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}

@@ -14,7 +14,9 @@ import {
 } from './components/CheckoutModal';
 import { DirectoryView } from './components/DirectoryView';
 import { ExplainerVideoModal } from './components/ExplainerVideoModal';
+import { NetworkResilienceBar } from './components/NetworkResilienceBar';
 import { ProfileDrawer } from './components/ProfileDrawer';
+import { PublicSlugProfileView } from './components/PublicSlugProfileView';
 
 const ChatView = lazy(() =>
   import('./components/ChatView').then((m) => ({ default: m.ChatView }))
@@ -68,6 +70,13 @@ import {
   validateExplainerVideoUrl,
   verificarIntegridadeEstadoLocal,
 } from './lib/carelinkRules';
+import {
+  applyMutualShiftConfirmation,
+  createDefaultPjRosters,
+  parsePublicSlugFromLocation,
+  recomputeLiveReputationWithReview,
+  toggleProfileInPjRoster,
+} from './lib/cycleAndOpsEngine';
 import type {
   AppTab,
   AvailabilityAlert,
@@ -80,6 +89,8 @@ import type {
   ModerationReport,
   OutboxNotification,
   PaymentTransaction,
+  PjRosterAssignments,
+  PjRosterListId,
   PraiseTagId,
   ProfessionalProfile,
   PublicProfessionalCard,
@@ -109,6 +120,7 @@ interface PersistedState {
   favoriteProfileIds: string[];
   availabilityAlerts: AvailabilityAlert[];
   referralState: ReferralState;
+  pjRosters?: PjRosterAssignments;
   whatsappEnabled?: boolean;
 }
 
@@ -152,6 +164,7 @@ function loadInitialState(): PersistedState {
           favoriteProfileIds: checked.safeFavoriteIds,
           availabilityAlerts: checked.safeAvailabilityAlerts,
           referralState: mergedRef,
+          pjRosters: parsed.pjRosters ?? createDefaultPjRosters(checked.safeFavoriteIds),
         };
       }
     }
@@ -172,6 +185,7 @@ function loadInitialState(): PersistedState {
       ...createDefaultReferralState(),
       inboundRefCode: inboundRef,
     },
+    pjRosters: createDefaultPjRosters(SEED_PROFESSIONALS.slice(0, 2).map((p) => p.id)),
   };
 }
 
@@ -224,6 +238,10 @@ function isDocsUrl(): boolean {
 
 export default function App() {
   const initial = useMemo(() => loadInitialState(), []);
+  const [publicSlugView, setPublicSlugView] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return parsePublicSlugFromLocation(window.location.pathname, '');
+  });
   const [showNurseLanding, setShowNurseLanding] = useState<boolean>(() => isNurseLandingUrl());
   const [showDocsPortal, setShowDocsPortal] = useState<boolean>(() => isDocsUrl());
   const [adminMode, setAdminMode] = useState<boolean>(() => isAdminUrl());
@@ -235,6 +253,7 @@ export default function App() {
 
   useEffect(() => {
     const onPopState = () => {
+      setPublicSlugView(parsePublicSlugFromLocation(window.location.pathname, ''));
       setShowNurseLanding(isNurseLandingUrl());
       setShowDocsPortal(isDocsUrl());
       const nextAdmin = isAdminUrl();
@@ -287,6 +306,9 @@ export default function App() {
     initial.availabilityAlerts
   );
   const [referralState, setReferralState] = useState<ReferralState>(initial.referralState);
+  const [pjRosters, setPjRosters] = useState<PjRosterAssignments>(
+    () => initial.pjRosters ?? createDefaultPjRosters(initial.favoriteProfileIds)
+  );
   const [rateLimitTimestamps, setRateLimitTimestamps] = useState<number[]>([]);
   const [videoModalOpen, setVideoModalOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -335,6 +357,7 @@ export default function App() {
         favoriteProfileIds,
         availabilityAlerts,
         referralState,
+        pjRosters,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -351,6 +374,7 @@ export default function App() {
     favoriteProfileIds,
     availabilityAlerts,
     referralState,
+    pjRosters,
   ]);
 
   // Sync ?p=<slug> deep link whenever ProfileDrawer opens or closes
@@ -991,34 +1015,122 @@ export default function App() {
           if (!remote.ok) showToast(remote.userMessage);
         });
     }
+    const newReviewItem = {
+      id: `rev-${Date.now()}`,
+      conversaId,
+      autorNome: conv.contratanteNome,
+      autorTipo: conv.contratanteTipo,
+      nota: check.safeNota,
+      elogio: check.sanitizedElogio,
+      ...(check.sanitizedTagsElogio.length > 0
+        ? { tagsElogio: check.sanitizedTagsElogio }
+        : {}),
+      dataIso: new Date().toISOString().slice(0, 10),
+    };
     setConversations((prev) =>
       prev.map((c) => (c.id === conversaId ? { ...c, avaliacaoFeita: true } : c))
     );
     setProfessionals((prev) =>
-      prev.map((p) =>
-        p.id === conv.profissionalId && !p.anonimizadoLgpd
-          ? {
-              ...p,
-              avaliacoes: [
-                ...p.avaliacoes,
-                {
-                  id: `rev-${Date.now()}`,
-                  conversaId,
-                  autorNome: conv.contratanteNome,
-                  autorTipo: conv.contratanteTipo,
-                  nota: check.safeNota,
-                  elogio: check.sanitizedElogio,
-                  ...(check.sanitizedTagsElogio.length > 0
-                    ? { tagsElogio: check.sanitizedTagsElogio }
-                    : {}),
-                  dataIso: new Date().toISOString().slice(0, 10),
-                },
-              ],
-            }
-          : p
-      )
+      prev.map((p) => {
+        if (p.id !== conv.profissionalId || p.anonimizadoLgpd) return p;
+        return recomputeLiveReputationWithReview(p, newReviewItem).updatedProfile;
+      })
     );
     showToast('Avaliação publicada. Nota média e Selo recalculados automaticamente.');
+  };
+
+  const handleConfirmShiftCompleted = (conversaId: string) => {
+    const conv = conversations.find((c) => c.id === conversaId);
+    if (!conv) return;
+    const stamp = nowStamp();
+    const res = applyMutualShiftConfirmation({
+      conversation: conv,
+      actorRole: actor.role,
+      timestampLabel: stamp,
+    });
+    setConversations((prev) =>
+      prev.map((c) => (c.id === conversaId ? res.updatedConversation : c))
+    );
+    appendConsentLog(
+      'plantao_confirmado_mutuo',
+      actor.nome,
+      res.bothConfirmed
+        ? `Plantão confirmado por ambas as partes na conversa ${conversaId} (R$ 0 comissão).`
+        : `Confirmação de plantão realizada por ${actor.nome} na conversa ${conversaId}.`
+    );
+    showToast(
+      res.bothConfirmed
+        ? 'Plantão confirmado pelas duas partes! Reputação e avaliação liberadas.'
+        : 'Plantão confirmado por você. Obrigado por fechar o ciclo!'
+    );
+  };
+
+  const handleToggleRosterMember = (listId: PjRosterListId, profileId: string) => {
+    setPjRosters((prev) => toggleProfileInPjRoster(prev, listId, profileId));
+  };
+
+  const handleDispatchBatchInvite = (params: {
+    listId: PjRosterListId;
+    targets: PublicProfessionalCard[];
+    proposal: StructuredShiftProposal;
+    messageText: string;
+    excludedCaregiversCount: number;
+  }) => {
+    if (!actor.sessaoAutenticada || actor.role !== 'company_pj' || !actor.pjAssinaturaAtiva) {
+      showToast('Ative o plano institucional (R$ 100/mês) para disparar convites em lote.');
+      return;
+    }
+    const stamp = nowStamp();
+    const nowIso = new Date().toISOString();
+
+    setConversations((prev) => {
+      const next = [...prev];
+      params.targets.forEach((pro, idx) => {
+        const msgId = `msg-batch-${Date.now()}-${idx}`;
+        const newMsg = {
+          id: msgId,
+          remetente: 'contratante' as const,
+          autorNome: actor.nome,
+          texto: params.messageText,
+          criadoEm: stamp,
+          propostaPlantao: params.proposal,
+          propostaStatus: 'pendente' as const,
+        };
+        const existingIdx = next.findIndex(
+          (c) => c.profissionalId === pro.id && c.contratanteTipo === 'company_pj'
+        );
+        if (existingIdx >= 0) {
+          const existing = next[existingIdx];
+          next[existingIdx] = {
+            ...existing,
+            mensagens: [...existing.mensagens, newMsg],
+          };
+        } else {
+          next.unshift({
+            id: `conv-batch-${Date.now()}-${idx}`,
+            profissionalId: pro.id,
+            contratanteId: actor.id,
+            contratanteNome: actor.nome,
+            contratanteTipo: 'company_pj',
+            criadaEmIso: nowIso,
+            criadaNasUltimas24h: true,
+            mensagens: [newMsg],
+          });
+        }
+      });
+      return next;
+    });
+
+    appendConsentLog(
+      'convite_lote_pj',
+      actor.nome,
+      `Convite em lote (${params.listId}) enviado para ${params.targets.length} profissional(is)${
+        params.excludedCaregiversCount > 0
+          ? `; ${params.excludedCaregiversCount} cuidador(es) filtrado(s) por Coren-SP`
+          : ''
+      }.`
+    );
+    showToast(`Convite em lote enviado para ${params.targets.length} profissional(is).`);
   };
 
   const handleCreateProfile = (newPro: ProfessionalProfile) => {
@@ -2142,7 +2254,28 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const openPublicSlugPage = (slug: string) => {
+    setSelectedProfileId(null);
+    setShowNurseLanding(false);
+    setShowDocsPortal(false);
+    setAdminMode(false);
+    setPublicSlugView(slug);
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', `/p/${slug}`);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const exitPublicSlugPage = () => {
+    setPublicSlugView(null);
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/p/')) {
+      window.history.pushState(null, '', '/');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleNavClick = (tab: AppTab) => {
+    setPublicSlugView(null);
     setShowNurseLanding(false);
     setShowDocsPortal(false);
     if (tab === 'operacao' || tab === 'simulador') {
@@ -2177,6 +2310,26 @@ export default function App() {
     actor.role === 'company_pj' ? 'pj' : 'pro',
     actor.id || 'sou-enfermeiro'
   );
+
+  if (publicSlugView) {
+    const matchedPublicPro =
+      publicDirectoryCards.find((p) => p.slug === publicSlugView) ?? null;
+    return (
+      <>
+        <NetworkResilienceBar />
+        <PublicSlugProfileView
+          profile={matchedPublicPro}
+          slugRequested={publicSlugView}
+          onSendProposal={(pro) => {
+            exitPublicSlugPage();
+            handleStartChat(pro);
+          }}
+          onExploreDirectory={exitPublicSlugPage}
+          onTrackShare={handleTrackReferralShare}
+        />
+      </>
+    );
+  }
 
   if (showDocsPortal) {
     return (
@@ -2346,6 +2499,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f7f7f9] editorial-ambient-glow text-[#0d0d12] pb-24 md:pb-0">
+      <NetworkResilienceBar />
       <header className="sticky top-0 z-40 bg-[#f7f7f9]/85 backdrop-blur-xl border-b border-black/[0.05]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-4 md:gap-8">
           <button
@@ -2444,6 +2598,22 @@ export default function App() {
             isCompanyPj={actor.role === 'company_pj'}
             engagementAlerts={engagementAlerts}
             onActivatePjReferralBonus={handleActivatePjReferralBonus}
+            actor={actor}
+            pjRosters={pjRosters}
+            conversations={conversations}
+            onToggleRosterMember={handleToggleRosterMember}
+            onDispatchBatchInvite={handleDispatchBatchInvite}
+            onOpenConversation={(convId) => {
+              setSelectedConversationId(convId);
+              handleNavClick('conversas');
+            }}
+            onOpenCheckoutPj={() =>
+              setCheckoutTarget({
+                tipo: 'company_pj',
+                nome: actor.nome,
+                valorMensal: 100,
+              })
+            }
           />
         )}
         <Suspense fallback={routeFallback}>
@@ -2482,6 +2652,7 @@ export default function App() {
               }}
               favoriteIds={favoriteProfileIds}
               onStartBackupChat={handleStartChat}
+              onConfirmShiftCompleted={handleConfirmShiftCompleted}
             />
           )}
           {activeTab === 'perfil' && (
@@ -2522,6 +2693,8 @@ export default function App() {
               onTrackReferralShare={handleTrackReferralShare}
               onActivatePjReferralBonus={handleActivatePjReferralBonus}
               engagementAlerts={engagementAlerts}
+              onOpenPublicPage={openPublicSlugPage}
+              pfChatsUsed24h={pfChatsUsed24h}
             />
           )}
         </Suspense>
@@ -2629,6 +2802,7 @@ export default function App() {
         isFavorite={Boolean(selectedPublicProfile && favoriteProfileIds.includes(selectedPublicProfile.id))}
         onToggleFavorite={handleToggleFavorite}
         onTrackShare={handleTrackReferralShare}
+        onOpenPublicPage={openPublicSlugPage}
       />
 
       <CheckoutModal

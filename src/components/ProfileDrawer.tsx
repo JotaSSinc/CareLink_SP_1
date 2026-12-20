@@ -44,6 +44,7 @@ interface ProfileDrawerProps {
   isFavorite?: boolean;
   onToggleFavorite?: (profileId: string) => void;
   onTrackShare?: () => void;
+  onOpenPublicPage?: (slug: string) => void;
 }
 
 export function ProfileDrawer({
@@ -55,6 +56,7 @@ export function ProfileDrawer({
   isFavorite = false,
   onToggleFavorite,
   onTrackShare,
+  onOpenPublicPage,
 }: ProfileDrawerProps) {
   const [expandedSheet, setExpandedSheet] = useState(false);
   const [showOgPreview, setShowOgPreview] = useState(false);
@@ -454,6 +456,15 @@ export function ProfileDrawer({
                   <ShieldCheck className="w-3.5 h-3.5 text-[#820ad1]" />
                   <span>Passaporte CareLink (PNG)</span>
                 </button>
+                {onOpenPublicPage && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenPublicPage(profile.slug)}
+                    className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-white border border-black/[0.08] text-xs font-semibold text-[#0d0d12] hover:border-[#820ad1]/40 hover:text-[#6807aa] cursor-pointer"
+                  >
+                    Abrir página /p/{profile.slug}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowOgPreview((v) => !v)}

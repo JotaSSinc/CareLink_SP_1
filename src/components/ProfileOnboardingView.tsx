@@ -65,6 +65,13 @@ import type {
   ProfessionalProfile,
   ReferralState,
 } from '../types/carelink';
+import {
+  clearSafeOnboardingDraft,
+  loadSafeOnboardingDraft,
+  resolveHumanSubscriptionBanner,
+  saveSafeOnboardingDraft,
+} from '../lib/cycleAndOpsEngine';
+import { AccountStatusBanner } from './AccountStatusBanner';
 import { EconomyCalculatorCard } from './EconomyCalculatorCard';
 import { ShiftPassportModal } from './ShiftPassportModal';
 
@@ -119,6 +126,8 @@ interface ProfileOnboardingViewProps {
   onTrackReferralShare?: () => void;
   onActivatePjReferralBonus?: () => void;
   engagementAlerts?: ProactiveEngagementAlert[];
+  onOpenPublicPage?: (slug: string) => void;
+  pfChatsUsed24h?: number;
 }
 
 export function ProfileOnboardingView({
@@ -145,9 +154,15 @@ export function ProfileOnboardingView({
   onTrackReferralShare,
   onActivatePjReferralBonus,
   engagementAlerts = [],
+  onOpenPublicPage,
+  pfChatsUsed24h = 0,
 }: ProfileOnboardingViewProps) {
+  const initialSafeDraft = loadSafeOnboardingDraft();
+  const [draftRestored, setDraftRestored] = useState<boolean>(Boolean(initialSafeDraft));
   const [accountKind, setAccountKind] = useState<'professional' | 'company_pj'>(
-    initialAccountKind ?? (actor.role === 'company_pj' ? 'company_pj' : 'professional')
+    initialAccountKind ??
+      initialSafeDraft?.accountKind ??
+      (actor.role === 'company_pj' ? 'company_pj' : 'professional')
   );
 
   useEffect(() => {
@@ -155,17 +170,25 @@ export function ProfileOnboardingView({
       setAccountKind(initialAccountKind);
     }
   }, [initialAccountKind]);
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2>(initialSafeDraft?.step ?? 1);
   const [nomeCompleto, setNomeCompleto] = useState('');
   const [cpf, setCpf] = useState('');
   const [cnpj, setCnpj] = useState('');
   const [razaoSocial, setRazaoSocial] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
-  const [areaPrincipalId, setAreaPrincipalId] = useState('sp-zs-moema');
-  const [areasSecundarias, setAreasSecundarias] = useState<string[]>(['sp-zs-brooklin']);
+  const [areaPrincipalId, setAreaPrincipalId] = useState(
+    initialSafeDraft?.areaPrincipalId ?? 'sp-zs-moema'
+  );
+  const [areasSecundarias, setAreasSecundarias] = useState<string[]>(
+    initialSafeDraft?.areasSecundarias?.length
+      ? initialSafeDraft.areasSecundarias
+      : ['sp-zs-brooklin']
+  );
   const [aceiteNaoClt, setAceiteNaoClt] = useState(false);
 
-  const [categoria, setCategoria] = useState<ProfessionalCategory>('tecnico');
+  const [categoria, setCategoria] = useState<ProfessionalCategory>(
+    initialSafeDraft?.categoria ?? 'tecnico'
+  );
   const [corenNumero, setCorenNumero] = useState('');
   const [cuidadorDocTipo, setCuidadorDocTipo] = useState<'certificado_curso' | 'registro_experiencia_mei'>('certificado_curso');
   const [onboardingEvidenceFile, setOnboardingEvidenceFile] = useState<{
@@ -174,9 +197,15 @@ export function ProfileOnboardingView({
     size: number;
   } | null>(null);
   const [deferCredentialUpload, setDeferCredentialUpload] = useState(true);
-  const [especialidadesIds, setEspecialidadesIds] = useState<string[]>(['ilpi_demencias']);
-  const [disponibilidadeTexto, setDisponibilidadeTexto] = useState('Diurno 12x36 e fins de semana');
-  const [bio, setBio] = useState('');
+  const [especialidadesIds, setEspecialidadesIds] = useState<string[]>(
+    initialSafeDraft?.especialidadesIds?.length
+      ? initialSafeDraft.especialidadesIds
+      : ['ilpi_demencias']
+  );
+  const [disponibilidadeTexto, setDisponibilidadeTexto] = useState(
+    initialSafeDraft?.disponibilidadeTexto || 'Diurno 12x36 e fins de semana'
+  );
+  const [bio, setBio] = useState(initialSafeDraft?.bio ?? '');
   const [formError, setFormError] = useState<string | null>(null);
   const [createdSlug, setCreatedSlug] = useState<string | null>(null);
   const [createdDeferredDoc, setCreatedDeferredDoc] = useState(false);
@@ -218,6 +247,31 @@ export function ProfileOnboardingView({
     setReplyTargetId(null);
     setReplyError(null);
   }, [myManagedPro?.id]);
+
+  // Auto-persist non-sensitive onboarding draft (zero CPF/WhatsApp/Coren stored)
+  useEffect(() => {
+    if (createdSlug) return;
+    saveSafeOnboardingDraft({
+      accountKind,
+      step,
+      categoria,
+      areaPrincipalId,
+      areasSecundarias,
+      especialidadesIds,
+      disponibilidadeTexto,
+      bio,
+    });
+  }, [
+    createdSlug,
+    accountKind,
+    step,
+    categoria,
+    areaPrincipalId,
+    areasSecundarias,
+    especialidadesIds,
+    disponibilidadeTexto,
+    bio,
+  ]);
 
   const handleToggleSecondaryArea = (id: string) => {
     if (id === areaPrincipalId) return;
@@ -400,6 +454,8 @@ export function ProfileOnboardingView({
     };
 
     onCreateProfile(newPro);
+    clearSafeOnboardingDraft();
+    setDraftRestored(false);
     setCreatedSlug(slug);
     setCreatedDeferredDoc(credCheck.deferredVerification);
     setStep(1);
@@ -622,6 +678,24 @@ export function ProfileOnboardingView({
               value={endowedPercent}
               className="w-full h-2 rounded-full overflow-hidden [&::-webkit-progress-bar]:bg-[#e6e6eb] [&::-webkit-progress-value]:bg-[#820ad1] [&::-moz-progress-bar]:bg-[#820ad1]"
             />
+            {draftRestored && !createdSlug && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[#5e5e66]">
+                <span>Rascunho recuperado automaticamente neste aparelho (sem dados sensíveis).</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearSafeOnboardingDraft();
+                    setDraftRestored(false);
+                    setStep(1);
+                    setBio('');
+                    setDisponibilidadeTexto('Diurno 12x36 e fins de semana');
+                  }}
+                  className="font-semibold text-[#820ad1] hover:underline cursor-pointer"
+                >
+                  Descartar rascunho
+                </button>
+              </div>
+            )}
           </div>
 
           {accountKind === 'company_pj' ? (
@@ -1450,7 +1524,17 @@ export function ProfileOnboardingView({
                   <p className="font-display font-bold text-[#0d0d12]">
                     {myManagedPro.nomePublico}
                   </p>
-                  <p className="text-xs font-mono text-[#5e5e66]">/p/{myManagedPro.slug}</p>
+                  {onOpenPublicPage && !myManagedPro.anonimizadoLgpd ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenPublicPage(myManagedPro.slug)}
+                      className="text-xs font-mono text-[#820ad1] hover:underline cursor-pointer"
+                    >
+                      /p/{myManagedPro.slug} ↗
+                    </button>
+                  ) : (
+                    <p className="text-xs font-mono text-[#5e5e66]">/p/{myManagedPro.slug}</p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   {!myManagedPro.anonimizadoLgpd && (
@@ -1589,32 +1673,52 @@ export function ProfileOnboardingView({
                 );
               })()}
 
-              {myManagedPro.assinaturaStatus === 'past_due' && !myManagedPro.anonimizadoLgpd && (
-                <div
-                  role="alert"
-                  className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-950 space-y-2"
-                >
-                  <p className="flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
-                    <span>
-                      <strong>
-                        Assinatura em carência
-                        {myManagedPro.carenciaDiasRestantes
-                          ? ` (${myManagedPro.carenciaDiasRestantes}d restantes)`
-                          : ''}
-                        .
-                      </strong>{' '}
-                      Regularize antes do vencimento para continuar respondendo normalmente no chat.
-                    </span>
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => onOpenCheckoutPro(myManagedPro)}
-                    className="px-3.5 py-1.5 rounded-full bg-amber-800 text-white font-semibold hover:bg-amber-900 cursor-pointer"
-                  >
-                    Regularizar agora
-                  </button>
-                </div>
+              {!myManagedPro.anonimizadoLgpd && (() => {
+                const proBanner = resolveHumanSubscriptionBanner({
+                  role: 'professional',
+                  status: myManagedPro.assinaturaStatus,
+                  trialDiasRestantes: myManagedPro.trialDiasRestantes,
+                  carenciaDiasRestantes: myManagedPro.carenciaDiasRestantes,
+                });
+                return (
+                  <AccountStatusBanner
+                    banner={proBanner}
+                    compact
+                    onPrimaryAction={() => onOpenCheckoutPro(myManagedPro)}
+                    onSecondaryAction={
+                      myManagedPro.assinaturaStatus === 'ativo'
+                        ? () => onCancelSubscription(myManagedPro.id)
+                        : undefined
+                    }
+                  />
+                );
+              })()}
+
+              {actor.role === 'company_pj' && (
+                <AccountStatusBanner
+                  banner={resolveHumanSubscriptionBanner({
+                    role: 'company_pj',
+                    status: actor.pjAssinaturaStatus,
+                    pjAssinaturaAtiva: actor.pjAssinaturaAtiva,
+                  })}
+                  compact
+                  onPrimaryAction={onOpenCheckoutPj}
+                  onSecondaryAction={
+                    actor.pjAssinaturaAtiva && actor.pjAssinaturaStatus !== 'past_due'
+                      ? onCancelPjSubscription
+                      : undefined
+                  }
+                />
+              )}
+
+              {actor.role === 'family_pf' && (
+                <AccountStatusBanner
+                  banner={resolveHumanSubscriptionBanner({
+                    role: 'family_pf',
+                    pfChatsUsed24h,
+                  })}
+                  compact
+                />
               )}
 
               {myManagedPro.statusVerificacao === 'rejeitado' && !myManagedPro.anonimizadoLgpd && (

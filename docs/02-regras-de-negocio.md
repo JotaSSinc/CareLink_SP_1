@@ -1,6 +1,6 @@
 # 02 — Regras de Negócio Implementadas (CareLink SP)
 
-> **Fonte única de verdade (Single Source of Truth):** todas as regras abaixo refletem diretamente `src/lib/carelinkRules.ts`, `src/lib/careMatchEngine.ts`, `src/lib/shiftPassport.ts`, `src/lib/shiftProtocol.ts`, `src/types/carelink.ts`, `src/data/seedData.ts` e o espelho de servidor em `src/server/workerAdapter.ts` e `src/server/webhooks.ts`.
+> **Fonte única de verdade (Single Source of Truth):** todas as regras abaixo refletem diretamente `src/lib/carelinkRules.ts`, `src/lib/careMatchEngine.ts`, `src/lib/shiftPassport.ts`, `src/lib/shiftProtocol.ts`, `src/lib/cycleAndOpsEngine.ts`, `src/types/carelink.ts`, `src/data/seedData.ts` e o espelho de servidor em `src/server/workerAdapter.ts` e `src/server/webhooks.ts`.
 
 ---
 
@@ -82,6 +82,13 @@
 - **Protocolo de Acordo de Plantão & Plano B (`src/lib/shiftProtocol.ts` / `ShiftProtocolSheet.tsx`):**
   - Checklist de acordo no chat bloqueia atividades privativas de enfermagem para `cuidador` (`RN-09`), exibe aviso obrigatório LGPD de minimização, detecta e trava CPF/telefone antes do envio (`detectSensitivePatientPii`) e mantém status local (`Rascunho → Enviado → Confirmado`).
   - **Plano B de Contingência (`buildContingencyPlanB`):** sugere 2–3 reservas compatíveis excluindo profissionais já contatados, respeitando `RN-09`, aplicando a cota PF `5/24h` (`quotaBlocked` ao atingir 5) e priorizando favoritos para clínicas PJ com assinatura ativa.
+- **Fechamento Mútuo do Ciclo & Avaliação Rápida (`evaluateShiftCompletionEligibility`, `applyMutualShiftConfirmation`, `recomputeLiveReputationWithReview`):**
+  - Após proposta aceita/acordo confirmado e diálogo prévio bilateral (`REQ-06`), habilita **"Confirmar Plantão Realizado"** (`R$ 0` comissão, acerto direto, `A4`).
+  - Libera modal de avaliação rápida (`1–5` estrelas + 4 tags objetivas: `Pontualidade`, `Postura`, `Cuidado Técnico`, `Comunicação`), recalculando imediatamente a média em `bps` inteiros e ativando/removendo `CL-17` (`>= 470 bps` + `>= 3` avaliações + verificado) em tempo real.
+- **Listas de Escala Rápida & Disparo em Lote PJ (`buildPjBatchInvitePlan`, `summarizePjBatchResponses`):**
+  - Listas rápidas (*Plantão Noturno*, *Urgência 24h*, *Pós-Operatório*) integradas aos favoritos PJ; exige assinatura PJ ativa desde o Dia 1 (`R$ 100/mês`), aplica filtro `A4` nas observações, projeta apenas `A8` e exclui automaticamente `cuidador` quando a escala exige Coren-SP (`RN-09`) exibindo aviso clínico transparente.
+- **Página Pública `/p/:slug` (`parsePublicSlugFromLocation`, `buildPublicSlugPageModel`):** página dedicada para links WhatsApp/Passaporte com blindagem `A8` integral e CTA único acima da dobra (**"Enviar proposta de plantão"**).
+- **Estados Humanos & Rascunhos LGPD-Safe (`resolveHumanSubscriptionBanner`, `saveSafeOnboardingDraft`, `saveChatMessageDraft`):** 6 estados claros de assinatura + cota PF `5/24h` sem jargão técnico; rascunhos automáticos descartam CPF, Coren literal, WhatsApp e CNPJ antes de gravar no storage local.
 
 ### Avaliações, Réplica, Contestação e Denúncias (`REQ-06` / `REQ-09`)
 - **Avaliação condicionada a diálogo prévio:** `canSubmitReviewOnConversation` exige conversa prévia válida, unicidade (`409`) e até **3 tags de elogio** (`TOO_MANY_PRAISE_TAGS`).

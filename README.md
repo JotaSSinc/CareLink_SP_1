@@ -1,10 +1,10 @@
 # CareLink SP
 
-Diretório SaaS B2B2C que conecta **Famílias (PF)**, **Clínicas e ILPIs (PJ)** e **Profissionais de Enfermagem e Cuidados** em São Paulo e Grande ABC — com **zero comissão por plantão**, verificação documental (**Coren-SP** / documentação de cuidador), **CareMatch Engine explicável**, **Radar Vivo SP & ABC (10 polos)**, **Passaporte PNG sem PII**, **Protocolo de Acordo + Plano B** e **privacidade por desenho (LGPD)**.
+Diretório SaaS B2B2C que conecta **Famílias (PF)**, **Clínicas e ILPIs (PJ)** e **Profissionais de Enfermagem e Cuidados** em São Paulo e Grande ABC — com **zero comissão por plantão**, verificação documental (**Coren-SP** / documentação de cuidador), **CareMatch Engine explicável**, **Radar Vivo SP & ABC (10 polos)**, **Passaporte PNG sem PII**, **Protocolo de Acordo + Confirmação Mútua + Plano B**, **Escalas em Lote PJ**, página pública **`/p/:slug` blindada (`A8`)** e **privacidade por desenho (LGPD)**.
 
 > **Apresentação Executiva CEO (8 Slides):** **[Abrir apresentação standalone do CareLink SP](https://jotassinc.github.io/CareLink_SP_1/docs/apresentacao-ceo.html)** ([`docs/apresentacao-ceo.html`](docs/apresentacao-ceo.html)) · **Portal Executivo Web:** **[Abrir documentação navegável](https://jotassinc.github.io/CareLink_SP_1/docs/)** · **App Publicado:** **[Abrir CareLink SP](https://ais-pre-k3ls3ep3dgsxtunwgobhu7-502106899410.us-west2.run.app)**
 >
-> **Estado atual do repositório:** Front-end funcional e validado (Fatia 25 · `11/11` requisitos detalhados), **suíte de QA `192/192`**, **suíte CloudOps `116/116`** (**`308/308` testes verdes, `FAIL=0`**), arquitetura de **3 camadas separadas** (Pública, Área do Usuário e Ambiente Técnico/QA), CI Gate corrigido, JWT Web Crypto + Supabase REST/RLS adapter (`src/server/supabaseStore.ts`) e entrypoint Cloudflare Worker (`worker/index.ts` + `wrangler.toml`) prontos em disco. Ainda sem banco/gateways remotos conectados (execução atual em sandbox local via `localStorage`).
+> **Estado atual do repositório:** Front-end funcional e validado (Fatia 26 · `11/11` requisitos detalhados), **suíte de QA `200/200`**, **suíte CloudOps `116/116`** (**`316/316` testes verdes, `FAIL=0`**), identidade visual oficial (`BrandLogoMark`), arquitetura de **3 camadas separadas** (Pública, Área do Usuário e Ambiente Técnico/QA), CI Gate corrigido, JWT Web Crypto + Supabase REST/RLS adapter (`src/server/supabaseStore.ts`) e entrypoint Cloudflare Worker (`worker/index.ts` + `wrangler.toml`) prontos em disco. Ainda sem banco/gateways remotos conectados (execução atual em sandbox local via `localStorage`).
 
 ---
 
@@ -23,7 +23,7 @@ Diretório SaaS B2B2C que conecta **Famílias (PF)**, **Clínicas e ILPIs (PJ)**
 Para leitura executiva pelo CEO (sem abrir arquivos `.md` crus), a documentação possui **três portas web prontas**:
 
 1. **Apresentação Executiva CEO (8 Slides, zero SVG):** **[`docs/apresentacao-ceo.html`](docs/apresentacao-ceo.html)** (`https://jotassinc.github.io/CareLink_SP_1/docs/apresentacao-ceo.html`) — deck standalone mobile-first com Modo Corrido, PDF limpo, simulador MRR/ARR editável e as 5 decisões executivas (`D1–D5`).
-2. **Portal Web no GitHub Pages:** **[https://jotassinc.github.io/CareLink_SP_1/docs/](https://jotassinc.github.io/CareLink_SP_1/docs/)** ([`docs/index.html`](docs/index.html) + `docs/.nojekyll`) — portal standalone com KPIs executivos, busca instantânea, cobertura real (`192/192` QA + `116/116` CloudOps = `308/308`), diagrama das 3 camadas, checklist interativo de deploy e botão **Imprimir / PDF**.
+2. **Portal Web no GitHub Pages:** **[https://jotassinc.github.io/CareLink_SP_1/docs/](https://jotassinc.github.io/CareLink_SP_1/docs/)** ([`docs/index.html`](docs/index.html) + `docs/.nojekyll`) — portal standalone com KPIs executivos, busca instantânea, cobertura real (`200/200` QA + `116/116` CloudOps = `316/316`), diagrama das 3 camadas, checklist interativo de deploy e botão **Imprimir / PDF**.
 3. **Direto dentro do app CareLink SP:** acesse a rota **`/docs`** (ou `/documentacao`, ou clique em **Documentação** no rodapé) — interface JSX estruturada sob demanda (*lazy chunk*), com zero nomes de segredos de servidor expostos no bundle do cliente.
 
 ---
@@ -38,13 +38,13 @@ Para leitura executiva pelo CEO (sem abrir arquivos `.md` crus), a documentaçã
 | [`docs/02-regras-de-negocio.md`](docs/02-regras-de-negocio.md) | Mapeamento exaustivo das regras implementadas: onboarding/Coren, CareMatch (`RN-09`), Radar 10 polos, Passaporte PNG, Acordo + Plano B, chat blindado `A4`, planos e personas. |
 | [`docs/03-arquitetura-e-fluxos.md`](docs/03-arquitetura-e-fluxos.md) | Estrutura de módulos, gerenciamento de estado, separação em 3 camadas, Ambiente Técnico/QA e pontos de acoplamento do backend real. |
 | [`docs/04-lgpd-seguranca-e-privacidade.md`](docs/04-lgpd-seguranca-e-privacidade.md) | Privacidade por desenho (`PublicProfessionalCard` / `A8`), Passaporte PNG sem PII, Art. 18 LGPD, cofre privado `evidencias`, controles de segurança e isolamento de sandbox. |
-| [`docs/05-qa-e-criterios-de-qualidade.md`](docs/05-qa-e-criterios-de-qualidade.md) | Detalhamento das suítes automatizadas (`192/192` QA + `116/116` CloudOps = `308/308`), pendências técnicas/travas conhecidas e critérios de Go-Live. |
+| [`docs/05-qa-e-criterios-de-qualidade.md`](docs/05-qa-e-criterios-de-qualidade.md) | Detalhamento das suítes automatizadas (`200/200` QA + `116/116` CloudOps = `316/316`), pendências técnicas/travas conhecidas e critérios de Go-Live. |
 | [`docs/06-roadmap-backend-e-deploy.md`](docs/06-roadmap-backend-e-deploy.md) | Checklist objetivo para a próxima fase: Git, CLI, Supabase Pro (`sa-east-1`), Cloudflare Worker, Auth, Asaas/PIX, WhatsApp Cloud API e DNS/TLS. |
 
 ### Documentos de Governança e Infraestrutura já existentes
 
 - [`AGENTS.md`](AGENTS.md) — Constituição operacional do repositório, Single Source of Truth e fronteira de Trilhas (`Padrão` vs. `Crítica`).
-- [`HANDOFF.md`](HANDOFF.md) — Estado vivo da última fatia executada (Fatia 25), métricas verificadas (`308/308`) e pendências abertas.
+- [`HANDOFF.md`](HANDOFF.md) — Estado vivo da última fatia executada (Fatia 26), métricas verificadas (`316/316`) e pendências abertas.
 - [`infra/GO_LIVE_RUNBOOK.md`](infra/GO_LIVE_RUNBOOK.md) — Runbook técnico de pré-voo, cutover, PITR/RPO/RTO e pendências humanas `D1–D5`.
 - [`docs/governanca/`](docs/governanca/INDEX.md) — Matriz de rastreabilidade (`REQ-01..REQ-11`, `A1..A18`), checklist de iteração e método CMF v3.1.0.
 
@@ -62,7 +62,7 @@ npm run build        # Build de produção em dist/
 ### Suítes de Verificação Automatizadas
 
 ```bash
-# 1. Suíte de domínio, UX e LGPD (192 asserções)
+# 1. Suíte de domínio, UX e LGPD (200 asserções)
 npx tsx -e "import { runQaSuite } from './src/lib/qaSuite.ts'; const res = runQaSuite(); const f = res.filter(r => !r.passou); console.log('QA_TOTAL=' + res.length + ' PASS=' + (res.length - f.length) + ' FAIL=' + f.length); if (f.length) process.exit(1);"
 
 # 2. Suíte CloudOps / BFF / Webhooks / Segurança Edge (116 asserções)
@@ -76,9 +76,9 @@ ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build
 
 ## Rotas e Pontos de Entrada no App
 
-- `/` — Vitrine pública (`Explorar`), seletor de jornada (Família / Clínica PJ / Profissional), **CareMatch Engine** (cenários 1-toque, score explicável e comparador `A8`), **Radar Vivo SP & ABC (10 polos)** e vídeo oficial `16:9`.
+- `/` — Vitrine pública (`Explorar`), seletor de jornada (Família / Clínica PJ / Profissional), **CareMatch Engine** (cenários 1-toque, score explicável e comparador `A8`), **Radar Vivo SP & ABC (10 polos)**, **Listas & Disparo em Lote PJ** e vídeo oficial `16:9`.
 - `/sou-enfermeiro` — Landing page focada em conversão de profissionais (`60 dias grátis`, zero comissão por plantão, **Calculadora de Economia Anual** e vídeo oficial `16:9`).
-- `/p/:slug` — Contrato SSR de perfil público blindado (`A8` / LGPD) modelado em `src/server/workerRouter.ts` e `src/server/workerAdapter.ts`.
+- `/p/:slug` (e fallback `?p=slug`) — Página pública dedicada de conversão WhatsApp/Passaporte (`PublicSlugProfileView.tsx`) + contrato SSR blindado (`A8` / LGPD) em `src/server/workerRouter.ts` e `src/server/workerAdapter.ts`.
 - `/docs` e `/documentacao` (ou link discreto **`Documentação`** no rodapé) — Portal executivo e técnico navegável direto dentro do app.
 - `/admin`, `/dev`, `/engenharia` (ou link discreto **`Ambiente Técnico · QA & Simulação`** no rodapé) — Console isolado com **Operação & QA**, **Simulador SaaS** e **Personas & Estados**.
 

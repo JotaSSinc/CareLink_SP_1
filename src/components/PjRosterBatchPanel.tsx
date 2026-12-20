@@ -1,0 +1,583 @@
+import { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  ClipboardList,
+  MessageSquare,
+  Plus,
+  Send,
+  ShieldCheck,
+  Users,
+  X,
+} from 'lucide-react';
+import { AREAS_CATALOG } from '../data/seedData';
+import {
+  CATEGORY_LABELS,
+  SHIFT_PROPOSAL_WINDOWS,
+} from '../lib/carelinkRules';
+import {
+  buildPjBatchInvitePlan,
+  PJ_ROSTER_PRESETS,
+  summarizePjBatchResponses,
+} from '../lib/cycleAndOpsEngine';
+import type {
+  Conversation,
+  CurrentActor,
+  PjRosterAssignments,
+  PjRosterListId,
+  PublicProfessionalCard,
+  ShiftProposalWindow,
+  StructuredShiftProposal,
+} from '../types/carelink';
+
+interface PjRosterBatchPanelProps {
+  actor: CurrentActor;
+  professionals: PublicProfessionalCard[];
+  favoriteIds: string[];
+  rosters: PjRosterAssignments;
+  conversations: Conversation[];
+  onToggleRosterMember: (listId: PjRosterListId, profileId: string) => void;
+  onDispatchBatchInvite: (params: {
+    listId: PjRosterListId;
+    targets: PublicProfessionalCard[];
+    proposal: StructuredShiftProposal;
+    messageText: string;
+    excludedCaregiversCount: number;
+  }) => void;
+  onOpenConversation?: (conversationId: string) => void;
+  onOpenCheckoutPj?: () => void;
+}
+
+export function PjRosterBatchPanel({
+  actor,
+  professionals,
+  favoriteIds,
+  rosters,
+  conversations,
+  onToggleRosterMember,
+  onDispatchBatchInvite,
+  onOpenConversation,
+  onOpenCheckoutPj,
+}: PjRosterBatchPanelProps) {
+  const [activeListId, setActiveListId] = useState<PjRosterListId>('plantao_noturno');
+  const [showBatchDrawer, setShowBatchDrawer] = useState(false);
+  const [showManageMembers, setShowManageMembers] = useState(false);
+
+  const activePreset =
+    PJ_ROSTER_PRESETS.find((p) => p.id === activeListId) ?? PJ_ROSTER_PRESETS[0];
+
+  const [areaId, setAreaId] = useState<string>(AREAS_CATALOG[0]?.id ?? 'sp-zs-moema');
+  const [janela, setJanela] = useState<ShiftProposalWindow>(activePreset.defaultWindow);
+  const [dataIso, setDataIso] = useState<string>(() =>
+    new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  );
+  const [valorBrl, setValorBrl] = useState<string>(String(activePreset.defaultValorBrl));
+  const [exigeCoren, setExigeCoren] = useState<boolean>(activePreset.defaultExigeCoren);
+  const [observacoes, setObservacoes] = useState<string>('');
+  const [dispatchFeedback, setDispatchFeedback] = useState<{
+    kind: 'ok' | 'error';
+    text: string;
+  } | null>(null);
+
+  const activeMemberIds = rosters[activeListId] ?? [];
+
+  const activeMembers = useMemo(
+    () =>
+      activeMemberIds
+        .map((id) => professionals.find((p) => p.id === id))
+        .filter((p): p is PublicProfessionalCard => Boolean(p)),
+    [activeMemberIds, professionals]
+  );
+
+  // Candidate pool for adding to lists: saved favorites first, then other published professionals
+  const candidatePool = useMemo(() => {
+    const favSet = new Set(favoriteIds);
+    return [...professionals]
+      .filter((p) => p.publicado && !p.anonimizadoLgpd && !p.suspensoPreventivo)
+      .sort((a, b) => {
+        const af = favSet.has(a.id) ? 1 : 0;
+        const bf = favSet.has(b.id) ? 1 : 0;
+        return bf - af;
+      })
+      .slice(0, 12);
+  }, [professionals, favoriteIds]);
+
+  const previewPlan = useMemo(
+    () =>
+      buildPjBatchInvitePlan({
+        listId: activeListId,
+        memberIds: activeMemberIds,
+        professionals,
+        actor,
+        areaId,
+        janela,
+        dataIso,
+        valorReferenciaBrl: Number(valorBrl),
+        exigeCoren,
+        observacoes,
+      }),
+    [
+      activeListId,
+      activeMemberIds,
+      professionals,
+      actor,
+      areaId,
+      janela,
+      dataIso,
+      valorBrl,
+      exigeCoren,
+      observacoes,
+    ]
+  );
+
+  const responseSummary = useMemo(
+    () => summarizePjBatchResponses({ conversations, professionals }),
+    [conversations, professionals]
+  );
+
+  const selectList = (nextId: PjRosterListId) => {
+    setActiveListId(nextId);
+    const meta = PJ_ROSTER_PRESETS.find((p) => p.id === nextId) ?? PJ_ROSTER_PRESETS[0];
+    setJanela(meta.defaultWindow);
+    setValorBrl(String(meta.defaultValorBrl));
+    setExigeCoren(meta.defaultExigeCoren);
+    setDispatchFeedback(null);
+  };
+
+  const handleConfirmBatch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!previewPlan.ok) {
+      setDispatchFeedback({ kind: 'error', text: previewPlan.reason });
+      return;
+    }
+    onDispatchBatchInvite({
+      listId: activeListId,
+      targets: previewPlan.eligibleTargets,
+      proposal: previewPlan.proposal,
+      messageText: previewPlan.messageText,
+      excludedCaregiversCount: previewPlan.excludedCaregivers.length,
+    });
+    setDispatchFeedback({
+      kind: 'ok',
+      text: `Convite estruturado enviado para ${previewPlan.eligibleTargets.length} profissional(is)${
+        previewPlan.excludedCaregivers.length > 0
+          ? ` (${previewPlan.excludedCaregivers.length} cuidador(es) protegido(s) por exigência de Coren-SP)`
+          : ''
+      }.`,
+    });
+    setObservacoes('');
+    setShowBatchDrawer(false);
+  };
+
+  return (
+    <section
+      aria-label="Operação de Escalas Rápidas para Clínicas e ILPIs"
+      className="bg-white rounded-[28px] border border-black/[0.06] shadow-[0_8px_30px_rgba(13,13,18,0.04)] p-4 sm:p-6 space-y-5"
+    >
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-1">
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
+            <Building2 className="w-3.5 h-3.5" />
+            <span>Central de Escala · Clínicas e ILPIs</span>
+          </p>
+          <h2 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] tracking-tight">
+            Listas de Escala Rápida e Convite em Lote
+          </h2>
+          <p className="text-xs text-[#5e5e66]">
+            Organize seus favoritos por tipo de cobertura e dispare propostas estruturadas de uma vez — com R$ 0 de comissão.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowManageMembers((v) => !v)}
+            className="min-h-[44px] px-4 py-2 rounded-full border border-black/[0.08] bg-[#f7f7f9] text-xs font-semibold text-[#0d0d12] hover:border-[#820ad1]/40 hover:text-[#6807aa] inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>{showManageMembers ? 'Fechar seleção' : 'Montar lista'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!actor.pjAssinaturaAtiva && onOpenCheckoutPj) {
+                onOpenCheckoutPj();
+                return;
+              }
+              setDispatchFeedback(null);
+              setShowBatchDrawer(true);
+            }}
+            className="min-h-[44px] px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Send className="w-3.5 h-3.5" />
+            <span>
+              {actor.pjAssinaturaAtiva
+                ? `Disparar convite (${activeMembers.length})`
+                : 'Ativar plano · R$ 100/mês'}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* 3 Quick Roster List Tabs */}
+      <div
+        role="tablist"
+        aria-label="Listas de escala rápida"
+        className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+      >
+        {PJ_ROSTER_PRESETS.map((preset) => {
+          const count = (rosters[preset.id] ?? []).length;
+          const active = preset.id === activeListId;
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => selectList(preset.id)}
+              className={`min-h-[60px] text-left rounded-2xl border p-3.5 transition-all cursor-pointer ${
+                active
+                  ? 'border-[#820ad1] bg-[#f6eefc]/75 shadow-[0_6px_18px_rgba(130,10,209,0.10)]'
+                  : 'border-black/[0.06] bg-[#f7f7f9] hover:border-black/15'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-display text-sm font-bold text-[#0d0d12]">
+                  {preset.label}
+                </span>
+                <span
+                  className={`font-mono text-xs font-bold tabular-nums px-2 py-0.5 rounded-full ${
+                    active ? 'bg-[#820ad1] text-white' : 'bg-white text-[#3a3a40] border border-black/[0.06]'
+                  }`}
+                >
+                  {count}
+                </span>
+              </div>
+              <p className="text-[11px] text-[#5e5e66] mt-1 leading-snug">
+                {preset.descricaoCurta}
+              </p>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Active list members chips */}
+      <div className="rounded-2xl bg-[#f7f7f9] border border-black/[0.05] p-3.5 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-[#0d0d12] inline-flex items-center gap-1.5">
+            <ClipboardList className="w-3.5 h-3.5 text-[#820ad1]" />
+            <span>
+              Lista selecionada: <strong>{activePreset.label}</strong>
+            </span>
+          </span>
+          <span className="font-mono text-[11px] text-[#5e5e66] tabular-nums">
+            {favoriteIds.length} favorito(s) salvos na clínica
+          </span>
+        </div>
+
+        {activeMembers.length === 0 ? (
+          <p className="text-xs text-[#5e5e66]">
+            Nenhum profissional adicionado ainda. Clique em <strong>Montar lista</strong> para incluir seus favoritos ou profissionais da vitrine.
+          </p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {activeMembers.map((pro) => (
+              <span
+                key={pro.id}
+                className="inline-flex items-center gap-2 rounded-full bg-white border border-black/[0.08] pl-3 pr-1.5 py-1 text-xs text-[#0d0d12]"
+              >
+                <span className="font-semibold">{pro.nomePublico}</span>
+                <span className="text-[10px] text-[#5e5e66]">
+                  {CATEGORY_LABELS[pro.categoria]}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onToggleRosterMember(activeListId, pro.id)}
+                  aria-label={`Remover ${pro.nomePublico} da lista ${activePreset.label}`}
+                  className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[#5e5e66] hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {showManageMembers && (
+          <div className="pt-3 border-t border-black/[0.06] space-y-2">
+            <p className="text-[11px] font-semibold text-[#3a3a40]">
+              Toque para incluir ou remover profissionais em “{activePreset.label}”:
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {candidatePool.map((pro) => {
+                const inList = activeMemberIds.includes(pro.id);
+                const isFav = favoriteIds.includes(pro.id);
+                return (
+                  <button
+                    key={pro.id}
+                    type="button"
+                    aria-pressed={inList}
+                    onClick={() => onToggleRosterMember(activeListId, pro.id)}
+                    className={`min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left text-xs transition-colors cursor-pointer ${
+                      inList
+                        ? 'border-[#820ad1] bg-[#f6eefc] text-[#4e0580]'
+                        : 'border-black/[0.06] bg-white text-[#0d0d12] hover:border-black/15'
+                    }`}
+                  >
+                    <span className="min-w-0 truncate">
+                      <strong className="font-semibold">{pro.nomePublico}</strong>{' '}
+                      <span className="text-[11px] opacity-75">
+                        · {CATEGORY_LABELS[pro.categoria]}
+                        {isFav ? ' ★' : ''}
+                      </span>
+                    </span>
+                    <span className="font-mono text-[10px] font-bold shrink-0">
+                      {inList ? 'Na lista ✓' : '+ Incluir'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {dispatchFeedback && (
+        <div
+          role={dispatchFeedback.kind === 'error' ? 'alert' : 'status'}
+          className={`rounded-2xl border px-4 py-3 text-xs font-medium flex items-start gap-2 ${
+            dispatchFeedback.kind === 'ok'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+              : 'bg-rose-50 border-rose-200 text-rose-900'
+          }`}
+        >
+          {dispatchFeedback.kind === 'ok' ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+          )}
+          <span>{dispatchFeedback.text}</span>
+        </div>
+      )}
+
+      {/* Mini Status Dashboard of PJ Responses */}
+      <div className="pt-1 border-t border-black/[0.05] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-bold text-[#0d0d12] inline-flex items-center gap-1.5">
+            <Users className="w-3.5 h-3.5 text-[#820ad1]" />
+            <span>Status das respostas da clínica</span>
+          </span>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums">
+            <span className="px-2.5 py-0.5 rounded-full bg-[#f7f7f9] text-[#3a3a40]">
+              Enviados: <strong>{responseSummary.totalDispatched}</strong>
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900">
+              Aguardando: <strong>{responseSummary.pendentes}</strong>
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800">
+              Aceitos: <strong>{responseSummary.aceitos}</strong>
+            </span>
+            {responseSummary.contrapropostas > 0 && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#f6eefc] text-[#6807aa]">
+                Contrapropostas: <strong>{responseSummary.contrapropostas}</strong>
+              </span>
+            )}
+          </div>
+        </div>
+
+        {responseSummary.items.length > 0 && (
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {responseSummary.items.slice(0, 6).map((item) => {
+              const badgeStyle =
+                item.status === 'aceita'
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : item.status === 'recusada'
+                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                  : item.status === 'contraproposta'
+                  ? 'bg-[#f6eefc] text-[#6807aa] border-[#d9b8f1]'
+                  : 'bg-amber-50 text-amber-900 border-amber-200';
+              return (
+                <button
+                  key={item.conversationId}
+                  type="button"
+                  onClick={() => onOpenConversation?.(item.conversationId)}
+                  className="min-h-[44px] shrink-0 rounded-xl border border-black/[0.06] bg-[#f7f7f9] hover:border-[#820ad1]/40 px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer"
+                >
+                  <MessageSquare className="w-3.5 h-3.5 text-[#820ad1] shrink-0" />
+                  <div className="text-[11px] leading-tight">
+                    <p className="font-semibold text-[#0d0d12]">{item.profissionalNome}</p>
+                    <p className="text-[#5e5e66]">
+                      {item.areaNome} · R$ {item.valorBrl}
+                    </p>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${badgeStyle}`}
+                  >
+                    {item.status}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Batch Invite Modal / Sheet */}
+      {showBatchDrawer && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Disparar convite estruturado em lote"
+          onClick={() => setShowBatchDrawer(false)}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0d0d12]/60 backdrop-blur-sm p-0 sm:p-4"
+        >
+          <form
+            onSubmit={handleConfirmBatch}
+            onClick={(e) => e.stopPropagation()}
+            className="carelink-sheet-enter w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white p-5 sm:p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
+                  Escala em lote · {activePreset.label}
+                </p>
+                <h3 className="font-display text-lg font-bold text-[#0d0d12]">
+                  Disparar convite estruturado
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBatchDrawer(false)}
+                aria-label="Fechar convite em lote"
+                className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f7f7f9] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+                <span>Bairro / Unidade</span>
+                <select
+                  value={areaId}
+                  onChange={(e) => setAreaId(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                >
+                  {AREAS_CATALOG.map((area) => (
+                    <option key={area.id} value={area.id}>
+                      {area.nome} ({area.zonaLabel})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+                <span>Turno</span>
+                <select
+                  value={janela}
+                  onChange={(e) => setJanela(e.target.value as ShiftProposalWindow)}
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                >
+                  {SHIFT_PROPOSAL_WINDOWS.map((win) => (
+                    <option key={win.id} value={win.id}>
+                      {win.label} · {win.horarioResumo}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+                <span>Data do plantão</span>
+                <input
+                  type="date"
+                  value={dataIso}
+                  onChange={(e) => setDataIso(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                />
+              </label>
+
+              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+                <span>Valor de referência direto (R$)</span>
+                <input
+                  type="number"
+                  min={50}
+                  max={5000}
+                  step={10}
+                  value={valorBrl}
+                  onChange={(e) => setValorBrl(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                />
+              </label>
+            </div>
+
+            <label className="flex items-start gap-3 rounded-2xl bg-[#f7f7f9] border border-black/[0.06] p-3.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={exigeCoren}
+                onChange={(e) => setExigeCoren(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-[#820ad1]"
+              />
+              <span className="text-xs text-[#0d0d12] leading-snug">
+                <strong>Esta cobertura exige Coren-SP ativo</strong> (curativos, medicação ou procedimentos de enfermagem). Cuidadores da lista são filtrados automaticamente para segurança clínica.
+              </span>
+            </label>
+
+            <label className="block space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+              <span>Observações da ala (sem telefone, Pix ou dados de paciente)</span>
+              <input
+                type="text"
+                maxLength={220}
+                value={observacoes}
+                onChange={(e) => setObservacoes(e.target.value)}
+                placeholder="Ex.: ala geriátrica, passagem de plantão às 19h..."
+                className="w-full min-h-[44px] px-3.5 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+              />
+            </label>
+
+            {/* Live Safety & Eligibility Preview */}
+            {previewPlan.ok ? (
+              <div className="rounded-2xl bg-emerald-50/80 border border-emerald-200 p-3.5 space-y-1.5 text-xs text-emerald-950">
+                <p className="font-semibold inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span>
+                    Pronto para enviar para {previewPlan.eligibleTargets.length} profissional(is) elegível(is)
+                  </span>
+                </p>
+                {previewPlan.clinicalWarning && (
+                  <p className="text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-[11px] font-medium">
+                    {previewPlan.clinicalWarning}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div
+                role="alert"
+                className="rounded-2xl bg-rose-50 border border-rose-200 p-3.5 text-xs text-rose-900 font-medium"
+              >
+                {previewPlan.reason}
+              </div>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowBatchDrawer(false)}
+                className="min-h-[44px] flex-1 rounded-full border border-black/[0.08] bg-white px-4 text-sm font-semibold text-[#0d0d12] hover:bg-[#f7f7f9] cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={!previewPlan.ok}
+                className="min-h-[44px] flex-1 rounded-full bg-[#820ad1] px-5 text-sm font-semibold text-white hover:bg-[#6807aa] disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.98] carelink-spring cursor-pointer"
+              >
+                Enviar em lote
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </section>
+  );
+}
