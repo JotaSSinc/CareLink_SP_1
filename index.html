@@ -53,5 +53,15 @@
   <body class="bg-[#f7f7f9] text-[#0d0d12] antialiased selection:bg-[#820ad1] selection:text-white">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      (function () {
+        var host = window.location.hostname || '';
+        var isRawViteEntry = Boolean(document.querySelector('script[src="/src/main.tsx"]'));
+        if (host.endsWith('.github.io') && isRawViteEntry && !window.location.pathname.includes('/docs/')) {
+          var base = window.location.pathname.replace(/\/index\.html$/i, '/').replace(/\/?$/, '/');
+          window.location.replace(base + 'docs/' + window.location.hash);
+        }
+      })();
+    </script>
   </body>
 </html>
