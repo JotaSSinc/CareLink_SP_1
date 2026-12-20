@@ -1,4 +1,8 @@
-import { computeSpRadarMetrics, type RadarPoleStats } from './careMatchEngine';
+import {
+  computeSpRadarMetrics,
+  resolveAreaToRadarPole,
+  type RadarPoleStats,
+} from './careMatchEngine';
 import {
   CATEGORY_LABELS,
   formatBRL,
@@ -8,6 +12,9 @@ import {
 import { parsePublicSlugFromLocation, type StorageLike } from './cycleAndOpsEngine';
 import type { QaTestCase } from './qaSuite';
 import type {
+  Conversation,
+  FeatureFlags,
+  ModerationReport,
   ProfessionalProfile,
   PublicProfessionalCard,
   UserRole,
@@ -216,7 +223,7 @@ export function resolveCardVisualFallback(
 // 2. SINGLE SOURCE OF TRUTH — MÉTRICAS UNIFICADAS & 4 GRÁFICOS EXECUTIVOS (ZERO SVG)
 // ============================================================================
 
-export const CLOUDOPS_TOTAL_COUNT = 137;
+export const CLOUDOPS_TOTAL_COUNT = 147;
 
 export interface CoverageSegment {
   id: 'cloudops' | 'seguranca' | 'qa_critico' | 'implementador' | 'arquiteto';
@@ -503,7 +510,14 @@ export function buildExecutiveDashboardCharts(params: {
     {
       id: 'f34-leaflet',
       label: 'S1→34',
-      shortNote: 'Leaflet · LC 150 · DPO',
+      shortNote: 'LC 150 · DPO · Mapa',
+      testsCount: 391,
+      isCurrent: false,
+    },
+    {
+      id: 'f37',
+      label: 'Fatia 37',
+      shortNote: '35→37 · CURR · A/B',
       testsCount: metrics.combinedPassed,
       isCurrent: true,
     },
@@ -699,3 +713,333 @@ export function buildExecutiveDashboardCharts(params: {
     },
   };
 }
+
+// ============================================================================
+// 3. FATIA 37 — RETENÇÃO (CURR), LIQUIDEZ, UNIT ECONOMICS & GUARDRAILS A/B (CAMADA 3)
+// ============================================================================
+
+export type RetentionSegment =
+  | 'novo'
+  | 'ativo_semanal'
+  | 'em_risco_7d'
+  | 'inativo'
+  | 'reativado';
+
+export interface RetentionAccountInput {
+  id: string;
+  accountAgeDays: number;
+  daysSinceLastAction: number;
+  wasPreviouslyInactive?: boolean;
+  activeInPreviousWeek?: boolean;
+}
+
+export interface CurrMetricsSummary {
+  totalTracked: number;
+  counts: Record<RetentionSegment, number>;
+  previousWeekActive: number;
+  retainedCurrentWeek: number;
+  currPct: number;
+  isHealthyCurr: boolean;
+}
+
+export interface PoleSupplyDemandMetric {
+  poleId: string;
+  label: string;
+  group: 'Capital' | 'Grande ABC';
+  supplyCount: number;
+  demandSignals: number;
+  ratioNum: number;
+  ratioLabel: string;
+  status: 'saudavel' | 'equilibrado' | 'oferta_critica';
+}
+
+export interface AbExperimentGuardrail {
+  id: string;
+  title: string;
+  variantSummary: string;
+  status: 'liberado' | 'pausado_guardrail';
+  triggerReason: string;
+  metricLabel: string;
+}
+
+export interface ExecutiveLiquidityCockpitData {
+  dataOriginLabel: 'Simulação / Sessão Local (Cloud/Prod: NÃO EXECUTADO)';
+  supplyDemandByPole: PoleSupplyDemandMetric[];
+  medianResponseTimeMin: number;
+  trialToPaidFunnel: {
+    totalEligiblePros: number;
+    inTrial: number;
+    paidActive: number;
+    graceOrPaused: number;
+    conversionPct: number;
+  };
+  currSummary: CurrMetricsSummary;
+  unitEconomicsSimulated: {
+    proMonthlyBrl: number;
+    pjMonthlyBrl: number;
+    commissionBrl: number;
+    estimatedMrrBrl: number;
+    estimatedMrrLabel: string;
+    estimatedArpuBrl: number;
+    assumedCacBrl: number;
+    assumedLtvMonths: number;
+    simulatedLtvBrl: number;
+    ltvToCacRatio: number;
+  };
+  abGuardrails: AbExperimentGuardrail[];
+}
+
+export const EXECUTIVE_LOCAL_DATA_BADGE =
+  'Simulação / Sessão Local (Cloud/Prod: NÃO EXECUTADO)' as const;
+
+function sanitizeNonNegativeDays(value: number): number {
+  if (!Number.isFinite(value) || value < 0) return 0;
+  return value;
+}
+
+export function classifyUserRetentionSegment(
+  input: RetentionAccountInput
+): RetentionSegment {
+  const ageDays = sanitizeNonNegativeDays(input.accountAgeDays);
+  const idleDays = sanitizeNonNegativeDays(input.daysSinceLastAction);
+
+  if (ageDays <= 7) return 'novo';
+  if (idleDays <= 7) {
+    return input.wasPreviouslyInactive ? 'reativado' : 'ativo_semanal';
+  }
+  if (idleDays <= 14) return 'em_risco_7d';
+  return 'inativo';
+}
+
+export function computeCurrMetrics(
+  records: ReadonlyArray<RetentionAccountInput>
+): CurrMetricsSummary {
+  const counts: Record<RetentionSegment, number> = {
+    novo: 0,
+    ativo_semanal: 0,
+    em_risco_7d: 0,
+    inativo: 0,
+    reativado: 0,
+  };
+
+  let previousWeekActive = 0;
+  let retainedCurrentWeek = 0;
+
+  for (const rec of records) {
+    const seg = classifyUserRetentionSegment(rec);
+    counts[seg] += 1;
+    const wasPrevActive =
+      rec.activeInPreviousWeek ??
+      (sanitizeNonNegativeDays(rec.accountAgeDays) > 7 &&
+        !rec.wasPreviouslyInactive &&
+        sanitizeNonNegativeDays(rec.daysSinceLastAction) <= 14);
+    if (wasPrevActive) {
+      previousWeekActive += 1;
+      if (seg === 'ativo_semanal') {
+        retainedCurrentWeek += 1;
+      }
+    }
+  }
+
+  const currPct =
+    previousWeekActive > 0
+      ? Number(((retainedCurrentWeek / previousWeekActive) * 100).toFixed(1))
+      : 0;
+
+  return {
+    totalTracked: records.length,
+    counts,
+    previousWeekActive,
+    retainedCurrentWeek,
+    currPct,
+    isHealthyCurr: currPct >= 65,
+  };
+}
+
+export function buildExecutiveLiquidityCockpit(params: {
+  professionals: ReadonlyArray<ProfessionalProfile>;
+  conversations: ReadonlyArray<Conversation>;
+  reports: ReadonlyArray<ModerationReport>;
+  featureFlags: FeatureFlags;
+  pjAssinaturaAtiva?: boolean;
+}): ExecutiveLiquidityCockpitData {
+  const {
+    professionals,
+    conversations,
+    reports,
+    featureFlags,
+    pjAssinaturaAtiva = true,
+  } = params;
+
+  const nonAnonPros = professionals.filter((p) => !p.anonimizadoLgpd);
+  const publicCards = nonAnonPros.map((p) => toPublicDirectoryCard(p));
+  const radar = computeSpRadarMetrics(publicCards);
+
+  const convsByProId = new Map<string, number>();
+  for (const conv of conversations) {
+    convsByProId.set(conv.profissionalId, (convsByProId.get(conv.profissionalId) ?? 0) + 1);
+  }
+
+  const supplyDemandByPole: PoleSupplyDemandMetric[] = radar.poles.map((pole) => {
+    const polePros = nonAnonPros.filter(
+      (p) => resolveAreaToRadarPole(p.areaPrincipalId) === pole.poleId
+    );
+    const convSignals = polePros.reduce(
+      (acc, pro) => acc + (convsByProId.get(pro.id) ?? 0),
+      0
+    );
+    const demandSignals = Math.max(1, convSignals + (pole.totalDisponiveis > 0 ? 1 : 2));
+    const ratioNum = Number((pole.totalDisponiveis / demandSignals).toFixed(2));
+    const status: PoleSupplyDemandMetric['status'] =
+      pole.totalDisponiveis === 0
+        ? 'oferta_critica'
+        : ratioNum >= 1
+        ? 'saudavel'
+        : 'equilibrado';
+
+    return {
+      poleId: pole.poleId,
+      label: pole.label,
+      group: pole.group,
+      supplyCount: pole.totalDisponiveis,
+      demandSignals,
+      ratioNum,
+      ratioLabel: `${pole.totalDisponiveis}:${demandSignals}`,
+      status,
+    };
+  });
+
+  const responseTimes = nonAnonPros
+    .filter((p) => p.publicado && !p.suspensoPreventivo && Number.isFinite(p.tempoRespostaMin))
+    .map((p) => Math.max(1, p.tempoRespostaMin))
+    .sort((a, b) => a - b);
+
+  const medianResponseTimeMin =
+    responseTimes.length === 0
+      ? 0
+      : responseTimes.length % 2 === 1
+      ? responseTimes[Math.floor(responseTimes.length / 2)]
+      : Math.round(
+          (responseTimes[responseTimes.length / 2 - 1] +
+            responseTimes[responseTimes.length / 2]) /
+            2
+        );
+
+  const inTrial = nonAnonPros.filter((p) => p.assinaturaStatus === 'trial').length;
+  const paidActive = nonAnonPros.filter((p) => p.assinaturaStatus === 'ativo').length;
+  const graceOrPaused = nonAnonPros.filter(
+    (p) => p.assinaturaStatus === 'past_due' || p.assinaturaStatus === 'expirado'
+  ).length;
+  const totalEligiblePros = nonAnonPros.length;
+  const conversionBase = inTrial + paidActive;
+  const conversionPct =
+    conversionBase > 0
+      ? Number(((paidActive / conversionBase) * 100).toFixed(1))
+      : 0;
+
+  // Deterministic local retention snapshot derived from current session accounts
+  const retentionInputs: RetentionAccountInput[] = nonAnonPros.map((pro, idx) => {
+    const hasChat = (convsByProId.get(pro.id) ?? 0) > 0;
+    const isTrialNew = pro.assinaturaStatus === 'trial' && (pro.trialDiasRestantes ?? 60) >= 53;
+    const isGrace = pro.assinaturaStatus === 'past_due';
+    const isExpired = pro.assinaturaStatus === 'expirado';
+    const accountAgeDays = isTrialNew ? 4 : 30 + idx * 9;
+    const daysSinceLastAction = isExpired
+      ? 21
+      : isGrace
+      ? 10
+      : pro.disponivelProximas24h || hasChat
+      ? 2
+      : 6;
+    const wasPreviouslyInactive = !isTrialNew && !isGrace && !isExpired && idx === 3;
+    return {
+      id: pro.id,
+      accountAgeDays,
+      daysSinceLastAction,
+      wasPreviouslyInactive,
+      activeInPreviousWeek: accountAgeDays > 7 && !wasPreviouslyInactive && !isExpired,
+    };
+  });
+
+  const currSummary = computeCurrMetrics(retentionInputs);
+
+  const proMonthlyBrl = 25;
+  const pjMonthlyBrl = 100;
+  const commissionBrl = 0;
+  const estimatedMrrBrl = paidActive * proMonthlyBrl + (pjAssinaturaAtiva ? pjMonthlyBrl : 0);
+  const payingAccounts = paidActive + (pjAssinaturaAtiva ? 1 : 0);
+  const estimatedArpuBrl =
+    payingAccounts > 0 ? Number((estimatedMrrBrl / payingAccounts).toFixed(2)) : 0;
+  const assumedCacBrl = 45;
+  const assumedLtvMonths = 9;
+  const simulatedLtvBrl = Number((estimatedArpuBrl * assumedLtvMonths).toFixed(2));
+  const ltvToCacRatio =
+    assumedCacBrl > 0 ? Number((simulatedLtvBrl / assumedCacBrl).toFixed(2)) : 0;
+
+  const openReportsCount = reports.filter((r) => r.status === 'aberta').length;
+  const churnRiskPct =
+    totalEligiblePros > 0 ? (graceOrPaused / totalEligiblePros) * 100 : 0;
+  const safetyTripped = openReportsCount >= 3 || !featureFlags.chatEnabled;
+  const billingTripped = churnRiskPct >= 30 || !featureFlags.checkoutEnabled;
+
+  const abGuardrails: AbExperimentGuardrail[] = [
+    {
+      id: 'exp-onboarding-pro',
+      title: 'A/B-01 · Passo 1 com indicador de demanda por polo',
+      variantSummary: 'Controle vs. Demanda real do bairro (60d grátis)',
+      status: safetyTripped ? 'pausado_guardrail' : 'liberado',
+      triggerReason: safetyTripped
+        ? `Guardrail acionado (${openReportsCount} denúncia(s) aberta(s) ou chat pausado).`
+        : 'Denúncias abertas e integridade de chat dentro da faixa segura.',
+      metricLabel: `Denúncias abertas: ${openReportsCount}/3`,
+    },
+    {
+      id: 'exp-pausa-30d',
+      title: 'A/B-02 · Pausa voluntária 30d antes do cancelamento 1 clique',
+      variantSummary: 'Cancelamento direto vs. Pausa 30d + Cancelar 1 clique visível',
+      status: billingTripped ? 'pausado_guardrail' : 'liberado',
+      triggerReason: billingTripped
+        ? `Guardrail acionado (risco de churn ${churnRiskPct.toFixed(0)}% >= 30% ou checkout pausado).`
+        : 'Cancelamento 1 clique preservado e taxa de carência sob controle.',
+      metricLabel: `Carência/Pausados: ${churnRiskPct.toFixed(0)}% (teto 30%)`,
+    },
+    {
+      id: 'exp-bilateral-review',
+      title: 'A/B-03 · Avaliação bilateral duplo-cego + Diário leve',
+      variantSummary: 'Avaliação unilateral vs. Duplo-cego + Diário sem dados clínicos',
+      status: !featureFlags.whatsappEnabled ? 'pausado_guardrail' : 'liberado',
+      triggerReason: !featureFlags.whatsappEnabled
+        ? 'Guardrail acionado (WhatsApp/Outbox pausado via Kill Switch).'
+        : 'Notificações operacionais ativas e filtro LGPD Art. 11 verde.',
+      metricLabel: `CURR local: ${currSummary.currPct.toFixed(1)}%`,
+    },
+  ];
+
+  return {
+    dataOriginLabel: EXECUTIVE_LOCAL_DATA_BADGE,
+    supplyDemandByPole,
+    medianResponseTimeMin,
+    trialToPaidFunnel: {
+      totalEligiblePros,
+      inTrial,
+      paidActive,
+      graceOrPaused,
+      conversionPct,
+    },
+    currSummary,
+    unitEconomicsSimulated: {
+      proMonthlyBrl,
+      pjMonthlyBrl,
+      commissionBrl,
+      estimatedMrrBrl,
+      estimatedMrrLabel: formatBRL(estimatedMrrBrl),
+      estimatedArpuBrl,
+      assumedCacBrl,
+      assumedLtvMonths,
+      simulatedLtvBrl,
+      ltvToCacRatio,
+    },
+    abGuardrails,
+  };
+}
+

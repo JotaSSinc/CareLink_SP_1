@@ -26,6 +26,7 @@ import {
 import { computeUnifiedQualityMetrics } from '../lib/qualityMetrics';
 import { runQaSuite, SWARM_HIERARCHY } from '../lib/qaSuite';
 import { ExecutiveChartsSection } from './ExecutiveChartsSection';
+import { ExecutiveLiquidityCockpit } from './ExecutiveLiquidityCockpit';
 import type {
   ConsentLogEntry,
   Conversation,
@@ -391,6 +392,14 @@ export function OperationsView({
           <ExecutiveChartsSection
             professionals={professionals}
             qaResults={qaResults}
+            pjAssinaturaAtiva={pjAssinaturaAtiva}
+          />
+
+          <ExecutiveLiquidityCockpit
+            professionals={professionals}
+            conversations={conversations}
+            reports={reports}
+            featureFlags={featureFlags}
             pjAssinaturaAtiva={pjAssinaturaAtiva}
           />
 

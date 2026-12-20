@@ -21,8 +21,8 @@
 ## 2. `M1` — Acompanhamento Pós-Publicação
 
 1. Registrar publicação: versão/commit, horário UTC, responsável e fatias incluídas em `HANDOFF.md`.
-2. Verificar imediatamente: `GET /healthz` (`200`), `GET /api/vitrine` (sem PII / projeção `A8`), `GET /p/:slug` (CSP nonce + OG seguro) e `SERVER_SECRETS_IN_BUNDLE=0`.
-3. Acompanhar sinais: erros `4xx/5xx`, rejeições `401/403` em webhooks HMAC, latência do Worker e fila Outbox/DLQ.
+2. Verificar imediatamente: `GET /healthz` (`200`), `GET /api/vitrine` (sem PII / projeção `A8`), `GET /p/:slug` e rotas SSR hiperlocais (`/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro`, `/enfermeiro/:bairro`) com CSP nonce + OG seguro, e `SERVER_SECRETS_IN_BUNDLE=0`.
+3. Acompanhar sinais: erros `4xx/5xx`, rejeições `401/403` em webhooks HMAC, latência do Worker, fila Outbox/DLQ e Guardrails A/B da Camada 3 (`/admin`).
 4. **Anomalia:** abrir `M2` imediatamente; na dúvida, acionar Kill Switch correspondente na Camada 3 (`Disparos WhatsApp`, `Envio no Chat`, `Checkout PIX/Cartão`).
 
 ---
@@ -33,7 +33,7 @@
 
 | Nível | Quando ocorre | Resposta e contenção recomendada |
 | :---: | :--- | :--- |
-| **`S1` · Crítica** | Vazamento/exposição de PII (`A8`/LGPD), bypass de RLS/Auth/RBAC, segredo vazado em `dist/`, perda de dados ou cobrança indevida em massa. | **Interrompe todo outro trabalho.** Conter imediatamente (Kill Switch, congelar promoções, revogar chave afetada), preservar logs/evidências e acionar Responsável (`J. Strass`) + Jurídico. |
+| **`S1` · Crítica** | Vazamento/exposição de PII (`A8`/LGPD), bypass de RLS/Auth/RBAC, segredo vazado em `dist/`, perda de dados ou cobrança indevida em massa. | **Interrompe todo outro trabalho.** Conter imediatamente (Kill Switch, congelar promoções, revogar chave afetada), preservar logs/evidências e acionar Responsável (`J. Strass`) + DPO + Jurídico. |
 | **`S2` · Alta** | Indisponibilidade total da vitrine/chat/checkout, falha persistente de webhook HMAC/idempotência, `>= 3` relatos convergentes de fraude (`REQ-09`) ou falha `RN-09`. | **Interrompe trabalho não crítico.** Conter módulo afetado, escalar para revisão humana, corrigir adiante ou reverter apenas para versão comprovadamente segura. |
 | **`S3` · Média** | Degradação parcial (ex.: atraso em Outbox WhatsApp com retry/DLQ ativo, lentidão em filtro secundário, erro visual sem perda de dado). | Tratar na fila planejada da semana com teste de regressão determinístico. |
 | **`S4` · Baixa** | Ajuste cosmético, copy menor ou inconformidade sem impacto funcional, clínico ou de privacidade. | Registrar para lote de manutenção (`M5`). |
@@ -42,16 +42,16 @@
 
 ### 3.2 Protocolo Obrigatório para Incidentes com Dados Pessoais (LGPD / ANPD)
 
-Sempre que houver suspeita ou confirmação de acesso não autorizado, exposição, perda ou adulteração de dados pessoais (`CPF`, `CNPJ`, `WhatsApp`, `Coren-SP`, anexos do bucket privado `evidencias`, mensagens ou logs — incluindo eventual **dado sensível de saúde**, Art. 11 da LGPD):
+Sempre que houver suspeita ou confirmação de acesso não autorizado, exposição, perda ou adulteração de dados pessoais (`CPF`, `CNPJ`, `WhatsApp`, `Coren-SP`, anexos do bucket privado `evidencias`, mensagens, diário de plantão ou logs — incluindo eventual **dado sensível de saúde**, Art. 11 da LGPD):
 1. **Contenção imediata (`S1`):** revogar sessões/URLs assinadas afetadas, ativar Kill Switch aplicável e preservar evidências (logs sem PII adicional, timestamps UTC, hashes de requisição e versões em execução).
 2. **Avaliação jurídica obrigatória (`D4`) + Encarregado (DPO):** acionar imediatamente o Responsável (`J. Strass`), o **Encarregado pelo Tratamento de Dados Pessoais (DPO)** e a assessoria jurídica para avaliar risco ou dano relevante aos titulares.
 3. **Comunicação externa à ANPD e aos titulares — até `3 dias úteis` (Resolução CD/ANPD nº 15/2024):** se caracterizado risco ou dano relevante, protocolar comunicação formal à **ANPD** e notificar os **titulares afetados em até 3 dias úteis** contados da ciência do incidente (Art. 48 da LGPD e Res. CD/ANPD nº 15/2024), informando natureza dos dados, medidas técnicas adotadas, riscos e orientações de mitigação. *(Prazo externo legal — distinto do relatório interno pós-incidente de até `5 dias úteis` abaixo.)*
 4. **Expurgo e saneamento:** corrigir a causa raiz com proteção no ambiente (`P-3`: RLS/BFF/validação + teste de regressão), não apenas em texto ou aviso operacional.
 
 #### Papel e Canal do Encarregado pelo Tratamento de Dados Pessoais (DPO · Resolução CD/ANPD nº 18/2024)
-- **Atribuições:** atuar como canal oficial de comunicação entre o **CareLink SP**, os **titulares de dados** (pedidos de acesso, correção, anonimização ou revogação de consentimento de dados sensíveis) e a **ANPD**; orientar a equipe sobre minimização de dados de saúde (`A4`/`A8`) e conduzir a triagem inicial de incidentes LGPD.
+- **Atribuições:** atuar como canal oficial de comunicação entre o **CareLink SP**, os **titulares de dados** (pedidos de acesso, correção, anonimização ou revogação de consentimento de dados sensíveis) e a **ANPD**; orientar a equipe sobre minimização de dados de saúde (`A4`/`A8`, Diário Leve de Plantão) e conduzir a triagem inicial de incidentes LGPD.
 - **Identificação / Canal institucional:** Encarregado (DPO) CareLink SP — canal institucional **`[EMAIL_REDACTADO]`** *(publicação formal de endereço institucional dedicado pendente de definição societária/jurídica em `D4`; nenhum e-mail pessoal real fica exposto no repositório)*.
-- **Dados sensíveis de saúde (Art. 11 LGPD):** o CareLink SP opera com **minimização estrita** — solicita apenas escopo clínico/assistencial necessário ao turno, proíbe envio de laudos, prontuários ou diagnósticos nominais de pacientes no chat e exige consentimento específico no onboarding.
+- **Dados sensíveis de saúde (Art. 11 LGPD):** o CareLink SP opera com **minimização estrita** — solicita apenas escopo clínico/assistencial necessário ao turno, proíbe envio de laudos, prontuários, CID ou diagnósticos nominais de pacientes no chat e no Diário de Plantão, e exige consentimento específico no onboarding.
 
 ### 3.3 Pós-Incidente Interno CMF em até `5 Dias Úteis` (`M2` — Obrigatório para `S1`/`S2` e incidentes de dados)
 
@@ -77,7 +77,7 @@ Criar registro em `docs/incidentes/AAAA-MM-DD-titulo.md` contendo:
 | Expurgo de retenção LGPD de evidências (`30d/7d/0d`) | Diária | Cron Worker (`POST /api/admin/evidencias/expurgar`) | Sim *(pós-D5)* | — | `NÃO EXECUTADO` *(nuvem pendente)* |
 | Dependências e avisos de segurança (`npm audit` / lock) | Semanal | Responsável / CI | Parcial | — | `NÃO EXECUTADO` *(CI remoto pendente)* |
 | Branches, worktrees e PRs esquecidos | Semanal | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` *(sem repo `.git` local)* |
-| Gate E5 local (`tsc`, `qaSuite`, `cloudOps`, build estrito, secret scan) | Por iteração | Agente / Engenharia | Sim (local) | `2026-12-20` | Ver `HANDOFF.md` |
+| Gate E5 local (`tsc`, `qaSuite` `264/264`, `cloudOps` `147/147`, build estrito, secret scan) | Por iteração | Agente / Engenharia | Sim (local) | `2026-12-20` | `411/411` verdes (`FAIL=0`) |
 | Ensaio de restauração de backup / PITR (`RPO <= 15m`, `RTO <= 60m`) | Mensal | Responsável / Infra Supabase | Não | — | `NÃO EXECUTADO` *(pós-D5)* |
 | Radar de ferramentas, modelos e skills de governança | Mensal | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` |
 | Revisão de acessos, `ADMIN_EMAIL_ALLOWLIST` e rotação de secrets HMAC | Trimestral | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` *(pós-D5)* |
@@ -94,15 +94,17 @@ Criar registro em `docs/incidentes/AAAA-MM-DD-titulo.md` contendo:
 - **`M4` (Atualizações):** atualizar uma dependência/runtime por vez em **Trilha Crítica** quando tocar `package.json`, `worker/index.ts`, `wrangler.toml`, `infra/**` ou `.github/**`. Validar suíte completa (`qaSuite` + `cloudOps` + build estrito + `SERVER_SECRETS_IN_BUNDLE=0`) e manter plano de retorno antes de promover.
 - **`M5` (Evolução & Dívida):** priorizar itens com impacto direto em confiabilidade, LGPD e simplicidade; exigir zero mudança comportamental não pretendida (provada pelos testes) e atualizar `HANDOFF.md` e `MATRIZ_REGRAS_E_CONTRATOS.md`.
 
-### Dívidas Quitadas (Trilha Crítica autorizada pontualmente em `2026-12-20`)
-- ✅ `package.json`: adicionados exclusivamente `leaflet` e `@types/leaflet` para o mapa real SP/Grande ABC.
-- ✅ `.github/workflows/carelink-ci-cd.yml`: metas de QA e CloudOps alinhadas ao baseline verificado em disco.
-- ✅ `infra/GO_LIVE_RUNBOOK.md`: Cron `*/5 * * * *`, contagens atualizadas e CSP `img-src` liberando tiles CARTO Positron e OpenStreetMap.
-- ✅ `metadata.json`: removida menção antiga a *"simulador SaaS"* da descrição pública.
+### Dívidas Quitadas (Baseline Atual Verificado em Disco)
+- ✅ **Mapa SP & Grande ABC sem dependência externa:** `SpCoverageRadar.tsx` opera via motor Web Mercator nativo (tiles CARTO Positron + fallback OpenStreetMap + fallback offline HTML5 Canvas, zero `<svg>` e zero pacote `leaflet` em `package.json`).
+- ✅ **Portabilidade Cloudflare Workers (`R-138a`):** `src/server/*` validado com zero imports Node-only (`fs`/`path`/`express`) ou client-only (`leaflet`/`window`/`document`).
+- ✅ **Higienização PII (`ACH-01`):** `EMAIL_LEAK_HITS=0` em toda a árvore; DPO e contato institucional padronizados como `[EMAIL_REDACTADO]`.
 
-### Pendências Abertas de Infraestrutura CMF / Jurídico (`D4`)
-- Publicação do endereço institucional definitivo do Encarregado (DPO) e revisão jurídica formal de Termos/Privacidade/Art. 11 LGPD (`D4`).
-- Infraestrutura CMF opcional ainda ausente em disco: `.cmf/trilhas.yml`, `scripts/ci/classificar.mjs`, `scripts/publicacao/autorizacao.mjs`, `docs/tarefas/`, `REVIEW.md` e `docs/adr/`.
+### Dívidas & Pendências Abertas de Trilha Crítica / Jurídico (`D4`)
+- **Migration `0003_fatias_35_36_37.sql` (Trilha Crítica travada):** criar tabelas `app.suporte_tickets`, `app.avaliacoes_bilaterais`, `app.diario_plantao`, `app.creditos_indicacao` (com RLS estrito) e coluna `pausa_ate` em `app.perfis_profissionais` (especificação completa em `/HANDOFF.md`).
+- **Roteamento SSR em `worker/index.ts` (Trilha Crítica travada):** encaminhar `/`, `/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro` e `/enfermeiro/:bairro` ao `dispatchWorkerHttpRequest` antes do fallback `ASSETS`.
+- **Sincronização de metas em arquivos travados:** atualizar pisos de `.github/workflows/carelink-ci-cd.yml` e `infra/GO_LIVE_RUNBOOK.md` de `254/137` (`391`) para **`264/147` (`411`)** na próxima autorização de Trilha Crítica.
+- **Jurídico & DPO (`D4`):** publicação do endereço institucional definitivo do Encarregado (DPO) e revisão jurídica formal de Termos/Privacidade/Art. 11 LGPD.
+- **Infraestrutura CMF opcional ainda ausente em disco:** `.cmf/trilhas.yml`, `scripts/ci/classificar.mjs`, `scripts/publicacao/autorizacao.mjs`, `docs/tarefas/`, `REVIEW.md` e `docs/adr/`.
 
 ---
 

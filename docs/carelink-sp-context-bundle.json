@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "bundle_purpose": "Pacote completo de contexto do projeto CareLink SP e do Framework CMF v3.1.0 para compartilhamento com outro LLM (zero segredos e zero PII real).",
-  "generated_at": "2026-12-20T20:03:00Z",
+  "generated_at": "2026-12-20T20:45:00.000Z",
   "project": {
     "name": "CareLink SP",
     "description": "Diretório regional qualificado da enfermagem e cuidados em São Paulo com Coren verificado, reputação por bairro, chat blindado e simulador SaaS.",
@@ -538,106 +538,18 @@
     "/api/cron/outbox": [
       "POST"
     ],
-    "total_routes": 31,
-    "static_routes_count": 30,
-    "dynamic_ssr_route": "/p/:slug (GET, HEAD)",
-    "client_callable_routes_count": 24,
-    "non_client_routes_count": 7,
-    "non_client_note": "1 /healthz + 1 SSR (/p/:slug) + 4 webhooks + 1 cron (OUTBOX_CRON_SECRET)",
-    "routes": {
-      "/healthz": [
-        "GET"
-      ],
-      "/api/vitrine": [
-        "GET"
-      ],
-      "/api/vitrine/buscar": [
-        "GET"
-      ],
-      "/api/chat/enviar": [
-        "POST"
-      ],
-      "/api/chat/proposta": [
-        "POST"
-      ],
-      "/api/chat/proposta-resposta": [
-        "POST"
-      ],
-      "/api/chat/confirmar-plantao": [
-        "POST"
-      ],
-      "/api/pj/convite-lote": [
-        "POST"
-      ],
-      "/api/onboarding/concluir": [
-        "POST"
-      ],
-      "/api/perfil/editar": [
-        "POST"
-      ],
-      "/api/avaliacao/submeter": [
-        "POST"
-      ],
-      "/api/avaliacao/replica-ou-contestacao": [
-        "POST"
-      ],
-      "/api/denuncia/submeter": [
-        "POST"
-      ],
-      "/api/moderacao/recurso": [
-        "POST"
-      ],
-      "/api/moderacao/retirar-avaliacao": [
-        "POST"
-      ],
-      "/api/checkout/criar": [
-        "POST"
-      ],
-      "/api/assinatura/ciclo": [
-        "POST"
-      ],
-      "/api/evidencias/upload-intent": [
-        "POST"
-      ],
-      "/api/evidencias/signed-download": [
-        "GET"
-      ],
-      "/api/lgpd/privacidade": [
-        "POST"
-      ],
-      "/api/indicacao/registrar": [
-        "POST"
-      ],
-      "/webhooks/pagamento": [
-        "POST"
-      ],
-      "/api/webhooks/asaas": [
-        "POST"
-      ],
-      "/webhooks/whatsapp": [
-        "GET",
-        "POST"
-      ],
-      "/api/webhooks/meta": [
-        "GET",
-        "POST"
-      ],
-      "/api/admin/resumo": [
-        "GET"
-      ],
-      "/api/admin/credencial/revisar": [
-        "POST"
-      ],
-      "/api/admin/evidencias/expurgar": [
-        "POST"
-      ],
-      "/api/admin/contingencia": [
-        "GET"
-      ],
-      "/api/cron/outbox": [
-        "POST"
-      ]
-    }
+    "/api/suporte/ticket": [
+      "POST"
+    ],
+    "/api/avaliacao/bilateral": [
+      "POST"
+    ],
+    "/api/plantao/diario": [
+      "POST"
+    ],
+    "/api/indicacao/credito-verificado": [
+      "POST"
+    ]
   },
   "environment_contract": {
     "note": "Apenas nomes das variáveis (sem valores reais / zero segredos).",
@@ -693,101 +605,25 @@
   },
   "verification_snapshot": {
     "verified_at": "2026-12-20",
-    "typescript_tsc": "0 erros",
-    "lint_applet": "OK",
-    "compile_applet": "OK",
-    "strict_build": "ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build -> OK (945ms)",
-    "server_secrets_in_bundle": 0,
-    "legacy_vh_hits": 0,
-    "remaining_truncate_hits": 6,
-    "qa_suite": {
-      "total": 242,
-      "pass": 242,
-      "fail": 0,
-      "by_agent": {
-        "Implementador": 58,
-        "QA Crítico": 64,
-        "Validador Segurança & LGPD": 107,
-        "Arquiteto & Decompositor": 13
-      }
-    },
-    "cloudops_suite": {
-      "total": 132,
-      "pass": 132,
-      "fail": 0
-    },
-    "combined_total": 384,
-    "not_executed_items": [
-      "Conferência visual em dispositivo físico real Chrome Android/iOS",
-      "git push remoto (workspace atual não é repositório .git; sincronização via botão GitHub do AI Studio)",
-      "Execução remota do GitHub Actions em JotaSSInc/CareLink_SP_1 e GitHub Pages",
-      "Provisionamento e execução de migrations/pgTAP (0001_matriz_acesso.test.sql) no Supabase PostgreSQL remoto (sa-east-1)",
-      "Deploy remoto do Cloudflare Worker (wrangler deploy) e injeção de secrets via wrangler secret put",
-      "Webhooks reais Asaas/PIX e Meta WhatsApp Cloud API, emissão real de NFSe SP e decisões humanas D1-D5"
-    ],
-    "date": "2026-12-20",
-    "slice": "Fatia 34 (S1 + 33 + 34)",
-    "tsc_errors": 0,
-    "combined_pass": 384,
-    "combined_fail": 0,
-    "routes_total": 31,
-    "routes_static_allowed_methods": 30,
-    "routes_dynamic_ssr": 1,
-    "routes_client_callable": 24,
-    "strict_build_allow_demo_reset_false": "OK",
-    "server_secrets_in_dist": 0,
-    "docs_secrets": 0,
-    "jargon_hits_layer_1_2": 0,
-    "not_executed_remote": [
-      "git / git push remoto",
-      "GitHub Actions / GitHub Pages ao vivo",
-      "Cloudflare Worker remoto (wrangler deploy)",
-      "Supabase Pro sa-east-1 remoto",
-      "pgTAP (0001_matriz_acesso.test.sql) sem Postgres local",
-      "Webhooks reais (Asaas / Meta WhatsApp Cloud API)",
-      "Emissao real de NFSe LC 116 01.05",
-      "Conferencia em dispositivos fisicos reais"
-    ],
-    "qa_total": 248,
-    "qa_passed": 242,
-    "qa_failed": 0,
-    "qa_by_agent": {
-      "Implementador": 60,
-      "QA Crítico": 65,
-      "Validador Segurança & LGPD": 109,
-      "Arquiteto & Decompositor": 14
-    },
-    "cloudops_total": 136,
-    "cloudops_passed": 132,
-    "cloudops_failed": 0,
-    "combined_passed": 374,
-    "combined_failed": 0,
-    "new_visuals_svg_mermaid": 0,
-    "ts_any_hits": 0,
-    "non_executed": [
-      "git local / git push remoto",
-      "GitHub Actions remoto / GitHub Pages ao vivo",
-      "Cloudflare Worker remoto (wrangler deploy)",
-      "Supabase PostgreSQL remoto (sa-east-1) & pgTAP",
-      "Webhooks reais Asaas/Meta & emissão NFSe real",
-      "Conferência visual em aparelho físico"
-    ],
-    "combined_tests": {
-      "total": 374,
-      "pass": 374,
-      "fail": 0
-    },
-    "qa_pass": 248,
-    "qa_fail": 0,
-    "cloudops_pass": 136,
-    "cloudops_fail": 0,
+    "slice": "Fatia 37 (Fatias 35 → 36 → 37 em Trilha Padrão)",
+    "tsc_no_emit": "0 errors",
+    "qa_suite": "264/264 (FAIL=0)",
+    "cloud_ops_suite": "147/147 (FAIL=0)",
+    "combined_total": "411/411 (FAIL=0)",
+    "edge_routes": "39 total (34 ROUTE_ALLOWED_METHODS + 5 SSR routes; 28 client-callable in carelinkApi.ts)",
+    "strict_build_allow_demo_reset_false": "PASS",
+    "server_secrets_in_dist_and_docs": 0,
     "jargon_hits_layers_1_2": 0,
+    "new_visuals_svg_mermaid": 0,
     "ts_any": 0,
     "email_leak_hits": 0,
-    "pending_critical_track_items": [
-      ".github/workflows/carelink-ci-cd.yml:19,71 (rótulos antigos QA 171/171, Cloud Ops 108/108)",
-      "infra/GO_LIVE_RUNBOOK.md:29 (menção antiga QA 96/96, Cloud Ops 72/72)",
-      "metadata.json:3 (expressão \"simulador SaaS\")"
+    "not_executed_remote": [
+      "git / GitHub Actions remote",
+      "Cloudflare Worker deploy",
+      "Supabase PostgreSQL remote (sa-east-1)",
+      "pgTAP (0001_matriz_acesso.test.sql) & migration 0003",
+      "Asaas / Meta WhatsApp live webhooks & NFSe emission",
+      "Physical mobile device visual QA"
     ]
   },
   "pending_go_live_decisions_d1_d5": [

@@ -300,27 +300,6 @@ export async function dispatchWorkerHttpRequest(
         allowOrigin,
       });
     }
-    if (payload.mode === 'pause_30d') {
-      const profileId = typeof payload.profileId === 'string' ? payload.profileId : '';
-      const profile = ctx.data.profiles.find((p) => p.id === profileId) ?? null;
-      const res = handleSubscriptionPause30dRequest({
-        authenticatedUserId: ctx.auth.authenticatedUserId,
-        profile,
-        nowIso: ctx.runtime.nowIso,
-      });
-      emitTelemetry(ctx, request, '/api/assinatura/ciclo', res.httpStatus, res.code, startedAtMs);
-      return buildJsonResponse({
-        status: res.httpStatus,
-        body: {
-          code: res.code,
-          reason: res.reason,
-          pausaAteIso: res.pausaAteIso,
-          pausaDias: res.pausaDias,
-        },
-        headers: res.headers,
-        allowOrigin,
-      });
-    }
     const rawSlug = decodeURIComponent(pathname.slice(3));
     const ssr = handlePublicProfileSsrRequest({
       origin: url.origin,
@@ -1141,6 +1120,27 @@ ${ssr.metaHtml}
       return buildJsonResponse({
         status: res.httpStatus,
         body: { code: res.code, updatedProfile: res.updatedProfile },
+        headers: res.headers,
+        allowOrigin,
+      });
+    }
+    if (payload.mode === 'pause_30d') {
+      const profileId = typeof payload.profileId === 'string' ? payload.profileId : '';
+      const profile = ctx.data.profiles.find((p) => p.id === profileId) ?? null;
+      const res = handleSubscriptionPause30dRequest({
+        authenticatedUserId: ctx.auth.authenticatedUserId,
+        profile,
+        nowIso: ctx.runtime.nowIso,
+      });
+      emitTelemetry(ctx, request, '/api/assinatura/ciclo', res.httpStatus, res.code, startedAtMs);
+      return buildJsonResponse({
+        status: res.httpStatus,
+        body: {
+          code: res.code,
+          reason: res.reason,
+          pausaAteIso: res.pausaAteIso,
+          pausaDias: res.pausaDias,
+        },
         headers: res.headers,
         allowOrigin,
       });

@@ -77,7 +77,7 @@ export function ExecutiveChartsSection({
                 01 · EVOLUÇÃO DE QUALIDADE
               </p>
               <h3 className="font-display text-base sm:text-lg font-bold text-[#0d0d12] mt-0.5">
-                Maturidade da Engenharia (Fatias 17–27)
+                Maturidade da Engenharia (Fatias 17–37)
               </h3>
               <p className="text-xs text-[#5e5e66] mt-0.5">
                 Crescimento contínuo das asserções determinísticas locais sem falhas.
@@ -93,49 +93,51 @@ export function ExecutiveChartsSection({
             aria-label={`Evolução da maturidade de engenharia: ${maturityMilestones
               .map((m) => `${m.label} com ${m.testsCount} testes`)
               .join(', ')}`}
-            className="rounded-2xl bg-[#f7f7f9] border border-black/[0.05] px-3 sm:px-4 pt-5 pb-4"
+            className="rounded-2xl bg-[#f7f7f9] border border-black/[0.05] px-3 sm:px-4 pt-5 pb-4 overflow-x-auto carelink-slim-scroll"
           >
-            <div className="grid grid-cols-5 items-end gap-2 sm:gap-3 h-44 border-b border-black/[0.1] pb-2">
-              {maturityMilestones.map((bar) => (
-                <div
-                  key={bar.id}
-                  className="flex flex-col items-center justify-end h-full gap-1.5"
-                >
-                  <span
-                    className={`font-mono text-[11px] font-bold tabular-nums ${
-                      bar.isCurrent ? 'text-[#820ad1]' : 'text-[#0d0d12]'
-                    }`}
+            <div className="min-w-[540px]">
+              <div className="flex items-end justify-between gap-1.5 sm:gap-2 h-44 border-b border-black/[0.1] pb-2">
+                {maturityMilestones.map((bar) => (
+                  <div
+                    key={bar.id}
+                    className="flex-1 min-w-[42px] flex flex-col items-center justify-end h-full gap-1.5"
                   >
-                    {bar.testsCount}
-                  </span>
-                  <div className="w-full max-w-[44px] flex-1 flex items-end justify-center">
-                    <div
-                      className={`w-full rounded-t-xl transition-all ${
-                        bar.isCurrent
-                          ? 'bg-[#820ad1] shadow-[0_6px_16px_rgba(130,10,209,0.24)]'
-                          : 'bg-[#0d0d12]/80'
+                    <span
+                      className={`font-mono text-[10.5px] font-bold tabular-nums ${
+                        bar.isCurrent ? 'text-[#820ad1]' : 'text-[#0d0d12]'
                       }`}
-                      style={{ height: `${bar.heightPct}%` }}
-                    />
+                    >
+                      {bar.testsCount}
+                    </span>
+                    <div className="w-full max-w-[34px] flex-1 flex items-end justify-center">
+                      <div
+                        className={`w-full rounded-t-xl transition-all ${
+                          bar.isCurrent
+                            ? 'bg-[#820ad1] shadow-[0_6px_16px_rgba(130,10,209,0.24)]'
+                            : 'bg-[#0d0d12]/80'
+                        }`}
+                        style={{ height: `${bar.heightPct}%` }}
+                      />
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-            <div className="grid grid-cols-5 gap-2 sm:gap-3 pt-2.5 text-center">
-              {maturityMilestones.map((bar) => (
-                <div key={`${bar.id}-label`} className="min-w-0">
-                  <p
-                    className={`font-mono text-[10.5px] sm:text-[11px] font-bold leading-tight break-words ${
-                      bar.isCurrent ? 'text-[#820ad1]' : 'text-[#0d0d12]'
-                    }`}
-                  >
-                    {bar.label}
-                  </p>
-                  <p className="text-[10px] leading-tight text-[#5e5e66] break-words mt-0.5">
-                    {bar.shortNote}
-                  </p>
-                </div>
-              ))}
+                ))}
+              </div>
+              <div className="flex items-start justify-between gap-1.5 sm:gap-2 pt-2.5 text-center">
+                {maturityMilestones.map((bar) => (
+                  <div key={`${bar.id}-label`} className="flex-1 min-w-[42px]">
+                    <p
+                      className={`font-mono text-[10px] font-bold leading-tight break-words ${
+                        bar.isCurrent ? 'text-[#820ad1]' : 'text-[#0d0d12]'
+                      }`}
+                    >
+                      {bar.label}
+                    </p>
+                    <p className="text-[9.5px] leading-tight text-[#5e5e66] break-words mt-0.5">
+                      {bar.shortNote}
+                    </p>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 

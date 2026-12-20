@@ -345,7 +345,10 @@ export function buildInAppAlertsFeed(params: {
     !params.managedProfile.anonimizadoLgpd &&
     params.managedProfile.assinaturaStatus === 'trial'
   ) {
-    const daysLeft = Math.max(0, Math.min(60, Math.round(params.managedProfile.diasRestantesTrial)));
+    const daysLeft = Math.max(
+      0,
+      Math.min(60, Math.round(params.managedProfile.trialDiasRestantes ?? 60))
+    );
     const elapsed = Math.max(0, 60 - daysLeft);
     const milestone =
       elapsed >= 55

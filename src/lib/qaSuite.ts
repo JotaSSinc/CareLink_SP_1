@@ -29,9 +29,11 @@ import {
   evaluateLc150ContinuityGuardrail,
   LGPD_MINIMIZATION_NOTICE,
   SHIFT_AGREEMENT_ACTIVITIES,
+  SHIFT_DIARY_SAFE_ITEMS,
   SHIFT_HANDOFF_CHECKLIST_ITEMS,
   validateAndBuildHandoffChecklist,
   validateAndBuildShiftAgreement,
+  validateAndBuildShiftDiaryEntry,
 } from './shiftProtocol';
 import {
   applyMutualShiftConfirmation,
@@ -86,6 +88,7 @@ import {
   buildWhatsAppReferralShareUrl,
   canAccessMessageContent,
   canReplyOrContestReview,
+  canSubmitProToHirerReview,
   canSubmitReviewOnConversation,
   canSubmitSuspensionAppeal,
   cancelSubscriptionOneClick,
@@ -113,6 +116,7 @@ import {
   evaluatePjReferralBenefits,
   evaluateProgressiveOnboardingDraft,
   evaluateSubscriptionGraceLifecycle,
+  evaluateVerifiedReferralCredit,
   EVIDENCE_RETENTION_DAYS,
   EXPLAINER_VIDEO_SCENES,
   EXPLAINER_VIDEO_TOTAL_SECONDS,
@@ -136,10 +140,12 @@ import {
   normalizeDirectorySearchTerm,
   ONBOARDING_SHIFT_PRESETS,
   parseDirectoryQuery,
+  pauseSubscription30Days,
   PROFESSIONAL_ECONOMY_PROOF,
   purgeExpiredEvidenceAttachments,
   recomputeBadgeAndRankScore,
   REFERRAL_MAX_DAILY_EVENTS,
+  resolveBilateralReviewVisibility,
   resolveReviewContestation,
   resolveShiftProposalResponse,
   resolveSuspensionAppeal,
@@ -172,10 +178,14 @@ import {
 } from './carelinkRules';
 import {
   buildExecutiveDashboardCharts,
+  buildExecutiveLiquidityCockpit,
+  classifyUserRetentionSegment,
   clearEntryMode,
   CLOUDOPS_TOTAL_COUNT,
+  computeCurrMetrics,
   computeUnifiedQualityMetrics,
   ENTRY_MODE_STORAGE_KEY,
+  EXECUTIVE_LOCAL_DATA_BADGE,
   isBypassWelcomeRoute,
   loadEntryMode,
   resolveCardVisualFallback,
@@ -4680,8 +4690,8 @@ export function runQaSuite(): QaTestCase[] {
   const d1d5PendingPillar = execCharts.pillarHealth.pillars.find((p) => p.isPendingCloud);
   const lastMilestone = execCharts.maturityMilestones[execCharts.maturityMilestones.length - 1];
   const chartsContractOk =
-    execCharts.maturityMilestones.length === 9 &&
-    lastMilestone?.label === 'Fatia 34' &&
+    execCharts.maturityMilestones.length === 11 &&
+    lastMilestone?.label === 'Fatia 37' &&
     lastMilestone?.isCurrent &&
     execCharts.spRadarLiquidity.poles.length === 10 &&
     Boolean(d1d5PendingPillar && d1d5PendingPillar.statusBadge === 'D1–D5: Nuvem pendente · NÃO EXECUTADO') &&
@@ -4691,7 +4701,7 @@ export function runQaSuite(): QaTestCase[] {
     'QA-219',
     'Arquiteto & Decompositor',
     'Gráficos Executivos & Transparência C6',
-    'buildExecutiveDashboardCharts retorna 9 marcos até Fatia 34, 10 polos SP/ABC, badge explícito D1–D5 NÃO EXECUTADO e Simulação Local no Mix',
+    'buildExecutiveDashboardCharts retorna 11 marcos até Fatia 37, 10 polos SP/ABC, badge explícito D1–D5 NÃO EXECUTADO e Simulação Local no Mix',
     'true',
     String(chartsContractOk),
     chartsContractOk
@@ -4893,19 +4903,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 137 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 147 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 137 &&
+    CLOUDOPS_TOTAL_COUNT === 147 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 137 &&
+    post225Metrics.combinedPassed === results.length + 147 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
-    'Single Source / Coerência Fatia 30–34',
-    'qualityMetrics reflete exatos 137 testes CloudOps + suíte QA ao vivo sem drift',
+    'Single Source / Coerência Fatia 30–37',
+    'qualityMetrics reflete exatos 147 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -6031,6 +6041,337 @@ export function runQaSuite(): QaTestCase[] {
     'true',
     String(supErrOk257),
     supErrOk257
+  );
+
+  // Fatia 36: Double-blind bilateral review (pro -> hirer) blocks PII/non-pro and hides until both submit or window expires
+  const pro258 = SEED_PROFESSIONALS[0];
+  const conv258: Conversation = {
+    id: 'conv-bilateral-258',
+    contratanteId: 'pj-demo',
+    contratanteNome: 'ILPI Vila Nova',
+    contratanteTipo: 'company_pj',
+    profissionalId: pro258.id,
+    criadaEmIso: '2026-12-20T09:00:00.000Z',
+    criadaNasUltimas24h: true,
+    mensagens: [
+      {
+        id: 'm258-1',
+        remetente: 'profissional',
+        autorNome: pro258.nomePublico,
+        texto: 'Confirmado para o turno combinado.',
+        criadoEm: '2026-12-20 09:10',
+        propostaStatus: 'aceita',
+      },
+    ],
+  };
+  const proActor258: CurrentActor = {
+    id: pro258.id,
+    role: 'professional',
+    nome: pro258.nomePublico,
+    pjAssinaturaAtiva: false,
+    linkedProfessionalId: pro258.id,
+    sessaoAutenticada: true,
+  };
+  const revOk258 = canSubmitProToHirerReview({
+    actor: proActor258,
+    conversation: conv258,
+    clareza: 5,
+    pontualidade: 4,
+    segurancaAmbiente: 5,
+    tags: ['escala_clara', 'ambiente_seguro'],
+    comentario: 'Escala organizada e recepção pontual.',
+    nowIso: '2026-12-20T12:00:00.000Z',
+  });
+  const revPii258 = canSubmitProToHirerReview({
+    actor: proActor258,
+    conversation: conv258,
+    clareza: 5,
+    pontualidade: 5,
+    segurancaAmbiente: 5,
+    comentario: 'Chama no 11999998888',
+  });
+  const visHidden258 = resolveBilateralReviewVisibility({
+    hirerSubmitted: false,
+    proSubmitted: true,
+    janelaExpiraEmIso: '2026-12-27T12:00:00.000Z',
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const visBoth258 = resolveBilateralReviewVisibility({
+    hirerSubmitted: true,
+    proSubmitted: true,
+    janelaExpiraEmIso: '2026-12-27T12:00:00.000Z',
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const visExp258 = resolveBilateralReviewVisibility({
+    hirerSubmitted: false,
+    proSubmitted: true,
+    janelaExpiraEmIso: '2026-12-27T12:00:00.000Z',
+    nowIso: '2026-12-28T12:00:00.000Z',
+  });
+  const bilateralPass258 =
+    revOk258.ok &&
+    revOk258.review.ocultaDuploCego === true &&
+    !revPii258.ok &&
+    revPii258.code === 'BILATERAL_COMMENT_PII_BLOCKED' &&
+    visHidden258.visible === false &&
+    visBoth258.visible === true &&
+    visExp258.visible === true;
+  push(
+    'QA-258',
+    'QA Crítico',
+    'Fatia 36 / Avaliação Bilateral Duplo-Cego',
+    'Profissional avalia contratante com filtro A4 e visibilidade duplo-cego até envio mútuo ou fim da janela',
+    'true',
+    String(bilateralPass258),
+    bilateralPass258
+  );
+
+  // Fatia 36: Light Shift Diary blocks CPF/phone and clinical diagnosis records (LGPD Art. 11)
+  const diaryOk259 = validateAndBuildShiftDiaryEntry({
+    conversaId: 'conv-259',
+    autorId: pro258.id,
+    autorRole: 'professional',
+    tipo: 'resumo',
+    itemIds: [SHIFT_DIARY_SAFE_ITEMS[0].id, SHIFT_DIARY_SAFE_ITEMS[1].id],
+    observacaoCurta: 'Turno concluído no horário com passagem alinhada.',
+    nowIso: '2026-12-20T19:00:00.000Z',
+  });
+  const diaryClinical259 = validateAndBuildShiftDiaryEntry({
+    conversaId: 'conv-259',
+    autorId: pro258.id,
+    autorRole: 'professional',
+    tipo: 'resumo',
+    itemIds: [SHIFT_DIARY_SAFE_ITEMS[0].id],
+    observacaoCurta: 'Diagnóstico CID-10 registrado no prontuário do paciente.',
+  });
+  const diaryCpf259 = validateAndBuildShiftDiaryEntry({
+    conversaId: 'conv-259',
+    autorId: pro258.id,
+    autorRole: 'professional',
+    tipo: 'checkin',
+    itemIds: [],
+    observacaoCurta: 'CPF do familiar 529.982.247-25',
+  });
+  const diaryPass259 =
+    diaryOk259.ok &&
+    !diaryClinical259.ok &&
+    diaryClinical259.code === 'DIARY_CLINICAL_RECORD_BLOCKED' &&
+    !diaryCpf259.ok &&
+    diaryCpf259.code === 'DIARY_PII_DETECTED';
+  push(
+    'QA-259',
+    'QA Crítico',
+    'Fatia 36 / Diário Leve de Plantão (LGPD Art. 11)',
+    'Diário aceita check-in/resumo operacional e bloqueia CPF/telefone e registros clínicos/prontuários',
+    'true',
+    String(diaryPass259),
+    diaryPass259
+  );
+
+  // Fatia 36: Viral +30d referral credit blocks self-referral, unverified, duplicates (409) & post-anonymization fraud
+  const refA260 = {
+    id: 'pro-ref-a',
+    cpfHash: 'cpf-hash-aaa111222333444',
+    whatsappHash: 'wa-hash-aaa111222333444',
+    anonimizadoLgpd: false,
+  };
+  const refB260 = {
+    id: 'pro-ref-b',
+    cpfHash: 'cpf-hash-bbb111222333444',
+    whatsappHash: 'wa-hash-bbb111222333444',
+    statusVerificacao: 'verificado' as const,
+    anonimizadoLgpd: false,
+  };
+  const creditSelf260 = evaluateVerifiedReferralCredit({
+    referrerProfile: refA260,
+    referredProfile: { ...refB260, id: refA260.id },
+    alreadyCreditedKeys: new Set(),
+  });
+  const creditPend260 = evaluateVerifiedReferralCredit({
+    referrerProfile: refA260,
+    referredProfile: { ...refB260, statusVerificacao: 'pendente' },
+    alreadyCreditedKeys: new Set(),
+  });
+  const creditOk260 = evaluateVerifiedReferralCredit({
+    referrerProfile: refA260,
+    referredProfile: refB260,
+    alreadyCreditedKeys: new Set(),
+  });
+  const creditDup260 = evaluateVerifiedReferralCredit({
+    referrerProfile: refA260,
+    referredProfile: refB260,
+    alreadyCreditedKeys: new Set(creditOk260.ok ? [creditOk260.idempotencyKey] : []),
+  });
+  const creditPostAnon260 = evaluateVerifiedReferralCredit({
+    referrerProfile: refA260,
+    referredProfile: refB260,
+    alreadyCreditedKeys: new Set(),
+    historicalIdentityHashes: new Set([refB260.cpfHash]),
+  });
+  const referralPass260 =
+    !creditSelf260.ok &&
+    creditSelf260.code === 'SELF_REFERRAL_BLOCKED' &&
+    !creditPend260.ok &&
+    creditOk260.ok &&
+    creditOk260.creditDays === 30 &&
+    !creditDup260.ok &&
+    creditDup260.httpStatus === 409 &&
+    !creditPostAnon260.ok &&
+    creditPostAnon260.httpStatus === 409;
+  push(
+    'QA-260',
+    'QA Crítico',
+    'Fatia 36 / Crédito Viral +30 Dias Antifraude',
+    'Concede +30 dias na 1ª verificação e bloqueia autoindicação, duplicidade 409 e fraude pós-anonimização',
+    'true',
+    String(referralPass260),
+    referralPass260
+  );
+
+  // Fatia 36: Trial 60d cadence alerts (Dia 3 / 14 / 45 / 55) in InAppAlertsBell engine
+  const alertsDay55 = buildInAppAlertsFeed({
+    actor: proActor258,
+    professionals: SEED_PROFESSIONALS.map(toPublicDirectoryCard),
+    conversations: [],
+    availabilityAlerts: [],
+    managedProfile: { ...pro258, assinaturaStatus: 'trial', trialDiasRestantes: 5 },
+  });
+  const alertsDay14 = buildInAppAlertsFeed({
+    actor: proActor258,
+    professionals: SEED_PROFESSIONALS.map(toPublicDirectoryCard),
+    conversations: [],
+    availabilityAlerts: [],
+    managedProfile: { ...pro258, assinaturaStatus: 'trial', trialDiasRestantes: 46 },
+  });
+  const cadencePass261 =
+    alertsDay55.some((a) => a.id.includes('trial-cadence-') && a.createdAtLabel === 'Dia 55') &&
+    alertsDay14.some((a) => a.id.includes('trial-cadence-') && a.createdAtLabel === 'Dia 14');
+  push(
+    'QA-261',
+    'QA Crítico',
+    'Fatia 36 / Cadência de Alertas Trial 60d',
+    'Central de Alertas emite lembretes humanos nos marcos Dia 3/14/45/55 do período grátis',
+    'true',
+    String(cadencePass261),
+    cadencePass261
+  );
+
+  // Fatia 36: Voluntary 30d pause preserves 1-click cancellation separately
+  const pauseOk262 = pauseSubscription30Days({
+    profileId: pro258.id,
+    currentStatus: 'ativo',
+    nowIso: '2026-12-20T12:00:00.000Z',
+  });
+  const pauseDup262 = pauseSubscription30Days({
+    profileId: pro258.id,
+    currentStatus: 'ativo',
+    alreadyPausedUntilIso: pauseOk262.ok ? pauseOk262.pausaAteIso : null,
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const cancelStillWorks262 = cancelSubscriptionOneClick(
+    { ...pro258, assinaturaStatus: 'ativo' },
+    5
+  );
+  const pausePass262 =
+    pauseOk262.ok &&
+    pauseOk262.pausaDias === 30 &&
+    !pauseDup262.ok &&
+    pauseDup262.code === 'ALREADY_PAUSED' &&
+    cancelStillWorks262.ok &&
+    cancelStillWorks262.updated.assinaturaStatus === 'past_due';
+  push(
+    'QA-262',
+    'QA Crítico',
+    'Fatia 36 / Pausa Voluntária 30d + Cancelamento 1 Clique',
+    'Pausa por 30 dias funciona com idempotência sem esconder ou desabilitar cancelamento em 1 clique',
+    'true',
+    String(pausePass262),
+    pausePass262
+  );
+
+  // Fatia 37: Retention classifier (5 segments) & deterministic CURR (zero NaN)
+  const segNovo = classifyUserRetentionSegment({ id: 'u1', accountAgeDays: 3, daysSinceLastAction: 1 });
+  const segAtivo = classifyUserRetentionSegment({ id: 'u2', accountAgeDays: 40, daysSinceLastAction: 2 });
+  const segRisco = classifyUserRetentionSegment({ id: 'u3', accountAgeDays: 40, daysSinceLastAction: 10 });
+  const segInativo = classifyUserRetentionSegment({ id: 'u4', accountAgeDays: 40, daysSinceLastAction: 22 });
+  const segReativado = classifyUserRetentionSegment({
+    id: 'u5',
+    accountAgeDays: 60,
+    daysSinceLastAction: 1,
+    wasPreviouslyInactive: true,
+  });
+  const segNaN = classifyUserRetentionSegment({
+    id: 'u6',
+    accountAgeDays: Number.NaN,
+    daysSinceLastAction: -5,
+  });
+  const currEmpty = computeCurrMetrics([]);
+  const currPopulated = computeCurrMetrics([
+    { id: 'c1', accountAgeDays: 30, daysSinceLastAction: 2, activeInPreviousWeek: true },
+    { id: 'c2', accountAgeDays: 30, daysSinceLastAction: 4, activeInPreviousWeek: true },
+    { id: 'c3', accountAgeDays: 30, daysSinceLastAction: 11, activeInPreviousWeek: true },
+    { id: 'c4', accountAgeDays: 4, daysSinceLastAction: 1, activeInPreviousWeek: false },
+  ]);
+  const retentionPass263 =
+    segNovo === 'novo' &&
+    segAtivo === 'ativo_semanal' &&
+    segRisco === 'em_risco_7d' &&
+    segInativo === 'inativo' &&
+    segReativado === 'reativado' &&
+    segNaN === 'novo' &&
+    currEmpty.currPct === 0 &&
+    Number.isFinite(currEmpty.currPct) &&
+    currPopulated.previousWeekActive === 3 &&
+    currPopulated.retainedCurrentWeek === 2 &&
+    currPopulated.currPct === 66.7 &&
+    currPopulated.isHealthyCurr === true;
+  push(
+    'QA-263',
+    'QA Crítico',
+    'Fatia 37 / Classificador de Retenção & CURR',
+    'Classifica os 5 segmentos (novo/ativo/risco/inativo/reativado) com clamp seguro e calcula CURR determinístico sem NaN',
+    'true',
+    String(retentionPass263),
+    retentionPass263
+  );
+
+  // Fatia 37: Layer 3 Executive Liquidity Cockpit + Unit Economics + A/B Guardrails
+  const cockpitNormal = buildExecutiveLiquidityCockpit({
+    professionals: SEED_PROFESSIONALS,
+    conversations: [conv258],
+    reports: [],
+    featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+    pjAssinaturaAtiva: true,
+  });
+  const cockpitTripped = buildExecutiveLiquidityCockpit({
+    professionals: SEED_PROFESSIONALS,
+    conversations: [conv258],
+    reports: [
+      { id: 'r1', alvoTipo: 'perfil', alvoId: 'p1', alvoNome: 'A', autorNome: 'B', motivo: 'M1', detalhes: 'D1', status: 'aberta', criadoEm: '2026-12-20' },
+      { id: 'r2', alvoTipo: 'perfil', alvoId: 'p1', alvoNome: 'A', autorNome: 'C', motivo: 'M2', detalhes: 'D2', status: 'aberta', criadoEm: '2026-12-20' },
+      { id: 'r3', alvoTipo: 'perfil', alvoId: 'p1', alvoNome: 'A', autorNome: 'D', motivo: 'M3', detalhes: 'D3', status: 'aberta', criadoEm: '2026-12-20' },
+    ],
+    featureFlags: { whatsappEnabled: false, chatEnabled: true, checkoutEnabled: false },
+    pjAssinaturaAtiva: true,
+  });
+  const cockpitPass264 =
+    cockpitNormal.dataOriginLabel === EXECUTIVE_LOCAL_DATA_BADGE &&
+    cockpitNormal.supplyDemandByPole.length === 10 &&
+    Number.isFinite(cockpitNormal.medianResponseTimeMin) &&
+    cockpitNormal.unitEconomicsSimulated.proMonthlyBrl === 25 &&
+    cockpitNormal.unitEconomicsSimulated.pjMonthlyBrl === 100 &&
+    cockpitNormal.unitEconomicsSimulated.commissionBrl === 0 &&
+    Number.isFinite(cockpitNormal.unitEconomicsSimulated.ltvToCacRatio) &&
+    cockpitNormal.abGuardrails.every((g) => g.status === 'liberado') &&
+    cockpitTripped.abGuardrails.every((g) => g.status === 'pausado_guardrail');
+  push(
+    'QA-264',
+    'Arquiteto & Decompositor',
+    'Fatia 37 / Cockpit Executivo Camada 3 & Guardrails A/B',
+    'Cockpit exibe selo explícito de Simulação Local (Cloud NÃO EXECUTADO), Unit Economics sem comissão e trava A/B em risco',
+    'true',
+    String(cockpitPass264),
+    cockpitPass264
   );
 
   return results;

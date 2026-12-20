@@ -4,7 +4,7 @@ Diretório SaaS B2B2C que conecta **Famílias (PF)**, **Clínicas e ILPIs (PJ)**
 
 > **Apresentação Executiva CEO (8 Slides):** **[Abrir apresentação standalone do CareLink SP](https://jotassinc.github.io/CareLink_SP_1/docs/apresentacao-ceo.html)** ([`docs/apresentacao-ceo.html`](docs/apresentacao-ceo.html)) · **Portal Executivo Web:** **[Abrir documentação navegável](https://jotassinc.github.io/CareLink_SP_1/docs/)** · **App Publicado:** **[Abrir CareLink SP](https://ais-pre-k3ls3ep3dgsxtunwgobhu7-502106899410.us-west2.run.app)**
 >
-> **Estado atual do repositório:** Front-end funcional e validado (Fatia 34 — Fatias S1→33→34: Higienização PII `ACH-01`, Alertas Vivos + Carência 5d + Contestação 30d `REQ-06` + Recibos `LC 116 · 01.05`, Hardening `carelinkApi` ↔ BFF · `11/11` requisitos detalhados), **suíte de QA `248/248`**, **suíte CloudOps `136/136`** (**`384/384` testes verdes, `FAIL=0`**), `31` rotas Edge/BFF (`30` em `ROUTE_ALLOWED_METHODS` + `/p/:slug`, sendo `24` client-callable em `carelinkApi.ts`), identidade visual oficial (`BrandLogoMark`), arquitetura de **3 camadas separadas**, JWT Web Crypto + Supabase REST/RLS adapter (`src/server/supabaseStore.ts`) e entrypoint Cloudflare Worker (`worker/index.ts` + `wrangler.toml`) prontos em disco. Ainda sem banco/gateways remotos conectados (execução atual em sandbox local via `localStorage`).
+> **Estado atual do repositório:** Front-end funcional e validado (Fatia 34 — Fatias S1→33→34: Higienização PII `ACH-01`, Alertas Vivos + Carência 5d + Contestação 30d `REQ-06` + Recibos `LC 116 · 01.05`, Hardening `carelinkApi` ↔ BFF · `11/11` requisitos detalhados), **suíte de QA `264/264`**, **suíte CloudOps `147/147`** (**`411/411` testes verdes, `FAIL=0`**), `39` rotas Edge/BFF (`34` em `ROUTE_ALLOWED_METHODS` + `5` rotas SSR (`/`, `/p/:slug`, `/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro`, `/enfermeiro/:bairro`), sendo `28` client-callable em `carelinkApi.ts`), identidade visual oficial (`BrandLogoMark`), arquitetura de **3 camadas separadas**, JWT Web Crypto + Supabase REST/RLS adapter (`src/server/supabaseStore.ts`) e entrypoint Cloudflare Worker (`worker/index.ts` + `wrangler.toml`) prontos em disco. Ainda sem banco/gateways remotos conectados (execução atual em sandbox local via `localStorage`).
 
 ---
 
@@ -23,7 +23,7 @@ Diretório SaaS B2B2C que conecta **Famílias (PF)**, **Clínicas e ILPIs (PJ)**
 Para leitura executiva pelo CEO (sem abrir arquivos `.md` crus), a documentação possui **três portas web prontas**:
 
 1. **Apresentação Executiva CEO (8 Slides, zero SVG):** **[`docs/apresentacao-ceo.html`](docs/apresentacao-ceo.html)** (`https://jotassinc.github.io/CareLink_SP_1/docs/apresentacao-ceo.html`) — deck standalone mobile-first com Modo Corrido, PDF limpo, simulador MRR/ARR editável e as 5 decisões executivas (`D1–D5`).
-2. **Portal Web no GitHub Pages:** **[https://jotassinc.github.io/CareLink_SP_1/docs/](https://jotassinc.github.io/CareLink_SP_1/docs/)** ([`docs/index.html`](docs/index.html) + `docs/.nojekyll`) — portal standalone com KPIs executivos, busca instantânea, cobertura real (`248/248` QA + `136/136` CloudOps = `384/384`), gráficos CSS puros, checklist interativo de deploy e botão **Imprimir / PDF**.
+2. **Portal Web no GitHub Pages:** **[https://jotassinc.github.io/CareLink_SP_1/docs/](https://jotassinc.github.io/CareLink_SP_1/docs/)** ([`docs/index.html`](docs/index.html) + `docs/.nojekyll`) — portal standalone com KPIs executivos, busca instantânea, cobertura real (`264/264` QA + `147/147` CloudOps = `411/411`), gráficos CSS puros, checklist interativo de deploy e botão **Imprimir / PDF**.
 3. **Direto dentro do app CareLink SP:** acesse a rota **`/docs`** (ou `/documentacao`, ou clique em **Documentação** no rodapé) — interface JSX estruturada sob demanda (*lazy chunk*), com zero nomes de segredos de servidor expostos no bundle do cliente.
 
 ---
@@ -38,16 +38,16 @@ Para leitura executiva pelo CEO (sem abrir arquivos `.md` crus), a documentaçã
 | [`docs/02-regras-de-negocio.md`](docs/02-regras-de-negocio.md) | Mapeamento exaustivo das regras implementadas: onboarding/Coren, CareMatch (`RN-09`), Radar 10 polos, Passaporte PNG, Acordo + Plano B, chat blindado `A4`, planos e personas. |
 | [`docs/03-arquitetura-e-fluxos.md`](docs/03-arquitetura-e-fluxos.md) | Estrutura de módulos, gerenciamento de estado, separação em 3 camadas, Ambiente Técnico/QA e pontos de acoplamento do backend real. |
 | [`docs/04-lgpd-seguranca-e-privacidade.md`](docs/04-lgpd-seguranca-e-privacidade.md) | Privacidade por desenho (`PublicProfessionalCard` / `A8`), Passaporte PNG sem PII, Art. 18 LGPD, cofre privado `evidencias`, controles de segurança e isolamento de sandbox. |
-| [`docs/05-qa-e-criterios-de-qualidade.md`](docs/05-qa-e-criterios-de-qualidade.md) | Detalhamento das suítes automatizadas (`248/248` QA + `136/136` CloudOps = `384/384`), pendências técnicas/travas conhecidas e critérios de Go-Live. |
+| [`docs/05-qa-e-criterios-de-qualidade.md`](docs/05-qa-e-criterios-de-qualidade.md) | Detalhamento das suítes automatizadas (`264/264` QA + `147/147` CloudOps = `411/411`), pendências técnicas/travas conhecidas e critérios de Go-Live. |
 | [`docs/06-roadmap-backend-e-deploy.md`](docs/06-roadmap-backend-e-deploy.md) | Checklist objetivo para a próxima fase: Git, CLI, Supabase Pro (`sa-east-1`), Cloudflare Worker, Auth, Asaas/PIX, WhatsApp Cloud API e DNS/TLS. |
 | [`docs/manutencao.md`](docs/manutencao.md) | Guia vivo `M1–M6` (CMF v3.1.0): calendário de rotinas periódicas, severidades `S1–S4`, pós-incidente em 5 dias úteis e protocolo ANPD/LGPD. |
 
 ### Documentos de Governança e Infraestrutura já existentes
 
 - [`AGENTS.md`](AGENTS.md) — Constituição operacional do repositório, Single Source of Truth e fronteira de Trilhas (`Padrão` vs. `Crítica`).
-- [`HANDOFF.md`](HANDOFF.md) — Estado vivo da última fatia executada (Fatia 34), métricas verificadas (`384/384`) e pendências abertas.
+- [`HANDOFF.md`](HANDOFF.md) — Estado vivo da última fatia executada (Fatia 37), métricas verificadas (`411/411`) e pendências abertas.
 - [`infra/GO_LIVE_RUNBOOK.md`](infra/GO_LIVE_RUNBOOK.md) — Runbook técnico de pré-voo, cutover, PITR/RPO/RTO e pendências humanas `D1–D5`.
-- [`docs/governanca/`](docs/governanca/INDEX.md) — Matriz de rastreabilidade (`REQ-01..REQ-11`, `A1..A18`, `31` rotas Edge/BFF), checklist de iteração e método CMF v3.1.0.
+- [`docs/governanca/`](docs/governanca/INDEX.md) — Matriz de rastreabilidade (`REQ-01..REQ-11`, `A1..A18`, `39` rotas Edge/BFF), checklist de iteração e método CMF v3.1.0.
 
 ---
 
@@ -63,10 +63,10 @@ npm run build        # Build de produção em dist/
 ### Suítes de Verificação Automatizadas
 
 ```bash
-# 1. Suíte de domínio, UX e LGPD (248 asserções)
+# 1. Suíte de domínio, UX e LGPD (264 asserções)
 npx tsx -e "import { runQaSuite } from './src/lib/qaSuite.ts'; const res = runQaSuite(); const f = res.filter(r => !r.passou); console.log('QA_TOTAL=' + res.length + ' PASS=' + (res.length - f.length) + ' FAIL=' + f.length); if (f.length) process.exit(1);"
 
-# 2. Suíte CloudOps / BFF / Webhooks / Segurança Edge (136 asserções)
+# 2. Suíte CloudOps / BFF / Webhooks / Segurança Edge (147 asserções)
 npx tsx src/server/cloudOps.test.ts
 
 # 3. Build estrito sem reset de demo e checagem de segredos no bundle

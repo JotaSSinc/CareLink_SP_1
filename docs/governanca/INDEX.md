@@ -76,7 +76,7 @@ Nunca duplique regras ou tipos em locais paralelos. Cada domínio possui um úni
 │       ├── INDEX.md                             # Este índice mestre (Boot E0)
 │       ├── FRAMEWORK_CMF_CANONICO.md            # Snapshot integral CMF v3.1.0
 │       ├── FLUXO_AGENTES_CMF.md                 # Protocolo CMF v3.1.0, 6 agentes e Anti-Drift
-│       ├── MATRIZ_REGRAS_E_CONTRATOS.md         # Rastreabilidade REQ-01..11, A1..A18, 31 rotas BFF e QA
+│       ├── MATRIZ_REGRAS_E_CONTRATOS.md         # Rastreabilidade REQ-01..11, A1..A18, 39 rotas BFF e QA
 │       └── CHECKLIST_ITERACAO_E_CORTE_CLOUD.md  # Gates por iteração + Cutover Cloudflare/Supabase
 ├── src/
 │   ├── types/carelink.ts                        # Contratos TS (incl. PublicProfessionalCard A8)
@@ -87,16 +87,16 @@ Nunca duplique regras ou tipos em locais paralelos. Cada domínio possui um úni
 │   │   ├── shiftPassport.ts                     # Passaporte CareLink PNG (Canvas, A8/CL-17, plantões concluídos)
 │   │   ├── shiftProtocol.ts                     # Acordo, Checklist de passagem (LGPD/RN-09) e Plano B (5/24h)
 │   │   ├── cycleAndOpsEngine.ts                 # Confirmação mútua, Alertas, Grade PJ 7×2, Lote PJ e /p/:slug
-│   │   ├── qualityMetrics.ts                    # Single Source of Truth dos gráficos CSS e contadores (384/384)
-│   │   ├── carelinkApi.ts                       # Adapter tipado client <-> BFF (VITE_DATA_MODE, 24 rotas)
-│   │   └── qaSuite.ts                           # Suite QA determinística (runQaSuite, 248/248)
+│   │   ├── qualityMetrics.ts                    # Single Source of Truth dos gráficos CSS e contadores (411/411)
+│   │   ├── carelinkApi.ts                       # Adapter tipado client <-> BFF (VITE_DATA_MODE, 28 rotas)
+│   │   └── qaSuite.ts                           # Suite QA determinística (runQaSuite, 264/264)
 │   ├── server/
 │   │   ├── security.ts                          # JWT Web Crypto, HMAC, magic bytes, CSP, rate limit
 │   │   ├── supabaseStore.ts                     # Adapter REST/RLS + service_role + URL assinada <= 180s
 │   │   ├── webhooks.ts                          # Asaas/Meta idempotência, Outbox, NFSe, Circuit Breaker
 │   │   ├── workerAdapter.ts                     # Contratos BFF + SSR + Cron do Cloudflare Worker
-│   │   ├── workerRouter.ts                      # Despacho HTTP Edge (31 rotas: 30 + /p/:slug)
-│   │   └── cloudOps.test.ts                     # Testes automatizados de BFF/Edge/Webhooks/Router (136/136)
+│   │   ├── workerRouter.ts                      # Despacho HTTP Edge (39 rotas: 30 + /p/:slug)
+│   │   └── cloudOps.test.ts                     # Testes automatizados de BFF/Edge/Webhooks/Router (147/147)
 │   ├── components/                              # Views e modais (incl. InAppAlertsBell.tsx, zero SVG novo)
 │   └── App.tsx                                  # Orquestração SPA + persistência + hooks API
 ├── infra/

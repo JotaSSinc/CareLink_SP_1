@@ -3151,9 +3151,11 @@ export function handleShiftDiaryCreateRequest(params: {
       headers,
     };
   }
-  const hasAgreement = params.conversation.mensagens.some(
-    (m) => m.propostaStatus === 'aceita' || m.confirmacaoPlantao?.status === 'confirmado_mutuo'
-  );
+  const hasAgreement =
+    Boolean(
+      params.conversation.plantaoConfirmadoContratante &&
+        params.conversation.plantaoConfirmadoProfissional
+    ) || params.conversation.mensagens.some((m) => m.propostaStatus === 'aceita');
   if (!hasAgreement) {
     return {
       httpStatus: 422,

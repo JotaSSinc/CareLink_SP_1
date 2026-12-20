@@ -18,17 +18,21 @@ import { AREAS_CATALOG } from '../data/seedData';
 import {
   buildStructuredShiftProposal,
   canAccessMessageContent,
+  canSubmitProToHirerReview,
   canSubmitReviewOnConversation,
   CATEGORY_LABELS,
   checkChatRateLimit,
   evaluateAcceptedProposalReviewShortcut,
   getChatNextActionSuggestion,
   MAX_PRAISE_TAGS,
+  PRO_TO_HIRER_PRAISE_TAGS,
   REPORT_REASONS,
+  resolveBilateralReviewVisibility,
   sanitizarMensagemChat,
   SHIFT_CARE_PROFILES,
   SHIFT_PROPOSAL_WINDOWS,
 } from '../lib/carelinkRules';
+import { carelinkApi } from '../lib/carelinkApi';
 import {
   clearChatMessageDraft,
   evaluateShiftCompletionEligibility,
@@ -37,7 +41,11 @@ import {
   resolveHumanSubscriptionBanner,
   saveChatMessageDraft,
 } from '../lib/cycleAndOpsEngine';
-import type { ShiftAgreementStatus } from '../lib/shiftProtocol';
+import {
+  SHIFT_DIARY_SAFE_ITEMS,
+  validateAndBuildShiftDiaryEntry,
+  type ShiftAgreementStatus,
+} from '../lib/shiftProtocol';
 import type {
   Conversation,
   CurrentActor,
@@ -170,6 +178,24 @@ export function ChatView({
   const [protocolSheetMode, setProtocolSheetMode] = useState<'acordo' | 'plano_b' | null>(null);
   const [agreementStatusByConv, setAgreementStatusByConv] = useState<
     Record<string, ShiftAgreementStatus>
+  >({});
+  const [showBilateralModal, setShowBilateralModal] = useState(false);
+  const [bilateralClareza, setBilateralClareza] = useState(5);
+  const [bilateralPontualidade, setBilateralPontualidade] = useState(5);
+  const [bilateralSeguranca, setBilateralSeguranca] = useState(5);
+  const [bilateralTags, setBilateralTags] = useState<string[]>([]);
+  const [bilateralComment, setBilateralComment] = useState('');
+  const [bilateralError, setBilateralError] = useState<string | null>(null);
+  const [bilateralSubmittedByConv, setBilateralSubmittedByConv] = useState<
+    Record<string, { visible: boolean; nota: number }>
+  >({});
+  const [showDiaryModal, setShowDiaryModal] = useState(false);
+  const [diaryTipo, setDiaryTipo] = useState<'checkin' | 'resumo'>('checkin');
+  const [diaryItems, setDiaryItems] = useState<string[]>(['chegada_horario']);
+  const [diaryObs, setDiaryObs] = useState('');
+  const [diaryError, setDiaryError] = useState<string | null>(null);
+  const [diaryEntriesByConv, setDiaryEntriesByConv] = useState<
+    Record<string, Array<{ id: string; resumoEstruturado: string; horarioIso: string }>>
   >({});
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -649,7 +675,47 @@ export function ChatView({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                  {!isPaywallBlocked &&
+                    (activeConv.mensagens.some((m) => m.propostaStatus === 'aceita') ||
+                      (activeConv.plantaoConfirmadoContratante &&
+                        activeConv.plantaoConfirmadoProfissional)) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDiaryError(null);
+                          setShowDiaryModal(true);
+                        }}
+                        className="min-h-[44px] px-3.5 py-2 rounded-full bg-[#f6eefc] text-xs font-semibold text-[#6807aa] hover:bg-[#ecdcf8] transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
+                      >
+                        <ClipboardCheck className="w-3.5 h-3.5" />
+                        Diário ({(diaryEntriesByConv[activeConv.id] ?? []).length})
+                      </button>
+                    )}
+                  {actor.role === 'professional' &&
+                    !isPaywallBlocked &&
+                    !bilateralSubmittedByConv[activeConv.id] && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBilateralError(null);
+                          setShowBilateralModal(true);
+                        }}
+                        className="min-h-[44px] px-3.5 py-2 rounded-full bg-[#f7f7f9] text-xs font-semibold text-[#0d0d12] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        Avaliar contratante
+                      </button>
+                    )}
+                  {actor.role === 'professional' && bilateralSubmittedByConv[activeConv.id] && (
+                    <span className="text-xs font-semibold text-[#6807aa] flex items-center gap-1">
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">
+                        {bilateralSubmittedByConv[activeConv.id].visible
+                          ? 'Avaliação mútua visível'
+                          : 'Avaliação protegida (duplo-cego)'}
+                      </span>
+                    </span>
+                  )}
                   {actor.role !== 'professional' && !isPaywallBlocked && !activeConv.avaliacaoFeita && (
                     <button
                       type="button"
@@ -1581,6 +1647,312 @@ export function ChatView({
           onSendAgreementToChat={(summaryText) => onSendMessage(activeConv.id, summaryText)}
           onStartBackupChat={onStartBackupChat}
         />
+      )}
+
+      {showBilateralModal && activeConv && actor.role === 'professional' && (
+        <div
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="carelink-bilateral-title"
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const check = canSubmitProToHirerReview({
+                actor,
+                conversation: activeConv,
+                clareza: bilateralClareza,
+                pontualidade: bilateralPontualidade,
+                segurancaAmbiente: bilateralSeguranca,
+                tags: bilateralTags,
+                comentario: bilateralComment,
+                alreadySubmittedByActor: Boolean(bilateralSubmittedByConv[activeConv.id]),
+              });
+              if (!check.ok) {
+                setBilateralError(check.reason);
+                return;
+              }
+              await carelinkApi.submitBilateralReview({
+                conversaId: activeConv.id,
+                clareza: bilateralClareza,
+                pontualidade: bilateralPontualidade,
+                segurancaAmbiente: bilateralSeguranca,
+                tags: bilateralTags,
+                comentario: bilateralComment,
+              });
+              const vis = resolveBilateralReviewVisibility({
+                hirerSubmitted: Boolean(activeConv.avaliacaoFeita),
+                proSubmitted: true,
+                janelaExpiraEmIso: check.review.janelaExpiraEmIso,
+              });
+              setBilateralSubmittedByConv((prev) => ({
+                ...prev,
+                [activeConv.id]: { visible: vis.visible, nota: check.review.nota },
+              }));
+              setBilateralError(null);
+              setBilateralComment('');
+              setShowBilateralModal(false);
+            }}
+            className="w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-[28px] p-6 space-y-4 shadow-2xl carelink-sheet-enter pb-safe"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 id="carelink-bilateral-title" className="font-display text-lg font-bold text-[#0d0d12]">
+                  Avaliar contratante
+                </h3>
+                <p className="text-xs text-[#4a4a52] mt-0.5">
+                  Proteção duplo-cego: sua avaliação só aparece quando ambas as partes avaliam ou ao fim de 7 dias.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar avaliação"
+                onClick={() => setShowBilateralModal(false)}
+                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f4f4f7] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {(
+              [
+                { label: 'Clareza das orientações', value: bilateralClareza, set: setBilateralClareza },
+                { label: 'Pontualidade na recepção', value: bilateralPontualidade, set: setBilateralPontualidade },
+                { label: 'Segurança do ambiente', value: bilateralSeguranca, set: setBilateralSeguranca },
+              ] as const
+            ).map((row) => (
+              <div key={row.label} className="flex items-center justify-between gap-3">
+                <span className="text-xs font-semibold text-[#27272e]">{row.label}</span>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => row.set(n)}
+                      aria-label={`${row.label}: ${n} de 5`}
+                      className={`min-w-[36px] min-h-[36px] rounded-full text-xs font-bold cursor-pointer ${
+                        n <= row.value
+                          ? 'bg-[#820ad1] text-white'
+                          : 'bg-[#f4f4f7] text-[#5e5e66]'
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+
+            <div className="flex flex-wrap gap-2">
+              {PRO_TO_HIRER_PRAISE_TAGS.map((tag) => {
+                const selected = bilateralTags.includes(tag.id);
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    onClick={() =>
+                      setBilateralTags((prev) =>
+                        selected ? prev.filter((id) => id !== tag.id) : [...prev, tag.id]
+                      )
+                    }
+                    className={`min-h-[38px] px-3 rounded-full text-xs font-semibold border cursor-pointer ${
+                      selected
+                        ? 'bg-[#f6eefc] border-[#820ad1] text-[#6807aa]'
+                        : 'bg-white border-black/10 text-[#3a3a40]'
+                    }`}
+                  >
+                    {tag.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-[#27272e]">
+                Comentário breve (opcional, sem telefone ou dados pessoais)
+              </span>
+              <input
+                type="text"
+                maxLength={320}
+                value={bilateralComment}
+                onChange={(e) => setBilateralComment(e.target.value)}
+                placeholder="Ex.: Equipe organizada e horários claros."
+                className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f7f7f9] border border-black/10 rounded-xl"
+              />
+            </label>
+
+            {bilateralError && (
+              <p role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                {bilateralError}
+              </p>
+            )}
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowBilateralModal(false)}
+                className="min-h-[44px] flex-1 rounded-full border border-black/10 text-sm font-semibold text-[#0d0d12] cursor-pointer"
+              >
+                Agora não
+              </button>
+              <button
+                type="submit"
+                className="min-h-[44px] flex-1 rounded-full bg-[#820ad1] text-sm font-semibold text-white hover:bg-[#6807aa] cursor-pointer"
+              >
+                Enviar avaliação
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showDiaryModal && activeConv && (
+        <div
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="carelink-diary-title"
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const built = validateAndBuildShiftDiaryEntry({
+                conversaId: activeConv.id,
+                autorId: actor.id,
+                autorRole: actor.role,
+                tipo: diaryTipo,
+                itemIds: diaryItems,
+                observacaoCurta: diaryObs,
+              });
+              if (!built.ok) {
+                setDiaryError(built.reason);
+                return;
+              }
+              await carelinkApi.createShiftDiaryEntry({
+                conversaId: activeConv.id,
+                tipo: diaryTipo,
+                itemIds: diaryItems,
+                observacaoCurta: diaryObs,
+              });
+              setDiaryEntriesByConv((prev) => ({
+                ...prev,
+                [activeConv.id]: [
+                  {
+                    id: built.entry.id,
+                    resumoEstruturado: built.entry.resumoEstruturado,
+                    horarioIso: built.entry.horarioIso,
+                  },
+                  ...(prev[activeConv.id] ?? []),
+                ],
+              }));
+              setDiaryObs('');
+              setDiaryError(null);
+            }}
+            className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto carelink-slim-scroll bg-white rounded-t-[28px] sm:rounded-[28px] p-6 space-y-4 shadow-2xl carelink-sheet-enter pb-safe"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 id="carelink-diary-title" className="font-display text-lg font-bold text-[#0d0d12]">
+                  Diário leve do plantão
+                </h3>
+                <p className="text-xs text-[#4a4a52] mt-0.5">
+                  Apenas check-in e resumo operacional. Não informe diagnósticos, prontuários ou dados pessoais de pacientes.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar diário"
+                onClick={() => setShowDiaryModal(false)}
+                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f4f4f7] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {(['checkin', 'resumo'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setDiaryTipo(mode)}
+                  className={`min-h-[44px] rounded-xl text-xs font-semibold border cursor-pointer ${
+                    diaryTipo === mode
+                      ? 'bg-[#0d0d12] text-white border-[#0d0d12]'
+                      : 'bg-white text-[#27272e] border-black/10'
+                  }`}
+                >
+                  {mode === 'checkin' ? 'Check-in de entrada' : 'Resumo do turno'}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-2">
+              {SHIFT_DIARY_SAFE_ITEMS.map((item) => {
+                const checked = diaryItems.includes(item.id);
+                return (
+                  <label
+                    key={item.id}
+                    className="flex items-center gap-2.5 rounded-xl border border-black/[0.08] px-3 py-2.5 text-xs text-[#27272e] cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setDiaryItems((prev) =>
+                          checked ? prev.filter((id) => id !== item.id) : [...prev, item.id]
+                        )
+                      }
+                      className="w-4 h-4 accent-[#820ad1]"
+                    />
+                    <span>{item.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-[#27272e]">
+                Nota operacional curta (opcional)
+              </span>
+              <input
+                type="text"
+                maxLength={220}
+                value={diaryObs}
+                onChange={(e) => setDiaryObs(e.target.value)}
+                placeholder="Ex.: Turno encerrado às 19h com passagem alinhada."
+                className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f7f7f9] border border-black/10 rounded-xl"
+              />
+            </label>
+
+            {diaryError && (
+              <p role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                {diaryError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              className="w-full min-h-[44px] rounded-full bg-[#820ad1] text-sm font-semibold text-white hover:bg-[#6807aa] cursor-pointer"
+            >
+              Salvar registro no diário
+            </button>
+
+            {(diaryEntriesByConv[activeConv.id] ?? []).length > 0 && (
+              <div className="pt-3 border-t border-black/[0.06] space-y-2">
+                <p className="text-xs font-semibold text-[#27272e]">Registros desta conversa</p>
+                {(diaryEntriesByConv[activeConv.id] ?? []).map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="rounded-xl bg-[#f7f7f9] border border-black/[0.06] px-3 py-2 text-xs text-[#27272e]"
+                  >
+                    {entry.resumoEstruturado}
+                  </div>
+                ))}
+              </div>
+            )}
+          </form>
+        </div>
       )}
     </div>
   );

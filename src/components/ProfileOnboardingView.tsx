@@ -44,6 +44,7 @@ import {
   maskDocumentLGPD,
   ONBOARDING_SHIFT_PRESETS,
   onlyDigits,
+  pauseSubscription30Days,
   PROFESSIONAL_ECONOMY_PROOF,
   sanitizarMensagemChat,
   SUBSCRIPTION_LABELS,
@@ -58,6 +59,7 @@ import {
   validateTrialAndDocumentUniqueness,
   VERIFICATION_LABELS,
 } from '../lib/carelinkRules';
+import { carelinkApi } from '../lib/carelinkApi';
 import type {
   Conversation,
   CurrentActor,
@@ -173,6 +175,8 @@ export function ProfileOnboardingView({
       initialSafeDraft?.accountKind ??
       (actor.role === 'company_pj' ? 'company_pj' : 'professional')
   );
+  const [pausedUntilIsoByPro, setPausedUntilIsoByPro] = useState<Record<string, string>>({});
+  const [pauseFeedback, setPauseFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialAccountKind) {
@@ -1079,6 +1083,33 @@ export function ProfileOnboardingView({
                     <p className="text-[11px] text-[#5e5e66]">
                       <strong>{LGPD_HEALTH_DATA_NOTICE.dpoLabel}:</strong> {LGPD_HEALTH_DATA_NOTICE.dpoChannel}
                     </p>
+                  </div>
+
+                  <div className="rounded-2xl bg-[#f7f7f9] border border-black/[0.06] p-4 space-y-2 text-xs text-[#27272e]">
+                    {(() => {
+                      const selectedArea = AREAS_CATALOG.find((a) => a.id === areaPrincipalId);
+                      const peersInZone = professionals.filter(
+                        (p) =>
+                          p.publicado &&
+                          !p.anonimizadoLgpd &&
+                          AREAS_CATALOG.find((a) => a.id === p.areaPrincipalId)?.zonaMacro ===
+                            selectedArea?.zonaMacro
+                      ).length;
+                      return (
+                        <>
+                          <p className="font-semibold text-[#0d0d12]">
+                            Movimento real na região ({selectedArea?.zonaLabel || 'São Paulo e Grande ABC'})
+                          </p>
+                          <p className="text-[#4a4a52] leading-relaxed">
+                            Atualmente há <strong className="tabular-nums text-[#0d0d12]">{peersInZone}</strong> profissionais ativos nesta macrozona e{' '}
+                            <strong className="tabular-nums text-[#0d0d12]">{conversations.length}</strong> conversas nesta sessão.
+                          </p>
+                          <p className="text-[11px] text-[#4a4a52] pt-1 border-t border-black/[0.05]">
+                            <strong>Guia de foto legível:</strong> fotografe o documento inteiro em ambiente bem iluminado, sem cortes nem reflexo. Novos cadastros entram como <strong>Em conferência</strong> até validação.
+                          </p>
+                        </>
+                      );
+                    })()}
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
@@ -2392,14 +2423,49 @@ export function ProfileOnboardingView({
                     Gerenciar plano
                   </button>
                 </div>
-                {myManagedPro.assinaturaStatus === 'ativo' && (
-                  <button
-                    type="button"
-                    onClick={() => onCancelSubscription(myManagedPro.id)}
-                    className="text-xs text-[#5e5e66] hover:text-red-700 cursor-pointer"
-                  >
-                    Cancelar recorrência em 1 clique (mantém saldo de dias)
-                  </button>
+                {(myManagedPro.assinaturaStatus === 'ativo' ||
+                  myManagedPro.assinaturaStatus === 'trial') && (
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    {!pausedUntilIsoByPro[myManagedPro.id] && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = pauseSubscription30Days({
+                            profileId: myManagedPro.id,
+                            currentStatus: myManagedPro.assinaturaStatus,
+                            alreadyPausedUntilIso: pausedUntilIsoByPro[myManagedPro.id],
+                          });
+                          if (!res.ok) {
+                            setPauseFeedback(res.reason);
+                            return;
+                          }
+                          await carelinkApi.pauseSubscription30d({ profileId: myManagedPro.id });
+                          setPausedUntilIsoByPro((prev) => ({
+                            ...prev,
+                            [myManagedPro.id]: res.pausaAteIso,
+                          }));
+                          setPauseFeedback(res.message);
+                        }}
+                        className="min-h-[44px] px-3.5 rounded-full border border-[#d9b8f1] bg-[#f6eefc]/70 text-xs font-semibold text-[#6807aa] hover:bg-[#ecdcf8] cursor-pointer"
+                      >
+                        Pausar por 30 dias
+                      </button>
+                    )}
+                    {myManagedPro.assinaturaStatus === 'ativo' && (
+                      <button
+                        type="button"
+                        onClick={() => onCancelSubscription(myManagedPro.id)}
+                        className="min-h-[44px] text-xs text-[#5e5e66] hover:text-red-700 cursor-pointer"
+                      >
+                        Cancelar recorrência em 1 clique (mantém saldo de dias)
+                      </button>
+                    )}
+                  </div>
+                )}
+                {pauseFeedback && (
+                  <p className="text-xs text-[#6807aa] bg-[#f6eefc] border border-[#d9b8f1] rounded-xl px-3 py-2">
+                    {pauseFeedback}
+                  </p>
                 )}
                 <p className="text-xs text-[#5e5e66] flex items-center gap-1.5 pt-0.5">
                   <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[#820ad1]" />

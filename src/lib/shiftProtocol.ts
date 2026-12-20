@@ -498,7 +498,7 @@ export function validateAndBuildShiftDiaryEntry(params: {
 
   if (cleanObs.length > 0) {
     const pii = detectSensitivePatientPii(cleanObs);
-    if (pii.hasSensitiveRisk) {
+    if (pii.hasSensitiveAlert) {
       return {
         ok: false,
         code: 'DIARY_PII_DETECTED',

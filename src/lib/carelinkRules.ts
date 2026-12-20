@@ -24,6 +24,7 @@ import type {
   ShiftProposalWindow,
   SpecialtyOption,
   StructuredShiftProposal,
+  SubscriptionStatus,
   WeeklyShiftKey,
 } from '../types/carelink';
 
@@ -4579,12 +4580,14 @@ export function canSubmitProToHirerReview(
       reason: 'Você já enviou sua avaliação para este atendimento.',
     };
   }
-  const hasAcceptedOrDialog = params.conversation.mensagens.some(
-    (m) =>
-      m.propostaStatus === 'aceita' ||
-      m.confirmacaoPlantao?.status === 'confirmado_mutuo' ||
-      m.remetente === 'profissional'
-  );
+  const hasAcceptedOrDialog =
+    Boolean(
+      params.conversation.plantaoConfirmadoContratante &&
+        params.conversation.plantaoConfirmadoProfissional
+    ) ||
+    params.conversation.mensagens.some(
+      (m) => m.propostaStatus === 'aceita' || m.remetente === 'profissional'
+    );
   if (!hasAcceptedOrDialog) {
     return {
       ok: false,

@@ -7,7 +7,7 @@
 ## 1. Boot Obrigatório (`E0` — Leia Antes de Editar Qualquer Arquivo)
 
 Antes de propor planos ou modificar código, execute a leitura canônica em disco nesta ordem:
-1. `/HANDOFF.md` — Estado vivo da última fatia, métricas reais e travas abertas.
+1. `/HANDOFF.md` — Estado vivo da última fatia, métricas reais, checklist `0003_*.sql` e travas abertas.
 2. `/docs/governanca/INDEX.md` — Mapa de governança e tabela Single Source of Truth.
 3. `/docs/governanca/FRAMEWORK_CMF_CANONICO.md` — Cópia integral do CMF v3.1.0 (`P-1..P-8`, `C1..C20`, `E0..E9`, 7 Travas).
 4. `/docs/governanca/FLUXO_AGENTES_CMF.md` — Ciclo `E0 → E6`, papéis do enxame e regras Anti-Drift.
@@ -18,9 +18,9 @@ Antes de propor planos ou modificar código, execute a leitura canônica em disc
 
 ## 2. Arquitetura Alvo Inegociável
 
-- **Runtime único de produção:** **Cloudflare Worker** (SSR de `/p/:slug`, BFF API em `src/server/*` e Cron de Outbox/LGPD).
+- **Runtime único de produção:** **Cloudflare Worker** (SSR de `/`, `/p/:slug` e páginas hiperlocais por categoria/bairro, BFF API 100% Web Standard em `src/server/*` e Cron de Outbox/LGPD).
 - **Banco de Dados & Storage:** **Supabase PostgreSQL (`sa-east-1`)** com RLS estrito (`api`/`app`) + bucket privado `evidencias` com URL assinada (`TTL <= 180s`) + PITR (`RPO <= 15m`, `RTO <= 60m`).
-- **Proibições absolutas:** ❌ Firebase, ❌ VPS dedicada, ❌ n8n, ❌ Redis separado, ❌ segredos de servidor expostos em `VITE_*` ou em `dist/`.
+- **Proibições absolutas:** ❌ Firebase, ❌ VPS dedicada, ❌ n8n, ❌ Redis separado, ❌ imports Node-only (`fs`/`path`/`express`) ou client-only (`leaflet`/`window`/`document`) em `src/server/*`, ❌ segredos de servidor expostos em `VITE_*` ou em `dist/`.
 - **Contratos de Ambiente (`/.env.example`):** Segredos server-side (`SUPABASE_SERVICE_ROLE_KEY`, `WHATSAPP_CLOUD_API_TOKEN`, `PAYMENT_GATEWAY_SECRET_KEY`, `PAYMENT_WEBHOOK_HMAC_SECRET`, `OUTBOX_CRON_SECRET`) permanecem exclusivamente no runtime do Worker.
 
 ---
@@ -29,33 +29,34 @@ Antes de propor planos ou modificar código, execute a leitura canônica em disc
 
 | Camada | Arquivo Canônico | Regra |
 | :--- | :--- | :--- |
-| Tipos e projeções (`A8`) | `src/types/carelink.ts` | Proibido criar tipos paralelos em UI. |
-| Motor de domínio & LGPD | `src/lib/carelinkRules.ts` | UI nunca duplica CPF, Coren-SP, `A4`, Billing ou LGPD. |
-| Motores Radar Vivo, Protocolo & Ciclo | `src/lib/{careMatchEngine,shiftPassport,shiftProtocol,cycleAndOpsEngine}.ts` | CareMatch (`RN-09`/score 0–100), Mapa esquemático HTML5 Canvas 10 polos (`SpCoverageRadar.tsx`), Passaporte PNG (`A8`/`CL-17`), `plantoesConcluidosRede`, Acordo + Checklist de passagem + Confirmação Mútua + Plano B (`5/24h`), Grade semanal PJ 7×2 + Lote PJ, Central de Alertas vivos/carência/cota PF (`InAppAlertsBell.tsx`), recibos RPS/NFSe (`LC 116 · 01.05`), janela de contestação 30d (`REQ-06`), `/p/:slug` (`A8`), Banners humanos e Rascunhos sem PII. |
+| Tipos e projeções (`A8`) | `src/types/carelink.ts` | Proibido criar tipos paralelos em UI (`SupportTicket`, `BilateralReview`, `ShiftDiaryEntry`, `SubscriptionPauseState`). |
+| Motor de domínio & LGPD | `src/lib/carelinkRules.ts` | UI nunca duplica CPF, Coren-SP, `A4`, Billing, avaliação bilateral duplo-cego, crédito viral `+30d`, pausa 30d ou LGPD. |
+| Motores Radar Vivo, Protocolo & Ciclo | `src/lib/{careMatchEngine,shiftPassport,shiftProtocol,cycleAndOpsEngine}.ts` | CareMatch (`RN-09`/score 0–100), Mapa nativo Web Mercator CARTO/OSM + fallback Canvas 10 polos (`SpCoverageRadar.tsx`, zero `<svg>`), Passaporte PNG (`A8`/`CL-17`), `plantoesConcluidosRede`, Acordo + Checklist de passagem + Diário Leve (LGPD Art. 11) + Confirmação Mútua + Plano B (`5/24h`), Guardrail LC 150/2015, Grade semanal PJ 7×2 + Lote PJ, Central de Alertas vivos/carência/trial 60d/cota PF (`InAppAlertsBell.tsx`), recibos RPS/NFSe (`LC 116 · 01.05`), janela de contestação 30d (`REQ-06`), `/p/:slug` (`A8`), Banners humanos e Rascunhos sem PII. |
+| Suporte Contextual & Acessibilidade | `src/components/SupportHelpSheet.tsx` + `src/index.css` | Drawer WCAG 3.3.7 (pré-preenchido sem PII de terceiros), alvos `>= 44×44px` e `:focus-visible` WCAG 2.2 AA. |
 | Entrypoint Cloudflare Worker & Deploy *(Trilha Crítica)* | `worker/index.ts` + `wrangler.toml` | Entrypoint oficial (`fetch` + cron `*/5 * * * *`), verificação JWT Web Crypto fail-closed e binding `ASSETS` SPA. |
-| Adapter Persistência Supabase | `src/server/supabaseStore.ts` | REST/RLS com JWT do usuário, `service_role` isolado em rotas server-side e URL assinada (`TTL <= 180s`). |
-| Roteador HTTP Edge (BFF) | `src/server/workerRouter.ts` | Ponto único de despacho Web `Request -> Response` (`31` rotas: `30` em `ROUTE_ALLOWED_METHODS` + `/p/:slug`; `24` expostas em `carelinkApi.ts`). |
-| Contratos BFF / SSR / Cron | `src/server/workerAdapter.ts` | Espelha toda regra crítica no servidor. |
+| Adapter Persistência Supabase | `src/server/supabaseStore.ts` | REST/RLS com JWT do usuário (`suporte_tickets`, `avaliacoes_bilaterais`, `diario_plantao`), `service_role` isolado em rotas server-side (`creditos_indicacao`, webhooks, cron) e URL assinada (`TTL <= 180s`). |
+| Roteador HTTP Edge (BFF) | `src/server/workerRouter.ts` | Ponto único de despacho Web `Request -> Response` (`39` rotas Edge: `34` em `ROUTE_ALLOWED_METHODS` + `5` rotas SSR [`/`, `/p/:slug`, `/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro`, `/enfermeiro/:bairro`]; `28` client-callable em `carelinkApi.ts`). |
+| Contratos BFF / SSR / Cron | `src/server/workerAdapter.ts` | Espelha toda regra crítica no servidor (100% Web Standard). |
 | Webhooks, Outbox & Billing FSM | `src/server/webhooks.ts` | Idempotência, HMAC, DLQ e NFSe LC 116 `01.05`. |
-| Primitivas Edge & Segurança | `src/server/security.ts` | JWT Web Crypto, magic bytes, CSP nonce, rate limit, anti-poluição JSON, PII scrub. |
+| Primitivas Edge & Segurança | `src/server/security.ts` | JWT Web Crypto, magic bytes, CSP nonce (`img-src` CARTO/OSM sem wildcard em script), rate limit, anti-poluição JSON, PII scrub. |
 | Requisitos (`11/11`) & Seeds | `src/data/seedData.ts` | Dados sintéticos somente; proibido PII real (`C12`). |
-| Manutenção Contínua (`M1–M6`) | `docs/manutencao.md` | Calendário de rotinas, severidades `S1–S4`, pós-incidente 5 dias úteis e protocolo ANPD/LGPD. |
-| Métricas Executivas Unificadas (Zero Drift) | `src/lib/qualityMetrics.ts` | Single Source of Truth dos gráficos CSS e contadores unificados (`384/384`) entre `OperationsView` e `DocsPortalView`. |
-| Suites de Verificação | `src/lib/qaSuite.ts` + `src/server/cloudOps.test.ts` | Toda regra alterada exige teste determinístico co-evoluído (`248/248` + `136/136` = `384/384`). |
+| Manutenção Contínua (`M1–M6`) | `docs/manutencao.md` | Calendário de rotinas, severidades `S1–S4`, pós-incidente 5 dias úteis, ANPD 3 dias úteis (Res. 15/2024) e DPO (Res. 18/2024). |
+| Métricas Executivas, Retenção (`CURR`) & Guardrails A/B | `src/lib/qualityMetrics.ts` + `src/components/ExecutiveLiquidityCockpit.tsx` | Single Source of Truth dos gráficos CSS (`411/411`), classificador de retenção (5 segmentos + `CURR`) e cockpit Camada 3 (`/admin`) marcado como *Simulação / Sessão Local (`Cloud/Prod: NÃO EXECUTADO`)*. |
+| Suites de Verificação | `src/lib/qaSuite.ts` + `src/server/cloudOps.test.ts` | Toda regra alterada exige teste determinístico co-evoluído (`264/264` + `147/147` = `411/411`). |
 
 ---
 
 ## 4. Fronteira de Trilhas e Travas
 
 - **Trilha Padrão (`src/**`, `docs/**`, `HANDOFF.md`, `AGENTS.md`):** Execução contínua em fatias verticais (`E0 → E6`) com validação completa antes de reportar conclusão.
-- **Trilha Crítica (TRAVADA por padrão):** `.github/**`, `worker/index.ts`, `wrangler.toml`, `infra/supabase/migrations/**`, `infra/scripts/**`, `metadata.json`, `package.json` (scripts de deploy) e ações em nuvem externa (Cloudflare/Supabase). Exige o comando explícito **`"Autorizo Trilha Crítica"`**.
+- **Trilha Crítica (TRAVADA por padrão):** `.github/**`, `worker/index.ts`, `wrangler.toml`, `infra/supabase/migrations/**`, `infra/scripts/**`, `metadata.json`, `package.json`, `.cmf/**`, `scripts/**` e ações em nuvem externa (Cloudflare/Supabase). Exige o comando explícito **`"Autorizo Trilha Crítica"`**.
 
 ---
 
 ## 5. Identidade Visual & Interface do Cliente
 
 - Seguir o padrão editorial **"Quiet Luxury + Nubank Pulse"** (`#F7F7F9`, `#FFFFFF`, `#0D0D12`, `#820AD1`, `Plus Jakarta Sans` / `DM Sans` / `JetBrains Mono`).
-- Proibido exibir jargão técnico, tags de QA/requisitos (`REQ-*`, `A4`) ou botões de operação/simulador na vitrine pública (Camada 1) ou na área do usuário (Camada 2). O acesso à Camada 3 ocorre exclusivamente pelo link discreto no rodapé **`Ambiente Técnico · QA & Simulação`** ou pelas rotas `/admin`, `/dev` e `/engenharia`.
+- Proibido exibir jargão técnico, tags de QA/requisitos (`REQ-*`, `A4`), métricas de simulação ou botões de operação/cockpit na vitrine pública (Camada 1) ou na área do usuário (Camada 2). O acesso à Camada 3 ocorre exclusivamente pelo link discreto no rodapé **`Ambiente Técnico · QA & Simulação`** ou pelas rotas `/admin`, `/dev` e `/engenharia`.
 
 ---
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createCareLinkApiClient, executeWithOptimisticRollback } from '../lib/carelinkApi';
 import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import {
   buildAuditTelemetryEnvelope,
   buildLgpdDeletionHash,
@@ -62,6 +63,7 @@ import {
   handleAdminContingencyRequest,
   handleAdminCredentialReviewRequest,
   handleAdminOperationSummaryRequest,
+  handleBilateralReviewRequest,
   handleChatProposalRequest,
   handleChatProposalResponseRequest,
   handleChatSendRequest,
@@ -85,10 +87,13 @@ import {
   handleReferralRegisterRequest,
   handleReviewReplyOrContestRequest,
   handleScheduledOutboxTick,
+  handleShiftDiaryCreateRequest,
   handleSubmitReviewRequest,
   handleSubscriptionLifecycleRequest,
+  handleSubscriptionPause30dRequest,
   handleSupportTicketCreateRequest,
   handleSuspensionAppealRequest,
+  handleVerifiedReferralCreditRequest,
   handleVitrineSearchRequest,
   handleWebhookDispatchRouter,
   mapEdicao3ZoneToLegacy,
@@ -5788,6 +5793,291 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.equal(capturedHeaders.apikey, 'anon-key-safe');
         assert.equal(capturedHeaders.Authorization, 'Bearer user-jwt-123');
         assert.equal(capturedHeaders['Content-Profile'], 'app');
+      },
+    },
+    {
+      name: 'R-137a: POST /api/avaliacao/bilateral enforces auth, pro-only, A4 filter & double-blind visibility',
+      fn: async () => {
+        const pro = SEED_PROFESSIONALS[0];
+        const conv = {
+          ...SEED_CONVERSATIONS[0],
+          id: 'conv-r137a',
+          profissionalId: pro.id,
+          avaliacaoFeita: false,
+          mensagens: [
+            {
+              id: 'm1',
+              remetente: 'profissional' as const,
+              autorNome: pro.nomePublico,
+              texto: 'Proposta aceita.',
+              criadoEm: '2026-12-20 10:00',
+              propostaStatus: 'aceita' as const,
+            },
+          ],
+        };
+        const unauth = handleBilateralReviewRequest({
+          authenticatedUserId: null,
+          actor: {
+            id: pro.id,
+            role: 'professional',
+            nome: pro.nomePublico,
+            pjAssinaturaAtiva: false,
+            linkedProfessionalId: pro.id,
+            sessaoAutenticada: false,
+          },
+          conversation: conv,
+          clareza: 5,
+          pontualidade: 5,
+          segurancaAmbiente: 5,
+        });
+        assert.equal(unauth.httpStatus, 401);
+
+        const ok = handleBilateralReviewRequest({
+          authenticatedUserId: pro.id,
+          actor: {
+            id: pro.id,
+            role: 'professional',
+            nome: pro.nomePublico,
+            pjAssinaturaAtiva: false,
+            linkedProfessionalId: pro.id,
+            sessaoAutenticada: true,
+          },
+          conversation: conv,
+          clareza: 5,
+          pontualidade: 4,
+          segurancaAmbiente: 5,
+          tags: ['escala_clara'],
+          comentario: 'Ambiente organizado.',
+          nowIso: '2026-12-20T12:00:00.000Z',
+        });
+        assert.equal(ok.httpStatus, 200);
+        assert.equal(ok.visibility?.visible, false);
+        assert.equal(ok.review?.ocultaDuploCego, true);
+      },
+    },
+    {
+      name: 'R-137b: POST /api/plantao/diario requires accepted shift & blocks clinical/PII content',
+      fn: async () => {
+        const pro = SEED_PROFESSIONALS[0];
+        const acceptedConv = {
+          ...SEED_CONVERSATIONS[0],
+          id: 'conv-r137b',
+          profissionalId: pro.id,
+          mensagens: [
+            {
+              id: 'm1',
+              remetente: 'contratante' as const,
+              autorNome: 'ILPI',
+              texto: 'Proposta aceita',
+              criadoEm: '2026-12-20 08:00',
+              propostaStatus: 'aceita' as const,
+            },
+          ],
+        };
+        const actor = {
+          id: pro.id,
+          role: 'professional' as const,
+          nome: pro.nomePublico,
+          pjAssinaturaAtiva: false,
+          linkedProfessionalId: pro.id,
+          sessaoAutenticada: true,
+        };
+        const blockedClinical = handleShiftDiaryCreateRequest({
+          authenticatedUserId: pro.id,
+          actor,
+          conversation: acceptedConv,
+          tipo: 'resumo',
+          itemIds: ['chegada_horario'],
+          observacaoCurta: 'Prontuário atualizado com diagnóstico CID-10.',
+        });
+        assert.equal(blockedClinical.httpStatus, 422);
+        assert.equal(blockedClinical.code, 'DIARY_CLINICAL_RECORD_BLOCKED');
+
+        const ok = handleShiftDiaryCreateRequest({
+          authenticatedUserId: pro.id,
+          actor,
+          conversation: acceptedConv,
+          tipo: 'checkin',
+          itemIds: ['chegada_horario'],
+          observacaoCurta: 'Chegada confirmada na recepção.',
+        });
+        assert.equal(ok.httpStatus, 200);
+        assert.equal(ok.code, 'DIARY_ENTRY_CREATED');
+      },
+    },
+    {
+      name: 'R-137c: POST /api/indicacao/credito-verificado grants +30d once & blocks self/dup/post-anon',
+      fn: () => {
+        const referrer = { ...SEED_PROFESSIONALS[0], id: 'pro-r137c-a', cpfHash: 'cpf-137c-a', whatsappHash: 'wa-137c-a' };
+        const referred = {
+          ...SEED_PROFESSIONALS[1],
+          id: 'pro-r137c-b',
+          cpfHash: 'cpf-137c-b',
+          whatsappHash: 'wa-137c-b',
+          statusVerificacao: 'verificado' as const,
+          anonimizadoLgpd: false,
+        };
+        const selfRes = handleVerifiedReferralCreditRequest({
+          authenticatedUserId: referrer.id,
+          referrerProfile: referrer,
+          referredProfile: referrer,
+          alreadyCreditedKeys: new Set(),
+        });
+        assert.equal(selfRes.httpStatus, 403);
+
+        const ok = handleVerifiedReferralCreditRequest({
+          authenticatedUserId: referrer.id,
+          referrerProfile: referrer,
+          referredProfile: referred,
+          alreadyCreditedKeys: new Set(),
+        });
+        assert.equal(ok.httpStatus, 200);
+        assert.equal(ok.creditDays, 30);
+
+        const dup = handleVerifiedReferralCreditRequest({
+          authenticatedUserId: referrer.id,
+          referrerProfile: referrer,
+          referredProfile: referred,
+          alreadyCreditedKeys: new Set([ok.idempotencyKey!]),
+        });
+        assert.equal(dup.httpStatus, 409);
+      },
+    },
+    {
+      name: 'R-137d: POST /api/assinatura/ciclo mode=pause_30d enforces owner auth & returns 30d pause window',
+      fn: async () => {
+        const pro = { ...SEED_PROFESSIONALS[0], assinaturaStatus: 'ativo' as const };
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'pause-secret-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowIso: '2026-12-20T12:00:00.000Z',
+          },
+          auth: {
+            authenticatedUserId: pro.id,
+            isAdmin: false,
+            actor: {
+              id: pro.id,
+              role: 'professional',
+              nome: pro.nomePublico,
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: pro.id,
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: [pro],
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+        const res = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/assinatura/ciclo', {
+            method: 'POST',
+            body: JSON.stringify({ mode: 'pause_30d', profileId: pro.id }),
+          }),
+          ctx
+        );
+        assert.equal(res.status, 200);
+        const body = (await res.json()) as { code: string; pausaDias?: number };
+        assert.equal(body.code, 'SUBSCRIPTION_PAUSED_30D');
+        assert.equal(body.pausaDias, 30);
+
+        const nonOwner = handleSubscriptionPause30dRequest({
+          authenticatedUserId: 'other-user',
+          profile: pro,
+        });
+        assert.equal(nonOwner.httpStatus, 403);
+      },
+    },
+    {
+      name: 'R-137e: supabaseStore Fatia 36 methods isolate user JWT (RLS) vs service_role (referral credits)',
+      fn: async () => {
+        const calls: Array<{ url: string; auth: string; apikey: string }> = [];
+        const store = createSupabaseRestStore({
+          supabaseUrl: 'https://demo.supabase.co',
+          anonKey: 'anon-safe',
+          serviceRoleKey: 'srv-secret',
+          fetchImpl: async (input, init) => {
+            const h = (init?.headers ?? {}) as Record<string, string>;
+            calls.push({ url: String(input), auth: h.Authorization || '', apikey: h.apikey || '' });
+            return new Response('', { status: 201 });
+          },
+        });
+        const bRes = await store.submitBilateralReviewScoped({
+          userJwt: 'jwt-pro',
+          conversaId: 'c1',
+          proId: 'p1',
+          contratanteId: 'h1',
+          clareza: 5,
+          pontualidade: 5,
+          segurancaAmbiente: 5,
+          tags: ['escala_clara'],
+          comentario: 'Ok',
+          janelaExpiraEmIso: '2026-12-27T12:00:00.000Z',
+        });
+        const dRes = await store.createShiftDiaryEntryScoped({
+          userJwt: 'jwt-pro',
+          conversaId: 'c1',
+          tipo: 'checkin',
+          resumoEstruturado: 'Check-in ok',
+          itensVerificados: ['chegada_horario'],
+        });
+        const rRes = await store.recordReferralCreditServerSide({
+          referrerId: 'p1',
+          referredId: 'p2',
+          idempotencyKey: 'ref30:p1:abc:def',
+          creditDays: 30,
+        });
+        assert.equal(bRes.ok, true);
+        assert.equal(dRes.ok, true);
+        assert.equal(rRes.ok, true);
+        assert.equal(calls[0].auth, 'Bearer jwt-pro');
+        assert.equal(calls[0].apikey, 'anon-safe');
+        assert.equal(calls[1].auth, 'Bearer jwt-pro');
+        assert.equal(calls[2].auth, 'Bearer srv-secret');
+      },
+    },
+    {
+      name: 'R-138a: Cloudflare Worker portability (zero Node-only/DOM/leaflet in src/server/*) & 34+5 Edge route parity',
+      fn: () => {
+        const workerFiles = [
+          'src/server/security.ts',
+          'src/server/webhooks.ts',
+          'src/server/supabaseStore.ts',
+          'src/server/workerAdapter.ts',
+          'src/server/workerRouter.ts',
+        ];
+        const forbiddenRe =
+          /\bfrom\s+['"](?:node:fs|fs|node:path|path|express|leaflet)['"]|\brequire\(\s*['"](?:fs|path|express|leaflet)['"]\s*\)|\b(?:window|document)\./;
+        for (const file of workerFiles) {
+          const src = readFileSync(file, 'utf8');
+          assert.equal(
+            forbiddenRe.test(src),
+            false,
+            `Forbidden non-Worker import/API detected in ${file}`
+          );
+        }
+        const routerSrc = readFileSync('src/server/workerRouter.ts', 'utf8');
+        const mapMatch = routerSrc.match(/const ROUTE_ALLOWED_METHODS[\s\S]*?\n\};/);
+        assert.ok(mapMatch, 'ROUTE_ALLOWED_METHODS must exist');
+        const keys = [...mapMatch[0].matchAll(/'(\/[^']+)'\s*:/g)].map((m) => m[1]);
+        assert.equal(keys.length, 34);
+        assert.ok(keys.includes('/api/suporte/ticket'));
+        assert.ok(keys.includes('/api/avaliacao/bilateral'));
+        assert.ok(keys.includes('/api/plantao/diario'));
+        assert.ok(keys.includes('/api/indicacao/credito-verificado'));
+        assert.ok(routerSrc.includes('handleProgrammaticCategoryAreaSsrRequest'));
+        assert.ok(routerSrc.includes('handleHomeVitrineSsrRequest'));
       },
     },
   ];

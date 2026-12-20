@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
 import {
   BellPlus,
   Building2,
   Clock,
   Compass,
   MapPin,
+  Minus,
+  Plus,
   RotateCcw,
   ShieldCheck,
   Sparkles,
@@ -45,18 +45,40 @@ interface SpCoverageRadarProps {
   onOpenPjAccess?: () => void;
 }
 
-const SP_METRO_BOUNDS = L.latLngBounds(
-  [-23.745, -46.74],
-  [-23.465, -46.425]
-);
+const DEFAULT_CENTER = { lat: -23.605, lng: -46.585 };
+const DEFAULT_ZOOM = 11;
+const MIN_ZOOM = 9;
+const MAX_ZOOM = 14;
+const TILE_SIZE = 256;
 
-function escapeHtmlText(input: string): string {
-  return input
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+function projectLatLngToWorldPx(lat: number, lng: number, zoom: number): { x: number; y: number } {
+  const scale = TILE_SIZE * Math.pow(2, zoom);
+  const x = ((lng + 180) / 360) * scale;
+  const sinLat = Math.sin((lat * Math.PI) / 180);
+  const clamped = Math.min(0.9999, Math.max(-0.9999, sinLat));
+  const y = (0.5 - Math.log((1 + clamped) / (1 - clamped)) / (4 * Math.PI)) * scale;
+  return { x, y };
+}
+
+function unprojectWorldPxToLatLng(x: number, y: number, zoom: number): { lat: number; lng: number } {
+  const scale = TILE_SIZE * Math.pow(2, zoom);
+  const lng = (x / scale) * 360 - 180;
+  const n = Math.PI - (2 * Math.PI * y) / scale;
+  const lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+  return { lat, lng };
+}
+
+function buildTileUrl(provider: 'carto' | 'osm', z: number, x: number, y: number): string {
+  const maxTile = Math.pow(2, z);
+  const wrappedX = ((x % maxTile) + maxTile) % maxTile;
+  const cfg =
+    provider === 'carto' ? MAP_TILE_PROVIDERS.cartoPositron : MAP_TILE_PROVIDERS.openStreetMap;
+  const sub = cfg.subdomains[Math.abs(wrappedX + y) % cfg.subdomains.length] ?? 'a';
+  return cfg.url
+    .replace('{s}', sub)
+    .replace('{z}', String(z))
+    .replace('{x}', String(wrappedX))
+    .replace('{y}', String(y));
 }
 
 export function SpCoverageRadar({
@@ -81,13 +103,23 @@ export function SpCoverageRadar({
   const [activeTileProvider, setActiveTileProvider] = useState<'carto' | 'osm' | 'offline'>(
     typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'carto'
   );
+  const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number }>(DEFAULT_CENTER);
+  const [mapZoom, setMapZoom] = useState<number>(DEFAULT_ZOOM);
+  const [viewport, setViewport] = useState<{ width: number; height: number }>({
+    width: 640,
+    height: 420,
+  });
 
   const mapHostRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
-  const markersLayerRef = useRef<L.LayerGroup | null>(null);
-  const corridorsLayerRef = useRef<L.LayerGroup | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const tileErrorCountRef = useRef(0);
+  const dragRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    originWorldX: number;
+    originWorldY: number;
+  }>({ active: false, startX: 0, startY: 0, originWorldX: 0, originWorldY: 0 });
 
   useEffect(() => {
     if (selectedPoleId !== 'todas') {
@@ -137,7 +169,6 @@ export function SpCoverageRadar({
     });
   }, [activePole.poleId, modalidade, exigeCoren, apenasUrgenteHoje, professionals]);
 
-  // Listen to browser online/offline transitions
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const handleOnline = () => {
@@ -155,200 +186,120 @@ export function SpCoverageRadar({
     };
   }, []);
 
-  // Initialize Leaflet map once (preferCanvas: true keeps polylines off DOM inline vectors)
   useEffect(() => {
     const host = mapHostRef.current;
-    if (!host || mapRef.current) return;
-
-    const map = L.map(host, {
-      center: [-23.595, -46.59],
-      zoom: 11,
-      minZoom: 8,
-      maxZoom: 15,
-      preferCanvas: true,
-      scrollWheelZoom: false,
-      zoomControl: true,
-      attributionControl: true,
-    });
-
-    map.attributionControl.setPrefix(false);
-    map.fitBounds(SP_METRO_BOUNDS, { padding: [26, 26], maxZoom: 11 });
-
-    corridorsLayerRef.current = L.layerGroup().addTo(map);
-    markersLayerRef.current = L.layerGroup().addTo(map);
-    mapRef.current = map;
-
-    const invalidateSoon = () => {
-      map.invalidateSize({ animate: false });
+    if (!host) return;
+    const syncSize = () => {
+      const rect = host.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setViewport({ width: Math.round(rect.width), height: Math.round(rect.height) });
+      }
     };
-
-    const rafId = window.requestAnimationFrame(invalidateSoon);
-    const ro =
-      typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => {
-            invalidateSoon();
-          })
-        : null;
+    syncSize();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncSize) : null;
     ro?.observe(host);
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      ro?.disconnect();
-      tileLayerRef.current?.remove();
-      tileLayerRef.current = null;
-      markersLayerRef.current?.clearLayers();
-      corridorsLayerRef.current?.clearLayers();
-      map.remove();
-      mapRef.current = null;
-    };
+    return () => ro?.disconnect();
   }, []);
 
-  // Attach/switch tile layer with automatic CARTO Positron -> OpenStreetMap -> Offline fallback
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
+  const centerWorld = useMemo(
+    () => projectLatLngToWorldPx(mapCenter.lat, mapCenter.lng, mapZoom),
+    [mapCenter.lat, mapCenter.lng, mapZoom]
+  );
 
-    if (tileLayerRef.current) {
-      tileLayerRef.current.remove();
-      tileLayerRef.current = null;
-    }
-
-    if (activeTileProvider === 'offline') {
-      return;
-    }
-
-    tileErrorCountRef.current = 0;
-    const provider =
-      activeTileProvider === 'carto'
-        ? MAP_TILE_PROVIDERS.cartoPositron
-        : MAP_TILE_PROVIDERS.openStreetMap;
-
-    const layer = L.tileLayer(provider.url, {
-      subdomains: provider.subdomains,
-      attribution: provider.attribution,
-      maxZoom: 18,
-      crossOrigin: true,
-    });
-
-    layer.on('tileerror', () => {
-      tileErrorCountRef.current += 1;
-      if (tileErrorCountRef.current >= 3) {
-        if (activeTileProvider === 'carto') {
-          setActiveTileProvider('osm');
-        } else {
-          setActiveTileProvider('offline');
-        }
+  const visibleTiles = useMemo(() => {
+    if (activeTileProvider === 'offline') return [];
+    const halfW = viewport.width / 2;
+    const halfH = viewport.height / 2;
+    const minTileX = Math.floor((centerWorld.x - halfW) / TILE_SIZE);
+    const maxTileX = Math.floor((centerWorld.x + halfW) / TILE_SIZE);
+    const minTileY = Math.floor((centerWorld.y - halfH) / TILE_SIZE);
+    const maxTileY = Math.floor((centerWorld.y + halfH) / TILE_SIZE);
+    const maxIdx = Math.pow(2, mapZoom) - 1;
+    const tiles: Array<{ key: string; url: string; left: number; top: number }> = [];
+    for (let tx = minTileX; tx <= maxTileX; tx += 1) {
+      for (let ty = minTileY; ty <= maxTileY; ty += 1) {
+        if (ty < 0 || ty > maxIdx) continue;
+        tiles.push({
+          key: `${activeTileProvider}-${mapZoom}-${tx}-${ty}`,
+          url: buildTileUrl(activeTileProvider, mapZoom, tx, ty),
+          left: Math.round(tx * TILE_SIZE - centerWorld.x + halfW),
+          top: Math.round(ty * TILE_SIZE - centerWorld.y + halfH),
+        });
       }
-    });
-
-    layer.addTo(map);
-    tileLayerRef.current = layer;
-  }, [activeTileProvider]);
-
-  // Update corridor polylines (rendered on Leaflet Canvas) & HTML divIcon markers
-  useEffect(() => {
-    const map = mapRef.current;
-    const markersLayer = markersLayerRef.current;
-    const corridorsLayer = corridorsLayerRef.current;
-    if (!map || !markersLayer || !corridorsLayer) return;
-
-    corridorsLayer.clearLayers();
-    markersLayer.clearLayers();
-
-    for (const [aId, bId] of RADAR_POLE_CORRIDORS) {
-      const a = RADAR_POLE_LAT_LNG[aId];
-      const b = RADAR_POLE_LAT_LNG[bId];
-      const isActiveEdge = aId === activePole.poleId || bId === activePole.poleId;
-
-      L.polyline(
-        [
-          [a.lat, a.lng],
-          [b.lat, b.lng],
-        ],
-        {
-          color: isActiveEdge ? '#820ad1' : '#0d0d12',
-          opacity: isActiveEdge ? 0.5 : 0.14,
-          weight: isActiveEdge ? 2.5 : 1.5,
-          dashArray: isActiveEdge ? undefined : '4 6',
-          interactive: false,
-        }
-      ).addTo(corridorsLayer);
     }
+    return tiles;
+  }, [activeTileProvider, centerWorld.x, centerWorld.y, mapZoom, viewport.height, viewport.width]);
 
+  const poleScreenPositions = useMemo(() => {
+    const halfW = viewport.width / 2;
+    const halfH = viewport.height / 2;
+    const positions = new Map<RadarPoleId, { x: number; y: number }>();
     for (const pole of snapshot.poles) {
       const coords = RADAR_POLE_LAT_LNG[pole.poleId];
-      const isSelected = activePole.poleId === pole.poleId;
-      const isNeighbor = neighborLookup.has(pole.poleId) && !isSelected;
-      const isEmpty = pole.hasZeroAvailability;
-
-      const dotColor = isSelected ? '#c88df5' : isEmpty ? '#f59e0b' : '#10b981';
-      const bg = isSelected ? '#0d0d12' : isNeighbor ? '#f6eefc' : '#ffffff';
-      const color = isSelected ? '#ffffff' : isNeighbor ? '#4e0580' : isEmpty ? '#5e5e66' : '#0d0d12';
-      const border = isSelected
-        ? '1.5px solid #820ad1'
-        : isNeighbor
-        ? '1px solid #c084fc'
-        : isEmpty
-        ? '1px dashed rgba(13,13,18,0.28)'
-        : '1px solid rgba(13,13,18,0.12)';
-      const badgeBg = isSelected ? '#820ad1' : isEmpty ? 'rgba(13,13,18,0.06)' : '#f6eefc';
-      const badgeColor = isSelected ? '#ffffff' : isEmpty ? '#5e5e66' : '#6807aa';
-      const shadow = isSelected
-        ? '0 10px 24px rgba(130,10,209,0.28)'
-        : '0 4px 12px rgba(13,13,18,0.10)';
-
-      const safeShortLabel = escapeHtmlText(pole.shortLabel);
-      const safeCount = Number.isFinite(pole.totalDisponiveis) ? Math.max(0, Math.round(pole.totalDisponiveis)) : 0;
-      const safeAria = escapeHtmlText(
-        `${pole.label}: ${safeCount} profissional(is) disponível(is)`
-      );
-
-      const icon = L.divIcon({
-        className: 'carelink-leaflet-pin',
-        html: `<button type="button" aria-label="${safeAria}" style="min-height:36px;padding:6px 10px;border-radius:14px;background:${bg};color:${color};border:${border};box-shadow:${shadow};display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer;transform:translate(-50%,-50%);font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:11px;font-weight:700;line-height:1;">
-          <span style="width:7px;height:7px;border-radius:9999px;background:${dotColor};flex-shrink:0;"></span>
-          <span>${safeShortLabel}</span>
-          <span style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;background:${badgeBg};color:${badgeColor};padding:2px 5px;border-radius:6px;line-height:1;">${safeCount}</span>
-        </button>`,
-        iconSize: [0, 0],
-        iconAnchor: [0, 0],
+      const world = projectLatLngToWorldPx(coords.lat, coords.lng, mapZoom);
+      positions.set(pole.poleId, {
+        x: world.x - centerWorld.x + halfW,
+        y: world.y - centerWorld.y + halfH,
       });
-
-      const marker = L.marker([coords.lat, coords.lng], {
-        icon,
-        zIndexOffset: isSelected ? 600 : isNeighbor ? 300 : isEmpty ? 100 : 200,
-        keyboard: true,
-        title: pole.label,
-      });
-
-      marker.on('click', () => {
-        setFocusedPoleId(pole.poleId);
-        onSelectPole(pole.poleId);
-      });
-
-      marker.addTo(markersLayer);
     }
-  }, [activePole.poleId, neighborLookup, onSelectPole, snapshot.poles]);
+    return positions;
+  }, [centerWorld.x, centerWorld.y, mapZoom, snapshot.poles, viewport.height, viewport.width]);
+
+  // Draw corridor lines on HTML5 Canvas (zero inline SVG)
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
+    canvas.width = Math.max(1, Math.round(viewport.width * dpr));
+    canvas.height = Math.max(1, Math.round(viewport.height * dpr));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, viewport.width, viewport.height);
+
+    for (const [aId, bId] of RADAR_POLE_CORRIDORS) {
+      const a = poleScreenPositions.get(aId);
+      const b = poleScreenPositions.get(bId);
+      if (!a || !b) continue;
+      const isActiveEdge = aId === activePole.poleId || bId === activePole.poleId;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = isActiveEdge ? 'rgba(130, 10, 209, 0.55)' : 'rgba(13, 13, 18, 0.16)';
+      ctx.lineWidth = isActiveEdge ? 2.4 : 1.4;
+      ctx.setLineDash(isActiveEdge ? [] : [4, 6]);
+      ctx.stroke();
+    }
+  }, [activePole.poleId, poleScreenPositions, viewport.height, viewport.width]);
+
+  const handleTileError = () => {
+    tileErrorCountRef.current += 1;
+    if (tileErrorCountRef.current >= 3) {
+      tileErrorCountRef.current = 0;
+      setActiveTileProvider((prev) => (prev === 'carto' ? 'osm' : 'offline'));
+    }
+  };
 
   const handlePinTap = (poleId: RadarPoleId) => {
     setFocusedPoleId(poleId);
     onSelectPole(poleId);
-    const map = mapRef.current;
     const coords = RADAR_POLE_LAT_LNG[poleId];
-    if (map && coords) {
-      map.panTo([coords.lat, coords.lng], { animate: true, duration: 0.35 });
+    if (coords) {
+      setMapCenter({ lat: coords.lat, lng: coords.lng });
     }
   };
 
   const handleResetMetroView = () => {
     onSelectPole('todas');
-    mapRef.current?.fitBounds(SP_METRO_BOUNDS, { padding: [26, 26], maxZoom: 11 });
+    setMapCenter(DEFAULT_CENTER);
+    setMapZoom(DEFAULT_ZOOM);
   };
 
   const handleExpansionTap = (zoneId: MacroZoneId) => {
     const target = EXPANSION_ZONE_LAT_LNG[zoneId];
-    if (mapRef.current && target) {
-      mapRef.current.flyTo([target.lat, target.lng], 11, { duration: 0.5 });
+    if (target) {
+      setMapCenter({ lat: target.lat, lng: target.lng });
+      setMapZoom(11);
     }
     onSelectExpansionZone?.(zoneId);
   };
@@ -496,18 +447,145 @@ export function SpCoverageRadar({
         </div>
       )}
 
-      {/* Main Split: Real Leaflet Street Map + Instant Pole Detail Panel */}
+      {/* Main Split: Real Street Tiles (CARTO Positron / OSM / Offline) + Instant Pole Detail Panel */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        <div className="lg:col-span-7 min-w-0 carelink-leaflet-wrap relative rounded-[24px] overflow-hidden border border-black/[0.08] bg-[#f4f4f7] h-[360px] sm:h-[390px] lg:h-[420px]">
-          <div
-            ref={mapHostRef}
-            aria-label="Mapa interativo de ruas dos 10 polos de São Paulo e Grande ABC"
-            className="w-full h-full"
+        <div
+          ref={mapHostRef}
+          aria-label="Mapa interativo de ruas dos 10 polos de São Paulo e Grande ABC"
+          onPointerDown={(e) => {
+            if ((e.target as HTMLElement).closest('button, a')) return;
+            dragRef.current = {
+              active: true,
+              startX: e.clientX,
+              startY: e.clientY,
+              originWorldX: centerWorld.x,
+              originWorldY: centerWorld.y,
+            };
+          }}
+          onPointerMove={(e) => {
+            if (!dragRef.current.active) return;
+            const dx = e.clientX - dragRef.current.startX;
+            const dy = e.clientY - dragRef.current.startY;
+            const next = unprojectWorldPxToLatLng(
+              dragRef.current.originWorldX - dx,
+              dragRef.current.originWorldY - dy,
+              mapZoom
+            );
+            setMapCenter({
+              lat: Math.max(-24.2, Math.min(-22.7, next.lat)),
+              lng: Math.max(-47.4, Math.min(-45.9, next.lng)),
+            });
+          }}
+          onPointerUp={() => {
+            dragRef.current.active = false;
+          }}
+          onPointerLeave={() => {
+            dragRef.current.active = false;
+          }}
+          className="lg:col-span-7 min-w-0 carelink-leaflet-wrap relative rounded-[24px] overflow-hidden border border-black/[0.08] bg-[#f1f2f5] h-[360px] sm:h-[390px] lg:h-[420px] select-none touch-pan-y cursor-grab active:cursor-grabbing"
+        >
+          {/* Street Tile Layer (CARTO Positron -> OSM fallback) */}
+          <div aria-hidden="true" className="absolute inset-0 overflow-hidden pointer-events-none">
+            {visibleTiles.map((tile) => (
+              <img
+                key={tile.key}
+                src={tile.url}
+                alt=""
+                width={TILE_SIZE}
+                height={TILE_SIZE}
+                loading="lazy"
+                draggable={false}
+                onError={handleTileError}
+                className="absolute max-w-none select-none"
+                style={{ left: `${tile.left}px`, top: `${tile.top}px` }}
+              />
+            ))}
+          </div>
+
+          {/* HTML5 Canvas corridor lines */}
+          <canvas
+            ref={canvasRef}
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full pointer-events-none z-[2]"
           />
+
+          {/* Interactive Regional Pole Pins */}
+          <div className="absolute inset-0 z-[4] pointer-events-none">
+            {snapshot.poles.map((pole) => {
+              const pos = poleScreenPositions.get(pole.poleId);
+              if (!pos) return null;
+              const isSelected = activePole.poleId === pole.poleId;
+              const isNeighbor = neighborLookup.has(pole.poleId) && !isSelected;
+              const isEmpty = pole.hasZeroAvailability;
+              return (
+                <button
+                  key={pole.poleId}
+                  type="button"
+                  onClick={() => handlePinTap(pole.poleId)}
+                  aria-pressed={isSelected}
+                  aria-label={`${pole.label}: ${pole.totalDisponiveis} profissional(is) disponível(is)`}
+                  style={{
+                    left: `${Math.round(pos.x)}px`,
+                    top: `${Math.round(pos.y)}px`,
+                    transform: 'translate(-50%, -50%)',
+                  }}
+                  className={`pointer-events-auto absolute min-h-[38px] px-2.5 py-1.5 rounded-[14px] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer text-[11px] font-display font-bold leading-none carelink-spring ${
+                    isSelected
+                      ? 'z-30 bg-[#0d0d12] text-white border border-[#820ad1] shadow-[0_10px_24px_rgba(130,10,209,0.28)]'
+                      : isNeighbor
+                      ? 'z-20 bg-[#f6eefc] text-[#4e0580] border border-[#c084fc] shadow-sm'
+                      : isEmpty
+                      ? 'z-10 bg-white/95 text-[#5e5e66] border border-dashed border-black/30 shadow-xs'
+                      : 'z-15 bg-white text-[#0d0d12] border border-black/15 shadow-sm hover:border-[#820ad1]'
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      isSelected ? 'bg-[#c88df5]' : isEmpty ? 'bg-amber-500' : 'bg-emerald-500'
+                    }`}
+                  />
+                  <span>{pole.shortLabel}</span>
+                  <span
+                    className={`font-mono text-[11px] font-extrabold tabular-nums px-1.5 py-0.5 rounded-md ${
+                      isSelected
+                        ? 'bg-[#820ad1] text-white'
+                        : isEmpty
+                        ? 'bg-black/[0.06] text-[#5e5e66]'
+                        : 'bg-[#f6eefc] text-[#6807aa]'
+                    }`}
+                  >
+                    {pole.totalDisponiveis}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Zoom controls (>= 44x44px) */}
+          <div className="absolute top-3 left-3 z-[8] flex flex-col rounded-2xl overflow-hidden bg-white/95 backdrop-blur-md border border-black/10 shadow-sm">
+            <button
+              type="button"
+              aria-label="Aproximar mapa"
+              onClick={() => setMapZoom((z) => Math.min(MAX_ZOOM, z + 1))}
+              disabled={mapZoom >= MAX_ZOOM}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#0d0d12] hover:bg-[#f6eefc] hover:text-[#820ad1] disabled:opacity-40 cursor-pointer border-b border-black/[0.08]"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Afastar mapa"
+              onClick={() => setMapZoom((z) => Math.max(MIN_ZOOM, z - 1))}
+              disabled={mapZoom <= MIN_ZOOM}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#0d0d12] hover:bg-[#f6eefc] hover:text-[#820ad1] disabled:opacity-40 cursor-pointer"
+            >
+              <Minus className="w-4 h-4" />
+            </button>
+          </div>
 
           {/* Offline / blocked-tile graceful fallback banner */}
           {activeTileProvider === 'offline' && (
-            <div className="pointer-events-auto absolute top-3 left-14 right-3 z-[8] rounded-2xl bg-white/95 backdrop-blur-md border border-amber-200 px-3 py-2 flex items-center justify-between gap-2 text-[11px] text-[#3a3a40] shadow-sm">
+            <div className="pointer-events-auto absolute top-3 left-16 right-3 z-[8] rounded-2xl bg-white/95 backdrop-blur-md border border-amber-200 px-3 py-2 flex items-center justify-between gap-2 text-[11px] text-[#3a3a40] shadow-sm">
               <span className="inline-flex items-center gap-1.5 min-w-0">
                 <WifiOff className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                 <span className="truncate">
@@ -528,7 +606,7 @@ export function SpCoverageRadar({
           )}
 
           {activeTileProvider === 'osm' && (
-            <div className="pointer-events-none absolute top-3 left-14 z-[8] rounded-full bg-white/90 backdrop-blur-sm border border-black/[0.08] px-2.5 py-1 text-[10px] font-medium text-[#5e5e66]">
+            <div className="pointer-events-none absolute top-3 left-16 z-[8] rounded-full bg-white/90 backdrop-blur-sm border border-black/[0.08] px-2.5 py-1 text-[10px] font-medium text-[#5e5e66]">
               Camada alternativa: OpenStreetMap
             </div>
           )}
@@ -543,6 +621,11 @@ export function SpCoverageRadar({
             <RotateCcw className="w-3.5 h-3.5" />
             <span>SP &amp; ABC</span>
           </button>
+
+          {/* Required OSM & CARTO Attribution */}
+          <div className="absolute bottom-0 right-0 z-[8] rounded-tl-xl bg-white/90 backdrop-blur-xs px-2.5 py-1 text-[10px] text-[#4a4a52]">
+            © OpenStreetMap · © CARTO
+          </div>
         </div>
 
         {/* Instant Pole Panel: Match-ordered cards or Zero-Availability Neighbor Expansion */}

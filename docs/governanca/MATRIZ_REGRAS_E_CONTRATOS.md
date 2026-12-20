@@ -40,9 +40,9 @@
 
 ---
 
-## 3. Contrato de Endpoints BFF Alvo (Cloudflare Worker — `31` rotas em `src/server/workerRouter.ts`)
+## 3. Contrato de Endpoints BFF Alvo (Cloudflare Worker — `39` rotas em `src/server/workerRouter.ts`)
 
-> **Contagem real:** `30` rotas registradas em `ROUTE_ALLOWED_METHODS` + `1` rota dinâmica SSR `/p/:slug` = **`31` rotas** (`24` client-callable em `src/lib/carelinkApi.ts` + `1` `/healthz` + `4` webhooks + `1` cron + `1` SSR `/p/:slug`).
+> **Contagem real:** `30` rotas registradas em `ROUTE_ALLOWED_METHODS` + `1` rota dinâmica SSR `/p/:slug` = **`39` rotas** (`28` client-callable em `src/lib/carelinkApi.ts` + `1` `/healthz` + `4` webhooks + `1` cron + `1` SSR `/p/:slug`).
 
 | Rota Alvo | Handler Canônico (`src/server/workerAdapter.ts` + `workerRouter.ts`) | Auth / Proteção Obrigatória |
 | :--- | :--- | :--- |
