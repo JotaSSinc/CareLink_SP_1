@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, Download, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { Check, Copy, Download, QrCode, ShieldCheck, Sparkles, UserCheck, X } from 'lucide-react';
 import {
   buildPassportPayload,
   buildPassportWhatsAppText,
+  renderDigitalShiftBadgeCanvas,
   renderPassportToCanvas,
 } from '../lib/shiftPassport';
 import { getRuntimePublicOrigin } from '../lib/cycleAndOpsEngine';
@@ -23,6 +24,7 @@ export function ShiftPassportModal({
   onTrackShare,
 }: ShiftPassportModalProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [activeTab, setActiveTab] = useState<'passaporte' | 'cracha'>('passaporte');
   const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadStatus, setDownloadStatus] = useState<string | null>(null);
@@ -55,8 +57,27 @@ export function ShiftPassportModal({
 
   useEffect(() => {
     if (!open || !payload || !canvasRef.current) return;
-    renderPassportToCanvas(canvasRef.current, payload, brandLogoImg);
-  }, [open, payload, brandLogoImg]);
+    if (activeTab === 'passaporte') {
+      renderPassportToCanvas(canvasRef.current, payload, brandLogoImg);
+    } else {
+      renderDigitalShiftBadgeCanvas(
+        canvasRef.current,
+        {
+          nomePublico: payload.nomePublico,
+          iniciais: payload.iniciais,
+          categoria: payload.categoria,
+          categoriaLabel: payload.categoriaLabel,
+          verificado: payload.verificacaoStatus === 'verificado',
+          verificacaoLabel: payload.verificacaoLabel,
+          confiabilidadeEscala: profile?.confiabilidadeEscala ?? null,
+          slug: payload.slugLimpo,
+          urlPublica: payload.urlPublica,
+          plantoesConcluidosRede: payload.plantoesConcluidosRede,
+        },
+        brandLogoImg
+      );
+    }
+  }, [open, payload, brandLogoImg, activeTab, profile]);
 
   useEffect(() => {
     if (!open) return;
@@ -74,7 +95,26 @@ export function ShiftPassportModal({
     if (!canvas) return;
     setDownloading(true);
     setDownloadStatus(null);
-    renderPassportToCanvas(canvas, payload, brandLogoImg);
+    if (activeTab === 'passaporte') {
+      renderPassportToCanvas(canvas, payload, brandLogoImg);
+    } else {
+      renderDigitalShiftBadgeCanvas(
+        canvas,
+        {
+          nomePublico: payload.nomePublico,
+          iniciais: payload.iniciais,
+          categoria: payload.categoria,
+          categoriaLabel: payload.categoriaLabel,
+          verificado: payload.verificacaoStatus === 'verificado',
+          verificacaoLabel: payload.verificacaoLabel,
+          confiabilidadeEscala: profile?.confiabilidadeEscala ?? null,
+          slug: payload.slugLimpo,
+          urlPublica: payload.urlPublica,
+          plantoesConcluidosRede: payload.plantoesConcluidosRede,
+        },
+        brandLogoImg
+      );
+    }
     canvas.toBlob(
       (blob) => {
         setDownloading(false);
@@ -85,12 +125,19 @@ export function ShiftPassportModal({
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement('a');
         anchor.href = url;
-        anchor.download = `passaporte-carelink-${payload.slugLimpo}.png`;
+        anchor.download =
+          activeTab === 'passaporte'
+            ? `passaporte-carelink-${payload.slugLimpo}.png`
+            : `cracha-plantao-carelink-${payload.slugLimpo}.png`;
         document.body.appendChild(anchor);
         anchor.click();
         document.body.removeChild(anchor);
         window.setTimeout(() => URL.revokeObjectURL(url), 2500);
-        setDownloadStatus('Passaporte PNG (1080×1350) baixado com sucesso.');
+        setDownloadStatus(
+          activeTab === 'passaporte'
+            ? 'Passaporte PNG (1080×1350) baixado com sucesso.'
+            : 'Crachá Digital PNG (800×1120 com QR Code) baixado com sucesso.'
+        );
         onTrackShare?.();
       },
       'image/png',
@@ -109,7 +156,7 @@ export function ShiftPassportModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Passaporte CareLink de ${payload.nomePublico}`}
+      aria-label={`Passaporte e Crachá CareLink de ${payload.nomePublico}`}
       onClick={onClose}
       className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#0d0d12]/60 backdrop-blur-sm p-0 sm:p-4"
     >
@@ -122,20 +169,54 @@ export function ShiftPassportModal({
             <BrandLogoMark size="sm" />
             <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] leading-tight">
-                Cartão Digital Verificável · 1080×1350
+                {activeTab === 'passaporte' ? 'Cartão Digital Verificável · 1080×1350' : 'Crachá de Plantão com QR Code · 800×1120'}
               </p>
               <h2 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] leading-tight tracking-tight break-words">
-                Passaporte CareLink
+                {activeTab === 'passaporte' ? 'Passaporte CareLink' : 'Crachá Digital de Plantão'}
               </h2>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar Passaporte CareLink"
+            aria-label="Fechar janela"
             className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f7f7f9] cursor-pointer"
           >
             <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Tab switcher */}
+        <div className="px-4 sm:px-7 pt-2.5 flex gap-2 border-b border-black/[0.06] bg-[#FAFAFC]">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('passaporte');
+              setDownloadStatus(null);
+            }}
+            className={`min-h-[44px] px-4 py-2 rounded-t-xl text-xs font-bold transition-all cursor-pointer border-b-2 flex items-center gap-1.5 ${
+              activeTab === 'passaporte'
+                ? 'border-[#820ad1] text-[#820ad1] bg-white shadow-xs'
+                : 'border-transparent text-[#5e5e66] hover:text-[#0d0d12]'
+            }`}
+          >
+            <UserCheck className="w-4 h-4" />
+            <span>Passaporte (Feed & WhatsApp)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('cracha');
+              setDownloadStatus(null);
+            }}
+            className={`min-h-[44px] px-4 py-2 rounded-t-xl text-xs font-bold transition-all cursor-pointer border-b-2 flex items-center gap-1.5 ${
+              activeTab === 'cracha'
+                ? 'border-[#820ad1] text-[#820ad1] bg-white shadow-xs'
+                : 'border-transparent text-[#5e5e66] hover:text-[#0d0d12]'
+            }`}
+          >
+            <QrCode className="w-4 h-4" />
+            <span>Crachá com QR Code</span>
           </button>
         </div>
 
@@ -159,7 +240,9 @@ export function ShiftPassportModal({
                 <span>Somente dados públicos no cartão</span>
               </div>
               <p className="text-xs text-[#5e5e66] leading-relaxed">
-                O Passaporte exibe seu nome público, bairros, turnos, especialidades e status real de verificação — sem expor CPF, WhatsApp pessoal, e-mail ou número literal do Coren.
+                {activeTab === 'passaporte'
+                  ? 'O Passaporte exibe seu nome público, bairros, turnos, especialidades e status real de verificação — sem expor CPF, WhatsApp pessoal, e-mail ou número literal do Coren.'
+                  : 'O Crachá Digital inclui QR Code escaneável direto para seu perfil público e selo de confiabilidade de escala — ideal para levar ao plantão ou fixar no crachá físico.'}
               </p>
               <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-semibold">
                 <span className="px-2.5 py-1 rounded-full bg-white border border-black/[0.08] text-[#0d0d12]">
@@ -169,6 +252,12 @@ export function ShiftPassportModal({
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f6eefc] border border-[#d9b8f1] text-[#6807aa]">
                     <Sparkles className="w-3 h-3" />
                     Destaque ativo
+                  </span>
+                )}
+                {activeTab === 'cracha' && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F5F3FF] border border-[#DDD6FE] text-[#5B21B6]">
+                    <QrCode className="w-3 h-3" />
+                    QR Code Ativo
                   </span>
                 )}
               </div>
@@ -182,7 +271,13 @@ export function ShiftPassportModal({
                 className="w-full min-h-[48px] px-5 py-3 rounded-full bg-[#820ad1] text-white text-sm font-bold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 <Download className="w-4 h-4" />
-                <span>{downloading ? 'Gerando imagem...' : 'Baixar Passaporte (PNG)'}</span>
+                <span>
+                  {downloading
+                    ? 'Gerando imagem...'
+                    : activeTab === 'passaporte'
+                    ? 'Baixar Passaporte (PNG 1080×1350)'
+                    : 'Baixar Crachá (PNG 800×1120)'}
+                </span>
               </button>
 
               <button
