@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   CalendarClock,
+  CheckCircle2,
   Flag,
   Lock,
   Search,
@@ -18,6 +19,7 @@ import {
   canSubmitReviewOnConversation,
   CATEGORY_LABELS,
   checkChatRateLimit,
+  evaluateAcceptedProposalReviewShortcut,
   getChatNextActionSuggestion,
   MAX_PRAISE_TAGS,
   PRAISE_TAGS_CATALOG,
@@ -822,144 +824,168 @@ export function ChatView({
                                 <span className="font-semibold">{msg.autorNome}</span>
                                 <span className="font-mono tabular-nums">{msg.criadoEm}</span>
                               </div>
-                              {msg.propostaPlantao ? (
-                                <div
-                                  className={`mt-1 rounded-2xl p-3 space-y-2 text-xs ${
-                                    isMine
-                                      ? 'bg-white/15 text-white'
-                                      : 'bg-[#f6eefc] border border-[#d9b8f1] text-[#0d0d12]'
-                                  }`}
-                                >
-                                  <div className="flex items-center justify-between gap-2 font-semibold">
-                                    <span className="inline-flex items-center gap-1.5">
-                                      <CalendarClock className="w-3.5 h-3.5" />
-                                      {msg.propostaPlantao.propostaOrigemId
-                                        ? 'Contraproposta de plantão'
-                                        : 'Proposta de plantão'}
-                                    </span>
-                                    <span className="font-mono tabular-nums">
-                                      R$ {msg.propostaPlantao.valorReferenciaBrl}
-                                    </span>
-                                  </div>
-                                  <p className="font-medium">
-                                    {msg.propostaPlantao.janelaLabel} · {msg.propostaPlantao.areaNome}
-                                  </p>
-                                  {msg.propostaPlantao.perfilAla && (
-                                    <p className="text-[11px] font-medium opacity-90">
-                                      Ala / cuidado: {msg.propostaPlantao.perfilAla}
-                                    </p>
-                                  )}
-                                  <p className="font-mono text-[11px] tabular-nums opacity-90">
-                                    Data:{' '}
-                                    {msg.propostaPlantao.dataIso.split('-').reverse().join('/')} ·
-                                    Acerto direto sem taxa ou vínculo CLT
-                                  </p>
-                                  {msg.propostaPlantao.observacoes && (
-                                    <p className="pt-1 border-t border-current/15 leading-snug">
-                                      {msg.propostaPlantao.observacoes}
-                                    </p>
-                                  )}
-                                  <div className="pt-1.5 border-t border-current/15 flex flex-wrap items-center justify-between gap-2">
-                                    <span
-                                      className={`text-[11px] font-semibold ${
-                                        msg.propostaStatus === 'aceita'
-                                          ? isMine
-                                            ? 'text-emerald-200'
-                                            : 'text-emerald-800'
-                                          : msg.propostaStatus === 'recusada'
-                                          ? isMine
-                                            ? 'text-amber-200'
-                                            : 'text-red-700'
-                                          : msg.propostaStatus === 'contraproposta'
-                                          ? isMine
-                                            ? 'text-[#ecdcf8]'
-                                            : 'text-[#820ad1]'
-                                          : isMine
-                                          ? 'text-white/85'
-                                          : 'text-[#6807aa]'
-                                      }`}
-                                    >
-                                      {msg.propostaStatus === 'aceita'
-                                        ? `✓ Aceita${
-                                            msg.propostaRespondidaPor
-                                              ? ` por ${msg.propostaRespondidaPor}`
-                                              : ''
-                                          }`
-                                        : msg.propostaStatus === 'recusada'
-                                        ? `Recusada${
-                                            msg.propostaRespondidaPor
-                                              ? ` por ${msg.propostaRespondidaPor}`
-                                              : ''
-                                          }`
-                                        : msg.propostaStatus === 'contraproposta'
-                                        ? `Contraproposta enviada${
-                                            msg.propostaRespondidaPor
-                                              ? ` por ${msg.propostaRespondidaPor}`
-                                              : ''
-                                          }`
-                                        : 'Pendente'}
-                                    </span>
-                                    {msg.propostaStatus === 'aceita' &&
-                                      actor.role !== 'professional' &&
-                                      !activeConv.avaliacaoFeita && (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setShowReportForm(false);
-                                            setShowProposalForm(false);
-                                            setShowReviewForm(true);
-                                          }}
-                                          className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
-                                            isMine
-                                              ? 'bg-white text-[#6807aa] hover:bg-[#f6eefc]'
-                                              : 'bg-[#820ad1] text-white hover:bg-[#6807aa]'
-                                          }`}
+                              {msg.propostaPlantao ? (() => {
+                                const proposta = msg.propostaPlantao;
+                                const proposalStatus = msg.propostaStatus ?? 'pendente';
+                                const acceptedStrip = evaluateAcceptedProposalReviewShortcut({
+                                  actor,
+                                  conversation: activeConv,
+                                  targetPro: activePro,
+                                  proposalStatus,
+                                });
+                                const statusLabel =
+                                  proposalStatus === 'aceita'
+                                    ? 'Aceita'
+                                    : proposalStatus === 'recusada'
+                                    ? 'Recusada'
+                                    : proposalStatus === 'contraproposta'
+                                    ? 'Contraproposta'
+                                    : 'Pendente';
+                                const statusBadgeClass =
+                                  proposalStatus === 'aceita'
+                                    ? isMine
+                                      ? 'bg-emerald-500/25 text-emerald-100 border-emerald-300/40'
+                                      : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                    : proposalStatus === 'recusada'
+                                    ? isMine
+                                      ? 'bg-red-500/25 text-red-100 border-red-300/40'
+                                      : 'bg-red-50 text-red-700 border-red-200'
+                                    : proposalStatus === 'contraproposta'
+                                    ? isMine
+                                      ? 'bg-white/20 text-white border-white/30'
+                                      : 'bg-white text-[#6807aa] border-[#d9b8f1]'
+                                    : isMine
+                                    ? 'bg-amber-400/25 text-amber-100 border-amber-300/40'
+                                    : 'bg-amber-50 text-amber-900 border-amber-200';
+                                return (
+                                  <div
+                                    className={`mt-1 rounded-2xl p-3.5 space-y-2.5 text-xs ${
+                                      isMine
+                                        ? 'bg-white/15 text-white'
+                                        : 'bg-[#f6eefc] border border-[#d9b8f1] text-[#0d0d12]'
+                                    }`}
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className="inline-flex items-center gap-1.5 font-semibold">
+                                        <CalendarClock className="w-3.5 h-3.5 shrink-0" />
+                                        {proposta.propostaOrigemId
+                                          ? 'Contraproposta de plantão'
+                                          : 'Proposta de plantão'}
+                                      </span>
+                                      <div className="flex items-center gap-2">
+                                        <span
+                                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${statusBadgeClass}`}
                                         >
-                                          Avaliar atendimento
-                                        </button>
-                                      )}
-                                    {!isMine &&
-                                      (!msg.propostaStatus || msg.propostaStatus === 'pendente') && (
-                                        <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+                                          {statusLabel}
+                                        </span>
+                                        <span className="font-mono font-bold tabular-nums">
+                                          R$ {proposta.valorReferenciaBrl}
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <p className="font-medium">
+                                      {proposta.janelaLabel} · {proposta.areaNome}
+                                    </p>
+                                    {proposta.perfilAla && (
+                                      <p className="text-[11px] font-medium opacity-90">
+                                        Ala / cuidado: {proposta.perfilAla}
+                                      </p>
+                                    )}
+                                    <p className="font-mono text-[11px] tabular-nums opacity-90">
+                                      Data: {proposta.dataIso.split('-').reverse().join('/')} · Acerto direto sem comissão
+                                    </p>
+                                    {proposta.observacoes && (
+                                      <p className="pt-1 border-t border-current/15 leading-snug">
+                                        {proposta.observacoes}
+                                      </p>
+                                    )}
+
+                                    {acceptedStrip.showConfirmationStrip ? (
+                                      <div
+                                        className={`pt-2 border-t border-current/15 flex flex-wrap items-center justify-between gap-2.5 rounded-xl px-3 py-2 ${
+                                          isMine
+                                            ? 'bg-emerald-500/20 text-white'
+                                            : 'bg-emerald-50/90 border border-emerald-200 text-emerald-950'
+                                        }`}
+                                      >
+                                        <span className="inline-flex items-start gap-1.5 text-[11px] font-medium leading-snug">
+                                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                          <span>{acceptedStrip.statusNote}</span>
+                                        </span>
+                                        {acceptedStrip.canEvaluateNow && (
                                           <button
                                             type="button"
-                                            disabled={!chatEnabled}
-                                            onClick={() =>
-                                              onRespondShiftProposal(activeConv.id, msg.id, 'aceita')
-                                            }
-                                            className="min-h-[44px] flex-1 sm:flex-initial px-3.5 py-1.5 rounded-full bg-[#820ad1] text-white text-[11px] font-semibold hover:bg-[#6807aa] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                            onClick={() => {
+                                              setShowReportForm(false);
+                                              setShowProposalForm(false);
+                                              setShowReviewForm(true);
+                                            }}
+                                            className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
+                                              isMine
+                                                ? 'bg-white text-[#6807aa] hover:bg-[#f6eefc]'
+                                                : 'bg-[#820ad1] text-white hover:bg-[#6807aa]'
+                                            }`}
                                           >
-                                            Confirmar
+                                            Avaliar atendimento
                                           </button>
-                                          <button
-                                            type="button"
-                                            disabled={!chatEnabled}
-                                            onClick={() =>
-                                              openCounterProposalSheet(msg.id, msg.propostaPlantao!)
-                                            }
-                                            className="min-h-[44px] flex-1 sm:flex-initial px-3.5 py-1.5 rounded-full bg-[#EFE2FA] text-[#6807aa] text-[11px] font-semibold hover:bg-[#e5d0f7] disabled:opacity-50 whitespace-nowrap cursor-pointer"
-                                          >
-                                            Contraproposta
-                                          </button>
-                                          <button
-                                            type="button"
-                                            disabled={!chatEnabled}
-                                            onClick={() =>
-                                              onRespondShiftProposal(
-                                                activeConv.id,
-                                                msg.id,
-                                                'recusada'
-                                              )
-                                            }
-                                            className="min-h-[44px] flex-1 sm:flex-initial px-3.5 py-1.5 rounded-full bg-white border border-black/[0.1] text-[#3a3a40] text-[11px] font-semibold hover:bg-[#f7f7f9] disabled:opacity-50 whitespace-nowrap cursor-pointer"
-                                          >
-                                            Recusar
-                                          </button>
+                                        )}
+                                      </div>
+                                    ) : (
+                                      <div className="pt-1.5 border-t border-current/15 space-y-2">
+                                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                                          <span className="font-medium opacity-90">
+                                            {proposalStatus === 'recusada'
+                                              ? `Recusada${msg.propostaRespondidaPor ? ` por ${msg.propostaRespondidaPor}` : ''}`
+                                              : proposalStatus === 'contraproposta'
+                                              ? `Contraproposta enviada${msg.propostaRespondidaPor ? ` por ${msg.propostaRespondidaPor}` : ''}`
+                                              : isMine
+                                              ? 'Aguardando resposta da outra parte'
+                                              : 'Sua vez de responder'}
+                                          </span>
                                         </div>
-                                      )}
+                                        {!isMine && proposalStatus === 'pendente' && (
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            <button
+                                              type="button"
+                                              disabled={!chatEnabled}
+                                              onClick={() =>
+                                                onRespondShiftProposal(activeConv.id, msg.id, 'aceita')
+                                              }
+                                              className="min-h-[44px] flex-1 sm:flex-initial px-4 py-1.5 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                            >
+                                              Aceitar plantão
+                                            </button>
+                                            <button
+                                              type="button"
+                                              disabled={!chatEnabled}
+                                              onClick={() =>
+                                                openCounterProposalSheet(msg.id, proposta)
+                                              }
+                                              className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-white border border-[#d9b8f1] text-[#6807aa] text-[11px] font-semibold hover:bg-[#f6eefc] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                            >
+                                              Contrapropor
+                                            </button>
+                                            <button
+                                              type="button"
+                                              disabled={!chatEnabled}
+                                              onClick={() =>
+                                                onRespondShiftProposal(
+                                                  activeConv.id,
+                                                  msg.id,
+                                                  'recusada'
+                                                )
+                                              }
+                                              className="min-h-[44px] px-3 py-1.5 rounded-full text-[#5e5e66] text-[11px] font-semibold hover:text-red-700 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                            >
+                                              Recusar
+                                            </button>
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
                                   </div>
-                                </div>
-                              ) : (
+                                );
+                              })() : (
                                 <p className="text-sm leading-relaxed">{msg.texto}</p>
                               )}
                             </div>

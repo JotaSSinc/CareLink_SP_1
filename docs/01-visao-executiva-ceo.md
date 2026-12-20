@@ -24,6 +24,7 @@
 - **Cancelamento sem fricção:** fluxo de cancelamento em 1 clique implementado no domínio e na UI (`cancelSubscriptionOneClick`).
 - **Preços travados no servidor:** os valores oficiais (`R$ 25` / `R$ 100`) são validados tanto no domínio (`OFFICIAL_PLAN_PRICES_BRL`) quanto no contrato de servidor (`OFFICIAL_PLAN_PRICES_CENTAVOS` — `2500` e `10000` centavos), impedindo adulteração no checkout.
 - **Recibo / NFSe modelado:** payload municipal de São Paulo (`3550308`), LC 116 item `01.05`, já implementado para emissão pós-confirmação de pagamento (`buildNfseReceiptPayload`).
+- **Nota estratégica para o CEO (cold-start de Clínicas/ILPIs no mês 1):** a regra oficial no código cobra **R$ 100/mês desde o dia 1 (sem trial)**. Durante o mês inicial — enquanto a densidade de profissionais verificados cresce em cada bairro — vale definir comercialmente se as primeiras clínicas parceiras entram em **piloto fechado assistido** (usando o controle operacional `checkoutEnabled` ou isenção manual de lançamento) antes de abrir a cobrança ampla.
 
 ---
 
@@ -59,8 +60,8 @@
 | Dimensão | Pronto Hoje no Repositório | Entra na Fase de Backend / Go-Live |
 | :--- | :--- | :--- |
 | **Interface e UX (Mobile-first 360–430px e Desktop)** | Completo: 3 camadas, alvos de toque `>= 44px`, vídeo oficial `16:9` (sem prompt interno) e assets enxutos (`3.1M`). | Validação visual em dispositivos físicos reais e no domínio oficial. |
-| **Regras de domínio e LGPD** | Completo: `src/lib/carelinkRules.ts` + projeção pública `A8` + `171/171` asserções QA. | Execução autoritativa no servidor com banco PostgreSQL e RLS. |
-| **Contratos de API/BFF, Webhooks e Segurança Edge** | Completo em código: `workerRouter.ts`, `workerAdapter.ts`, `webhooks.ts`, `security.ts` + `108/108` testes CloudOps. | Provisionamento real do **Cloudflare Worker** (`worker/index.ts`, `wrangler.toml`) e secrets em nuvem. |
-| **Banco de dados, Auth e Storage privado** | Migrations SQL (`0001`, `0002`), seed, invariantes (`tabela_aberta.sql`) e suíte `pgTAP` prontos em disco. | Provisionamento **Supabase Pro (`sa-east-1`)**, execução de migrations/`pgTAP`, Auth real e bucket privado `evidencias`. |
+| **Regras de domínio e LGPD** | Completo: `src/lib/carelinkRules.ts` + projeção pública `A8` + `177/177` asserções QA. | Execução autoritativa no servidor com banco PostgreSQL e RLS. |
+| **Contratos de API/BFF, Webhooks e Segurança Edge** | Completo em código: `worker/index.ts`, `wrangler.toml`, `supabaseStore.ts`, `carelinkApi.ts`, `workerRouter.ts`, `workerAdapter.ts`, `webhooks.ts`, `security.ts` (JWT Web Crypto) + `116/116` testes CloudOps. | Deploy real na **Cloudflare**, `wrangler secret put` e virada `VITE_DATA_MODE=api` em produção. |
+| **Banco de dados, Auth e Storage privado** | Migrations SQL (`0001`, `0002`), seed, invariantes (`tabela_aberta.sql`), suíte `pgTAP` e adapter REST/RLS (`TTL <= 180s`) prontos em disco. | Provisionamento **Supabase Pro (`sa-east-1`)**, execução de migrations/`pgTAP`, Auth real e bucket privado `evidencias`. |
 | **Pagamentos, NFSe e WhatsApp** | FSM de billing, HMAC, idempotência, DLQ/outbox e payloads NFSe modelados e testados localmente. | Contas reais e chaves em nuvem (gateway PIX/cartão, emissor NFSe SP e WhatsApp Cloud API). |
-| **Governança e CI/CD** | `AGENTS.md`, `HANDOFF.md`, `infra/GO_LIVE_RUNBOOK.md` e workflow `.github/workflows/carelink-ci-cd.yml`. | Inicialização do Git privado, correção dos 2 greps de CI em Trilha Crítica e revisão jurídica final (Termos/LGPD). |
+| **Governança e CI/CD** | `AGENTS.md`, `HANDOFF.md`, `infra/GO_LIVE_RUNBOOK.md` e `.github/workflows/carelink-ci-cd.yml` **corrigido na Fatia 19** (invariantes SQL alinhadas + fallback de instalação). | Validação remota no GitHub Actions (`JotaSSInc/CareLink_SP_1`), política Cuidador vs. Coren (`D3`) e revisão jurídica final (Termos/LGPD — `D4`). |

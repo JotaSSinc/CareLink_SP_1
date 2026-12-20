@@ -638,16 +638,29 @@ export interface EvidenceUploadIntentRequest {
   objectPath: string;
   declaredMime: string;
   bytes: Uint8Array;
+  requestedTtlSec?: number;
+  signedUploadUrl?: string;
+  allowedStorageHosts?: string[];
+  expiresAtSec?: number;
+  nowSec?: number;
 }
 
 /**
  * R-22: BFF handler contract for POST /api/credencial/upload-intent.
- * Verifies session ownership (`{uid}/...`), safe object path, size <= 5MB and real file magic bytes.
+ * Verifies session ownership (`{uid}/...`), safe object path, size <= 5MB, real file magic bytes,
+ * and optional short-lived signed upload URL (TTL <= 180s) for private bucket `evidencias`.
  */
 export function handleEvidenceUploadIntent(
   req: EvidenceUploadIntentRequest
 ):
-  | { httpStatus: 200; code: 'UPLOAD_AUTHORIZED'; safePath: string; detectedMime: string }
+  | {
+      httpStatus: 200;
+      code: 'UPLOAD_AUTHORIZED';
+      safePath: string;
+      detectedMime: string;
+      ttlSeconds: number;
+      signedUploadUrl?: string;
+    }
   | { httpStatus: 401 | 403 | 422; code: string; reason: string } {
   if (!req.authenticatedUserId) {
     return { httpStatus: 401, code: 'UNAUTHENTICATED', reason: 'Sessão obrigatória.' };
@@ -668,11 +681,38 @@ export function handleEvidenceUploadIntent(
   if (!magicCheck.ok) {
     return { httpStatus: 422, code: magicCheck.reason, reason: magicCheck.reason };
   }
+  const clampedTtl = Math.min(
+    180,
+    Math.max(10, Math.floor(req.requestedTtlSec ?? 120))
+  );
+  if (req.signedUploadUrl) {
+    const nowSec = req.nowSec ?? Math.floor(Date.now() / 1000);
+    const expiresAtSec = req.expiresAtSec ?? nowSec + clampedTtl;
+    const urlCheck = validateSignedDownloadUrl({
+      rawUrl: req.signedUploadUrl,
+      allowedHosts: req.allowedStorageHosts ?? [],
+      expiresAtSec,
+      nowSec,
+      maxTtlSec: 180,
+    });
+    if (!urlCheck.ok) {
+      return { httpStatus: 422, code: urlCheck.reason, reason: urlCheck.reason };
+    }
+    return {
+      httpStatus: 200,
+      code: 'UPLOAD_AUTHORIZED',
+      safePath: pathCheck.safePath,
+      detectedMime: magicCheck.detectedMime,
+      ttlSeconds: urlCheck.remainingSec,
+      signedUploadUrl: urlCheck.url,
+    };
+  }
   return {
     httpStatus: 200,
     code: 'UPLOAD_AUTHORIZED',
     safePath: pathCheck.safePath,
     detectedMime: magicCheck.detectedMime,
+    ttlSeconds: clampedTtl,
   };
 }
 
@@ -760,6 +800,7 @@ export function handleHealthzRequest(params: {
   killSwitches: { checkoutEnabled: boolean; whatsappEnabled: boolean; chatEnabled: boolean };
   maxHealthyBacklog?: number;
   checkedAtIso?: string;
+  persistenceMode?: 'memory' | 'supabase';
 }): {
   httpStatus: 200 | 503;
   headers: Record<string, string>;
@@ -769,6 +810,7 @@ export function handleHealthzRequest(params: {
     outboxBacklog: number;
     killSwitches: { checkoutEnabled: boolean; whatsappEnabled: boolean; chatEnabled: boolean };
     checkedAt: string;
+    persistenceMode?: 'memory' | 'supabase';
   };
 } {
   const threshold = params.maxHealthyBacklog ?? 500;
@@ -787,6 +829,7 @@ export function handleHealthzRequest(params: {
       outboxBacklog: Math.max(0, params.outboxBacklogCount),
       killSwitches: { ...params.killSwitches },
       checkedAt: params.checkedAtIso ?? new Date().toISOString(),
+      ...(params.persistenceMode ? { persistenceMode: params.persistenceMode } : {}),
     },
   };
 }

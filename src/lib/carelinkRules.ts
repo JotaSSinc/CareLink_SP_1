@@ -3804,3 +3804,240 @@ export function validateAndRegisterReferralEvent(params: {
   };
 }
 
+// ============================================================================
+// FATIA 21 — CONVERSÃO & RETENÇÃO (SSoT · RN-09 · REQ-06 · ZERO INTERMEDIAÇÃO)
+// ============================================================================
+
+export interface OnboardingShiftPreset {
+  id: '12x36_diurno' | '12x36_noturno' | 'plantao_fds';
+  label: string;
+  text: string;
+}
+
+export const ONBOARDING_SHIFT_PRESETS: readonly OnboardingShiftPreset[] = [
+  {
+    id: '12x36_diurno',
+    label: '12x36 Diurno',
+    text: '12x36 Diurno (07h às 19h)',
+  },
+  {
+    id: '12x36_noturno',
+    label: '12x36 Noturno',
+    text: '12x36 Noturno (19h às 07h)',
+  },
+  {
+    id: 'plantao_fds',
+    label: 'Plantão FDS',
+    text: 'Plantão FDS (sábados, domingos e feriados)',
+  },
+] as const;
+
+export interface OnboardingCategoryQuickPreset {
+  categoria: ProfessionalCategory;
+  shortLabel: string;
+  especialidadesIds: string[];
+  disponibilidadeTexto: string;
+  bioSugestao: string;
+  exigeCoren: boolean;
+}
+
+/**
+ * R-110 (Fatia 21 · RN-09): One-tap onboarding quick-fill preset by category.
+ * Strictly filters specialties via isSpecialtyAllowedForCategory so 'cuidador'
+ * NEVER receives any Coren-exclusive specialty.
+ */
+export function getOnboardingCategoryQuickPreset(
+  categoria: ProfessionalCategory,
+  specialtiesCatalog: SpecialtyOption[]
+): OnboardingCategoryQuickPreset {
+  const templates: Record<
+    ProfessionalCategory,
+    {
+      shortLabel: string;
+      desiredSpecs: string[];
+      disponibilidadeTexto: string;
+      bioSugestao: string;
+      exigeCoren: boolean;
+    }
+  > = {
+    enfermeiro: {
+      shortLabel: 'Enfermeiro',
+      desiredSpecs: ['home_care_nead', 'curativos_complexos', 'uti_adulto'],
+      disponibilidadeTexto: ONBOARDING_SHIFT_PRESETS[0].text,
+      bioSugestao:
+        'Enfermeiro(a) com atuação em home care, curativos complexos e coordenação de cuidados em São Paulo, com passagem de plantão clara.',
+      exigeCoren: true,
+    },
+    tecnico: {
+      shortLabel: 'Técnico',
+      desiredSpecs: ['ilpi_demencias', 'medicacao_acesso', 'home_care_nead'],
+      disponibilidadeTexto: ONBOARDING_SHIFT_PRESETS[1].text,
+      bioSugestao:
+        'Técnico(a) de enfermagem com experiência em ILPI, administração segura de medicações e rotina de plantões 12x36 na capital e ABC.',
+      exigeCoren: true,
+    },
+    auxiliar: {
+      shortLabel: 'Auxiliar',
+      desiredSpecs: ['ilpi_demencias', 'pos_operatorio', 'medicacao_acesso'],
+      disponibilidadeTexto: ONBOARDING_SHIFT_PRESETS[0].text,
+      bioSugestao:
+        'Auxiliar de enfermagem dedicado(a) ao cuidado humanizado em pós-operatório, rotina de conforto e apoio a famílias e clínicas.',
+      exigeCoren: true,
+    },
+    cuidador: {
+      shortLabel: 'Cuidador',
+      desiredSpecs: ['ilpi_demencias', 'pos_operatorio', 'acompanhamento_hospitalar'],
+      disponibilidadeTexto: ONBOARDING_SHIFT_PRESETS[2].text,
+      bioSugestao:
+        'Cuidador(a) de idosos com vivência em rotina de Alzheimer, apoio em pós-operatório e acompanhamento hospitalar humanizado em São Paulo.',
+      exigeCoren: false,
+    },
+  };
+
+  const tpl = templates[categoria];
+  const allowedById = new Map(
+    specialtiesCatalog
+      .filter((s) => isSpecialtyAllowedForCategory(s, categoria))
+      .map((s) => [s.id, s])
+  );
+  const safeSpecs = tpl.desiredSpecs.filter((id) => allowedById.has(id));
+  const fallbackSpecs =
+    safeSpecs.length > 0
+      ? safeSpecs
+      : Array.from(allowedById.keys()).slice(0, 2);
+
+  return {
+    categoria,
+    shortLabel: tpl.shortLabel,
+    especialidadesIds: fallbackSpecs,
+    disponibilidadeTexto: tpl.disponibilidadeTexto,
+    bioSugestao: tpl.bioSugestao,
+    exigeCoren: tpl.exigeCoren,
+  };
+}
+
+export interface ProfileStrengthNextAction {
+  actionKey: 'credential' | 'bio' | 'availability' | 'specialties' | 'areas';
+  label: string;
+  gainPct: number;
+}
+
+/**
+ * R-111 (Fatia 21): Returns the single highest-impact 1-click next step for the
+ * "Força do perfil" meter on both onboarding and managed profile views.
+ */
+export function getProfileStrengthNextStep(params: {
+  categoria: ProfessionalCategory;
+  statusVerificacao: ProfessionalProfile['statusVerificacao'];
+  hasEvidenceFile: boolean;
+  bio: string;
+  disponibilidadeTexto: string;
+  especialidadesCount: number;
+  areasSecundariasCount?: number;
+  anonimizadoLgpd?: boolean;
+}): ProfileStrengthNextAction | null {
+  if (params.anonimizadoLgpd) return null;
+
+  if (params.statusVerificacao !== 'verificado' && !params.hasEvidenceFile) {
+    return {
+      actionKey: 'credential',
+      label:
+        params.categoria === 'cuidador'
+          ? 'Anexar certificado → +30%'
+          : 'Anexar Coren-SP → +30%',
+      gainPct: 30,
+    };
+  }
+  if (params.bio.trim().length < 30) {
+    return {
+      actionKey: 'bio',
+      label: 'Completar apresentação → +20%',
+      gainPct: 20,
+    };
+  }
+  if (params.disponibilidadeTexto.trim().length < 5) {
+    return {
+      actionKey: 'availability',
+      label: 'Escolher turno de plantão → +20%',
+      gainPct: 20,
+    };
+  }
+  if (params.especialidadesCount < 1) {
+    return {
+      actionKey: 'specialties',
+      label: 'Selecionar especialidades → +20%',
+      gainPct: 20,
+    };
+  }
+  if ((params.areasSecundariasCount ?? 1) < 1) {
+    return {
+      actionKey: 'areas',
+      label: 'Adicionar bairro vizinho → +10%',
+      gainPct: 10,
+    };
+  }
+  return null;
+}
+
+/**
+ * R-112 (Fatia 21 · REQ-06): Evaluates the post-acceptance confirmation strip on
+ * a structured shift proposal card without ever intermediating payment.
+ */
+export function evaluateAcceptedProposalReviewShortcut(params: {
+  actor: CurrentActor;
+  conversation: Conversation;
+  targetPro: ProfessionalProfile | null | undefined;
+  proposalStatus?: 'pendente' | 'aceita' | 'recusada' | 'contraproposta';
+}): {
+  showConfirmationStrip: boolean;
+  canEvaluateNow: boolean;
+  alreadyEvaluated: boolean;
+  statusNote: string;
+} {
+  if (params.proposalStatus !== 'aceita') {
+    return {
+      showConfirmationStrip: false,
+      canEvaluateNow: false,
+      alreadyEvaluated: Boolean(params.conversation.avaliacaoFeita),
+      statusNote: '',
+    };
+  }
+
+  const alreadyEvaluated = Boolean(params.conversation.avaliacaoFeita);
+  if (params.actor.role === 'professional') {
+    return {
+      showConfirmationStrip: true,
+      canEvaluateNow: false,
+      alreadyEvaluated,
+      statusNote: 'Plantão confirmado · Acerto direto entre as partes, sem comissão.',
+    };
+  }
+
+  if (alreadyEvaluated) {
+    return {
+      showConfirmationStrip: true,
+      canEvaluateNow: false,
+      alreadyEvaluated: true,
+      statusNote: 'Plantão confirmado e avaliação já registrada.',
+    };
+  }
+
+  const req06Check = canSubmitReviewOnConversation({
+    actor: params.actor,
+    conversation: params.conversation,
+    targetPro: params.targetPro ?? null,
+    nota: 5,
+    elogio: 'Avaliação verificada após diálogo e confirmação de plantão.',
+  });
+
+  return {
+    showConfirmationStrip: true,
+    canEvaluateNow: req06Check.ok,
+    alreadyEvaluated: false,
+    statusNote: req06Check.ok
+      ? 'Plantão confirmado · Acerto direto sem comissão. Quando concluir, deixe sua avaliação.'
+      : 'Plantão confirmado · Acerto direto sem comissão. Após a troca de mensagens com o profissional, a avaliação é liberada.',
+  };
+}
+
+

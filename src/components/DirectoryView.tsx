@@ -535,6 +535,16 @@ export function DirectoryView({
     [favoriteIds, publishedPros]
   );
 
+  const savedAvailable24hCount = useMemo(
+    () =>
+      publishedPros.filter(
+        (p) => favoriteIds.includes(p.id) && getWeeklyShiftFlags(p).disponivelProximas24h
+      ).length,
+    [favoriteIds, publishedPros]
+  );
+
+  const isPjEmergencyFavoritesActive = apenasFavoritos && disponivel24h;
+
   const hasActiveFilters =
     zona !== 'todas' ||
     areaId !== 'todas' ||
@@ -750,6 +760,47 @@ export function DirectoryView({
                 {apenasSelo && <Check className="w-3.5 h-3.5" />}
                 <span>Apenas Selo</span>
               </button>
+
+              {isCompanyPj && (
+                <button
+                  type="button"
+                  aria-pressed={isPjEmergencyFavoritesActive}
+                  onClick={() => {
+                    triggerFilterShimmer();
+                    const nextActive = !isPjEmergencyFavoritesActive;
+                    setApenasFavoritos(nextActive);
+                    setDisponivel24h(nextActive);
+                    onNotify?.(
+                      nextActive
+                        ? `Escala rápida PJ: ${savedAvailable24hCount} favorito(s) disponível(is) em 24h.`
+                        : 'Filtro rápido de escala PJ desativado.'
+                    );
+                  }}
+                  className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap ${
+                    isPjEmergencyFavoritesActive
+                      ? 'bg-[#820ad1] border-[#820ad1] text-white shadow-[0_4px_12px_rgba(130,10,209,0.22)]'
+                      : 'bg-[#f6eefc] border-[#d9b8f1] text-[#350458] hover:border-[#820ad1]'
+                  }`}
+                >
+                  <Heart
+                    className={`w-3.5 h-3.5 ${
+                      isPjEmergencyFavoritesActive
+                        ? 'fill-white text-white'
+                        : 'fill-[#820ad1] text-[#820ad1]'
+                    }`}
+                  />
+                  <span>Meus Favoritos + Disponíveis 24h</span>
+                  <span
+                    className={`font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded-full ${
+                      isPjEmergencyFavoritesActive
+                        ? 'bg-white/20 text-white'
+                        : 'bg-white text-[#6807aa]'
+                    }`}
+                  >
+                    {activeFavoriteCount} salvos · {savedAvailable24hCount} 24h
+                  </span>
+                </button>
+              )}
 
               <button
                 type="button"

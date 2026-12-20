@@ -43,37 +43,24 @@ import {
   SEED_PROFESSIONALS,
   SEED_REPORTS,
 } from './data/seedData';
+import { carelinkApi } from './lib/carelinkApi';
 import {
   advanceOutboxFailure,
-  anonymizeProfileLGPD,
   applyQuickWeeklyAvailability,
   buildAvailabilityAlert,
-  buildNfseReceiptPayload,
   buildReferralCode,
   canAccessMessageContent,
-  canReplyOrContestReview,
-  canSubmitReviewOnConversation,
-  canSubmitSuspensionAppeal,
-  cancelSubscriptionOneClick,
-  checkChatRateLimit,
   computeProactiveEngagementAlerts,
   createDefaultReferralState,
   DEFAULT_EXPLAINER_VIDEO_URL,
-  evaluateModerationEscalation,
   evaluatePjReferralBenefits,
-  evaluateSubscriptionGraceLifecycle,
   normalizeUnicodeForSecurity,
   purgeExpiredEvidenceAttachments,
   resolveReviewContestation,
-  resolveShiftProposalResponse,
-  resolveSuspensionAppeal,
-  sanitizarMensagemChat,
   sanitizeReferralCode,
   toPublicDirectoryCard,
   toggleFavoriteProfileId,
-  validateCheckoutTarget,
   validateExplainerVideoUrl,
-  validateModerationReportInput,
   verificarIntegridadeEstadoLocal,
 } from './lib/carelinkRules';
 import type {
@@ -401,10 +388,28 @@ export default function App() {
     ]);
   };
 
+  const [apiDirectoryCards, setApiDirectoryCards] = useState<PublicProfessionalCard[] | null>(null);
+
+  useEffect(() => {
+    if (!carelinkApi.isApiMode()) return;
+    let active = true;
+    void carelinkApi.getVitrine({}, professionals).then((res) => {
+      if (!active) return;
+      if (res.ok && Array.isArray(res.data?.items)) {
+        setApiDirectoryCards(res.data.items);
+      } else if (!res.ok) {
+        showToast(res.userMessage);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // A8 Public Projection — strictly strips PII before DirectoryView & ProfileDrawer receive data
   const publicDirectoryCards = useMemo<PublicProfessionalCard[]>(
-    () => professionals.map(toPublicDirectoryCard),
-    [professionals]
+    () => (apiDirectoryCards && carelinkApi.isApiMode() ? apiDirectoryCards : professionals.map(toPublicDirectoryCard)),
+    [apiDirectoryCards, professionals]
   );
 
   const selectedPublicProfile =
@@ -512,16 +517,7 @@ export default function App() {
     texto: string,
     propostaPlantao?: StructuredShiftProposal
   ) => {
-    if (!featureFlags.chatEnabled) {
-      showToast('Envio temporariamente pausado para manutenção.');
-      return;
-    }
     const nowMs = Date.now();
-    const rate = checkChatRateLimit(rateLimitTimestamps, nowMs, 30);
-    if (!rate.allowed) {
-      showToast('Limite de 30 mensagens por minuto atingido. Aguarde alguns segundos.');
-      return;
-    }
     const conv = conversations.find((c) => c.id === conversaId);
     if (!conv) return;
     const pro = professionals.find((p) => p.id === conv.profissionalId);
@@ -538,14 +534,41 @@ export default function App() {
       showToast('Assinatura necessária para enviar ou ler mensagens nesta conversa.');
       return;
     }
-    const cleanText = normalizeUnicodeForSecurity(texto).trim();
-    const cleanCheck = sanitizarMensagemChat(cleanText);
-    if (!cleanCheck.ok) {
-      showToast(
-        cleanCheck.motivo || 'Por segurança, remova telefone, e-mail ou link antes de enviar.'
-      );
+
+    const guard = carelinkApi.sandbox.sendChatMessage({
+      chatEnabled: featureFlags.chatEnabled,
+      conteudo: texto,
+      recentTimestampsMs: rateLimitTimestamps,
+      nowMs,
+    });
+    if (!guard.ok) {
+      showToast(guard.userMessage);
       return;
     }
+    const cleanText = guard.data.sanitizedText;
+
+    if (carelinkApi.isApiMode()) {
+      const remoteCall = propostaPlantao
+        ? carelinkApi.sendShiftProposal({
+            profissionalId: conv.profissionalId,
+            areaId: propostaPlantao.areaId,
+            janela: propostaPlantao.janela,
+            dataIso: propostaPlantao.dataIso,
+            valorCombinadoBrl: propostaPlantao.valorReferenciaBrl,
+            perfilAla: propostaPlantao.perfilAla,
+            observacoes: propostaPlantao.observacoes ?? cleanText,
+            propostaOrigemId: propostaPlantao.propostaOrigemId,
+            propostaPlantao,
+          })
+        : carelinkApi.sendChatMessage({
+            profissionalId: conv.profissionalId,
+            conteudo: cleanText,
+          });
+      void remoteCall.then((res) => {
+        if (!res.ok) showToast(res.userMessage);
+      });
+    }
+
     setRateLimitTimestamps((prev) => [...prev.filter((ts) => ts >= nowMs - 60_000), nowMs]);
     const stamp = nowStamp();
 
@@ -650,6 +673,18 @@ export default function App() {
   };
 
   const handleTrackReferralShare = () => {
+    const refCode = referralState.inboundRefCode || buildReferralCode('pro', actor.linkedProfessionalId || actor.id);
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .registerReferral({
+          refCode,
+          kind: 'pro_share',
+          idempotencyKey: `ref:pro:${Date.now()}`,
+        })
+        .then((res) => {
+          if (!res.ok) showToast(res.userMessage);
+        });
+    }
     setReferralState((prev) => ({
       ...prev,
       proSharesCount: prev.proSharesCount + 1,
@@ -663,6 +698,18 @@ export default function App() {
   };
 
   const handleActivatePjReferralBonus = () => {
+    const refCode = referralState.inboundRefCode || buildReferralCode('pj', actor.id);
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .registerReferral({
+          refCode,
+          kind: 'pj_invite',
+          idempotencyKey: `ref:pj:${Date.now()}`,
+        })
+        .then((res) => {
+          if (!res.ok) showToast(res.userMessage);
+        });
+    }
     setReferralState((prev) => ({
       ...prev,
       pjInvitedInstitutionsCount: prev.pjInvitedInstitutionsCount + 1,
@@ -690,17 +737,14 @@ export default function App() {
       observacoes?: string;
     }
   ) => {
-    if (!featureFlags.chatEnabled) {
-      showToast('Envio temporariamente pausado para manutenção.');
-      return;
-    }
     const conv = conversations.find((c) => c.id === conversaId);
     if (!conv) return;
     const linkedPro =
       actor.role === 'professional'
         ? professionals.find((p) => p.id === actor.linkedProfessionalId) || null
         : null;
-    const res = resolveShiftProposalResponse({
+    const apiRes = carelinkApi.sandbox.respondShiftProposal({
+      chatEnabled: featureFlags.chatEnabled,
       actor,
       conversation: conv,
       linkedPro,
@@ -710,9 +754,22 @@ export default function App() {
         ? { ...counterProposal, areasCatalog: AREAS_CATALOG }
         : undefined,
     });
-    if (!res.ok) {
-      showToast(res.reason);
+    if (!apiRes.ok) {
+      showToast(apiRes.userMessage);
       return;
+    }
+    const res = apiRes.data;
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .respondShiftProposal({
+          conversationId: conversaId,
+          messageId,
+          decision,
+          counterProposal,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
     }
     const stamp = nowStamp();
     setConversations((prev) =>
@@ -800,7 +857,7 @@ export default function App() {
     const conv = conversations.find((c) => c.id === conversaId);
     if (!conv) return;
     const targetPro = professionals.find((p) => p.id === conv.profissionalId) || null;
-    const check = canSubmitReviewOnConversation({
+    const apiRes = carelinkApi.sandbox.submitReview({
       actor,
       conversation: conv,
       targetPro,
@@ -808,9 +865,17 @@ export default function App() {
       elogio,
       tagsElogio,
     });
-    if (!check.ok) {
-      showToast(check.reason);
+    if (!apiRes.ok) {
+      showToast(apiRes.userMessage);
       return;
+    }
+    const check = apiRes.data;
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .submitReview({ conversaId, nota: check.safeNota, elogio: check.sanitizedElogio, tagsElogio })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
     }
     setConversations((prev) =>
       prev.map((c) => (c.id === conversaId ? { ...c, avaliacaoFeita: true } : c))
@@ -843,14 +908,25 @@ export default function App() {
   };
 
   const handleCreateProfile = (newPro: ProfessionalProfile) => {
-    const duplicateExists = professionals.some(
-      (p) =>
-        (newPro.cpfHash && p.cpfHash === newPro.cpfHash) ||
-        (newPro.whatsappHash && p.whatsappHash === newPro.whatsappHash)
-    );
-    if (duplicateExists) {
-      showToast('CPF ou WhatsApp já vinculado a conta existente ou anonimizada (anti-2º-trial).');
+    const onboardingRes = carelinkApi.sandbox.completeOnboarding({
+      newPro,
+      existingProfiles: professionals,
+    });
+    if (!onboardingRes.ok) {
+      showToast(onboardingRes.userMessage);
       return;
+    }
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .completeOnboarding({
+          categoria: newPro.categoria,
+          corenNumero: newPro.corenNumero,
+          cuidadorDocTipo: newPro.cuidadorDocTipo,
+          profile: newPro,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
     }
     setProfessionals((prev) => [newPro, ...prev]);
     setOutbox((prev) => [
@@ -875,6 +951,23 @@ export default function App() {
   };
 
   const handleSafeUpdateProfile = (updated: ProfessionalProfile) => {
+    carelinkApi.sandbox.updateProfileSafe({ updated });
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .updateProfileSafe(
+          {
+            profileId: updated.id,
+            bio: updated.bio,
+            disponibilidadeTexto: updated.disponibilidadeTexto,
+            areasSecundariasIds: updated.areasSecundariasIds,
+            especialidadesIds: updated.especialidadesIds,
+          },
+          updated
+        )
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
+    }
     setProfessionals((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
     appendConsentLog(
       'edicao_perfil',
@@ -886,8 +979,23 @@ export default function App() {
 
   const handleAnonymizeProfile = (proId: string) => {
     const target = professionals.find((p) => p.id === proId);
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .requestLgpdPrivacy({
+          action: 'anonimizar',
+          targetProfileId: proId,
+          confirmationText: 'ANONIMIZAR',
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
+    }
     setProfessionals((prev) =>
-      prev.map((p) => (p.id === proId ? anonymizeProfileLGPD(p) : p))
+      prev.map((p) => {
+        if (p.id !== proId) return p;
+        const res = carelinkApi.sandbox.anonymizeProfile(p);
+        return res.ok ? res.data.updated : p;
+      })
     );
     if (target) {
       appendConsentLog(
@@ -900,6 +1008,16 @@ export default function App() {
   };
 
   const handleExportLgpdLogged = (pro: ProfessionalProfile) => {
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .requestLgpdPrivacy({
+          action: 'exportar',
+          targetProfileId: pro.id,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
+    }
     appendConsentLog(
       'exportacao_lgpd',
       pro.nomePublico,
@@ -911,16 +1029,31 @@ export default function App() {
   const handleCancelSubscription = (proId: string) => {
     const target = professionals.find((p) => p.id === proId);
     if (!target) return;
-    const res = cancelSubscriptionOneClick(target, target.trialDiasRestantes || 7);
+    const remainingPaidDays = target.trialDiasRestantes || 7;
+    const res = carelinkApi.sandbox.cancelSubscriptionOneClick({
+      profile: target,
+      remainingPaidDays,
+    });
     if (!res.ok) {
-      showToast(res.reason);
+      showToast(res.userMessage);
       return;
     }
-    setProfessionals((prev) => prev.map((p) => (p.id === proId ? res.updated : p)));
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .runSubscriptionLifecycle({
+          mode: 'cancel_one_click',
+          profileId: proId,
+          remainingPaidDays,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
+    }
+    setProfessionals((prev) => prev.map((p) => (p.id === proId ? res.data.updated : p)));
     appendConsentLog(
       'assinatura_cancelada',
       target.nomePublico,
-      `Cancelamento em 1 clique solicitado; saldo de ${res.updated.carenciaDiasRestantes} dia(s) preservado.`
+      `Cancelamento em 1 clique solicitado; saldo de ${res.data.updated.carenciaDiasRestantes} dia(s) preservado.`
     );
     showToast('Recorrência cancelada em 1 clique. Perfil permanece elegível até fim do período pago.');
   };
@@ -954,7 +1087,7 @@ export default function App() {
         if (p.anonimizadoLgpd || p.assinaturaStatus === 'ativo' || p.assinaturaStatus === 'expirado') {
           return p;
         }
-        const evalRes = evaluateSubscriptionGraceLifecycle({
+        const evalRes = carelinkApi.sandbox.evaluateGraceLifecycle({
           assinaturaStatus: p.assinaturaStatus,
           trialDiasRestantes: p.trialDiasRestantes,
           carenciaDiasRestantes: p.carenciaDiasRestantes,
@@ -1049,19 +1182,18 @@ export default function App() {
   };
 
   const handleCompleteCheckout = (target: CheckoutTarget, result: CheckoutResult) => {
-    if (!featureFlags.checkoutEnabled) {
-      showToast('Checkout pausado pelo kill switch FEATURE_CHECKOUT_ENABLED.');
-      return;
-    }
     const stamp = nowStamp();
     const existingKeys = new Set(transactions.map((t) => t.chaveIdempotencia));
-    const checkoutCheck = validateCheckoutTarget(target, {
+    const checkoutCheck = carelinkApi.sandbox.createCheckout({
+      checkoutEnabled: featureFlags.checkoutEnabled,
+      tipo: target.tipo,
+      valorMensal: target.valorMensal,
       idempotencyKey: result.chaveIdempotencia,
       existingKeys,
     });
     if (!checkoutCheck.ok) {
-      if (checkoutCheck.code === 'PLAN_PRICE_MISMATCH') {
-        showToast(checkoutCheck.reason);
+      if (checkoutCheck.code !== 'DUPLICATE_IDEMPOTENCY') {
+        showToast(checkoutCheck.userMessage);
       }
       return;
     }
@@ -1073,9 +1205,23 @@ export default function App() {
       }
     }
 
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .createCheckout({
+          plano: target.tipo === 'company_pj' ? 'pj_mensal_100' : 'pro_mensal_25',
+          declaredValorCentavos: target.valorMensal * 100,
+          metodo: result.metodo,
+          idempotencyKey: result.chaveIdempotencia,
+          alvoNome: target.nome,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
+    }
+
     const nfse =
       result.status === 'confirmado'
-        ? buildNfseReceiptPayload({
+        ? carelinkApi.sandbox.buildNfseReceipt({
             tipo: target.tipo,
             tomadorNome: target.nome,
             valorMensal: target.valorMensal,
@@ -1233,13 +1379,32 @@ export default function App() {
   const handleResubmitEvidence = (proId: string, fileName: string) => {
     const pro = professionals.find((p) => p.id === proId);
     if (!pro || pro.anonimizadoLgpd) return;
+    const intent = carelinkApi.sandbox.createEvidenceUploadIntent({ fileName });
+    if (!intent.ok) {
+      showToast(intent.userMessage);
+      return;
+    }
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .createEvidenceUploadIntent({
+          objectPath: `${proId}/${intent.data.fileName}`,
+          declaredMime: intent.data.fileName.toLowerCase().endsWith('.pdf')
+            ? 'application/pdf'
+            : 'image/jpeg',
+          bytesBase64: '',
+          fileName: intent.data.fileName,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
+    }
     setProfessionals((prev) =>
       prev.map((p) =>
         p.id === proId && !p.anonimizadoLgpd
           ? {
               ...p,
               statusVerificacao: 'pendente',
-              evidenciaNomeArquivo: fileName,
+              evidenciaNomeArquivo: intent.data.fileName,
               ultimoMotivoRejeicao: undefined,
             }
           : p
@@ -1248,9 +1413,9 @@ export default function App() {
     appendConsentLog(
       'evidencia_reenviada',
       pro.nomePublico,
-      `Nova evidência enviada (${fileName}); retornou para fila Coren-SP.`
+      `Nova evidência enviada (${intent.data.fileName}); retornou para fila Coren-SP.`
     );
-    showToast(`Evidência "${fileName}" reenviada para conferência.`);
+    showToast(`Evidência "${intent.data.fileName}" reenviada para conferência.`);
   };
 
   const handleReplyReview = (proId: string, reviewId: string, replicaTexto: string) => {
@@ -1259,7 +1424,7 @@ export default function App() {
       actor.role === 'professional'
         ? actor
         : { ...actor, role: 'professional', linkedProfessionalId: proId };
-    const guard = canReplyOrContestReview({
+    const guard = carelinkApi.sandbox.replyOrContestReview({
       actor: effectiveActor,
       targetPro,
       reviewId,
@@ -1267,8 +1432,20 @@ export default function App() {
       texto: replicaTexto,
     });
     if (!guard.ok) {
-      showToast(guard.reason);
+      showToast(guard.userMessage);
       return;
+    }
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .replyOrContestReview({
+          targetProId: proId,
+          reviewId,
+          mode: 'reply',
+          texto: guard.data.sanitizedText,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
     }
     const stamp = nowStamp();
     setProfessionals((prev) =>
@@ -1278,7 +1455,7 @@ export default function App() {
               ...p,
               avaliacoes: p.avaliacoes.map((rev) =>
                 rev.id === reviewId && !rev.retirada
-                  ? { ...rev, replicaProfissional: guard.sanitizedText, replicaEm: stamp }
+                  ? { ...rev, replicaProfissional: guard.data.sanitizedText, replicaEm: stamp }
                   : rev
               ),
             }
@@ -1294,7 +1471,7 @@ export default function App() {
       actor.role === 'professional'
         ? actor
         : { ...actor, role: 'professional', linkedProfessionalId: proId };
-    const guard = canReplyOrContestReview({
+    const guard = carelinkApi.sandbox.replyOrContestReview({
       actor: effectiveActor,
       targetPro: pro,
       reviewId,
@@ -1302,8 +1479,20 @@ export default function App() {
       texto: motivo,
     });
     if (!guard.ok || !pro) {
-      if (!guard.ok) showToast(guard.reason);
+      if (!guard.ok) showToast(guard.userMessage);
       return;
+    }
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .replyOrContestReview({
+          targetProId: proId,
+          reviewId,
+          mode: 'contest',
+          texto: guard.data.sanitizedText,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
     }
     setProfessionals((prev) =>
       prev.map((p) =>
@@ -1312,7 +1501,7 @@ export default function App() {
               ...p,
               avaliacoes: p.avaliacoes.map((rev) =>
                 rev.id === reviewId && !rev.retirada
-                  ? { ...rev, contestada: true, contestacaoMotivo: guard.sanitizedText }
+                  ? { ...rev, contestada: true, contestacaoMotivo: guard.data.sanitizedText }
                   : rev
               ),
             }
@@ -1322,37 +1511,44 @@ export default function App() {
     appendConsentLog(
       'avaliacao_contestada',
       pro.nomePublico,
-      `Contestação da avaliação ${reviewId}: ${guard.sanitizedText}`
+      `Contestação da avaliação ${reviewId}: ${guard.data.sanitizedText}`
     );
     showToast('Contestação registrada e encaminhada para análise da moderação.');
   };
 
   const handleWithdrawReviewCL17 = (proId: string, reviewId: string, motivo: string) => {
-    const cleanMotivo = normalizeUnicodeForSecurity(motivo).replace(/[\r\n\0]+/g, ' ').trim();
-    if (cleanMotivo.length < 5 || cleanMotivo.length > 300) {
-      showToast('Informe um motivo entre 5 e 300 caracteres para retirar a avaliação.');
-      return;
-    }
     const pro = professionals.find((p) => p.id === proId);
     if (!pro || pro.anonimizadoLgpd) return;
     const stamp = nowStamp();
+    const res = carelinkApi.sandbox.withdrawReviewModeration({
+      profile: pro,
+      reviewId,
+      motivo,
+      dataLabel: stamp,
+    });
+    if (!res.ok) {
+      showToast(res.userMessage);
+      return;
+    }
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .withdrawReviewModeration({
+          profileId: proId,
+          reviewId,
+          reviewAuthorId: actor.id,
+          motivo: res.data.cleanMotivo,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
+    }
     setProfessionals((prev) =>
-      prev.map((p) =>
-        p.id === proId
-          ? resolveReviewContestation({
-              profile: p,
-              reviewId,
-              decision: 'deferir_cl17',
-              motivo: cleanMotivo,
-              dataLabel: stamp,
-            })
-          : p
-      )
+      prev.map((p) => (p.id === proId ? res.data.updatedProfile : p))
     );
     appendConsentLog(
       'avaliacao_retirada_cl17',
       pro.nomePublico,
-      `Avaliação ${reviewId} retirada pela moderação: ${cleanMotivo}`
+      `Avaliação ${reviewId} retirada pela moderação: ${res.data.cleanMotivo}`
     );
     showToast(`Avaliação retirada pela moderação. Nota e Selo de ${pro.nomePublico} recalculados.`);
   };
@@ -1424,36 +1620,45 @@ export default function App() {
   };
 
   const handleReportProfile = (profile: PublicProfessionalCard, motivo: string) => {
-    const check = validateModerationReportInput({
-      actorId: actor.role === 'professional' && actor.linkedProfessionalId ? actor.linkedProfessionalId : actor.id,
+    const res = carelinkApi.sandbox.submitModerationReport({
+      actorId:
+        actor.role === 'professional' && actor.linkedProfessionalId
+          ? actor.linkedProfessionalId
+          : actor.id,
       targetId: profile.id,
       motivo,
-      reportsLast24hCount: reports.filter((r) => r.status === 'aberta').length,
-      maxPer24h: 10,
+      existingReports: reports,
+      pfChatsUsed24h,
+      newReportTemplate: {
+        id: `rep-${Date.now()}`,
+        alvoTipo: 'perfil',
+        alvoId: profile.id,
+        alvoNome: `Perfil · ${profile.nomePublico}`,
+        autorNome: actor.nome,
+        detalhes: `Denúncia enviada a partir de /p/${profile.slug}.`,
+        status: 'aberta',
+        criadoEm: nowStamp(),
+      },
     });
-    if (!check.ok) {
-      showToast(check.reason);
+    if (!res.ok) {
+      showToast(res.userMessage);
       return;
     }
-    const newReport: ModerationReport = {
-      id: `rep-${Date.now()}`,
-      alvoTipo: 'perfil',
-      alvoId: profile.id,
-      alvoNome: `Perfil · ${profile.nomePublico}`,
-      autorNome: actor.nome,
-      motivo: check.sanitizedMotivo,
-      detalhes: `Denúncia enviada a partir de /p/${profile.slug}.`,
-      status: 'aberta',
-      criadoEm: nowStamp(),
-    };
-    const nextReports = [newReport, ...reports];
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .submitModerationReport({
+          alvoTipo: 'perfil',
+          targetId: profile.id,
+          motivo: res.data.report.motivo,
+          pfChatsUsed24h,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
+    }
+    const nextReports = [res.data.report, ...reports];
     setReports(nextReports);
-    const escalation = evaluateModerationEscalation({
-      reports: nextReports,
-      targetId: profile.id,
-      pfChatsUsed24h,
-    });
-    if (escalation.autoSuspendRecommended) {
+    if (res.data.escalation.autoSuspendRecommended) {
       setProfessionals((prev) =>
         prev.map((p) =>
           p.id === profile.id && !p.suspensoPreventivo && !p.anonimizadoLgpd
@@ -1475,36 +1680,42 @@ export default function App() {
     const currentActorId =
       actor.role === 'professional' && actor.linkedProfessionalId ? actor.linkedProfessionalId : actor.id;
     const targetId = actor.role === 'professional' ? conv.contratanteId : conv.profissionalId;
-    const check = validateModerationReportInput({
+    const res = carelinkApi.sandbox.submitModerationReport({
       actorId: currentActorId,
       targetId,
       motivo,
-      reportsLast24hCount: reports.filter((r) => r.status === 'aberta').length,
-      maxPer24h: 10,
+      existingReports: reports,
+      pfChatsUsed24h,
+      newReportTemplate: {
+        id: `rep-${Date.now()}`,
+        alvoTipo: 'conversa',
+        alvoId: targetId,
+        alvoNome: `Conversa · ${conv.contratanteNome}`,
+        autorNome: actor.nome,
+        detalhes: `Conversa ID ${conv.id}.`,
+        status: 'aberta',
+        criadoEm: nowStamp(),
+      },
     });
-    if (!check.ok) {
-      showToast(check.reason);
+    if (!res.ok) {
+      showToast(res.userMessage);
       return;
     }
-    const newReport: ModerationReport = {
-      id: `rep-${Date.now()}`,
-      alvoTipo: 'conversa',
-      alvoId: targetId,
-      alvoNome: `Conversa · ${conv.contratanteNome}`,
-      autorNome: actor.nome,
-      motivo: check.sanitizedMotivo,
-      detalhes: `Conversa ID ${conv.id}.`,
-      status: 'aberta',
-      criadoEm: nowStamp(),
-    };
-    const nextReports = [newReport, ...reports];
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .submitModerationReport({
+          alvoTipo: 'conversa',
+          targetId: conv.id,
+          motivo: res.data.report.motivo,
+          pfChatsUsed24h,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
+    }
+    const nextReports = [res.data.report, ...reports];
     setReports(nextReports);
-    const escalation = evaluateModerationEscalation({
-      reports: nextReports,
-      targetId,
-      pfChatsUsed24h,
-    });
-    if (escalation.autoSuspendRecommended && actor.role !== 'professional') {
+    if (res.data.escalation.autoSuspendRecommended && actor.role !== 'professional') {
       setProfessionals((prev) =>
         prev.map((p) =>
           p.id === targetId && !p.suspensoPreventivo && !p.anonimizadoLgpd
@@ -1567,19 +1778,30 @@ export default function App() {
       actor.role === 'professional'
         ? actor
         : { ...actor, role: 'professional', linkedProfessionalId: proId };
-    const check = canSubmitSuspensionAppeal({
+    const check = carelinkApi.sandbox.submitSuspensionAppeal({
       actor: effectiveActor,
       profile: pro,
       motivo,
     });
     if (!check.ok || !pro) {
-      if (!check.ok) showToast(check.reason);
+      if (!check.ok) showToast(check.userMessage);
       return;
+    }
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .submitOrResolveSuspensionAppeal({
+          mode: 'submit',
+          profileId: proId,
+          motivo: check.data.sanitizedMotivo,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
     }
     setProfessionals((prev) =>
       prev.map((p) =>
         p.id === proId && !p.anonimizadoLgpd
-          ? { ...p, apelacaoPendente: true, apelacaoMotivo: check.sanitizedMotivo }
+          ? { ...p, apelacaoPendente: true, apelacaoMotivo: check.data.sanitizedMotivo }
           : p
       )
     );
@@ -1598,12 +1820,28 @@ export default function App() {
   ) => {
     const pro = professionals.find((p) => p.id === proId);
     if (!pro || pro.anonimizadoLgpd) return;
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .submitOrResolveSuspensionAppeal({
+          mode: 'resolve',
+          profileId: proId,
+          decision,
+          blockDocument,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
+    }
     setProfessionals((prev) =>
-      prev.map((p) =>
-        p.id === proId
-          ? resolveSuspensionAppeal({ profile: p, decision, blockDocument })
-          : p
-      )
+      prev.map((p) => {
+        if (p.id !== proId) return p;
+        const resolved = carelinkApi.sandbox.resolveSuspensionAppeal({
+          profile: p,
+          decision,
+          blockDocument,
+        });
+        return resolved.ok ? resolved.data.updatedProfile : p;
+      })
     );
     appendConsentLog(
       decision === 'deferir_reativar' ? 'recurso_deferido' : 'recurso_indeferido',

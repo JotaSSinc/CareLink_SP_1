@@ -1,0 +1,1444 @@
+import {
+  anonymizeProfileLGPD,
+  buildNfseReceiptPayload,
+  canReplyOrContestReview,
+  canSubmitReviewOnConversation,
+  canSubmitSuspensionAppeal,
+  cancelSubscriptionOneClick,
+  checkChatRateLimit,
+  evaluateModerationEscalation,
+  evaluateSubscriptionGraceLifecycle,
+  normalizeUnicodeForSecurity,
+  OFFICIAL_PLAN_PRICES_BRL,
+  REFERRAL_MAX_DAILY_EVENTS,
+  resolveReviewContestation,
+  resolveShiftProposalResponse,
+  resolveSuspensionAppeal,
+  sanitizarMensagemChat,
+  sanitizeReferralCode,
+  toPublicDirectoryCard,
+  validateCheckoutTarget,
+  validateModerationReportInput,
+} from './carelinkRules';
+import type {
+  AreaOption,
+  Conversation,
+  CurrentActor,
+  DirectoryShiftFilter,
+  MacroZoneId,
+  ModerationReport,
+  PraiseTagId,
+  ProfessionalCategory,
+  ProfessionalProfile,
+  PublicProfessionalCard,
+  ShiftProposalWindow,
+  StructuredShiftProposal,
+} from '../types/carelink';
+
+export type CareLinkDataMode = 'sandbox' | 'api';
+
+export type CareLinkHttpMethod = 'GET' | 'POST';
+
+export type CareLinkApiRoute =
+  | '/api/vitrine'
+  | '/api/vitrine/buscar'
+  | '/api/onboarding/concluir'
+  | '/api/perfil/editar'
+  | '/api/evidencias/upload-intent'
+  | '/api/chat/enviar'
+  | '/api/chat/proposta'
+  | '/api/chat/proposta-resposta'
+  | '/api/avaliacao/submeter'
+  | '/api/avaliacao/replica-ou-contestacao'
+  | '/api/denuncia/submeter'
+  | '/api/moderacao/recurso'
+  | '/api/moderacao/retirar-avaliacao'
+  | '/api/checkout/criar'
+  | '/api/assinatura/ciclo'
+  | '/api/lgpd/privacidade'
+  | '/api/indicacao/registrar';
+
+export interface CareLinkApiRequestSpec {
+  route: CareLinkApiRoute;
+  method: CareLinkHttpMethod;
+  url: string;
+  headers: Record<string, string>;
+  bodyJson?: string;
+}
+
+export interface CareLinkApiSuccess<T> {
+  ok: true;
+  mode: CareLinkDataMode;
+  status: number;
+  code: string;
+  data: T;
+}
+
+export interface CareLinkApiFailure {
+  ok: false;
+  mode: CareLinkDataMode;
+  status: number;
+  code: string;
+  retryable: boolean;
+  userMessage: string;
+}
+
+export type CareLinkApiResult<T> = CareLinkApiSuccess<T> | CareLinkApiFailure;
+
+export interface CareLinkApiClientConfig {
+  mode?: CareLinkDataMode;
+  baseUrl?: string;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+}
+
+export interface VitrineQueryPayload {
+  zona?: 'todas' | MacroZoneId;
+  turno?: DirectoryShiftFilter;
+  disp24h?: boolean;
+  fav?: boolean;
+  fast15?: boolean;
+  ord?: 'ranking' | 'match' | 'avaliacoes' | 'resposta';
+  cursor?: string;
+  pageSize?: number;
+  searchMode?: boolean;
+}
+
+export interface VitrineResponseData {
+  items: PublicProfessionalCard[];
+  nextCursor?: string | null;
+}
+
+export interface OnboardingPayload {
+  cpf?: string;
+  whatsapp?: string;
+  categoria: ProfessionalCategory;
+  corenNumero?: string;
+  cuidadorDocTipo?: 'certificado_curso' | 'registro_experiencia_mei';
+  evidenceFile?: { name: string; type: string; size: number } | null;
+  profile?: ProfessionalProfile;
+}
+
+export interface ProfileSafeEditPayload {
+  profileId: string;
+  bio: string;
+  disponibilidadeTexto: string;
+  areasSecundariasIds: string[];
+  especialidadesIds: string[];
+}
+
+export interface EvidenceUploadIntentPayload {
+  objectPath: string;
+  declaredMime: string;
+  bytesBase64: string;
+  fileName?: string;
+  sizeBytes?: number;
+}
+
+export interface ChatSendPayload {
+  profissionalId: string;
+  conteudo: string;
+}
+
+export interface ChatProposalPayload {
+  profissionalId: string;
+  areaId: string;
+  janela: ShiftProposalWindow;
+  dataIso: string;
+  valorCombinadoBrl: number;
+  perfilAla?: string;
+  observacoes?: string;
+  propostaOrigemId?: string;
+  propostaPlantao?: StructuredShiftProposal;
+}
+
+export interface ChatProposalResponsePayload {
+  conversationId: string;
+  messageId: string;
+  decision: 'aceita' | 'recusada' | 'contraproposta';
+  observacao?: string;
+  counterProposal?: {
+    areaId?: string;
+    janela?: ShiftProposalWindow;
+    dataIso?: string;
+    valorCombinadoBrl: number;
+    perfilAla?: string;
+    observacoes?: string;
+  };
+}
+
+export interface SubmitReviewPayload {
+  conversaId: string;
+  nota: number;
+  elogio: string;
+  tagsElogio?: PraiseTagId[];
+}
+
+export interface ReviewReplyOrContestPayload {
+  targetProId: string;
+  reviewId: string;
+  mode: 'reply' | 'contest';
+  texto: string;
+}
+
+export interface ModerationReportPayload {
+  alvoTipo: 'perfil' | 'conversa';
+  targetId: string;
+  motivo: string;
+  pfChatsUsed24h?: number;
+}
+
+export type SuspensionAppealPayload =
+  | {
+      mode: 'submit';
+      profileId: string;
+      motivo: string;
+    }
+  | {
+      mode: 'resolve';
+      profileId: string;
+      decision: 'deferir_reativar' | 'indeferir_manter';
+      blockDocument?: boolean;
+    };
+
+export interface ModerationWithdrawReviewPayload {
+  profileId: string;
+  reviewId: string;
+  reviewAuthorId: string;
+  motivo: string;
+}
+
+export interface CheckoutCreatePayload {
+  plano: 'pro_mensal_25' | 'pj_mensal_100';
+  declaredValorCentavos: number;
+  metodo: 'pix' | 'cartao';
+  idempotencyKey: string;
+  alvoNome?: string;
+}
+
+export type SubscriptionLifecyclePayload =
+  | {
+      mode: 'cancel_one_click';
+      profileId: string;
+      remainingPaidDays?: number;
+    }
+  | {
+      mode: 'evaluate_grace';
+      profileId: string;
+      elapsedDays: number;
+    }
+  | {
+      mode: 'build_nfse';
+      tipo: 'professional' | 'company_pj';
+      tomadorNome: string;
+      valorMensal: number;
+      chaveIdempotencia: string;
+      tomadorDocRaw?: string;
+      competenciaIso?: string;
+    };
+
+export interface LgpdPrivacyPayload {
+  action: 'exportar' | 'anonimizar';
+  targetProfileId: string;
+  confirmationText?: string;
+}
+
+export interface ReferralRegisterPayload {
+  refCode: string;
+  kind: 'pro_share' | 'pj_invite';
+  idempotencyKey: string;
+}
+
+const DEFAULT_TIMEOUT_MS = 10_000;
+const ALLOWED_EVIDENCE_MIME = new Set(['application/pdf', 'image/jpeg', 'image/png']);
+const EVIDENCE_MAX_BYTES = 5 * 1024 * 1024;
+
+export function resolveCareLinkDataMode(rawOverride?: string): CareLinkDataMode {
+  const envValue =
+    rawOverride !== undefined
+      ? rawOverride
+      : typeof import.meta !== 'undefined' && import.meta.env
+      ? (import.meta.env.VITE_DATA_MODE as string | undefined)
+      : undefined;
+  return envValue?.trim().toLowerCase() === 'api' ? 'api' : 'sandbox';
+}
+
+function resolveDefaultBaseUrl(): string {
+  const raw =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? (import.meta.env.VITE_API_BASE_URL as string | undefined)
+      : undefined;
+  return normalizeApiBaseUrl(raw);
+}
+
+export function normalizeApiBaseUrl(raw?: string): string {
+  const trimmed = (raw ?? '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/')) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+export function sanitizeClientErrorCode(raw: unknown, fallback: string): string {
+  if (typeof raw !== 'string') return fallback;
+  const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+  if (!cleaned || cleaned.length < 2 || cleaned.length > 64) return fallback;
+  return cleaned;
+}
+
+export function mapHttpStatusToSafeMessage(status: number, code: string): {
+  retryable: boolean;
+  userMessage: string;
+} {
+  if (status === 400) {
+    return {
+      retryable: false,
+      userMessage: 'Solicitação inválida. Revise os campos informados e tente novamente.',
+    };
+  }
+  if (status === 401) {
+    return {
+      retryable: false,
+      userMessage: 'Sessão expirada ou não autenticada. Entre novamente para continuar.',
+    };
+  }
+  if (status === 403) {
+    return {
+      retryable: false,
+      userMessage: 'Acesso não autorizado para esta ação.',
+    };
+  }
+  if (status === 404) {
+    return {
+      retryable: false,
+      userMessage: 'Registro não encontrado ou indisponível no momento.',
+    };
+  }
+  if (status === 408) {
+    return {
+      retryable: true,
+      userMessage: 'Tempo limite excedido ao conectar ao servidor. Tente novamente.',
+    };
+  }
+  if (status === 409) {
+    if (code === 'IDEMPOTENCY_CONFLICT' || code === 'DUPLICATE_TRIAL_DOCUMENT') {
+      return {
+        retryable: false,
+        userMessage: 'Esta solicitação já foi registrada anteriormente.',
+      };
+    }
+    return {
+      retryable: false,
+      userMessage: 'Conflito de estado: esta ação já foi processada.',
+    };
+  }
+  if (status === 422) {
+    return {
+      retryable: false,
+      userMessage: 'Os dados informados não atenderam às regras de validação e segurança.',
+    };
+  }
+  if (status === 429) {
+    return {
+      retryable: true,
+      userMessage: 'Limite de solicitações atingido. Aguarde alguns instantes e tente novamente.',
+    };
+  }
+  return {
+    retryable: true,
+    userMessage: 'Serviço temporariamente indisponível. Tente novamente em instantes.',
+  };
+}
+
+export function buildCareLinkApiRequestSpec(params: {
+  route: CareLinkApiRoute;
+  method: CareLinkHttpMethod;
+  baseUrl?: string;
+  query?: Record<string, string | number | boolean | undefined>;
+  body?: unknown;
+  bearerToken?: string | null;
+  idempotencyKey?: string;
+}): CareLinkApiRequestSpec {
+  const base = normalizeApiBaseUrl(params.baseUrl);
+  let querySuffix = '';
+  if (params.query) {
+    const sp = new URLSearchParams();
+    Object.entries(params.query).forEach(([k, v]) => {
+      if (v === undefined || v === '') return;
+      sp.set(k, String(v));
+    });
+    const serialized = sp.toString();
+    if (serialized) querySuffix = `?${serialized}`;
+  }
+
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  };
+  if (params.method === 'POST') {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (params.bearerToken && params.bearerToken.trim().length > 0) {
+    headers.Authorization = `Bearer ${params.bearerToken.trim()}`;
+  }
+  if (params.idempotencyKey && params.idempotencyKey.trim().length > 0) {
+    headers['X-Idempotency-Key'] = params.idempotencyKey.trim();
+  }
+
+  return {
+    route: params.route,
+    method: params.method,
+    url: `${base}${params.route}${querySuffix}`,
+    headers,
+    bodyJson: params.method === 'POST' ? JSON.stringify(params.body ?? {}) : undefined,
+  };
+}
+
+export function normalizeCareLinkHttpResponse<T>(params: {
+  status: number;
+  body: unknown;
+  mode?: CareLinkDataMode;
+}): CareLinkApiResult<T> {
+  const mode = params.mode ?? 'api';
+  const obj =
+    params.body && typeof params.body === 'object'
+      ? (params.body as Record<string, unknown>)
+      : null;
+
+  if (params.status >= 200 && params.status < 300) {
+    const code = sanitizeClientErrorCode(obj?.code, 'OK');
+    return {
+      ok: true,
+      mode,
+      status: params.status,
+      code,
+      data: params.body as T,
+    };
+  }
+
+  const fallbackCode =
+    params.status === 400
+      ? 'BAD_REQUEST'
+      : params.status === 401
+      ? 'UNAUTHENTICATED'
+      : params.status === 403
+      ? 'FORBIDDEN'
+      : params.status === 404
+      ? 'NOT_FOUND'
+      : params.status === 408
+      ? 'REQUEST_TIMEOUT'
+      : params.status === 409
+      ? 'CONFLICT'
+      : params.status === 422
+      ? 'UNPROCESSABLE_ENTITY'
+      : params.status === 429
+      ? 'RATE_LIMIT_EXCEEDED'
+      : 'SERVER_ERROR';
+
+  const code = sanitizeClientErrorCode(obj?.code, fallbackCode);
+  const mapped = mapHttpStatusToSafeMessage(params.status, code);
+  return {
+    ok: false,
+    mode,
+    status: params.status,
+    code,
+    retryable: mapped.retryable,
+    userMessage: mapped.userMessage,
+  };
+}
+
+export function mapCareLinkTransportError(err: unknown, mode: CareLinkDataMode = 'api'): CareLinkApiFailure {
+  const isAbort =
+    err instanceof Error &&
+    (err.name === 'AbortError' || err.message.toLowerCase().includes('abort'));
+  const status = isAbort ? 408 : 0;
+  const code = isAbort ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR';
+  const mapped = mapHttpStatusToSafeMessage(status, code);
+  return {
+    ok: false,
+    mode,
+    status,
+    code,
+    retryable: mapped.retryable,
+    userMessage: mapped.userMessage,
+  };
+}
+
+export function createCareLinkSandboxAdapter() {
+  return {
+    getVitrine(profiles: ProfessionalProfile[]): CareLinkApiResult<VitrineResponseData> {
+      const items = profiles
+        .filter((p) => p.publicado && !p.anonimizadoLgpd && !p.suspensoPreventivo)
+        .map((p) => toPublicDirectoryCard(p));
+      return {
+        ok: true,
+        mode: 'sandbox',
+        status: 200,
+        code: 'VITRINE_OK',
+        data: { items, nextCursor: null },
+      };
+    },
+
+    completeOnboarding(params: {
+      newPro: ProfessionalProfile;
+      existingProfiles: ProfessionalProfile[];
+    }): CareLinkApiResult<{ profile: ProfessionalProfile }> {
+      const duplicateExists = params.existingProfiles.some(
+        (p) =>
+          (params.newPro.cpfHash && p.cpfHash === params.newPro.cpfHash) ||
+          (params.newPro.whatsappHash && p.whatsappHash === params.newPro.whatsappHash)
+      );
+      if (duplicateExists) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 409,
+          code: 'DUPLICATE_TRIAL_DOCUMENT',
+          retryable: false,
+          userMessage:
+            'CPF ou WhatsApp já vinculado a conta existente ou anonimizada (anti-2º-trial).',
+        };
+      }
+      return {
+        ok: true,
+        mode: 'sandbox',
+        status: 200,
+        code: 'ONBOARDING_OK',
+        data: { profile: params.newPro },
+      };
+    },
+
+    updateProfileSafe(params: {
+      updated: ProfessionalProfile;
+    }): CareLinkApiResult<{ profile: ProfessionalProfile; publicCard: PublicProfessionalCard }> {
+      return {
+        ok: true,
+        mode: 'sandbox',
+        status: 200,
+        code: 'PROFILE_UPDATED',
+        data: {
+          profile: params.updated,
+          publicCard: toPublicDirectoryCard(params.updated),
+        },
+      };
+    },
+
+    createEvidenceUploadIntent(params: {
+      fileName: string;
+      declaredMime?: string;
+      sizeBytes?: number;
+    }): CareLinkApiResult<{ fileName: string }> {
+      const cleanName = normalizeUnicodeForSecurity(params.fileName)
+        .replace(/[\r\n\0/\\]+/g, '')
+        .trim();
+      if (!cleanName || cleanName.includes('..')) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 400,
+          code: 'INVALID_EVIDENCE_PATH',
+          retryable: false,
+          userMessage: 'Nome de arquivo de evidência inválido.',
+        };
+      }
+      if (params.declaredMime && !ALLOWED_EVIDENCE_MIME.has(params.declaredMime.toLowerCase())) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 422,
+          code: 'INVALID_EVIDENCE_MIME',
+          retryable: false,
+          userMessage: 'Envie apenas arquivos PDF, JPG ou PNG.',
+        };
+      }
+      if (typeof params.sizeBytes === 'number' && params.sizeBytes > EVIDENCE_MAX_BYTES) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 422,
+          code: 'EVIDENCE_TOO_LARGE',
+          retryable: false,
+          userMessage: 'O arquivo excede o limite de 5 MB.',
+        };
+      }
+      return {
+        ok: true,
+        mode: 'sandbox',
+        status: 200,
+        code: 'UPLOAD_INTENT_READY',
+        data: { fileName: cleanName },
+      };
+    },
+
+    sendChatMessage(params: {
+      chatEnabled: boolean;
+      conteudo: string;
+      recentTimestampsMs: number[];
+      nowMs?: number;
+    }): CareLinkApiResult<{ sanitizedText: string }> {
+      if (!params.chatEnabled) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 503,
+          code: 'CHAT_PAUSED',
+          retryable: true,
+          userMessage: 'Envio temporariamente pausado para manutenção.',
+        };
+      }
+      const nowMs = params.nowMs ?? Date.now();
+      const rate = checkChatRateLimit(params.recentTimestampsMs, nowMs, 30);
+      if (!rate.allowed) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 429,
+          code: 'RATE_LIMIT_EXCEEDED',
+          retryable: true,
+          userMessage: 'Limite de 30 mensagens por minuto atingido. Aguarde alguns segundos.',
+        };
+      }
+      const cleanText = normalizeUnicodeForSecurity(params.conteudo).trim();
+      const check = sanitizarMensagemChat(cleanText);
+      if (!check.ok) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 422,
+          code: 'A4_CONTACT_BLOCKED',
+          retryable: false,
+          userMessage:
+            check.motivo || 'Por segurança, remova telefone, e-mail ou link antes de enviar.',
+        };
+      }
+      return {
+        ok: true,
+        mode: 'sandbox',
+        status: 200,
+        code: 'CHAT_MESSAGE_OK',
+        data: { sanitizedText: cleanText },
+      };
+    },
+
+    respondShiftProposal(params: {
+      chatEnabled: boolean;
+      actor: CurrentActor;
+      conversation: Conversation;
+      linkedPro: ProfessionalProfile | null;
+      messageId: string;
+      decision: 'aceita' | 'recusada' | 'contraproposta';
+      counterProposal?: {
+        areaId?: string;
+        janela?: ShiftProposalWindow;
+        dataIso?: string;
+        valorCombinadoBrl: number;
+        perfilAla?: string;
+        observacoes?: string;
+        areasCatalog: AreaOption[];
+      };
+    }): CareLinkApiResult<Extract<ReturnType<typeof resolveShiftProposalResponse>, { ok: true }>> {
+      if (!params.chatEnabled) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 503,
+          code: 'CHAT_PAUSED',
+          retryable: true,
+          userMessage: 'Envio temporariamente pausado para manutenção.',
+        };
+      }
+      const res = resolveShiftProposalResponse({
+        actor: params.actor,
+        conversation: params.conversation,
+        linkedPro: params.linkedPro,
+        messageId: params.messageId,
+        decision: params.decision,
+        counterProposal: params.counterProposal,
+      });
+      if (!res.ok) {
+        const isConflict = res.code === 'PROPOSAL_ALREADY_RESOLVED';
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: isConflict ? 409 : 403,
+          code: sanitizeClientErrorCode(res.code, 'PROPOSAL_REJECTED'),
+          retryable: false,
+          userMessage: res.reason,
+        };
+      }
+      return {
+        ok: true,
+        mode: 'sandbox',
+        status: 200,
+        code: 'PROPOSAL_UPDATED',
+        data: res,
+      };
+    },
+
+    submitReview(params: {
+      actor: CurrentActor;
+      conversation: Conversation;
+      targetPro: ProfessionalProfile | null;
+      nota: number;
+      elogio: string;
+      tagsElogio?: PraiseTagId[];
+    }): CareLinkApiResult<Extract<ReturnType<typeof canSubmitReviewOnConversation>, { ok: true }>> {
+      const check = canSubmitReviewOnConversation(params);
+      if (!check.ok) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 422,
+          code: 'REVIEW_BLOCKED',
+          retryable: false,
+          userMessage: check.reason,
+        };
+      }
+      return {
+        ok: true,
+        mode: 'sandbox',
+        status: 200,
+        code: 'REVIEW_ACCEPTED',
+        data: check,
+      };
+    },
+
+    replyOrContestReview(params: {
+      actor: CurrentActor;
+      targetPro: ProfessionalProfile | null;
+      reviewId: string;
+      mode: 'reply' | 'contest';
+      texto: string;
+    }): CareLinkApiResult<{ sanitizedText: string }> {
+      const guard = canReplyOrContestReview(params);
+      if (!guard.ok) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 403,
+          code: 'REVIEW_ACTION_FORBIDDEN',
+          retryable: false,
+          userMessage: guard.reason,
+        };
+      }
+      return {
+        ok: true,
+        mode: 'sandbox',
+        status: 200,
+        code: 'REVIEW_ACTION_OK',
+        data: { sanitizedText: guard.sanitizedText },
+      };
+    },
+
+    withdrawReviewModeration(params: {
+      profile: ProfessionalProfile;
+      reviewId: string;
+      motivo: string;
+      dataLabel: string;
+    }): CareLinkApiResult<{ updatedProfile: ProfessionalProfile; cleanMotivo: string }> {
+      const cleanMotivo = normalizeUnicodeForSecurity(params.motivo)
+        .replace(/[\r\n\0]+/g, ' ')
+        .trim();
+      if (cleanMotivo.length < 5 || cleanMotivo.length > 300) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 422,
+          code: 'INVALID_WITHDRAW_REASON',
+          retryable: false,
+          userMessage: 'Informe um motivo entre 5 e 300 caracteres para retirar a avaliação.',
+        };
+      }
+      const updatedProfile = resolveReviewContestation({
+        profile: params.profile,
+        reviewId: params.reviewId,
+        decision: 'deferir_cl17',
+        motivo: cleanMotivo,
+        dataLabel: params.dataLabel,
+      });
+      return {
+        ok: true,
+        mode: 'sandbox',
+        status: 200,
+        code: 'REVIEW_WITHDRAWN_CL17',
+        data: { updatedProfile, cleanMotivo },
+      };
+    },
+
+    submitModerationReport(params: {
+      actorId: string;
+      targetId: string;
+      motivo: string;
+      existingReports: ModerationReport[];
+      pfChatsUsed24h: number;
+      newReportTemplate: Omit<ModerationReport, 'motivo'>;
+    }): CareLinkApiResult<{
+      report: ModerationReport;
+      escalation: ReturnType<typeof evaluateModerationEscalation>;
+    }> {
+      const check = validateModerationReportInput({
+        actorId: params.actorId,
+        targetId: params.targetId,
+        motivo: params.motivo,
+        reportsLast24hCount: params.existingReports.filter((r) => r.status === 'aberta').length,
+        maxPer24h: 10,
+      });
+      if (!check.ok) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 422,
+          code: 'REPORT_REJECTED',
+          retryable: false,
+          userMessage: check.reason,
+        };
+      }
+      const report: ModerationReport = {
+        ...params.newReportTemplate,
+        motivo: check.sanitizedMotivo,
+      };
+      const escalation = evaluateModerationEscalation({
+        reports: [report, ...params.existingReports],
+        targetId: params.targetId,
+        pfChatsUsed24h: params.pfChatsUsed24h,
+      });
+      return {
+        ok: true,
+        mode: 'sandbox',
+        status: 200,
+        code: 'REPORT_RECORDED',
+        data: { report, escalation },
+      };
+    },
+
+    submitSuspensionAppeal(params: {
+      actor: CurrentActor;
+      profile: ProfessionalProfile | null;
+      motivo: string;
+    }): CareLinkApiResult<{ sanitizedMotivo: string }> {
+      const check = canSubmitSuspensionAppeal(params);
+      if (!check.ok) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 403,
+          code: 'APPEAL_REJECTED',
+          retryable: false,
+          userMessage: check.reason,
+        };
+      }
+      return {
+        ok: true,
+        mode: 'sandbox',
+        status: 200,
+        code: 'APPEAL_SUBMITTED',
+        data: { sanitizedMotivo: check.sanitizedMotivo },
+      };
+    },
+
+    resolveSuspensionAppeal(params: {
+      profile: ProfessionalProfile;
+      decision: 'deferir_reativar' | 'indeferir_manter';
+      blockDocument?: boolean;
+    }): CareLinkApiResult<{ updatedProfile: ProfessionalProfile }> {
+      const updatedProfile = resolveSuspensionAppeal({
+        profile: params.profile,
+        decision: params.decision,
+        blockDocument: params.blockDocument === true,
+      });
+      return {
+        ok: true,
+        mode: 'sandbox',
+        status: 200,
+        code: 'APPEAL_RESOLVED',
+        data: { updatedProfile },
+      };
+    },
+
+    createCheckout(params: {
+      checkoutEnabled: boolean;
+      tipo: 'professional' | 'company_pj';
+      valorMensal: number;
+      idempotencyKey: string;
+      existingKeys: ReadonlySet<string>;
+    }): CareLinkApiResult<{ valorMensal: number; valorCentavos: number }> {
+      if (!params.checkoutEnabled) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 503,
+          code: 'CHECKOUT_PAUSED',
+          retryable: true,
+          userMessage: 'Checkout temporariamente pausado para manutenção.',
+        };
+      }
+      const check = validateCheckoutTarget(
+        { tipo: params.tipo, valorMensal: params.valorMensal },
+        { idempotencyKey: params.idempotencyKey, existingKeys: params.existingKeys }
+      );
+      if (!check.ok) {
+        const status = check.code === 'DUPLICATE_IDEMPOTENCY' ? 409 : 422;
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status,
+          code: check.code,
+          retryable: false,
+          userMessage: check.reason,
+        };
+      }
+      const officialBrl = OFFICIAL_PLAN_PRICES_BRL[params.tipo];
+      return {
+        ok: true,
+        mode: 'sandbox',
+        status: 200,
+        code: 'CHECKOUT_READY',
+        data: { valorMensal: officialBrl, valorCentavos: officialBrl * 100 },
+      };
+    },
+
+    cancelSubscriptionOneClick(params: {
+      profile: ProfessionalProfile;
+      remainingPaidDays: number;
+    }): CareLinkApiResult<{ updated: ProfessionalProfile }> {
+      const res = cancelSubscriptionOneClick(params.profile, params.remainingPaidDays);
+      if (!res.ok) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 409,
+          code: 'SUBSCRIPTION_CANCEL_REJECTED',
+          retryable: false,
+          userMessage: res.reason,
+        };
+      }
+      return {
+        ok: true,
+        mode: 'sandbox',
+        status: 200,
+        code: 'SUBSCRIPTION_CANCELLED',
+        data: { updated: res.updated },
+      };
+    },
+
+    evaluateGraceLifecycle(params: Parameters<typeof evaluateSubscriptionGraceLifecycle>[0]) {
+      return evaluateSubscriptionGraceLifecycle(params);
+    },
+
+    buildNfseReceipt(params: Parameters<typeof buildNfseReceiptPayload>[0]) {
+      return buildNfseReceiptPayload(params);
+    },
+
+    anonymizeProfile(profile: ProfessionalProfile): CareLinkApiResult<{ updated: ProfessionalProfile }> {
+      return {
+        ok: true,
+        mode: 'sandbox',
+        status: 200,
+        code: 'LGPD_ANONYMIZED',
+        data: { updated: anonymizeProfileLGPD(profile) },
+      };
+    },
+
+    registerReferral(params: {
+      refCode: string;
+      ownRefCodes?: readonly string[];
+      recentTimestampsMs?: readonly number[];
+      existingKeys?: ReadonlySet<string>;
+      idempotencyKey?: string;
+      nowMs?: number;
+    }): CareLinkApiResult<{ cleanRefCode: string }> {
+      const cleanRef = sanitizeReferralCode(params.refCode);
+      if (!cleanRef) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 422,
+          code: 'INVALID_REFERRAL_CODE',
+          retryable: false,
+          userMessage: 'Código de indicação inválido.',
+        };
+      }
+      if (params.ownRefCodes?.some((code) => code.toLowerCase() === cleanRef.toLowerCase())) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 403,
+          code: 'SELF_REFERRAL_BLOCKED',
+          retryable: false,
+          userMessage: 'Auto-indicação não é permitida.',
+        };
+      }
+      if (params.idempotencyKey && params.existingKeys?.has(params.idempotencyKey)) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 409,
+          code: 'IDEMPOTENCY_CONFLICT',
+          retryable: false,
+          userMessage: 'Esta indicação já foi contabilizada.',
+        };
+      }
+      const nowMs = params.nowMs ?? Date.now();
+      const recent24h = (params.recentTimestampsMs ?? []).filter(
+        (ts) => ts >= nowMs - 86_400_000
+      );
+      if (recent24h.length >= REFERRAL_MAX_DAILY_EVENTS) {
+        return {
+          ok: false,
+          mode: 'sandbox',
+          status: 429,
+          code: 'REFERRAL_DAILY_LIMIT',
+          retryable: true,
+          userMessage: 'Limite diário de indicações atingido. Tente novamente amanhã.',
+        };
+      }
+      return {
+        ok: true,
+        mode: 'sandbox',
+        status: 200,
+        code: 'REFERRAL_REGISTERED',
+        data: { cleanRefCode: cleanRef },
+      };
+    },
+  };
+}
+
+export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
+  let mode: CareLinkDataMode = config?.mode ?? resolveCareLinkDataMode();
+  let baseUrl = normalizeApiBaseUrl(config?.baseUrl ?? resolveDefaultBaseUrl());
+  const timeoutMs = config?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const sandbox = createCareLinkSandboxAdapter();
+  // Kept strictly in memory (never localStorage/sessionStorage)
+  let inMemoryBearerToken: string | null = null;
+
+  async function requestJson<T>(params: {
+    route: CareLinkApiRoute;
+    method: CareLinkHttpMethod;
+    query?: Record<string, string | number | boolean | undefined>;
+    body?: unknown;
+    idempotencyKey?: string;
+  }): Promise<CareLinkApiResult<T>> {
+    const fetchFn = config?.fetchImpl ?? globalThis.fetch;
+    if (typeof fetchFn !== 'function') {
+      return mapCareLinkTransportError(new Error('Fetch unavailable'), 'api');
+    }
+
+    const spec = buildCareLinkApiRequestSpec({
+      route: params.route,
+      method: params.method,
+      baseUrl,
+      query: params.query,
+      body: params.body,
+      bearerToken: inMemoryBearerToken,
+      idempotencyKey: params.idempotencyKey,
+    });
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const response = await fetchFn(spec.url, {
+        method: spec.method,
+        headers: spec.headers,
+        body: spec.bodyJson,
+        signal: controller.signal,
+      });
+
+      let parsedBody: unknown = null;
+      const contentType = response.headers.get('content-type') ?? '';
+      if (contentType.toLowerCase().includes('application/json')) {
+        try {
+          parsedBody = await response.json();
+        } catch {
+          parsedBody = null;
+        }
+      }
+      return normalizeCareLinkHttpResponse<T>({
+        status: response.status,
+        body: parsedBody,
+        mode: 'api',
+      });
+    } catch (err) {
+      return mapCareLinkTransportError(err, 'api');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return {
+    sandbox,
+
+    getMode(): CareLinkDataMode {
+      return mode;
+    },
+
+    isApiMode(): boolean {
+      return mode === 'api';
+    },
+
+    setMode(nextMode: CareLinkDataMode): void {
+      mode = nextMode;
+    },
+
+    setBaseUrl(nextBaseUrl: string): void {
+      baseUrl = normalizeApiBaseUrl(nextBaseUrl);
+    },
+
+    setBearerToken(token: string | null): void {
+      inMemoryBearerToken = token && token.trim() ? token.trim() : null;
+    },
+
+    hasBearerToken(): boolean {
+      return Boolean(inMemoryBearerToken);
+    },
+
+    async getVitrine(
+      query?: VitrineQueryPayload,
+      fallbackProfiles: ProfessionalProfile[] = []
+    ): Promise<CareLinkApiResult<VitrineResponseData>> {
+      if (mode === 'sandbox') {
+        return sandbox.getVitrine(fallbackProfiles);
+      }
+      const route: CareLinkApiRoute = query?.searchMode ? '/api/vitrine/buscar' : '/api/vitrine';
+      return requestJson<VitrineResponseData>({
+        route,
+        method: 'GET',
+        query: {
+          zona: query?.zona,
+          turno: query?.turno,
+          disp24h: query?.disp24h ? 1 : undefined,
+          fav: query?.fav ? 1 : undefined,
+          fast15: query?.fast15 ? 1 : undefined,
+          ord: query?.ord,
+          cursor: query?.cursor,
+          pageSize: query?.pageSize,
+        },
+      });
+    },
+
+    async completeOnboarding(
+      payload: OnboardingPayload,
+      existingProfiles: ProfessionalProfile[] = []
+    ): Promise<CareLinkApiResult<{ profile?: ProfessionalProfile; cpfHash?: string }>> {
+      if (mode === 'sandbox' && payload.profile) {
+        return sandbox.completeOnboarding({
+          newPro: payload.profile,
+          existingProfiles,
+        });
+      }
+      return requestJson({
+        route: '/api/onboarding/concluir',
+        method: 'POST',
+        body: {
+          cpf: payload.cpf ?? '',
+          whatsapp: payload.whatsapp ?? '',
+          categoria: payload.categoria,
+          corenNumero: payload.corenNumero ?? '',
+          cuidadorDocTipo: payload.cuidadorDocTipo,
+          evidenceFile: payload.evidenceFile ?? null,
+        },
+      });
+    },
+
+    async updateProfileSafe(
+      payload: ProfileSafeEditPayload,
+      sandboxProfile?: ProfessionalProfile
+    ): Promise<CareLinkApiResult<{ publicCard?: PublicProfessionalCard; profile?: ProfessionalProfile }>> {
+      if (mode === 'sandbox' && sandboxProfile) {
+        return sandbox.updateProfileSafe({ updated: sandboxProfile });
+      }
+      return requestJson({
+        route: '/api/perfil/editar',
+        method: 'POST',
+        body: payload,
+      });
+    },
+
+    async createEvidenceUploadIntent(
+      payload: EvidenceUploadIntentPayload
+    ): Promise<CareLinkApiResult<{ fileName?: string }>> {
+      if (mode === 'sandbox') {
+        return sandbox.createEvidenceUploadIntent({
+          fileName: payload.fileName ?? payload.objectPath,
+          declaredMime: payload.declaredMime,
+          sizeBytes: payload.sizeBytes,
+        });
+      }
+      return requestJson({
+        route: '/api/evidencias/upload-intent',
+        method: 'POST',
+        body: {
+          objectPath: payload.objectPath,
+          declaredMime: payload.declaredMime,
+          bytesBase64: payload.bytesBase64,
+        },
+      });
+    },
+
+    async sendChatMessage(
+      payload: ChatSendPayload,
+      sandboxCtx?: { chatEnabled: boolean; recentTimestampsMs: number[]; nowMs?: number }
+    ): Promise<CareLinkApiResult<{ sanitizedText?: string; conversaId?: string }>> {
+      if (mode === 'sandbox') {
+        return sandbox.sendChatMessage({
+          chatEnabled: sandboxCtx?.chatEnabled ?? true,
+          conteudo: payload.conteudo,
+          recentTimestampsMs: sandboxCtx?.recentTimestampsMs ?? [],
+          nowMs: sandboxCtx?.nowMs,
+        });
+      }
+      return requestJson({
+        route: '/api/chat/enviar',
+        method: 'POST',
+        body: payload,
+      });
+    },
+
+    async sendShiftProposal(
+      payload: ChatProposalPayload,
+      sandboxCtx?: { chatEnabled: boolean; recentTimestampsMs: number[]; nowMs?: number }
+    ): Promise<CareLinkApiResult<{ sanitizedText?: string; conversaId?: string }>> {
+      if (mode === 'sandbox') {
+        return sandbox.sendChatMessage({
+          chatEnabled: sandboxCtx?.chatEnabled ?? true,
+          conteudo: payload.observacoes ?? 'Proposta de plantão',
+          recentTimestampsMs: sandboxCtx?.recentTimestampsMs ?? [],
+          nowMs: sandboxCtx?.nowMs,
+        });
+      }
+      return requestJson({
+        route: '/api/chat/proposta',
+        method: 'POST',
+        body: {
+          profissionalId: payload.profissionalId,
+          areaId: payload.areaId,
+          janela: payload.janela,
+          dataIso: payload.dataIso,
+          valorCombinadoBrl: payload.valorCombinadoBrl,
+          perfilAla: payload.perfilAla,
+          observacoes: payload.observacoes,
+          propostaOrigemId: payload.propostaOrigemId,
+        },
+      });
+    },
+
+    async respondShiftProposal(
+      payload: ChatProposalResponsePayload
+    ): Promise<CareLinkApiResult<Record<string, unknown>>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'PROPOSAL_SANDBOX_SYNC',
+          data: { decision: payload.decision },
+        };
+      }
+      return requestJson({
+        route: '/api/chat/proposta-resposta',
+        method: 'POST',
+        body: payload,
+      });
+    },
+
+    async submitReview(
+      payload: SubmitReviewPayload
+    ): Promise<CareLinkApiResult<Record<string, unknown>>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'REVIEW_SANDBOX_SYNC',
+          data: { conversaId: payload.conversaId },
+        };
+      }
+      return requestJson({
+        route: '/api/avaliacao/submeter',
+        method: 'POST',
+        body: payload,
+      });
+    },
+
+    async replyOrContestReview(
+      payload: ReviewReplyOrContestPayload
+    ): Promise<CareLinkApiResult<Record<string, unknown>>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'REVIEW_ACTION_SANDBOX_SYNC',
+          data: { reviewId: payload.reviewId, mode: payload.mode },
+        };
+      }
+      return requestJson({
+        route: '/api/avaliacao/replica-ou-contestacao',
+        method: 'POST',
+        body: payload,
+      });
+    },
+
+    async submitModerationReport(
+      payload: ModerationReportPayload
+    ): Promise<CareLinkApiResult<Record<string, unknown>>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'REPORT_SANDBOX_SYNC',
+          data: { alvoTipo: payload.alvoTipo, targetId: payload.targetId },
+        };
+      }
+      return requestJson({
+        route: '/api/denuncia/submeter',
+        method: 'POST',
+        body: payload,
+      });
+    },
+
+    async submitOrResolveSuspensionAppeal(
+      payload: SuspensionAppealPayload
+    ): Promise<CareLinkApiResult<Record<string, unknown>>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'APPEAL_SANDBOX_SYNC',
+          data: { mode: payload.mode, profileId: payload.profileId },
+        };
+      }
+      return requestJson({
+        route: '/api/moderacao/recurso',
+        method: 'POST',
+        body: payload,
+      });
+    },
+
+    async withdrawReviewModeration(
+      payload: ModerationWithdrawReviewPayload
+    ): Promise<CareLinkApiResult<Record<string, unknown>>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'WITHDRAW_SANDBOX_SYNC',
+          data: { reviewId: payload.reviewId },
+        };
+      }
+      return requestJson({
+        route: '/api/moderacao/retirar-avaliacao',
+        method: 'POST',
+        body: {
+          reviewAuthorId: payload.reviewAuthorId,
+          motivo: payload.motivo,
+        },
+      });
+    },
+
+    async createCheckout(
+      payload: CheckoutCreatePayload,
+      sandboxCtx?: { checkoutEnabled: boolean; existingKeys: ReadonlySet<string> }
+    ): Promise<CareLinkApiResult<{ valorMensal?: number; valorCentavos?: number }>> {
+      if (mode === 'sandbox') {
+        const tipo = payload.plano === 'pj_mensal_100' ? 'company_pj' : 'professional';
+        return sandbox.createCheckout({
+          checkoutEnabled: sandboxCtx?.checkoutEnabled ?? true,
+          tipo,
+          valorMensal: Math.round(payload.declaredValorCentavos / 100),
+          idempotencyKey: payload.idempotencyKey,
+          existingKeys: sandboxCtx?.existingKeys ?? new Set<string>(),
+        });
+      }
+      return requestJson({
+        route: '/api/checkout/criar',
+        method: 'POST',
+        idempotencyKey: payload.idempotencyKey,
+        body: {
+          plano: payload.plano,
+          declaredValorCentavos: payload.declaredValorCentavos,
+          metodo: payload.metodo,
+          idempotencyKey: payload.idempotencyKey,
+        },
+      });
+    },
+
+    async runSubscriptionLifecycle(
+      payload: SubscriptionLifecyclePayload
+    ): Promise<CareLinkApiResult<Record<string, unknown>>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'SUBSCRIPTION_SANDBOX_SYNC',
+          data: { mode: payload.mode },
+        };
+      }
+      return requestJson({
+        route: '/api/assinatura/ciclo',
+        method: 'POST',
+        body: payload,
+      });
+    },
+
+    async requestLgpdPrivacy(
+      payload: LgpdPrivacyPayload
+    ): Promise<CareLinkApiResult<Record<string, unknown>>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'LGPD_SANDBOX_SYNC',
+          data: { action: payload.action, targetProfileId: payload.targetProfileId },
+        };
+      }
+      return requestJson({
+        route: '/api/lgpd/privacidade',
+        method: 'POST',
+        body: payload,
+      });
+    },
+
+    async registerReferral(
+      payload: ReferralRegisterPayload,
+      sandboxCtx?: {
+        ownRefCodes?: readonly string[];
+        recentTimestampsMs?: readonly number[];
+        existingKeys?: ReadonlySet<string>;
+      }
+    ): Promise<CareLinkApiResult<{ cleanRefCode?: string }>> {
+      if (mode === 'sandbox') {
+        return sandbox.registerReferral({
+          refCode: payload.refCode,
+          ownRefCodes: sandboxCtx?.ownRefCodes,
+          recentTimestampsMs: sandboxCtx?.recentTimestampsMs,
+          existingKeys: sandboxCtx?.existingKeys,
+          idempotencyKey: payload.idempotencyKey,
+        });
+      }
+      return requestJson({
+        route: '/api/indicacao/registrar',
+        method: 'POST',
+        idempotencyKey: payload.idempotencyKey,
+        body: {
+          refCode: payload.refCode,
+          kind: payload.kind,
+          idempotencyKey: payload.idempotencyKey,
+        },
+      });
+    },
+  };
+}
+
+export const carelinkApi = createCareLinkApiClient();

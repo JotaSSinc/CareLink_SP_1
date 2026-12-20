@@ -1,0 +1,439 @@
+import {
+  sanitizeEvidenceObjectPath,
+  validateSignedDownloadUrl,
+} from './security';
+
+export type PersistenceMode = 'memory' | 'supabase';
+
+export const EVIDENCE_BUCKET_NAME = 'evidencias';
+export const MAX_EVIDENCE_SIGNED_TTL_SEC = 180;
+export const DEFAULT_EVIDENCE_SIGNED_TTL_SEC = 120;
+
+export interface SupabaseEnvLike {
+  SUPABASE_URL?: string;
+  SUPABASE_ANON_KEY?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
+}
+
+/**
+ * Determines whether the Cloudflare Worker should operate against real Supabase REST/RLS
+ * or fall back to the deterministic in-memory repository (offline tests / local preview).
+ */
+export function resolvePersistenceMode(env: SupabaseEnvLike): PersistenceMode {
+  const rawUrl = env.SUPABASE_URL?.trim();
+  if (!rawUrl) return 'memory';
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return 'memory';
+  } catch {
+    return 'memory';
+  }
+  const hasKey = Boolean(
+    env.SUPABASE_ANON_KEY?.trim() || env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+  );
+  return hasKey ? 'supabase' : 'memory';
+}
+
+export function clampEvidenceSignedTtlSeconds(requestedTtlSec?: number): number {
+  if (typeof requestedTtlSec !== 'number' || !Number.isFinite(requestedTtlSec)) {
+    return DEFAULT_EVIDENCE_SIGNED_TTL_SEC;
+  }
+  return Math.min(MAX_EVIDENCE_SIGNED_TTL_SEC, Math.max(10, Math.floor(requestedTtlSec)));
+}
+
+export interface SupabaseStoreConfig {
+  supabaseUrl: string;
+  anonKey?: string;
+  serviceRoleKey?: string;
+  fetchImpl?: typeof fetch;
+}
+
+export interface SignedUploadUrlResult {
+  ok: true;
+  safePath: string;
+  signedUploadUrl: string;
+  ttlSeconds: number;
+  expiresAtSec: number;
+}
+
+export interface SignedDownloadUrlResult {
+  ok: true;
+  safePath: string;
+  signedUrl: string;
+  ttlSeconds: number;
+  expiresAtSec: number;
+}
+
+export interface SupabaseStoreFailure {
+  ok: false;
+  httpStatus: number;
+  code: string;
+  reason?: string;
+}
+
+export interface SupabaseRestStore {
+  readonly mode: 'supabase';
+  readonly baseUrl: string;
+  readonly storageHost: string;
+  fetchPublicVitrine(params?: { limit?: number }): Promise<
+    { ok: true; rows: unknown[] } | SupabaseStoreFailure
+  >;
+  callUserRpc<T = unknown>(params: {
+    userJwt: string;
+    rpcName: string;
+    body: Record<string, unknown>;
+  }): Promise<{ ok: true; data: T } | SupabaseStoreFailure>;
+  selectUserScoped<T = unknown>(params: {
+    userJwt: string;
+    relation: string;
+    queryString?: string;
+  }): Promise<{ ok: true; rows: T[] } | SupabaseStoreFailure>;
+  recordWebhookEventServerSide(params: {
+    provider: string;
+    eventId: string;
+    payloadHash: string;
+  }): Promise<{ ok: true } | SupabaseStoreFailure>;
+  fetchPendingOutboxServerSide(limit?: number): Promise<
+    { ok: true; rows: unknown[] } | SupabaseStoreFailure
+  >;
+  purgeExpiredEvidenceServerSide(objectPaths: string[]): Promise<
+    { ok: true; purgedPaths: string[] } | SupabaseStoreFailure
+  >;
+  createEvidenceSignedUploadUrl(params: {
+    objectPath: string;
+    userJwt?: string;
+    ttlSeconds?: number;
+    nowSec?: number;
+  }): Promise<SignedUploadUrlResult | SupabaseStoreFailure>;
+  createEvidenceSignedDownloadUrl(params: {
+    objectPath: string;
+    ttlSeconds?: number;
+    nowSec?: number;
+  }): Promise<SignedDownloadUrlResult | SupabaseStoreFailure>;
+}
+
+const SAFE_SQL_IDENT_RE = /^[a-z][a-z0-9_]{1,62}$/;
+
+function buildAbsoluteStorageUrl(baseUrl: string, rawReturnedUrl: string): string {
+  const trimmed = rawReturnedUrl.trim();
+  if (/^https:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('/storage/v1/')) return `${baseUrl}${trimmed}`;
+  if (trimmed.startsWith('/')) return `${baseUrl}/storage/v1${trimmed}`;
+  return `${baseUrl}/storage/v1/${trimmed}`;
+}
+
+/**
+ * Native `fetch` Supabase REST/RLS + Private Storage adapter for Cloudflare Workers.
+ * - End-user operations ALWAYS forward the caller's verified JWT + `anonKey` (RLS enforced in Postgres).
+ * - `serviceRoleKey` is strictly isolated to server-only operations (HMAC webhooks, cron outbox, purge,
+ *   and private `evidencias` signed URL issuance after BFF ownership/admin authorization).
+ */
+export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRestStore {
+  const parsed = new URL(config.supabaseUrl.trim());
+  if (parsed.protocol !== 'https:') {
+    throw new Error('SUPABASE_URL must use HTTPS.');
+  }
+  const baseUrl = `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
+  const storageHost = parsed.hostname.toLowerCase();
+  const anonKey = config.anonKey?.trim() || '';
+  const serviceRoleKey = config.serviceRoleKey?.trim() || '';
+  const fetchFn = config.fetchImpl ?? fetch;
+
+  return {
+    mode: 'supabase',
+    baseUrl,
+    storageHost,
+
+    async fetchPublicVitrine(params) {
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const limit = Math.min(100, Math.max(1, Math.floor(params?.limit ?? 24)));
+      const res = await fetchFn(
+        `${baseUrl}/rest/v1/vitrine_profissionais?select=*&limit=${limit}`,
+        {
+          method: 'GET',
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${anonKey}`,
+            'Accept-Profile': 'api',
+            Accept: 'application/json',
+          },
+        }
+      );
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'SUPABASE_VITRINE_FAILED' };
+      }
+      const rows = (await res.json()) as unknown;
+      return { ok: true, rows: Array.isArray(rows) ? rows : [] };
+    },
+
+    async callUserRpc<T = unknown>(params: {
+      userJwt: string;
+      rpcName: string;
+      body: Record<string, unknown>;
+    }) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      if (!SAFE_SQL_IDENT_RE.test(params.rpcName)) {
+        return { ok: false, httpStatus: 400, code: 'INVALID_RPC_NAME' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/rpc/${params.rpcName}`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'api',
+          'Accept-Profile': 'api',
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(params.body),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'SUPABASE_RPC_FAILED' };
+      }
+      const data = (await res.json()) as T;
+      return { ok: true, data };
+    },
+
+    async selectUserScoped<T = unknown>(params: {
+      userJwt: string;
+      relation: string;
+      queryString?: string;
+    }) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      if (!SAFE_SQL_IDENT_RE.test(params.relation)) {
+        return { ok: false, httpStatus: 400, code: 'INVALID_RELATION_NAME' };
+      }
+      const qs = params.queryString ? `?${params.queryString.replace(/^\?/, '')}` : '?select=*';
+      const res = await fetchFn(`${baseUrl}/rest/v1/${params.relation}${qs}`, {
+        method: 'GET',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Accept-Profile': 'api',
+          Accept: 'application/json',
+        },
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'SUPABASE_SELECT_FAILED' };
+      }
+      const rows = (await res.json()) as unknown;
+      return { ok: true, rows: Array.isArray(rows) ? (rows as T[]) : [] };
+    },
+
+    async recordWebhookEventServerSide(params) {
+      if (!serviceRoleKey) {
+        return { ok: false, httpStatus: 503, code: 'SERVICE_ROLE_KEY_REQUIRED' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/webhook_events`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          provider: params.provider,
+          event_id: params.eventId,
+          payload_hash: params.payloadHash,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'WEBHOOK_PERSIST_FAILED' };
+      }
+      return { ok: true };
+    },
+
+    async fetchPendingOutboxServerSide(limit = 50) {
+      if (!serviceRoleKey) {
+        return { ok: false, httpStatus: 503, code: 'SERVICE_ROLE_KEY_REQUIRED' };
+      }
+      const bounded = Math.min(100, Math.max(1, Math.floor(limit)));
+      const res = await fetchFn(
+        `${baseUrl}/rest/v1/outbox_notificacoes?status=eq.pending&order=criado_em.asc&limit=${bounded}`,
+        {
+          method: 'GET',
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+            'Accept-Profile': 'app',
+            Accept: 'application/json',
+          },
+        }
+      );
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'OUTBOX_FETCH_FAILED' };
+      }
+      const rows = (await res.json()) as unknown;
+      return { ok: true, rows: Array.isArray(rows) ? rows : [] };
+    },
+
+    async purgeExpiredEvidenceServerSide(objectPaths) {
+      if (!serviceRoleKey) {
+        return { ok: false, httpStatus: 503, code: 'SERVICE_ROLE_KEY_REQUIRED' };
+      }
+      const safePaths: string[] = [];
+      for (const raw of objectPaths) {
+        const checked = sanitizeEvidenceObjectPath(raw);
+        if (!checked.ok) {
+          return {
+            ok: false,
+            httpStatus: 422,
+            code: 'INVALID_EVIDENCE_PATH',
+            reason: checked.reason,
+          };
+        }
+        safePaths.push(checked.safePath);
+      }
+      if (safePaths.length === 0) {
+        return { ok: true, purgedPaths: [] };
+      }
+      const res = await fetchFn(`${baseUrl}/storage/v1/object/${EVIDENCE_BUCKET_NAME}`, {
+        method: 'DELETE',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ prefixes: safePaths }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'EVIDENCE_PURGE_FAILED' };
+      }
+      return { ok: true, purgedPaths: safePaths };
+    },
+
+    async createEvidenceSignedUploadUrl(params) {
+      const pathCheck = sanitizeEvidenceObjectPath(params.objectPath);
+      if (!pathCheck.ok) {
+        return {
+          ok: false,
+          httpStatus: 422,
+          code: 'INVALID_OBJECT_PATH',
+          reason: pathCheck.reason,
+        };
+      }
+      const authToken = params.userJwt?.trim() || serviceRoleKey;
+      const apiKeyHeader = params.userJwt?.trim() ? anonKey || serviceRoleKey : serviceRoleKey;
+      if (!authToken || !apiKeyHeader) {
+        return { ok: false, httpStatus: 503, code: 'STORAGE_AUTH_UNCONFIGURED' };
+      }
+      const ttlSeconds = clampEvidenceSignedTtlSeconds(params.ttlSeconds);
+      const nowSec = params.nowSec ?? Math.floor(Date.now() / 1000);
+      const expiresAtSec = nowSec + ttlSeconds;
+
+      const res = await fetchFn(
+        `${baseUrl}/storage/v1/object/upload/sign/${EVIDENCE_BUCKET_NAME}/${pathCheck.safePath}`,
+        {
+          method: 'POST',
+          headers: {
+            apikey: apiKeyHeader,
+            Authorization: `Bearer ${authToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ expiresIn: ttlSeconds }),
+        }
+      );
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'SIGNED_UPLOAD_CREATION_FAILED' };
+      }
+      const json = (await res.json()) as { url?: string; signedURL?: string };
+      const rawUrl = json.url || json.signedURL || '';
+      const absoluteUrl = buildAbsoluteStorageUrl(baseUrl, rawUrl);
+      const validated = validateSignedDownloadUrl({
+        rawUrl: absoluteUrl,
+        allowedHosts: [storageHost],
+        expiresAtSec,
+        nowSec,
+        maxTtlSec: MAX_EVIDENCE_SIGNED_TTL_SEC,
+      });
+      if (!validated.ok) {
+        return {
+          ok: false,
+          httpStatus: 502,
+          code: validated.reason,
+        };
+      }
+      return {
+        ok: true,
+        safePath: pathCheck.safePath,
+        signedUploadUrl: validated.url,
+        ttlSeconds: validated.remainingSec,
+        expiresAtSec,
+      };
+    },
+
+    async createEvidenceSignedDownloadUrl(params) {
+      const pathCheck = sanitizeEvidenceObjectPath(params.objectPath);
+      if (!pathCheck.ok) {
+        return {
+          ok: false,
+          httpStatus: 422,
+          code: 'INVALID_OBJECT_PATH',
+          reason: pathCheck.reason,
+        };
+      }
+      if (!serviceRoleKey) {
+        return { ok: false, httpStatus: 503, code: 'SERVICE_ROLE_KEY_REQUIRED' };
+      }
+      const ttlSeconds = clampEvidenceSignedTtlSeconds(params.ttlSeconds);
+      const nowSec = params.nowSec ?? Math.floor(Date.now() / 1000);
+      const expiresAtSec = nowSec + ttlSeconds;
+
+      const res = await fetchFn(
+        `${baseUrl}/storage/v1/object/sign/${EVIDENCE_BUCKET_NAME}/${pathCheck.safePath}`,
+        {
+          method: 'POST',
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ expiresIn: ttlSeconds }),
+        }
+      );
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'SIGNED_DOWNLOAD_CREATION_FAILED' };
+      }
+      const json = (await res.json()) as { signedURL?: string; signedUrl?: string };
+      const rawUrl = json.signedURL || json.signedUrl || '';
+      const absoluteUrl = buildAbsoluteStorageUrl(baseUrl, rawUrl);
+      const validated = validateSignedDownloadUrl({
+        rawUrl: absoluteUrl,
+        allowedHosts: [storageHost],
+        expiresAtSec,
+        nowSec,
+        maxTtlSec: MAX_EVIDENCE_SIGNED_TTL_SEC,
+      });
+      if (!validated.ok) {
+        return {
+          ok: false,
+          httpStatus: 502,
+          code: validated.reason,
+        };
+      }
+      return {
+        ok: true,
+        safePath: pathCheck.safePath,
+        signedUrl: validated.url,
+        ttlSeconds: validated.remainingSec,
+        expiresAtSec,
+      };
+    },
+  };
+}

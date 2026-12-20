@@ -4,20 +4,31 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  ExternalLink,
   FileCode2,
   Layers,
   Printer,
   Rocket,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   TrendingUp,
 } from 'lucide-react';
+import { computeRevenueSimulation, formatBRL, formatNumberBR } from '../lib/carelinkRules';
 
 interface DocsPortalViewProps {
   onBack: () => void;
 }
 
-type DocId = 'overview' | 'ceo' | 'regras' | 'arquitetura' | 'lgpd' | 'qa' | 'roadmap';
+type DocId =
+  | 'overview'
+  | 'ceo'
+  | 'regras'
+  | 'arquitetura'
+  | 'lgpd'
+  | 'qa'
+  | 'roadmap'
+  | 'tech-sim';
 
 interface NavMeta {
   id: Exclude<DocId, 'overview'>;
@@ -28,7 +39,21 @@ interface NavMeta {
   searchText: string;
 }
 
-const NAV_ORDER: DocId[] = ['overview', 'ceo', 'regras', 'arquitetura', 'lgpd', 'qa', 'roadmap'];
+const PUBLISHED_APP_URL =
+  'https://ais-pre-k3ls3ep3dgsxtunwgobhu7-502106899410.us-west2.run.app';
+
+const INFRA_COST_BRL = 180;
+
+const NAV_ORDER: DocId[] = [
+  'overview',
+  'ceo',
+  'regras',
+  'arquitetura',
+  'lgpd',
+  'qa',
+  'roadmap',
+  'tech-sim',
+];
 
 const CHAPTERS: NavMeta[] = [
   {
@@ -38,7 +63,7 @@ const CHAPTERS: NavMeta[] = [
     subtitle: 'Problema, modelo de negócio, diferenciais e estágio atual.',
     fileName: 'docs/01-visao-executiva-ceo.md',
     searchText:
-      'problema modelo negocio comissao zero 60 dias gratis 25 reais 100 reais pj pf familias clinicas ilpis diferenciais coren lgpd radar sp jornadas pronto backend',
+      'problema modelo negocio comissao zero 60 dias gratis 25 reais 100 reais pj pf familias clinicas ilpis diferenciais coren lgpd radar sp jornadas pronto backend cold-start',
   },
   {
     id: 'regras',
@@ -56,7 +81,7 @@ const CHAPTERS: NavMeta[] = [
     subtitle: '3 camadas, módulos, Console Técnico e endpoints BFF.',
     fileName: 'docs/03-arquitetura-e-fluxos.md',
     searchText:
-      'arquitetura 3 camadas publica usuario ambiente tecnico admin dev engenharia kill switches fila coren denuncias lgpd outbox simulador saas personas localstorage cloudflare worker supabase rls rotas bff ssr',
+      'arquitetura 3 camadas publica usuario ambiente tecnico admin dev engenharia kill switches fila coren denuncias lgpd outbox simulador saas personas localstorage cloudflare worker supabase rls rotas bff ssr jwt',
   },
   {
     id: 'lgpd',
@@ -71,10 +96,10 @@ const CHAPTERS: NavMeta[] = [
     id: 'qa',
     num: '05',
     title: 'QA & Qualidade',
-    subtitle: 'Suítes 171/171 + 108/108, pendências conhecidas e Go-Live.',
+    subtitle: 'Cadeia de 6 agentes, suítes 177/177 + 116/116 (293/293) e Go-Live.',
     fileName: 'docs/05-qa-e-criterios-de-qualidade.md',
     searchText:
-      'qa 171 cloudops 108 seguranca 79 critico 43 implementador 41 arquiteto 8 tsc build ci cd tabela_aberta pendencia nao executado pgtap go-live producao',
+      'qa 177 cloudops 116 293 agentes cadeia recursiva arquiteto implementador corretor gatekeeper seguranca 81 critico 44 implementador 44 arquiteto 8 jwt supabase tsc build ci cd tabela_aberta nao executado pgtap go-live producao',
   },
   {
     id: 'roadmap',
@@ -85,16 +110,167 @@ const CHAPTERS: NavMeta[] = [
     searchText:
       'roadmap checklist deploy github pages git supabase pro sa-east-1 pitr cloudflare worker wrangler cron trigger pix cartao nfse whatsapp cloud api turnstile sentry d1 d2 d3 d4 d5',
   },
+  {
+    id: 'tech-sim',
+    num: '07',
+    title: 'Ambiente Técnico & Simulador',
+    subtitle: 'Gráfico Donut SVG (293/293), simulador MRR/ARR e mapa operacional.',
+    fileName: 'Camada 3 · Espelho Executivo',
+    searchText:
+      'ambiente tecnico simulador financeiro saas mrr arr break-even infra cloud grafico donut svg barras kill switches whatsapp chat checkout fila coren denuncias s2 lgpd 30d 7d 0d outbox personas pj pf mariana camila',
+  },
 ];
+
+const AGENT_CHAIN = [
+  {
+    step: '1 · Planejamento',
+    shortStage: '01 · Planejamento',
+    name: 'Arquiteto & Decompositor',
+    shortName: 'Arquiteto & Decompositor',
+    metric: '8/8 contratos',
+    desc: 'Mapeia dependências técnicas, contratos de dados e critérios de aceite antes do código.',
+    deliverable: '8/8 asserções de contratos REQ-01..11, FeatureFlags, Backoff Outbox, CL-17 e SSR.',
+    dark: false,
+  },
+  {
+    step: '2 · Execução',
+    shortStage: '02 · Execução',
+    name: 'Implementador (Frontend/UX)',
+    shortName: 'Implementador UX',
+    metric: '44/44 fluxos',
+    desc: 'Constrói as 3 camadas com tokens #820AD1 / #F7F7F9, mobile-first (≥ 44px) e estados completos.',
+    deliverable: '44/44 asserções de fluxos, onboarding 1 toque, escala PJ 24h, Radar SP e propostas.',
+    dark: false,
+  },
+  {
+    step: '3 · Auditoria',
+    shortStage: '03 · Auditoria',
+    name: 'Validador Segurança & LGPD',
+    shortName: 'Segurança & LGPD',
+    metric: '81/81 blindagens',
+    desc: 'Audita RBAC, filtro Unicode A4, rate limit, magic bytes de upload, kill switches e LGPD Art. 18.',
+    deliverable: '81/81 asserções: projeção A8, RN-09, rate limit 30/min, CSV CWE-1236, S2 e anonimização.',
+    dark: false,
+  },
+  {
+    step: '4 · Loop Recursivo',
+    shortStage: '04 · Loop Recursivo',
+    name: 'Corretor (Auto-Fix)',
+    shortName: 'Corretor (Auto-Fix)',
+    metric: '0 erros TS/Lint',
+    desc: 'Corrige regressões, erros de tipagem e desvios de contrato em ciclo contínuo antes do fechamento.',
+    deliverable: 'Zero erros TS/lint, retry A10 corrigido, CI Gate alinhado e zero segredos no bundle.',
+    dark: false,
+  },
+  {
+    step: '5 · Testes Limite',
+    shortStage: '05 · Testes Limite',
+    name: 'QA Crítico',
+    shortName: 'QA Crítico',
+    metric: '293/293 · FAIL=0',
+    desc: 'Executa bateria determinística cobrindo todos os requisitos de borda, BFF, JWT Web Crypto e RLS.',
+    deliverable: '177/177 asserções QA + 116/116 CloudOps = 293/293 (FAIL=0).',
+    dark: false,
+  },
+  {
+    step: '6 · Gate de Produção',
+    shortStage: '06 · Gate Produção',
+    name: 'Aprovador Final (Gatekeeper)',
+    shortName: 'Aprovador Final',
+    metric: 'Build estrito OK',
+    desc: 'Libera somente com build estrito limpo, 100% QA verde, aderência visual e zero vazamento de PII.',
+    deliverable: 'Gate E5: ALLOW_DEMO_RESET=false, 293/293 aprovados e pronto para Trava 7 humana.',
+    dark: true,
+  },
+] as const;
+
+const COVERAGE_SLICES = [
+  { label: 'CloudOps, BFF, JWT & Supabase Store', count: 116, color: '#820ad1' },
+  { label: 'Validador Segurança & LGPD', count: 81, color: '#0d0d12' },
+  { label: 'QA Crítico (cenários limite)', count: 44, color: '#15803d' },
+  { label: 'Implementador (fluxos & UX)', count: 44, color: '#d97706' },
+  { label: 'Arquiteto & Decompositor', count: 8, color: '#6e6e7a' },
+] as const;
+
+const COVERAGE_TOTAL = COVERAGE_SLICES.reduce((acc, s) => acc + s.count, 0);
+
+const OPS_MODULES = [
+  {
+    code: 'KILL SWITCHES · REQ-11',
+    state: '3/3 Ativos',
+    title: 'Disjuntores & Contenção S1',
+    desc: 'Pausa individual ou total em tempo real sem derrubar leitura nem perder histórico.',
+    items: [
+      'WhatsApp: pausa fila app.saida',
+      'Chat: pausa novos envios mantendo leitura',
+      'Checkout: pausa novas cobranças PIX/Cartão',
+    ],
+  },
+  {
+    code: 'CONFERÊNCIA · REQ-07',
+    state: 'Manual SIGEN',
+    title: 'Fila Coren-SP & Cuidadores',
+    desc: 'Conferência editorial de carteira Coren-SP ou comprovante de formação/MEI para cuidadores.',
+    items: [
+      'Upload: PDF/JPG/PNG ≤ 5 MB + magic bytes',
+      'Recusa: 4 motivos padronizados + reenvio',
+      'RN-09: cuidador bloqueado em exigeCoren',
+    ],
+  },
+  {
+    code: 'MODERAÇÃO · CL-17',
+    state: 'Auto S2 ≥ 3',
+    title: 'Denúncias & Escalonamento S2',
+    desc: 'Protege a reputação da vitrine contra fraudes, evasão e conflito de interesse.',
+    items: [
+      'Escalonamento S2: suspensão automática ≥ 3 relatos',
+      'CL-17: retirada auditada recalcula selo ≥ 4,70',
+      'Recurso: fluxo formal de apelação e decisão',
+    ],
+  },
+  {
+    code: 'LGPD · ART. 18',
+    state: '30d / 7d / 0d',
+    title: 'Cofre Evidências & Auditoria',
+    desc: 'Expurgo automático do bucket privado evidencias e exportação segura de logs.',
+    items: [
+      'Retenção: 30d verificado · 7d rejeitado · 0d anonimizado',
+      'Anti-2º-trial: cpfHash / whatsappHash mantidos',
+      'CSV/JSON: protegido contra CWE-1236',
+    ],
+  },
+  {
+    code: 'NOTIFICAÇÕES · A10',
+    state: 'Cron */5 min',
+    title: 'Outbox WhatsApp (app.saida)',
+    desc: 'Disparo assíncrono de templates Utility sem jamais expor o texto privado do chat.',
+    items: [
+      'Retry exponencial: +2 min → +4 min → DLQ (3/3)',
+      'SLA monitorado: alertas automáticos de anomalia',
+      'Reenfileiramento manual por item em DLQ',
+    ],
+  },
+  {
+    code: 'CONTINGÊNCIA · A18',
+    state: 'RPO ≤ 15m',
+    title: 'Backup, PITR & RBAC Admin',
+    desc: 'Isolamento estrito do papel administrativo e recuperação garantida em São Paulo.',
+    items: [
+      'Metas DR: RPO ≤ 15 min · RTO ≤ 60 min',
+      'Região: Supabase Pro sa-east-1 + Worker',
+      'Reset demo travado em prod (false)',
+    ],
+  },
+] as const;
 
 const ROADMAP_PHASES = [
   {
     phase: 'Fase 1 · GitHub & Ambiente Local (D1)',
     items: [
-      'Inicializar repositório privado no GitHub e fazer push inicial',
-      'Ativar GitHub Pages (Settings → Pages → main / docs) para publicar docs/index.html',
+      'Validar check verde no GitHub Actions (CI corrigido na Fatia 19)',
+      'Confirmar GitHub Pages ativo em CareLink_SP_1/docs/',
       'Instalar Node LTS, Docker, Supabase CLI e Wrangler CLI',
-      'Corrigir os 2 greps em .github/workflows/carelink-ci-cd.yml:59-60 (Trilha Crítica)',
+      'Avaliar migração do repositório para privado antes do Go-Live',
     ],
   },
   {
@@ -109,8 +285,8 @@ const ROADMAP_PHASES = [
   {
     phase: 'Fase 3 · Cloudflare Worker (BFF, SSR & Cron)',
     items: [
-      'Criar worker/index.ts e wrangler.toml sobre o roteador BFF (Trilha Crítica)',
-      'Configurar Cron Trigger */5 * * * * para Outbox e retenção LGPD',
+      'Conectar verificação real de JWT Supabase em worker/index.ts (entrypoint pronto)',
+      'Publicar Worker com wrangler deploy e Cron Trigger */5 * * * *',
       'Injetar as chaves server-side listadas em .env.example via Secret Manager',
       'Configurar domínio próprio, DNS/TLS e Cloudflare Turnstile',
     ],
@@ -126,7 +302,7 @@ const ROADMAP_PHASES = [
   {
     phase: 'Fase 5 · Integração Frontend → API Real',
     items: [
-      'Trocar sandbox localStorage pelos endpoints autenticados do BFF',
+      'Alternar VITE_DATA_MODE para api conectando aos endpoints autenticados do BFF',
       'Validar vitrine A8, SSR /p/:slug, upload privado, chat A4 e billing',
     ],
   },
@@ -176,9 +352,56 @@ function loadChecklistState(): Record<string, boolean> {
 export function DocsPortalView({ onBack }: DocsPortalViewProps) {
   const [activeId, setActiveId] = useState<DocId>('overview');
   const [query, setQuery] = useState('');
+  const [simPj, setSimPj] = useState(200);
+  const [simPros, setSimPros] = useState(3200);
   const [checkedMap, setCheckedMap] = useState<Record<string, boolean>>(() =>
     loadChecklistState()
   );
+
+  const sim = useMemo(
+    () =>
+      computeRevenueSimulation({
+        empresasPj: simPj,
+        profissionaisPagantes: simPros,
+        margemPct: 55,
+        monthlyInfraCostBrl: INFRA_COST_BRL,
+      }),
+    [simPj, simPros]
+  );
+
+  const simBarMetrics = useMemo(() => {
+    const baseY = 172;
+    const maxH = 136;
+    const maxVal = Math.max(sim.mrr, 10_000);
+    const calc = (value: number) => {
+      const h = Math.max(8, Math.round((value / maxVal) * maxH));
+      return { h, y: baseY - h, labelY: Math.max(18, baseY - h - 8) };
+    };
+    return {
+      pj: calc(sim.receitaPj),
+      pro: calc(sim.receitaPros),
+      mrr: calc(sim.mrr),
+      infra: calc(INFRA_COST_BRL),
+      infraMult: Math.max(1, Math.round(sim.mrr / INFRA_COST_BRL)),
+    };
+  }, [sim]);
+
+  const donutSegments = useMemo(() => {
+    const circumference = 2 * Math.PI * 78;
+    let offsetAcc = 0;
+    return COVERAGE_SLICES.map((slice) => {
+      const length = (slice.count / COVERAGE_TOTAL) * circumference;
+      const segment = {
+        ...slice,
+        pct: ((slice.count / COVERAGE_TOTAL) * 100).toFixed(1).replace('.', ','),
+        pctNum: (slice.count / COVERAGE_TOTAL) * 100,
+        dashArray: `${length.toFixed(2)} ${circumference.toFixed(2)}`,
+        dashOffset: (-offsetAcc).toFixed(2),
+      };
+      offsetAcc += length;
+      return segment;
+    });
+  }, []);
 
   const searchHits = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -222,17 +445,18 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
   };
 
   const currentIdx = NAV_ORDER.indexOf(activeId);
-  const currentMeta = CHAPTERS.find((c) => c.id === activeId);
+  const sectionClass = (id: DocId) =>
+    activeId === id ? 'block space-y-5' : 'hidden print:block print:space-y-5';
 
   return (
-    <div className="min-h-screen bg-[#f7f7f9] text-[#0d0d12]">
+    <div className="min-h-screen bg-[#f7f7f9] text-[#0d0d12] print:bg-white">
       <header className="sticky top-0 z-40 border-b border-black/[0.06] bg-[#f7f7f9]/90 backdrop-blur-xl print:hidden">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#e6e6eb] bg-white px-3.5 text-xs font-semibold text-[#0d0d12] transition-colors hover:border-[#d9b8f1] hover:bg-[#f6eefc] hover:text-[#6807aa] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#e2e2ea] bg-white px-3.5 text-xs font-semibold text-[#0d0d12] transition-colors hover:border-[#d9b8f1] hover:bg-[#f6eefc] hover:text-[#6807aa] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ArrowLeft className="h-4 w-4" />
               <span className="hidden sm:inline">Voltar ao CareLink SP</span>
@@ -243,19 +467,30 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#820ad1] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#6807aa] whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Printer className="h-4 w-4" />
-            <span className="hidden sm:inline">Imprimir / PDF</span>
-            <span className="sm:hidden">PDF</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="hidden sm:inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#e2e2ea] bg-white px-4 text-xs font-semibold text-[#0d0d12] transition-colors hover:border-[#d9b8f1] hover:bg-[#f6eefc] hover:text-[#6807aa] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Printer className="h-4 w-4" />
+              <span>Imprimir / PDF</span>
+            </button>
+            <a
+              href={PUBLISHED_APP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#820ad1] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#6807aa] whitespace-nowrap shrink-0"
+            >
+              <span className="hidden sm:inline">Abrir App CareLink SP</span>
+              <span className="sm:hidden">Abrir App</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
         </div>
       </header>
 
-      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-8 lg:py-8">
+      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[270px_minmax(0,1fr)] lg:gap-8 lg:py-8 print:block print:max-w-none print:p-0">
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start print:hidden">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5e5e66]" />
@@ -263,9 +498,9 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar na documentação..."
+              placeholder="Buscar regra, QA, simulador..."
               aria-label="Buscar na documentação do CareLink SP"
-              className="min-h-[44px] w-full rounded-2xl border border-[#e6e6eb] bg-white pl-10 pr-3.5 text-sm text-[#0d0d12] placeholder:text-[#73737c] focus:border-[#820ad1] focus:outline-none focus:ring-2 focus:ring-[#820ad1]/20"
+              className="min-h-[44px] w-full rounded-2xl border border-[#e2e2ea] bg-white pl-10 pr-3.5 text-sm text-[#0d0d12] placeholder:text-[#73737c] focus:border-[#820ad1] focus:outline-none focus:ring-2 focus:ring-[#820ad1]/20"
             />
           </div>
 
@@ -302,11 +537,11 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
             ))}
           </nav>
 
-          <div className="hidden rounded-2xl border border-[#e6e6eb] bg-white p-4 text-xs text-[#5e5e66] lg:block">
-            <p className="font-display font-bold text-[#0d0d12]">Portal no GitHub Pages</p>
-            <p className="mt-1 leading-relaxed">
-              O repositório inclui a versão estática pronta em <code>docs/index.html</code> (com{' '}
-              <code>docs/.nojekyll</code>) e os 6 capítulos originais em Markdown.
+          <div className="hidden rounded-2xl border border-[#e2e2ea] bg-white p-4 text-xs text-[#5e5e66] lg:block">
+            <p className="font-display font-bold text-[#0d0d12]">Baseline verificada (Fatia 22)</p>
+            <p className="mt-1 leading-relaxed tabular-nums">
+              11/11 requisitos · 293/293 testes (177 QA + 116 CloudOps, FAIL=0) · JWT Web Crypto +
+              Supabase REST/RLS · Assets em 3,1 MB.
             </p>
           </div>
         </aside>
@@ -338,527 +573,1187 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
             </div>
           )}
 
-          {activeId === 'overview' && (
-            <div className="space-y-5">
-              <section className="rounded-[28px] border border-[#e6e6eb] bg-white p-6 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-9">
-                <p className="text-xs font-semibold text-[#820ad1]">
-                  CareLink SP · Portal Executivo &amp; Técnico (Fatia 18)
-                </p>
-                <h1 className="mt-2 font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#0d0d12] text-balance">
-                  Enfermagem e cuidados em São Paulo com zero comissão por plantão.
-                </h1>
-                <p className="mt-3 max-w-2xl text-sm sm:text-base leading-relaxed text-[#5e5e66]">
-                  Página executiva navegável para apresentação ao CEO e handoff no GitHub. Todo o
-                  conteúdo reflete exatamente o que já está implementado e testado no código hoje.
-                </p>
-                <div className="mt-5 flex flex-wrap gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => handleSelect('ceo')}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#820ad1] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#6807aa] cursor-pointer"
-                  >
-                    Começar pelo Resumo do CEO
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSelect('arquitetura')}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#e6e6eb] bg-white px-5 text-sm font-semibold text-[#0d0d12] transition-colors hover:bg-[#f7f7f9] cursor-pointer"
-                  >
-                    Ver Arquitetura &amp; 3 Camadas
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSelect('roadmap')}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#e6e6eb] bg-white px-5 text-sm font-semibold text-[#0d0d12] transition-colors hover:bg-[#f7f7f9] cursor-pointer"
-                  >
-                    Checklist de Go-Live
-                  </button>
-                </div>
-              </section>
+          {/* 00: OVERVIEW */}
+          <div className={sectionClass('overview')}>
+            <section className="rounded-[28px] border border-[#e2e2ea] bg-white p-6 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-9 print:shadow-none print:break-inside-avoid">
+              <p className="text-xs font-semibold text-[#820ad1]">
+                CareLink SP · Portal Executivo &amp; Técnico (Fatia 22)
+              </p>
+              <h1 className="mt-2 font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#0d0d12] text-balance">
+                Enfermagem e cuidados em São Paulo com zero comissão por plantão.
+              </h1>
+              <p className="mt-3 max-w-2xl text-sm sm:text-base leading-relaxed text-[#5e5e66]">
+                Dossiê executivo standalone para apresentação ao CEO e handoff no GitHub. Todo o
+                conteúdo reflete exatamente o que já está implementado e validado no código hoje —
+                com 293/293 testes determinísticos verdes e zero segredos no cliente.
+              </p>
+              <div className="mt-5 flex flex-wrap gap-2.5 print:hidden">
+                <a
+                  href={PUBLISHED_APP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#820ad1] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#6807aa] whitespace-nowrap"
+                >
+                  Abrir App CareLink SP
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => handleSelect('tech-sim')}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#0d0d12] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#23232d] cursor-pointer whitespace-nowrap"
+                >
+                  Abrir Simulador &amp; Gráficos
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelect('ceo')}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#e2e2ea] bg-white px-5 text-sm font-semibold text-[#0d0d12] transition-colors hover:bg-[#f7f7f9] cursor-pointer whitespace-nowrap"
+                >
+                  Resumo do CEO
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelect('roadmap')}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#e2e2ea] bg-white px-5 text-sm font-semibold text-[#0d0d12] transition-colors hover:bg-[#f7f7f9] cursor-pointer whitespace-nowrap"
+                >
+                  Checklist de Go-Live
+                </button>
+              </div>
+            </section>
 
-              <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                {[
-                  { val: 'R$ 0', label: 'Comissão por plantão', accent: true },
-                  { val: '60d', label: 'Grátis para Pro (1/CPF)', accent: false },
-                  { val: 'R$ 25', label: 'Pro/mês · PJ R$ 100', accent: false },
-                  { val: '171/171', label: 'Testes QA verdes', accent: false },
-                  { val: '108/108', label: 'CloudOps & BFF verdes', accent: false },
-                  { val: '3,1 MB', label: 'Assets públicos ativos', accent: false },
-                ].map((kpi) => (
-                  <div
-                    key={kpi.label}
-                    className="rounded-2xl border border-[#e6e6eb] bg-white p-4 shadow-[0_2px_12px_rgba(13,13,18,0.03)]"
+            <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 print:break-inside-avoid">
+              {[
+                { val: 'R$ 0', label: 'Comissão por plantão', accent: true },
+                { val: '60d', label: 'Grátis para Pro (1/CPF)', accent: false },
+                { val: 'R$ 25', label: 'Pro/mês · PJ R$ 100', accent: false },
+                { val: '177/177', label: 'Testes QA verdes', accent: false },
+                { val: '116/116', label: 'CloudOps & BFF verdes', accent: false },
+                { val: '3,1 MB', label: 'Assets públicos ativos', accent: false },
+              ].map((kpi) => (
+                <div
+                  key={kpi.label}
+                  className="rounded-2xl border border-[#e2e2ea] bg-white p-4 shadow-[0_2px_12px_rgba(13,13,18,0.03)] print:shadow-none"
+                >
+                  <p
+                    className={`font-display text-xl font-extrabold tracking-tight tabular-nums ${
+                      kpi.accent ? 'text-[#820ad1]' : 'text-[#0d0d12]'
+                    }`}
                   >
-                    <p
-                      className={`font-display text-xl font-extrabold tracking-tight tabular-nums ${
-                        kpi.accent ? 'text-[#820ad1]' : 'text-[#0d0d12]'
+                    {kpi.val}
+                  </p>
+                  <p className="mt-1 text-xs leading-snug text-[#5e5e66]">{kpi.label}</p>
+                </div>
+              ))}
+            </section>
+
+            {/* Clickable 6-Agent Summary Strip */}
+            <section className="rounded-[24px] border border-[#e2e2ea] bg-white p-5 sm:p-6 shadow-[0_2px_12px_rgba(13,13,18,0.03)] print:shadow-none print:break-inside-avoid">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] pb-3">
+                <div>
+                  <h2 className="font-display text-base sm:text-lg font-bold text-[#0d0d12]">
+                    Governança de Engenharia · Cadeia Recursiva de 6 Agentes
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#5e5e66]">
+                    Clique em qualquer etapa para inspecionar as entregas e critérios no Capítulo 05.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSelect('qa')}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#e2e2ea] bg-white px-4 text-xs font-semibold text-[#0d0d12] hover:border-[#d9b8f1] hover:bg-[#f6eefc] hover:text-[#6807aa] cursor-pointer whitespace-nowrap print:hidden"
+                >
+                  Ver cadeia completa
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+                {AGENT_CHAIN.map((ag) => (
+                  <button
+                    key={ag.step}
+                    type="button"
+                    onClick={() => handleSelect('qa')}
+                    className={`flex flex-col justify-between gap-1.5 rounded-2xl border p-3.5 text-left transition-transform hover:-translate-y-0.5 cursor-pointer ${
+                      ag.dark
+                        ? 'border-[#23232e] bg-[#0d0d12] text-white'
+                        : 'border-[#e2e2ea] bg-white text-[#0d0d12] hover:border-[#d9b8f1]'
+                    }`}
+                  >
+                    <span
+                      className={`font-mono text-[10px] font-bold ${
+                        ag.dark ? 'text-[#d9b8f1]' : 'text-[#820ad1]'
                       }`}
                     >
-                      {kpi.val}
-                    </p>
-                    <p className="mt-1 text-xs leading-snug text-[#5e5e66]">{kpi.label}</p>
+                      {ag.shortStage}
+                    </span>
+                    <span className="font-display text-xs font-bold leading-snug">
+                      {ag.shortName}
+                    </span>
+                    <span
+                      className={`font-mono text-[11px] tabular-nums ${
+                        ag.dark ? 'text-[#d4d4df]' : 'text-[#5e5e66]'
+                      }`}
+                    >
+                      {ag.metric}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 print:hidden">
+              {CHAPTERS.map((entry) => {
+                const Icon =
+                  entry.id === 'ceo'
+                    ? TrendingUp
+                    : entry.id === 'regras'
+                      ? BookOpen
+                      : entry.id === 'arquitetura'
+                        ? Layers
+                        : entry.id === 'lgpd'
+                          ? ShieldCheck
+                          : entry.id === 'qa'
+                            ? FileCode2
+                            : entry.id === 'tech-sim'
+                              ? SlidersHorizontal
+                              : Rocket;
+                const isHighlight = entry.id === 'tech-sim';
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    onClick={() => handleSelect(entry.id)}
+                    className={`group flex min-h-[124px] flex-col justify-between rounded-2xl border p-5 text-left shadow-[0_2px_12px_rgba(13,13,18,0.03)] transition-all cursor-pointer ${
+                      isHighlight
+                        ? 'sm:col-span-2 lg:col-span-3 border-[#d9b8f1] bg-[#f6eefc] hover:bg-[#efe0fb]'
+                        : 'border-[#e2e2ea] bg-white hover:border-[#d9b8f1] hover:bg-[#fbf8fe]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] font-semibold text-[#820ad1] tabular-nums">
+                          {isHighlight
+                            ? `CAPÍTULO ${entry.num} · ESPELHO EXECUTIVO INTERATIVO`
+                            : `CAPÍTULO ${entry.num}`}
+                        </span>
+                        <Icon className="h-4 w-4 text-[#5e5e66] transition-colors group-hover:text-[#820ad1]" />
+                      </div>
+                      <h2 className="mt-2 font-display text-base font-bold text-[#0d0d12]">
+                        {entry.title}
+                      </h2>
+                      <p className="mt-1 text-xs leading-relaxed text-[#5e5e66]">
+                        {entry.subtitle}
+                      </p>
+                    </div>
+                    <span className="mt-3 text-xs font-semibold text-[#820ad1]">
+                      {isHighlight ? 'Abrir gráficos e simulador →' : 'Ler capítulo →'}
+                    </span>
+                  </button>
+                );
+              })}
+            </section>
+          </div>
+
+          {/* 01: CEO */}
+          <article
+            className={`${sectionClass('ceo')} rounded-[26px] border border-[#e2e2ea] bg-white p-5 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-9 print:shadow-none print:break-before-page`}
+          >
+            <div className="border-b border-black/[0.06] pb-3">
+              <p className="font-mono text-[11px] text-[#820ad1]">docs/01-visao-executiva-ceo.md</p>
+              <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
+                Visão Executiva para o CEO
+              </h1>
+            </div>
+
+            <div className="rounded-2xl border border-[#d9b8f1] bg-[#f6eefc] p-4 text-sm text-[#4e0580]">
+              <strong>Em uma frase:</strong> O CareLink SP conecta Famílias (PF), Clínicas/ILPIs
+              (PJ) e Profissionais de enfermagem e cuidados em São Paulo e Grande ABC com{' '}
+              <strong>zero comissão por plantão</strong>, privacidade LGPD por desenho e receita
+              recorrente via assinatura mensal fixa.
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-2xl border border-[#e2e2ea] bg-[#f7f7f9] p-4">
+                <h2 className="font-display text-sm font-bold">Profissionais</h2>
+                <p className="mt-1 text-xs text-[#5e5e66]">
+                  Ficam com 100% do valor do plantão e não expõem telefone pessoal em grupos abertos.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#e2e2ea] bg-[#f7f7f9] p-4">
+                <h2 className="font-display text-sm font-bold">Famílias (PF)</h2>
+                <p className="mt-1 text-xs text-[#5e5e66]">
+                  Gratuito (5 novas conversas/24h), com filtro por bairro/turno e profissionais
+                  verificados.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#e2e2ea] bg-[#f7f7f9] p-4">
+                <h2 className="font-display text-sm font-bold">Clínicas / ILPIs (PJ)</h2>
+                <p className="mt-1 text-xs text-[#5e5e66]">
+                  Assinatura fixa R$ 100/mês com busca rápida, favoritos e propostas estruturadas.
+                </p>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto rounded-2xl border border-[#e2e2ea]">
+              <table className="w-full min-w-[500px] border-collapse text-left text-sm">
+                <thead className="bg-[#f7f7f9] text-[11px] uppercase tracking-wide text-[#5e5e66]">
+                  <tr className="border-b border-[#e2e2ea]">
+                    <th className="px-4 py-2.5">Segmento</th>
+                    <th className="px-4 py-2.5">Mensalidade</th>
+                    <th className="px-4 py-2.5">Trial / Cota</th>
+                    <th className="px-4 py-2.5">Comissão</th>
+                  </tr>
+                </thead>
+                <tbody className="text-[#3a3a40]">
+                  <tr className="border-b border-[#e2e2ea]">
+                    <td className="px-4 py-2.5 font-semibold text-[#0d0d12]">Profissionais</td>
+                    <td className="px-4 py-2.5 tabular-nums">R$ 25,00/mês</td>
+                    <td className="px-4 py-2.5">60 dias grátis (1 por CPF/WhatsApp)</td>
+                    <td className="px-4 py-2.5 font-semibold text-[#15803d]">R$ 0</td>
+                  </tr>
+                  <tr className="border-b border-[#e2e2ea]">
+                    <td className="px-4 py-2.5 font-semibold text-[#0d0d12]">
+                      Clínicas / ILPIs (PJ)
+                    </td>
+                    <td className="px-4 py-2.5 tabular-nums">R$ 100,00/mês</td>
+                    <td className="px-4 py-2.5">Sem trial (dia 1)</td>
+                    <td className="px-4 py-2.5 font-semibold text-[#15803d]">R$ 0</td>
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-2.5 font-semibold text-[#0d0d12]">Famílias (PF)</td>
+                    <td className="px-4 py-2.5 tabular-nums">R$ 0 (gratuito)</td>
+                    <td className="px-4 py-2.5">5 novas conversas / 24h</td>
+                    <td className="px-4 py-2.5 font-semibold text-[#15803d]">R$ 0</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div className="rounded-2xl border border-[#fde68a] bg-[#fffbeb] p-4 text-xs sm:text-sm text-[#78350f]">
+              <strong>Ponto de atenção para o CEO (cold-start PJ no mês 1):</strong> a regra oficial
+              no código cobra <strong>R$ 100/mês desde o dia 1</strong> sem trial. No lançamento —
+              enquanto a densidade de profissionais verificados cresce por bairro — vale decidir
+              comercialmente se as primeiras clínicas parceiras entram em{' '}
+              <strong>piloto fechado assistido</strong> (via controle <code>checkoutEnabled</code>{' '}
+              ou isenção manual) antes de virar a chave de cobrança ampla.
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-[#e2e2ea] p-4">
+                <h3 className="font-display text-sm font-bold">Pronto hoje no repositório</h3>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-[#3a3a40]">
+                  <li>Interface mobile-first (≥ 44px) em 3 camadas limpas para demo executiva.</li>
+                  <li>Vídeo oficial 16:9 integrado na Vitrine e na landing Sou Enfermeiro.</li>
+                  <li>Motor de regras, blindagem LGPD (A8), 177/177 QA e 116/116 CloudOps.</li>
+                  <li>Contratos BFF, migrations SQL, seed e testes pgTAP prontos em disco.</li>
+                </ul>
+              </div>
+              <div className="rounded-2xl border border-[#e2e2ea] p-4">
+                <h3 className="font-display text-sm font-bold">Entra na fase de backend / Cloud</h3>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-[#3a3a40]">
+                  <li>Provisionamento Supabase Pro (sa-east-1) + Auth + bucket privado.</li>
+                  <li>Deploy real do Cloudflare Worker (BFF, SSR e Cron Trigger).</li>
+                  <li>Integração com gateway PIX/cartão, NFSe SP e Meta WhatsApp Cloud API.</li>
+                  <li>Revisão jurídica final (D4) e critério editorial Cuidador vs. Coren (D3).</li>
+                </ul>
+              </div>
+            </div>
+          </article>
+
+          {/* 02: REGRAS */}
+          <article
+            className={`${sectionClass('regras')} rounded-[26px] border border-[#e2e2ea] bg-white p-5 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-9 print:shadow-none print:break-before-page`}
+          >
+            <div className="border-b border-black/[0.06] pb-3">
+              <p className="font-mono text-[11px] text-[#820ad1]">docs/02-regras-de-negocio.md</p>
+              <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
+                Regras de Negócio Implementadas
+              </h1>
+            </div>
+
+            <div className="space-y-3 text-sm text-[#3a3a40]">
+              <h2 className="font-display text-lg font-bold text-[#0d0d12]">
+                1. Onboarding, Coren-SP e Selo Recomendado
+              </h2>
+              <ul className="list-disc space-y-1.5 pl-5">
+                <li>
+                  Categorias: <code>enfermeiro</code>, <code>tecnico</code>,{' '}
+                  <code>auxiliar</code> e <code>cuidador</code>. Regra <strong>RN-09</strong>{' '}
+                  bloqueia <code>cuidador</code> em especialidades que exigem Coren-SP.
+                </li>
+                <li>
+                  CPF/CNPJ validados com dígitos verificadores, WhatsApp E.164 e hashes
+                  determinísticos preservados após anonimização para impedir 2º trial gratuito.
+                </li>
+                <li>
+                  Status documental: <code>pendente</code> (Em conferência), <code>verificado</code>{' '}
+                  (Coren Ativo / Doc. Ativo) ou <code>rejeitado</code>. Upload PDF/JPG/PNG até 5 MB
+                  com checagem de magic bytes.
+                </li>
+                <li>
+                  <strong>Selo Recomendado (CL-17):</strong> verificado + ≥ 3 avaliações + média
+                  inteira <code>≥ 470 bps</code> (≥ 4,70). Boost de <strong>14 dias</strong> para
+                  recém-verificados com resposta ≤ 20 min (sem leilão pago).
+                </li>
+              </ul>
+
+              <h2 className="pt-2 font-display text-lg font-bold text-[#0d0d12]">
+                2. Radar SP, Filtros e Chat Blindado
+              </h2>
+              <ul className="list-disc space-y-1.5 pl-5">
+                <li>
+                  9 opções regionais (incl. Grande ABC com normalização{' '}
+                  <code>abc ↔ grande_abc</code>), turnos diurno/noturno/12x36/fim de semana,
+                  disponibilidade 24h, favoritos e comparador blindado de até 3 perfis.
+                </li>
+                <li>
+                  <strong>Filtro A4:</strong> bloqueia telefone (inclusive por extenso), e-mail,
+                  URL, <code>@handle</code>, chave Pix e homógrafos Unicode no chat e propostas.
+                </li>
+                <li>
+                  <strong>Proposta estruturada:</strong>{' '}
+                  <code>pendente → aceita | recusada | contraproposta</code> (decisão única).
+                </li>
+                <li>
+                  <strong>Cota PF (A5):</strong> até <strong>5 novas conversas/24h</strong>.
+                  Avaliação exige diálogo prévio e permite até 3 tags de elogio.
+                </li>
+                <li>
+                  <strong>Indicação orgânica:</strong> link <code>?ref=</code> sem PII (limite 20
+                  eventos/24h, anti-auto-indicação) e níveis Rede Inicial, Bronze e Prata.
+                </li>
+              </ul>
+
+              <h2 className="pt-2 font-display text-lg font-bold text-[#0d0d12]">
+                3. Planos, Carência e 4 Personas
+              </h2>
+              <p>
+                Assinaturas seguem o ciclo <code>trial</code> (60d Pro) → <code>ativo</code> →{' '}
+                <code>past_due</code> (carência máxima de <strong>5 dias</strong>) →{' '}
+                <code>expirado</code> (paywall), com cancelamento em 1 clique e recibo/NFSe SP
+                modelado (LC 116 item 01.05).
+              </p>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {[
+                  ['Empresa PJ', 'R$ 100/mês sem cota de 5 chats; simula inadimplência e carência.'],
+                  ['Família PF', 'Gratuito, com contador de cota N/5 novas conversas em 24h.'],
+                  ['Pro ativa (Mariana)', 'Perfil verificado; alterna trial, ativo, past_due e expirado.'],
+                  ['Pro expirada (Camila)', 'Estado de paywall para validar bloqueio e reativação.'],
+                ].map(([title, desc]) => (
+                  <div key={title} className="rounded-xl border border-[#e2e2ea] bg-[#f7f7f9] p-3">
+                    <p className="text-xs font-bold text-[#0d0d12]">{title}</p>
+                    <p className="mt-0.5 text-xs text-[#5e5e66]">{desc}</p>
                   </div>
                 ))}
-              </section>
-
-              <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {CHAPTERS.map((entry) => {
-                  const Icon =
-                    entry.id === 'ceo'
-                      ? TrendingUp
-                      : entry.id === 'regras'
-                        ? BookOpen
-                        : entry.id === 'arquitetura'
-                          ? Layers
-                          : entry.id === 'lgpd'
-                            ? ShieldCheck
-                            : entry.id === 'qa'
-                              ? FileCode2
-                              : Rocket;
-                  return (
-                    <button
-                      key={entry.id}
-                      type="button"
-                      onClick={() => handleSelect(entry.id)}
-                      className="group flex min-h-[124px] flex-col justify-between rounded-2xl border border-[#e6e6eb] bg-white p-5 text-left shadow-[0_2px_12px_rgba(13,13,18,0.03)] transition-all hover:border-[#d9b8f1] hover:bg-[#fbf8fe] cursor-pointer"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[11px] font-semibold text-[#820ad1] tabular-nums">
-                            CAPÍTULO {entry.num}
-                          </span>
-                          <Icon className="h-4 w-4 text-[#5e5e66] transition-colors group-hover:text-[#820ad1]" />
-                        </div>
-                        <h2 className="mt-2 font-display text-base font-bold text-[#0d0d12]">
-                          {entry.title}
-                        </h2>
-                        <p className="mt-1 text-xs leading-relaxed text-[#5e5e66]">
-                          {entry.subtitle}
-                        </p>
-                      </div>
-                      <span className="mt-3 text-xs font-semibold text-[#820ad1]">
-                        Ler capítulo →
-                      </span>
-                    </button>
-                  );
-                })}
-              </section>
+              </div>
             </div>
-          )}
+          </article>
 
-          {activeId === 'ceo' && (
-            <article className="space-y-5 rounded-[26px] border border-[#e6e6eb] bg-white p-5 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-9">
-              <div className="border-b border-black/[0.06] pb-3">
-                <p className="font-mono text-[11px] text-[#820ad1]">{currentMeta?.fileName}</p>
-                <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
-                  Visão Executiva para o CEO
-                </h1>
-              </div>
+          {/* 03: ARQUITETURA */}
+          <article
+            className={`${sectionClass('arquitetura')} rounded-[26px] border border-[#e2e2ea] bg-white p-5 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-9 print:shadow-none print:break-before-page`}
+          >
+            <div className="border-b border-black/[0.06] pb-3">
+              <p className="font-mono text-[11px] text-[#820ad1]">docs/03-arquitetura-e-fluxos.md</p>
+              <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
+                Arquitetura de 3 Camadas &amp; Acoplamento BFF
+              </h1>
+            </div>
 
-              <div className="rounded-2xl border border-[#d9b8f1] bg-[#f6eefc] p-4 text-sm text-[#4e0580]">
-                <strong>Em uma frase:</strong> O CareLink SP conecta Famílias (PF), Clínicas/ILPIs
-                (PJ) e Profissionais de enfermagem e cuidados em São Paulo e Grande ABC com{' '}
-                <strong>zero comissão por plantão</strong>, privacidade LGPD por desenho e receita
-                recorrente via assinatura mensal fixa.
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-2xl border border-[#e6e6eb] bg-[#f7f7f9] p-4">
-                  <h2 className="font-display text-sm font-bold">Profissionais</h2>
-                  <p className="mt-1 text-xs text-[#5e5e66]">
-                    Ficam com 100% do valor do plantão e não expõem telefone pessoal em grupos
-                    abertos.
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-[#e6e6eb] bg-[#f7f7f9] p-4">
-                  <h2 className="font-display text-sm font-bold">Famílias (PF)</h2>
-                  <p className="mt-1 text-xs text-[#5e5e66]">
-                    Gratuito (5 novas conversas/24h), com filtro por bairro/turno e profissionais
-                    verificados.
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-[#e6e6eb] bg-[#f7f7f9] p-4">
-                  <h2 className="font-display text-sm font-bold">Clínicas / ILPIs (PJ)</h2>
-                  <p className="mt-1 text-xs text-[#5e5e66]">
-                    Assinatura fixa R$ 100/mês com busca rápida, favoritos e propostas estruturadas.
-                  </p>
-                </div>
-              </div>
-
-              <div className="overflow-x-auto rounded-2xl border border-[#e6e6eb]">
-                <table className="w-full min-w-[500px] border-collapse text-left text-sm">
-                  <thead className="bg-[#f7f7f9] text-[11px] uppercase tracking-wide text-[#5e5e66]">
-                    <tr className="border-b border-[#e6e6eb]">
-                      <th className="px-4 py-2.5">Segmento</th>
-                      <th className="px-4 py-2.5">Mensalidade</th>
-                      <th className="px-4 py-2.5">Trial / Cota</th>
-                      <th className="px-4 py-2.5">Comissão</th>
-                    </tr>
-                  </thead>
-                  <tbody className="text-[#3a3a40]">
-                    <tr className="border-b border-[#e6e6eb]">
-                      <td className="px-4 py-2.5 font-semibold text-[#0d0d12]">Profissionais</td>
-                      <td className="px-4 py-2.5 tabular-nums">R$ 25,00/mês</td>
-                      <td className="px-4 py-2.5">60 dias grátis (1 por CPF/WhatsApp)</td>
-                      <td className="px-4 py-2.5 font-semibold text-[#15803d]">R$ 0</td>
-                    </tr>
-                    <tr className="border-b border-[#e6e6eb]">
-                      <td className="px-4 py-2.5 font-semibold text-[#0d0d12]">Clínicas / ILPIs (PJ)</td>
-                      <td className="px-4 py-2.5 tabular-nums">R$ 100,00/mês</td>
-                      <td className="px-4 py-2.5">Sem trial (dia 1)</td>
-                      <td className="px-4 py-2.5 font-semibold text-[#15803d]">R$ 0</td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-2.5 font-semibold text-[#0d0d12]">Famílias (PF)</td>
-                      <td className="px-4 py-2.5 tabular-nums">R$ 0 (gratuito)</td>
-                      <td className="px-4 py-2.5">5 novas conversas / 24h</td>
-                      <td className="px-4 py-2.5 font-semibold text-[#15803d]">R$ 0</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-2xl border border-[#e6e6eb] p-4">
-                  <h3 className="font-display text-sm font-bold">Pronto hoje no repositório</h3>
-                  <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-[#3a3a40]">
-                    <li>Interface mobile-first (≥ 44px) em 3 camadas limpas para demo executiva.</li>
-                    <li>Vídeo oficial 16:9 integrado na Vitrine e na landing Sou Enfermeiro.</li>
-                    <li>Motor de regras, blindagem LGPD (A8), 171/171 QA e 108/108 CloudOps.</li>
-                    <li>Contratos BFF, migrations SQL, seed e testes pgTAP prontos em disco.</li>
-                  </ul>
-                </div>
-                <div className="rounded-2xl border border-[#e6e6eb] p-4">
-                  <h3 className="font-display text-sm font-bold">Entra na fase de backend / Cloud</h3>
-                  <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-[#3a3a40]">
-                    <li>Provisionamento Supabase Pro (sa-east-1) + Auth + bucket privado.</li>
-                    <li>Deploy real do Cloudflare Worker (BFF, SSR e Cron Trigger).</li>
-                    <li>Integração com gateway PIX/cartão, NFSe SP e Meta WhatsApp Cloud API.</li>
-                    <li>Revisão jurídica final (D4) e critério editorial Cuidador vs. Coren (D3).</li>
-                  </ul>
-                </div>
-              </div>
-            </article>
-          )}
-
-          {activeId === 'regras' && (
-            <article className="space-y-4 rounded-[26px] border border-[#e6e6eb] bg-white p-5 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-9">
-              <div className="border-b border-black/[0.06] pb-3">
-                <p className="font-mono text-[11px] text-[#820ad1]">{currentMeta?.fileName}</p>
-                <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
-                  Regras de Negócio Implementadas
-                </h1>
-              </div>
-
-              <div className="space-y-3 text-sm text-[#3a3a40]">
-                <h2 className="font-display text-lg font-bold text-[#0d0d12]">
-                  1. Onboarding, Coren-SP e Selo Recomendado
-                </h2>
-                <ul className="list-disc space-y-1.5 pl-5">
-                  <li>
-                    Categorias: <code>enfermeiro</code>, <code>tecnico</code>,{' '}
-                    <code>auxiliar</code> e <code>cuidador</code>. Regra <strong>RN-09</strong>{' '}
-                    bloqueia <code>cuidador</code> em especialidades que exigem Coren-SP.
-                  </li>
-                  <li>
-                    CPF/CNPJ validados com dígitos verificadores, WhatsApp E.164 e hashes
-                    determinísticos preservados após anonimização para impedir 2º trial gratuito.
-                  </li>
-                  <li>
-                    Status documental: <code>pendente</code> (Em conferência),{' '}
-                    <code>verificado</code> (Coren Ativo / Doc. Ativo) ou <code>rejeitado</code>.
-                    Upload PDF/JPG/PNG até 5 MB com checagem de magic bytes.
-                  </li>
-                  <li>
-                    <strong>Selo Recomendado (CL-17):</strong> verificado + ≥ 3 avaliações + média
-                    inteira <code>≥ 470 bps</code> (≥ 4,70). Boost de <strong>14 dias</strong> para
-                    recém-verificados com resposta ≤ 20 min (sem leilão pago).
-                  </li>
-                </ul>
-
-                <h2 className="pt-2 font-display text-lg font-bold text-[#0d0d12]">
-                  2. Radar SP, Filtros e Chat Blindado
-                </h2>
-                <ul className="list-disc space-y-1.5 pl-5">
-                  <li>
-                    9 opções regionais (incl. Grande ABC com normalização{' '}
-                    <code>abc ↔ grande_abc</code>), turnos diurno/noturno/12x36/fim de semana,
-                    disponibilidade 24h, favoritos e comparador blindado de até 3 perfis.
-                  </li>
-                  <li>
-                    <strong>Filtro A4:</strong> bloqueia telefone (inclusive por extenso), e-mail,
-                    URL, <code>@handle</code>, chave Pix e homógrafos Unicode no chat e propostas.
-                  </li>
-                  <li>
-                    <strong>Proposta estruturada:</strong>{' '}
-                    <code>pendente → aceita | recusada | contraproposta</code> (decisão única).
-                  </li>
-                  <li>
-                    <strong>Cota PF (A5):</strong> até <strong>5 novas conversas/24h</strong>.
-                    Avaliação exige diálogo prévio e permite até 3 tags de elogio.
-                  </li>
-                  <li>
-                    <strong>Indicação orgânica:</strong> link <code>?ref=</code> sem PII (limite
-                    20 eventos/24h, anti-auto-indicação) e níveis Rede Inicial, Bronze e Prata.
-                  </li>
-                </ul>
-
-                <h2 className="pt-2 font-display text-lg font-bold text-[#0d0d12]">
-                  3. Planos, Carência e 4 Personas
-                </h2>
-                <p>
-                  Assinaturas seguem o ciclo <code>trial</code> (60d Pro) → <code>ativo</code> →{' '}
-                  <code>past_due</code> (carência máxima de <strong>5 dias</strong>) →{' '}
-                  <code>expirado</code> (paywall), com cancelamento em 1 clique e recibo/NFSe SP
-                  modelado (LC 116 item 01.05).
+            <div className="space-y-2.5">
+              <div className="rounded-2xl border border-[#d9b8f1] bg-[#fbf8fe] p-4">
+                <p className="font-mono text-[11px] font-semibold text-[#820ad1]">
+                  CAMADA 1 · PÚBLICA (/ , /sou-enfermeiro)
                 </p>
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  {[
-                    ['Empresa PJ', 'R$ 100/mês sem cota de 5 chats; simula inadimplência e carência.'],
-                    ['Família PF', 'Gratuito, com contador de cota N/5 novas conversas em 24h.'],
-                    ['Pro ativa (Mariana)', 'Perfil verificado; alterna trial, ativo, past_due e expirado.'],
-                    ['Pro expirada (Camila)', 'Estado de paywall para validar bloqueio e reativação.'],
-                  ].map(([title, desc]) => (
-                    <div key={title} className="rounded-xl border border-[#e6e6eb] bg-[#f7f7f9] p-3">
-                      <p className="text-xs font-bold text-[#0d0d12]">{title}</p>
-                      <p className="mt-0.5 text-xs text-[#5e5e66]">{desc}</p>
+                <p className="mt-1 text-sm text-[#3a3a40]">
+                  Vitrine principal, seletor de 3 jornadas (Família / Clínica PJ / Profissional),
+                  Radar SP, comparador A8 e vídeo oficial 16:9. Zero ruído técnico.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#e2e2ea] bg-[#f7f7f9] p-4">
+                <p className="font-mono text-[11px] font-semibold text-[#5e5e66]">
+                  CAMADA 2 · ÁREA DO USUÁRIO
+                </p>
+                <p className="mt-1 text-sm text-[#3a3a40]">
+                  Header contextual (Minha Clínica PJ / Meu Perfil / Criar perfil), Chat blindado,
+                  Onboarding gamificado com preview LGPD, Checkout e Gaveta Pública.
+                </p>
+              </div>
+              <div className="rounded-2xl bg-[#0d0d12] p-4 text-[#f5f5f7]">
+                <p className="font-mono text-[11px] font-semibold text-[#d9b8f1]">
+                  CAMADA 3 · AMBIENTE TÉCNICO (/admin, /dev, /engenharia)
+                </p>
+                <p className="mt-1 text-sm text-[#d1d1db]">
+                  Isolada no rodapé em chunks lazy: Operação &amp; QA (kill switches, fila Coren,
+                  denúncias, LGPD, outbox), Simulador SaaS e Personas &amp; Estados.
+                </p>
+              </div>
+            </div>
+
+            <ul className="list-disc space-y-1.5 pl-5 text-sm text-[#3a3a40]">
+              <li>
+                <strong>Persistência atual (sandbox):</strong> <code>localStorage</code> na chave{' '}
+                <code>carelink_sp_state_v2</code> (reset bloqueado por padrão em produção).
+              </li>
+              <li>
+                <strong>Arquitetura alvo:</strong> Cloudflare Worker único (entrypoint + roteador
+                HTTP + webhooks + segurança) + Supabase PostgreSQL (<code>sa-east-1</code>) com RLS
+                e bucket privado <code>evidencias</code>.
+              </li>
+              <li>
+                <strong>Rotas BFF modeladas:</strong> <code>/healthz</code>, <code>/p/:slug</code>,{' '}
+                <code>/api/vitrine</code>, <code>/api/onboarding/concluir</code>,{' '}
+                <code>/api/perfil/editar</code>, <code>/api/chat/*</code>,{' '}
+                <code>/api/avaliacao/*</code>, <code>/api/denuncia/*</code>,{' '}
+                <code>/api/moderacao/*</code>, <code>/api/checkout/criar</code>,{' '}
+                <code>/api/assinatura/ciclo</code>, <code>/api/evidencias/*</code>,{' '}
+                <code>/api/lgpd/privacidade</code>, <code>/api/indicacao/registrar</code>,{' '}
+                <code>/webhooks/*</code>, <code>/api/admin/*</code> e <code>/api/cron/outbox</code>.
+              </li>
+            </ul>
+          </article>
+
+          {/* 04: LGPD */}
+          <article
+            className={`${sectionClass('lgpd')} rounded-[26px] border border-[#e2e2ea] bg-white p-5 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-9 print:shadow-none print:break-before-page`}
+          >
+            <div className="border-b border-black/[0.06] pb-3">
+              <p className="font-mono text-[11px] text-[#820ad1]">
+                docs/04-lgpd-seguranca-e-privacidade.md
+              </p>
+              <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
+                LGPD, Segurança e Privacidade por Desenho
+              </h1>
+            </div>
+
+            <p className="text-sm text-[#3a3a40]">
+              A projeção pública <code>PublicProfessionalCard</code> (<strong>A8</strong>) omite{' '}
+              <strong>13 campos internos e privados</strong> em toda a vitrine, comparador e SSR:
+            </p>
+            <div className="flex flex-wrap gap-2 rounded-2xl border border-[#e2e2ea] bg-[#f7f7f9] p-4">
+              {OMITTED_A8_FIELDS.map((field) => (
+                <code
+                  key={field}
+                  className="rounded-lg bg-white border border-[#e2e2ea] px-2 py-1 font-mono text-[11px] text-[#0d0d12]"
+                >
+                  {field}
+                </code>
+              ))}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-2xl border border-[#e2e2ea] bg-[#f7f7f9] p-4">
+                <p className="font-mono text-[11px] font-semibold text-[#820ad1]">VERIFICADO</p>
+                <p className="mt-1 font-display text-xl font-extrabold">30 dias</p>
+                <p className="mt-1 text-xs text-[#5e5e66]">
+                  Retenção máxima do anexo antes do expurgo automático.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#e2e2ea] bg-[#f7f7f9] p-4">
+                <p className="font-mono text-[11px] font-semibold text-[#820ad1]">REJEITADO</p>
+                <p className="mt-1 font-display text-xl font-extrabold">7 dias</p>
+                <p className="mt-1 text-xs text-[#5e5e66]">
+                  Janela curta para conferência antes da exclusão.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#e2e2ea] bg-[#f7f7f9] p-4">
+                <p className="font-mono text-[11px] font-semibold text-[#820ad1]">ANONIMIZADO</p>
+                <p className="mt-1 font-display text-xl font-extrabold">0 dias</p>
+                <p className="mt-1 text-xs text-[#5e5e66]">
+                  Expurgo imediato (Art. 18); hashes preservados só contra 2º trial.
+                </p>
+              </div>
+            </div>
+
+            <ul className="list-disc space-y-1.5 pl-5 text-sm text-[#3a3a40]">
+              <li>
+                Upload validado por extensão, MIME e magic bytes (≤ 5 MB) com URL assinada curta (≤
+                180s).
+              </li>
+              <li>
+                HMAC em tempo constante (com rotação), anti-replay e idempotência em webhooks.
+              </li>
+              <li>
+                CORS explícito, CSP com nonce no SSR, <code>405 Allow</code> e proteção CSV contra
+                Formula Injection.
+              </li>
+              <li>
+                Chaves privadas exclusivamente server-side (documentadas em <code>.env.example</code>
+                ), fora do bundle frontend.
+              </li>
+            </ul>
+          </article>
+
+          {/* 05: QA & 6-AGENT CHAIN */}
+          <article
+            className={`${sectionClass('qa')} rounded-[26px] border border-[#e2e2ea] bg-white p-5 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-9 print:shadow-none print:break-before-page`}
+          >
+            <div className="border-b border-black/[0.06] pb-3">
+              <p className="font-mono text-[11px] text-[#820ad1]">
+                docs/05-qa-e-criterios-de-qualidade.md
+              </p>
+              <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
+                QA, Cadeia de 6 Agentes e Critérios de Go-Live
+              </h1>
+            </div>
+
+            <div className="rounded-2xl border border-[#bbf7d0] bg-[#ecfdf3] p-4 text-sm text-[#14532d] tabular-nums">
+              <strong>Baseline verde (293/293):</strong> QA <code>177/177</code> · CloudOps{' '}
+              <code>116/116</code> · <code>FAIL=0</code> · TypeScript <code>0 erros</code> · JWT
+              Web Crypto + Supabase REST/RLS · Assets <code>3,1 MB</code>.
+            </div>
+
+            <div>
+              <h2 className="font-display text-lg font-bold text-[#0d0d12]">
+                Cadeia Recursiva de 6 Agentes (Governança de Engenharia)
+              </h2>
+              <p className="mt-1 text-xs sm:text-sm text-[#5e5e66]">
+                Cada fatia vertical atravessa os 6 gates abaixo em loop fechado antes da aprovação:
+              </p>
+              <div className="mt-3 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                {AGENT_CHAIN.map((ag) => (
+                  <div
+                    key={ag.step}
+                    className={`flex flex-col justify-between gap-3 rounded-[22px] border p-5 print:break-inside-avoid ${
+                      ag.dark
+                        ? 'border-[#23232e] bg-[#0d0d12] text-white shadow-[0_10px_28px_rgba(13,13,18,0.14)] print:shadow-none'
+                        : 'border-[#e2e2ea] bg-white text-[#0d0d12]'
+                    }`}
+                  >
+                    <div>
+                      <p
+                        className={`font-mono text-[11px] font-bold ${
+                          ag.dark ? 'text-[#d9b8f1]' : 'text-[#820ad1]'
+                        }`}
+                      >
+                        {ag.step}
+                      </p>
+                      <h3 className="mt-1 font-display text-base font-bold">{ag.name}</h3>
+                      <p
+                        className={`mt-1.5 text-xs leading-relaxed ${
+                          ag.dark ? 'text-[#d4d4df]' : 'text-[#3a3a40]'
+                        }`}
+                      >
+                        {ag.desc}
+                      </p>
+                    </div>
+                    <p
+                      className={`border-t pt-2.5 text-xs leading-relaxed tabular-nums ${
+                        ag.dark
+                          ? 'border-white/15 text-white'
+                          : 'border-black/[0.06] text-[#5e5e66]'
+                      }`}
+                    >
+                      {ag.deliverable}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-3 pt-2">
+              <h2 className="font-display text-base font-bold text-[#0d0d12]">
+                Distribuição real dos 293 testes (FAIL=0)
+              </h2>
+              {donutSegments.map((seg) => (
+                <div key={seg.label} className="space-y-1">
+                  <div className="flex justify-between text-xs sm:text-sm">
+                    <span className="text-[#3a3a40]">{seg.label}</span>
+                    <span className="font-mono font-bold tabular-nums text-[#0d0d12]">
+                      {seg.count}/{seg.count} ({seg.pct}%)
+                    </span>
+                  </div>
+                  <div className="h-2.5 overflow-hidden rounded-full bg-[#efeff3]">
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `${seg.pctNum}%`, backgroundColor: seg.color }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-2xl border border-[#fde68a] bg-[#fffbeb] p-4 text-xs sm:text-sm text-[#78350f]">
+              <strong>Transparência Zero-Bluff (C6):</strong> CI Gate (
+              <code>carelink-ci-cd.yml</code>) e entrypoint <code>worker/index.ts</code> estão
+              prontos e validados localmente. Seguem <strong>NÃO EXECUTADO</strong> sem nuvem
+              conectada: GitHub Actions remoto, Postgres/<code>pgTAP</code>,{' '}
+              <code>wrangler deploy</code>, webhooks reais Asaas/Meta e emissão NFSe real.
+            </div>
+          </article>
+
+          {/* 06: ROADMAP */}
+          <article
+            className={`${sectionClass('roadmap')} rounded-[26px] border border-[#e2e2ea] bg-white p-5 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-9 print:shadow-none print:break-before-page`}
+          >
+            <div className="border-b border-black/[0.06] pb-3">
+              <p className="font-mono text-[11px] text-[#820ad1]">
+                docs/06-roadmap-backend-e-deploy.md
+              </p>
+              <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
+                Roadmap de Backend &amp; Checklist de Deploy
+              </h1>
+            </div>
+
+            <div className="rounded-2xl border border-[#d9b8f1] bg-[#f6eefc] p-4 text-sm text-[#4e0580] print:hidden">
+              <strong>Como publicar o portal web no GitHub em 3 cliques:</strong> abra{' '}
+              <strong>Settings → Pages → Build and deployment</strong>, escolha{' '}
+              <strong>Deploy from a branch</strong>, branch <code>main</code> e pasta{' '}
+              <code>/docs</code>. O GitHub servirá automaticamente <code>docs/index.html</code>.
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs sm:text-sm">
+                <span className="font-semibold text-[#0d0d12]">Progresso do checklist</span>
+                <span className="font-mono font-bold tabular-nums text-[#0d0d12]">
+                  {checklistStats.done}/{checklistStats.total} ({checklistStats.pct}%)
+                </span>
+              </div>
+              <div className="h-2.5 overflow-hidden rounded-full bg-[#efeff3]">
+                <div
+                  className="h-full rounded-full bg-[#15803d] transition-all duration-200"
+                  style={{ width: `${checklistStats.pct}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              {ROADMAP_PHASES.map((group, gi) => (
+                <div key={group.phase} className="space-y-2 print:break-inside-avoid">
+                  <h2 className="font-display text-sm font-bold text-[#0d0d12]">{group.phase}</h2>
+                  {group.items.map((item, ii) => {
+                    const key = `${gi}:${ii}`;
+                    const checked = Boolean(checkedMap[key]);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => toggleCheck(key)}
+                        className={`flex min-h-[44px] w-full items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-xs sm:text-sm transition-colors cursor-pointer ${
+                          checked
+                            ? 'border-[#bbf7d0] bg-[#ecfdf3] text-[#14532d]'
+                            : 'border-[#e2e2ea] bg-[#f7f7f9] text-[#3a3a40] hover:border-[#d9b8f1]'
+                        }`}
+                      >
+                        <CheckCircle2
+                          className={`mt-0.5 h-4 w-4 shrink-0 ${
+                            checked ? 'text-[#15803d]' : 'text-[#b6b6c2]'
+                          }`}
+                        />
+                        <span>{item}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </article>
+
+          {/* 07: AMBIENTE TECNICO & SIMULADOR */}
+          <div className={`${sectionClass('tech-sim')} print:break-before-page`}>
+            {/* Block 1: SVG Donut + Coverage Bars */}
+            <section className="rounded-[26px] border border-[#e2e2ea] bg-white p-5 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-8 print:shadow-none print:break-inside-avoid">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] pb-4">
+                <div>
+                  <p className="font-mono text-[11px] text-[#820ad1]">
+                    Capítulo 07 · Espelho Executivo da Camada 3
+                  </p>
+                  <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
+                    Ambiente Técnico, Cobertura QA &amp; Simulador SaaS
+                  </h1>
+                </div>
+                <a
+                  href={PUBLISHED_APP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#820ad1] px-4 text-xs font-semibold text-white hover:bg-[#6807aa] whitespace-nowrap print:hidden"
+                >
+                  Testar no App
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+
+              <h2 className="mt-5 font-display text-lg font-bold text-[#0d0d12]">
+                1. Cobertura Real da Suíte QA Crítico &amp; CloudOps (293/293 · FAIL=0)
+              </h2>
+              <div className="mt-4 grid grid-cols-1 items-center gap-6 md:grid-cols-[220px_minmax(0,1fr)]">
+                <div className="flex justify-center">
+                  <svg
+                    viewBox="0 0 220 220"
+                    className="h-[205px] w-[205px]"
+                    role="img"
+                    aria-label="Gráfico Donut de distribuição dos 293 testes aprovados: 116 CloudOps, 81 Segurança e LGPD, 44 QA Crítico, 44 Implementador e 8 Arquiteto"
+                  >
+                    <circle
+                      cx="110"
+                      cy="110"
+                      r="78"
+                      fill="none"
+                      stroke="#efeff3"
+                      strokeWidth="24"
+                    />
+                    <g transform="rotate(-90 110 110)">
+                      {donutSegments.map((seg) => (
+                        <circle
+                          key={seg.label}
+                          cx="110"
+                          cy="110"
+                          r="78"
+                          fill="none"
+                          stroke={seg.color}
+                          strokeWidth="24"
+                          strokeDasharray={seg.dashArray}
+                          strokeDashoffset={seg.dashOffset}
+                        />
+                      ))}
+                    </g>
+                    <text
+                      x="110"
+                      y="104"
+                      textAnchor="middle"
+                      fontSize="24"
+                      fontWeight="800"
+                      fill="#0d0d12"
+                    >
+                      {COVERAGE_TOTAL}/{COVERAGE_TOTAL}
+                    </text>
+                    <text
+                      x="110"
+                      y="124"
+                      textAnchor="middle"
+                      fontSize="11"
+                      fontWeight="700"
+                      fill="#15803d"
+                    >
+                      100% · FAIL=0
+                    </text>
+                  </svg>
+                </div>
+
+                <div className="space-y-3">
+                  {donutSegments.map((seg) => (
+                    <div key={seg.label} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+                        <span className="inline-flex items-center gap-2 text-[#3a3a40]">
+                          <span
+                            className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm"
+                            style={{ backgroundColor: seg.color }}
+                            aria-hidden="true"
+                          />
+                          {seg.label}
+                        </span>
+                        <span className="font-mono font-bold tabular-nums text-[#0d0d12] whitespace-nowrap">
+                          {seg.count} ({seg.pct}%)
+                        </span>
+                      </div>
+                      <div className="h-2.5 overflow-hidden rounded-full bg-[#efeff3]">
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${seg.pctNum}%`, backgroundColor: seg.color }}
+                        />
+                      </div>
                     </div>
                   ))}
                 </div>
               </div>
-            </article>
-          )}
+            </section>
 
-          {activeId === 'arquitetura' && (
-            <article className="space-y-4 rounded-[26px] border border-[#e6e6eb] bg-white p-5 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-9">
-              <div className="border-b border-black/[0.06] pb-3">
-                <p className="font-mono text-[11px] text-[#820ad1]">{currentMeta?.fileName}</p>
-                <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
-                  Arquitetura de 3 Camadas &amp; Acoplamento BFF
-                </h1>
-              </div>
-
-              <div className="space-y-2.5">
-                <div className="rounded-2xl border border-[#d9b8f1] bg-[#fbf8fe] p-4">
-                  <p className="font-mono text-[11px] font-semibold text-[#820ad1]">
-                    CAMADA 1 · PÚBLICA (/ , /sou-enfermeiro)
-                  </p>
-                  <p className="mt-1 text-sm text-[#3a3a40]">
-                    Vitrine principal, seletor de 3 jornadas (Família / Clínica PJ / Profissional),
-                    Radar SP, comparador A8 e vídeo oficial 16:9. Zero ruído técnico.
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-[#e6e6eb] bg-[#f7f7f9] p-4">
-                  <p className="font-mono text-[11px] font-semibold text-[#5e5e66]">
-                    CAMADA 2 · ÁREA DO USUÁRIO
-                  </p>
-                  <p className="mt-1 text-sm text-[#3a3a40]">
-                    Header contextual (Minha Clínica PJ / Meu Perfil / Criar perfil), Chat blindado,
-                    Onboarding gamificado com preview LGPD, Checkout e Gaveta Pública.
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-[#0d0d12] p-4 text-[#f5f5f7]">
-                  <p className="font-mono text-[11px] font-semibold text-[#d9b8f1]">
-                    CAMADA 3 · AMBIENTE TÉCNICO (/admin, /dev, /engenharia)
-                  </p>
-                  <p className="mt-1 text-sm text-[#d1d1db]">
-                    Isolada no rodapé em chunks lazy: Operação &amp; QA (kill switches, fila Coren,
-                    denúncias, LGPD, outbox), Simulador SaaS e Personas &amp; Estados.
-                  </p>
-                </div>
-              </div>
-
-              <ul className="list-disc space-y-1.5 pl-5 text-sm text-[#3a3a40]">
-                <li>
-                  <strong>Persistência atual (sandbox):</strong> <code>localStorage</code> na chave{' '}
-                  <code>carelink_sp_state_v2</code> (reset bloqueado por padrão em produção).
-                </li>
-                <li>
-                  <strong>Arquitetura alvo:</strong> Cloudflare Worker único (roteador HTTP +
-                  adaptador BFF + webhooks + segurança) + Supabase PostgreSQL (<code>sa-east-1</code>)
-                  com RLS e bucket privado <code>evidencias</code>.
-                </li>
-                <li>
-                  <strong>Rotas BFF modeladas:</strong> <code>/healthz</code>, <code>/p/:slug</code>,{' '}
-                  <code>/api/vitrine</code>, <code>/api/onboarding/concluir</code>,{' '}
-                  <code>/api/perfil/editar</code>, <code>/api/chat/*</code>,{' '}
-                  <code>/api/avaliacao/*</code>, <code>/api/denuncia/*</code>,{' '}
-                  <code>/api/moderacao/*</code>, <code>/api/checkout/criar</code>,{' '}
-                  <code>/api/assinatura/ciclo</code>, <code>/api/evidencias/*</code>,{' '}
-                  <code>/api/lgpd/privacidade</code>, <code>/api/indicacao/registrar</code>,{' '}
-                  <code>/webhooks/*</code>, <code>/api/admin/*</code> e <code>/api/cron/outbox</code>.
-                </li>
-              </ul>
-            </article>
-          )}
-
-          {activeId === 'lgpd' && (
-            <article className="space-y-4 rounded-[26px] border border-[#e6e6eb] bg-white p-5 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-9">
-              <div className="border-b border-black/[0.06] pb-3">
-                <p className="font-mono text-[11px] text-[#820ad1]">{currentMeta?.fileName}</p>
-                <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
-                  LGPD, Segurança e Privacidade por Desenho
-                </h1>
-              </div>
-
-              <p className="text-sm text-[#3a3a40]">
-                A projeção pública <code>PublicProfessionalCard</code> (<strong>A8</strong>) omite{' '}
-                <strong>13 campos internos e privados</strong> em toda a vitrine, comparador e SSR:
+            {/* Block 2: Interactive SaaS Financial Simulator + SVG Bar Chart */}
+            <section className="rounded-[26px] border border-[#e2e2ea] bg-white p-5 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-8 print:shadow-none print:break-inside-avoid">
+              <h2 className="font-display text-lg font-bold text-[#0d0d12]">
+                2. Simulador Financeiro SaaS Interativo (MRR, ARR &amp; Break-even)
+              </h2>
+              <p className="mt-1 text-xs sm:text-sm text-[#5e5e66]">
+                Ajuste Clínicas PJ (<strong>R$ 100/mês</strong>) e Profissionais (
+                <strong>R$ 25/mês</strong>) frente ao custo estimado de infraestrutura Cloud (
+                <strong>R$ 180/mês</strong> — Worker + Supabase Pro SP).
               </p>
-              <div className="flex flex-wrap gap-2 rounded-2xl border border-[#e6e6eb] bg-[#f7f7f9] p-4">
-                {OMITTED_A8_FIELDS.map((field) => (
-                  <code
-                    key={field}
-                    className="rounded-lg bg-white border border-[#e6e6eb] px-2 py-1 font-mono text-[11px] text-[#0d0d12]"
-                  >
-                    {field}
-                  </code>
-                ))}
-              </div>
 
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-2xl border border-[#e6e6eb] bg-[#f7f7f9] p-4">
-                  <p className="font-mono text-[11px] font-semibold text-[#820ad1]">VERIFICADO</p>
-                  <p className="mt-1 font-display text-xl font-extrabold">30 dias</p>
-                  <p className="mt-1 text-xs text-[#5e5e66]">
-                    Retenção máxima do anexo antes do expurgo automático.
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-[#e6e6eb] bg-[#f7f7f9] p-4">
-                  <p className="font-mono text-[11px] font-semibold text-[#820ad1]">REJEITADO</p>
-                  <p className="mt-1 font-display text-xl font-extrabold">7 dias</p>
-                  <p className="mt-1 text-xs text-[#5e5e66]">
-                    Janela curta para conferência antes da exclusão.
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-[#e6e6eb] bg-[#f7f7f9] p-4">
-                  <p className="font-mono text-[11px] font-semibold text-[#820ad1]">ANONIMIZADO</p>
-                  <p className="mt-1 font-display text-xl font-extrabold">0 dias</p>
-                  <p className="mt-1 text-xs text-[#5e5e66]">
-                    Expurgo imediato (Art. 18); hashes preservados só contra 2º trial.
-                  </p>
-                </div>
-              </div>
-
-              <ul className="list-disc space-y-1.5 pl-5 text-sm text-[#3a3a40]">
-                <li>Upload validado por extensão, MIME e magic bytes (≤ 5 MB) com URL assinada curta (≤ 180s).</li>
-                <li>HMAC em tempo constante (com rotação), anti-replay e idempotência em webhooks.</li>
-                <li>CORS explícito, CSP com nonce no SSR, <code>405 Allow</code> e proteção CSV contra Formula Injection.</li>
-                <li>Chaves privadas exclusivamente server-side (documentadas em <code>.env.example</code>), fora do bundle frontend.</li>
-              </ul>
-            </article>
-          )}
-
-          {activeId === 'qa' && (
-            <article className="space-y-4 rounded-[26px] border border-[#e6e6eb] bg-white p-5 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-9">
-              <div className="border-b border-black/[0.06] pb-3">
-                <p className="font-mono text-[11px] text-[#820ad1]">{currentMeta?.fileName}</p>
-                <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
-                  QA, Evidências e Critérios de Go-Live
-                </h1>
-              </div>
-
-              <div className="rounded-2xl border border-[#bbf7d0] bg-[#ecfdf3] p-4 text-sm text-[#14532d]">
-                <strong>Baseline verde (Fatia 18):</strong> QA <code>171/171</code> · CloudOps{' '}
-                <code>108/108</code> · TypeScript <code>0 erros</code> · Assets{' '}
-                <code>3,1 MB</code> (7 screenshots órfãos removidos).
-              </div>
-
-              <div className="space-y-3">
-                {[
-                  { label: 'Validador Segurança & LGPD', score: '79/79', pct: 46, color: 'bg-[#820ad1]' },
-                  { label: 'QA Crítico (regras de borda)', score: '43/43', pct: 25, color: 'bg-[#0d0d12]' },
-                  { label: 'Implementador (fluxos)', score: '41/41', pct: 24, color: 'bg-[#15803d]' },
-                  { label: 'Arquiteto & Decompositor', score: '8/8', pct: 5, color: 'bg-[#6e6e7a]' },
-                ].map((row) => (
-                  <div key={row.label} className="space-y-1">
-                    <div className="flex justify-between text-xs sm:text-sm">
-                      <span className="text-[#3a3a40]">{row.label}</span>
-                      <span className="font-mono font-bold tabular-nums text-[#0d0d12]">
-                        {row.score}
-                      </span>
+              <div className="mt-4 grid gap-4 lg:grid-cols-12">
+                <div className="lg:col-span-7 flex flex-col justify-between gap-5 rounded-2xl border border-[#e2e2ea] bg-[#f7f7f9] p-5">
+                  <div className="space-y-5">
+                    <div className="space-y-2">
+                      <div className="flex items-baseline justify-between gap-2 text-sm">
+                        <label htmlFor="docs-sim-pj" className="font-bold text-[#0d0d12]">
+                          Clínicas / ILPIs PJ (R$ 100/mês)
+                        </label>
+                        <span className="font-mono text-base font-bold text-[#820ad1] tabular-nums">
+                          {formatNumberBR(simPj)} clínicas
+                        </span>
+                      </div>
+                      <input
+                        id="docs-sim-pj"
+                        type="range"
+                        min={20}
+                        max={1000}
+                        step={10}
+                        value={simPj}
+                        onChange={(e) => setSimPj(Number(e.target.value))}
+                        className="w-full accent-[#820ad1] cursor-pointer print:hidden"
+                      />
+                      <div className="flex justify-between text-xs text-[#5e5e66] tabular-nums">
+                        <span>20</span>
+                        <span>{formatNumberBR(sim.penetracaoIlpiPct, 1)}% de 4.545 ILPIs SP</span>
+                        <span>1.000</span>
+                      </div>
                     </div>
-                    <div className="h-2.5 overflow-hidden rounded-full bg-[#efeff3]">
-                      <div className={`h-full rounded-full ${row.color}`} style={{ width: `${row.pct}%` }} />
+
+                    <div className="space-y-2">
+                      <div className="flex items-baseline justify-between gap-2 text-sm">
+                        <label htmlFor="docs-sim-pro" className="font-bold text-[#0d0d12]">
+                          Profissionais pagantes (R$ 25/mês)
+                        </label>
+                        <span className="font-mono text-base font-bold text-[#820ad1] tabular-nums">
+                          {formatNumberBR(simPros)} pros
+                        </span>
+                      </div>
+                      <input
+                        id="docs-sim-pro"
+                        type="range"
+                        min={200}
+                        max={20000}
+                        step={100}
+                        value={simPros}
+                        onChange={(e) => setSimPros(Number(e.target.value))}
+                        className="w-full accent-[#820ad1] cursor-pointer print:hidden"
+                      />
+                      <div className="flex justify-between text-xs text-[#5e5e66] tabular-nums">
+                        <span>200</span>
+                        <span>{formatNumberBR(sim.penetracaoProsPct, 2)}% de 660 mil SP</span>
+                        <span>20.000</span>
+                      </div>
                     </div>
                   </div>
-                ))}
-              </div>
 
-              <div className="rounded-2xl border border-[#fde68a] bg-[#fffbeb] p-4 text-xs sm:text-sm text-[#78350f]">
-                <strong>Pendência conhecida (Trilha Crítica travada):</strong>{' '}
-                <code>.github/workflows/carelink-ci-cd.yml:59-60</code> busca 2 strings ausentes em{' '}
-                <code>infra/supabase/checks/tabela_aberta.sql</code>. Ainda{' '}
-                <strong>NÃO EXECUTADO</strong> neste ambiente: Postgres/pgTAP, Cloudflare Worker
-                remoto, webhooks reais e conferência em dispositivos físicos.
-              </div>
-            </article>
-          )}
-
-          {activeId === 'roadmap' && (
-            <article className="space-y-5 rounded-[26px] border border-[#e6e6eb] bg-white p-5 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-9">
-              <div className="border-b border-black/[0.06] pb-3">
-                <p className="font-mono text-[11px] text-[#820ad1]">{currentMeta?.fileName}</p>
-                <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
-                  Roadmap de Backend &amp; Checklist de Deploy
-                </h1>
-              </div>
-
-              <div className="rounded-2xl border border-[#d9b8f1] bg-[#f6eefc] p-4 text-sm text-[#4e0580]">
-                <strong>Como publicar o portal web no GitHub em 3 cliques:</strong> abra{' '}
-                <strong>Settings → Pages → Build and deployment</strong>, escolha{' '}
-                <strong>Deploy from a branch</strong>, branch <code>main</code> e pasta{' '}
-                <code>/docs</code>. O GitHub servirá automaticamente <code>docs/index.html</code>.
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex justify-between text-xs sm:text-sm">
-                  <span className="font-semibold text-[#0d0d12]">Progresso do checklist</span>
-                  <span className="font-mono font-bold tabular-nums text-[#0d0d12]">
-                    {checklistStats.done}/{checklistStats.total} ({checklistStats.pct}%)
-                  </span>
-                </div>
-                <div className="h-2.5 overflow-hidden rounded-full bg-[#efeff3]">
-                  <div
-                    className="h-full rounded-full bg-[#15803d] transition-all duration-200"
-                    style={{ width: `${checklistStats.pct}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                {ROADMAP_PHASES.map((group, gi) => (
-                  <div key={group.phase} className="space-y-2">
-                    <h2 className="font-display text-sm font-bold text-[#0d0d12]">{group.phase}</h2>
-                    {group.items.map((item, ii) => {
-                      const key = `${gi}:${ii}`;
-                      const checked = Boolean(checkedMap[key]);
+                  <div className="flex flex-wrap gap-2 border-t border-black/[0.06] pt-3 print:hidden">
+                    {[
+                      { label: 'Validação · 60 PJ / 400 Pro', pj: 60, pro: 400 },
+                      { label: 'Meta R$ 100k · 200 PJ / 3.200 Pro', pj: 200, pro: 3200 },
+                      { label: 'Escala SP · 500 PJ / 10.000 Pro', pj: 500, pro: 10000 },
+                    ].map((preset) => {
+                      const active = simPj === preset.pj && simPros === preset.pro;
                       return (
                         <button
-                          key={key}
+                          key={preset.label}
                           type="button"
-                          onClick={() => toggleCheck(key)}
-                          className={`flex min-h-[44px] w-full items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-xs sm:text-sm transition-colors cursor-pointer ${
-                            checked
-                              ? 'border-[#bbf7d0] bg-[#ecfdf3] text-[#14532d]'
-                              : 'border-[#e6e6eb] bg-[#f7f7f9] text-[#3a3a40] hover:border-[#d9b8f1]'
+                          onClick={() => {
+                            setSimPj(preset.pj);
+                            setSimPros(preset.pro);
+                          }}
+                          className={`min-h-[40px] rounded-full border px-3.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                            active
+                              ? 'border-[#820ad1] bg-[#820ad1] text-white'
+                              : 'border-[#e2e2ea] bg-white text-[#0d0d12] hover:border-[#d9b8f1] hover:bg-[#f6eefc]'
                           }`}
                         >
-                          <CheckCircle2
-                            className={`mt-0.5 h-4 w-4 shrink-0 ${
-                              checked ? 'text-[#15803d]' : 'text-[#b6b6c2]'
-                            }`}
-                          />
-                          <span>{item}</span>
+                          {preset.label}
                         </button>
                       );
                     })}
                   </div>
+                </div>
+
+                <div className="lg:col-span-5 flex flex-col justify-between gap-4 rounded-2xl bg-[#0d0d12] p-5 text-white">
+                  <div>
+                    <p className="text-xs font-semibold text-[#d9b8f1]">
+                      Receita Mensal Recorrente (MRR)
+                    </p>
+                    <p className="mt-1 font-display text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums">
+                      {formatBRL(sim.mrr)}
+                    </p>
+                    <p className="mt-1.5 text-xs text-[#c4c4d0] tabular-nums">
+                      {formatBRL(sim.receitaPj)} (PJ) + {formatBRL(sim.receitaPros)} (Profissionais)
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 border-t border-white/10 pt-3">
+                    <div>
+                      <p className="text-[11px] text-[#b5b5c3]">Receita Anual (ARR)</p>
+                      <p className="mt-0.5 font-mono text-base font-bold tabular-nums">
+                        {formatBRL(sim.arr)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-[#b5b5c3]">Cobertura Infra</p>
+                      <p className="mt-0.5 font-mono text-base font-bold text-emerald-300 tabular-nums">
+                        {formatNumberBR(simBarMetrics.infraMult)}x infra
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-white/10 bg-white/[0.06] p-3 text-xs text-[#dedee8] tabular-nums">
+                    <strong>Break-even Cloud (R$ 180/mês):</strong> apenas{' '}
+                    <strong>{sim.breakEvenInfraPros} profissionais pagantes</strong> pagam 100% da
+                    infraestrutura.
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-xs tabular-nums">
+                      <span className="text-[#d4d4df]">Meta mensal (R$ 100.000)</span>
+                      <strong className="font-mono text-[#d9b8f1]">{sim.progressoMetaPct}%</strong>
+                    </div>
+                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/15">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#820ad1] to-[#c88df5]"
+                        style={{ width: `${Math.min(100, sim.progressoMetaPct)}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* SVG Bar Chart comparing PJ, Pro, MRR Total and Cloud Infra */}
+              <div className="mt-4 rounded-2xl border border-[#e2e2ea] bg-[#f7f7f9] p-4 print:break-inside-avoid">
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="font-display text-sm font-bold text-[#0d0d12]">
+                    Comparativo Mensal em Tempo Real (Receita vs. Infraestrutura Cloud)
+                  </p>
+                  <span className="font-mono text-[11px] text-[#5e5e66] tabular-nums">
+                    Escala automática em BRL · Infra base: R$ 180/mês
+                  </span>
+                </div>
+                <svg
+                  viewBox="0 0 600 220"
+                  className="w-full h-auto"
+                  role="img"
+                  aria-label="Gráfico de barras comparando Receita PJ, Receita Profissionais, MRR Total e Infra Cloud"
+                >
+                  <line
+                    x1="28"
+                    y1="36"
+                    x2="572"
+                    y2="36"
+                    stroke="#e4e4ec"
+                    strokeDasharray="4 4"
+                  />
+                  <line
+                    x1="28"
+                    y1="104"
+                    x2="572"
+                    y2="104"
+                    stroke="#e4e4ec"
+                    strokeDasharray="4 4"
+                  />
+                  <line x1="28" y1="172" x2="572" y2="172" stroke="#cfcfe0" />
+
+                  <rect
+                    x="56"
+                    y={simBarMetrics.pj.y}
+                    width="96"
+                    height={simBarMetrics.pj.h}
+                    rx="10"
+                    fill="#0d0d12"
+                  />
+                  <text
+                    x="104"
+                    y={simBarMetrics.pj.labelY}
+                    textAnchor="middle"
+                    fontSize="11.5"
+                    fontWeight="700"
+                    fill="#0d0d12"
+                  >
+                    {formatBRL(sim.receitaPj)}
+                  </text>
+                  <text
+                    x="104"
+                    y="192"
+                    textAnchor="middle"
+                    fontSize="12"
+                    fontWeight="600"
+                    fill="#3a3a40"
+                  >
+                    Receita PJ
+                  </text>
+                  <text x="104" y="207" textAnchor="middle" fontSize="10.5" fill="#5e5e66">
+                    {formatNumberBR(simPj)} × R$ 100
+                  </text>
+
+                  <rect
+                    x="190"
+                    y={simBarMetrics.pro.y}
+                    width="96"
+                    height={simBarMetrics.pro.h}
+                    rx="10"
+                    fill="#820ad1"
+                  />
+                  <text
+                    x="238"
+                    y={simBarMetrics.pro.labelY}
+                    textAnchor="middle"
+                    fontSize="11.5"
+                    fontWeight="700"
+                    fill="#820ad1"
+                  >
+                    {formatBRL(sim.receitaPros)}
+                  </text>
+                  <text
+                    x="238"
+                    y="192"
+                    textAnchor="middle"
+                    fontSize="12"
+                    fontWeight="600"
+                    fill="#3a3a40"
+                  >
+                    Receita Pro
+                  </text>
+                  <text x="238" y="207" textAnchor="middle" fontSize="10.5" fill="#5e5e66">
+                    {formatNumberBR(simPros)} × R$ 25
+                  </text>
+
+                  <rect
+                    x="324"
+                    y={simBarMetrics.mrr.y}
+                    width="96"
+                    height={simBarMetrics.mrr.h}
+                    rx="10"
+                    fill="#15803d"
+                  />
+                  <text
+                    x="372"
+                    y={simBarMetrics.mrr.labelY}
+                    textAnchor="middle"
+                    fontSize="11.5"
+                    fontWeight="700"
+                    fill="#14532d"
+                  >
+                    {formatBRL(sim.mrr)}
+                  </text>
+                  <text
+                    x="372"
+                    y="192"
+                    textAnchor="middle"
+                    fontSize="12"
+                    fontWeight="600"
+                    fill="#3a3a40"
+                  >
+                    MRR Total
+                  </text>
+                  <text x="372" y="207" textAnchor="middle" fontSize="10.5" fill="#15803d">
+                    {sim.progressoMetaPct}% da meta
+                  </text>
+
+                  <rect
+                    x="458"
+                    y={simBarMetrics.infra.y}
+                    width="96"
+                    height={simBarMetrics.infra.h}
+                    rx="4"
+                    fill="#d97706"
+                  />
+                  <text
+                    x="506"
+                    y={simBarMetrics.infra.labelY}
+                    textAnchor="middle"
+                    fontSize="11.5"
+                    fontWeight="700"
+                    fill="#92400e"
+                  >
+                    {formatBRL(INFRA_COST_BRL)}
+                  </text>
+                  <text
+                    x="506"
+                    y="192"
+                    textAnchor="middle"
+                    fontSize="12"
+                    fontWeight="600"
+                    fill="#3a3a40"
+                  >
+                    Infra Cloud
+                  </text>
+                  <text x="506" y="207" textAnchor="middle" fontSize="10.5" fill="#5e5e66">
+                    Break-even: {sim.breakEvenInfraPros} pros
+                  </text>
+                </svg>
+              </div>
+            </section>
+
+            {/* Block 3: Operational Modules Map + 4 Personas Matrix */}
+            <section className="rounded-[26px] border border-[#e2e2ea] bg-white p-5 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-8 print:shadow-none print:break-inside-avoid">
+              <h2 className="font-display text-lg font-bold text-[#0d0d12]">
+                3. Mapa Visual dos Módulos de Operação (Camada 3)
+              </h2>
+              <p className="mt-1 text-xs sm:text-sm text-[#5e5e66]">
+                Controles internos isolados nas rotas <code>/admin</code>, <code>/dev</code> e{' '}
+                <code>/engenharia</code> — fora da barra pública do cliente.
+              </p>
+
+              <div className="mt-4 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                {OPS_MODULES.map((mod) => (
+                  <div
+                    key={mod.code}
+                    className="flex flex-col gap-2 rounded-2xl border border-[#e2e2ea] bg-white p-4 print:break-inside-avoid"
+                  >
+                    <div className="flex items-center justify-between gap-2 border-b border-black/[0.06] pb-2">
+                      <span className="font-mono text-[10.5px] font-bold text-[#820ad1]">
+                        {mod.code}
+                      </span>
+                      <span className="text-[11px] font-bold text-[#14532d]">{mod.state}</span>
+                    </div>
+                    <h3 className="font-display text-sm font-bold text-[#0d0d12]">{mod.title}</h3>
+                    <p className="text-xs leading-relaxed text-[#5e5e66]">{mod.desc}</p>
+                    <ul className="mt-1 space-y-1 border-t border-black/[0.06] pt-2 text-[11.5px] text-[#3a3a40] tabular-nums">
+                      {mod.items.map((item) => (
+                        <li key={item}>· {item}</li>
+                      ))}
+                    </ul>
+                  </div>
                 ))}
               </div>
-            </article>
-          )}
+
+              <h3 className="mt-6 font-display text-base font-bold text-[#0d0d12]">
+                Matriz das 4 Personas de Simulação
+              </h3>
+              <div className="mt-2 overflow-x-auto rounded-2xl border border-[#e2e2ea]">
+                <table className="w-full min-w-[520px] border-collapse text-left text-xs sm:text-sm">
+                  <thead className="bg-[#f7f7f9] text-[11px] uppercase tracking-wide text-[#5e5e66]">
+                    <tr className="border-b border-[#e2e2ea]">
+                      <th className="px-4 py-2.5">Persona</th>
+                      <th className="px-4 py-2.5">Plano</th>
+                      <th className="px-4 py-2.5">Regra-chave</th>
+                      <th className="px-4 py-2.5">Simulação ao vivo</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-[#3a3a40]">
+                    <tr className="border-b border-[#e2e2ea]">
+                      <td className="px-4 py-2.5 font-semibold text-[#0d0d12]">1. Empresa PJ</td>
+                      <td className="px-4 py-2.5 tabular-nums">R$ 100/mês</td>
+                      <td className="px-4 py-2.5">Sem cota 5/24h</td>
+                      <td className="px-4 py-2.5">
+                        Inadimplência PJ, reabertura de checkout e carência (+6d).
+                      </td>
+                    </tr>
+                    <tr className="border-b border-[#e2e2ea]">
+                      <td className="px-4 py-2.5 font-semibold text-[#0d0d12]">2. Família PF</td>
+                      <td className="px-4 py-2.5">Gratuito</td>
+                      <td className="px-4 py-2.5 tabular-nums">5 chats / 24h (A5)</td>
+                      <td className="px-4 py-2.5">
+                        Filtros por bairro/turno, propostas e bloqueio ao atingir 5/5.
+                      </td>
+                    </tr>
+                    <tr className="border-b border-[#e2e2ea]">
+                      <td className="px-4 py-2.5 font-semibold text-[#0d0d12]">
+                        3. Pro ativa (Mariana)
+                      </td>
+                      <td className="px-4 py-2.5 tabular-nums">R$ 25/mês (60d grátis)</td>
+                      <td className="px-4 py-2.5">Carência 5d</td>
+                      <td className="px-4 py-2.5">
+                        Alterna trial, ativo, past_due e expirado em 1 clique.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-2.5 font-semibold text-[#0d0d12]">
+                        4. Pro expirada (Camila)
+                      </td>
+                      <td className="px-4 py-2.5">Paywall</td>
+                      <td className="px-4 py-2.5">Projeção A8</td>
+                      <td className="px-4 py-2.5">
+                        Paywall borrado, reativação e privacidade LGPD intacta.
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1 print:hidden">
             <button
@@ -868,7 +1763,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                 const prev = NAV_ORDER[currentIdx - 1];
                 if (prev) handleSelect(prev);
               }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#e6e6eb] bg-white px-4 text-xs font-semibold text-[#0d0d12] disabled:opacity-40 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#e2e2ea] bg-white px-4 text-xs font-semibold text-[#0d0d12] disabled:opacity-40 cursor-pointer"
             >
               <ArrowLeft className="h-4 w-4" />
               Anterior

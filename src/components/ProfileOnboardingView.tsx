@@ -35,9 +35,12 @@ import {
   gerarSlugUnico,
   getAmbassadorTier,
   getInitials,
+  getOnboardingCategoryQuickPreset,
+  getProfileStrengthNextStep,
   getWeeklyShiftFlags,
   isSpecialtyAllowedForCategory,
   maskDocumentLGPD,
+  ONBOARDING_SHIFT_PRESETS,
   onlyDigits,
   sanitizarMensagemChat,
   SUBSCRIPTION_LABELS,
@@ -220,18 +223,21 @@ export function ProfileOnboardingView({
     }
   };
 
-  const handleCategoryChange = (nextCat: ProfessionalCategory) => {
-    setCategoria(nextCat);
-    setFormError(null);
-    if (nextCat === 'cuidador') {
-      setEspecialidadesIds((prev) =>
-        prev.filter((sid) => {
-          const s = SPECIALTIES_CATALOG.find((item) => item.id === sid);
-          return s ? !s.exigeCoren : false;
-        })
-      );
+  const handleApplyCategoryQuickPreset = (nextCat: ProfessionalCategory) => {
+    const preset = getOnboardingCategoryQuickPreset(nextCat, SPECIALTIES_CATALOG);
+    const presetBios = (['enfermeiro', 'tecnico', 'auxiliar', 'cuidador'] as ProfessionalCategory[]).map(
+      (c) => getOnboardingCategoryQuickPreset(c, SPECIALTIES_CATALOG).bioSugestao
+    );
+    setCategoria(preset.categoria);
+    setEspecialidadesIds(preset.especialidadesIds);
+    setDisponibilidadeTexto(preset.disponibilidadeTexto);
+    if (preset.categoria === 'cuidador') {
       setCorenNumero('');
     }
+    if (!bio.trim() || presetBios.includes(bio.trim())) {
+      setBio(preset.bioSugestao);
+    }
+    setFormError(null);
   };
 
   const handleToggleSpecialty = (id: string) => {
@@ -879,36 +885,48 @@ export function ProfileOnboardingView({
                 </div>
               ) : (
                 <form onSubmit={handleFinishOnboarding} className="space-y-5">
-                  <div className="space-y-2">
-                    <label className="text-xs font-semibold text-[#0d0d12]">Categoria profissional</label>
+                  <div className="rounded-2xl border border-[#d9b8f1] bg-[#f6eefc]/60 p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#350458]">
+                        <Sparkles className="w-3.5 h-3.5 text-[#820ad1]" />
+                        Atalho em 1 toque por categoria
+                      </span>
+                      <span className="text-[11px] text-[#5e5e66]">
+                        Preenche especialidades, turno e apresentação
+                      </span>
+                    </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {(['enfermeiro', 'tecnico', 'auxiliar', 'cuidador'] as ProfessionalCategory[]).map(
-                        (cat) => (
-                          <button
-                            key={cat}
-                            type="button"
-                            aria-pressed={categoria === cat}
-                            onClick={() => handleCategoryChange(cat)}
-                            className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border active:scale-[0.97] carelink-spring cursor-pointer ${
-                              categoria === cat
-                                ? 'bg-[#820ad1] border-[#820ad1] text-white'
-                                : 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
-                            }`}
-                          >
-                            {CATEGORY_LABELS[cat].replace('(a)', '')}
-                          </button>
-                        )
+                        (cat) => {
+                          const preset = getOnboardingCategoryQuickPreset(cat, SPECIALTIES_CATALOG);
+                          return (
+                            <button
+                              key={cat}
+                              type="button"
+                              aria-pressed={categoria === cat}
+                              onClick={() => handleApplyCategoryQuickPreset(cat)}
+                              className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border active:scale-[0.97] carelink-spring cursor-pointer ${
+                                categoria === cat
+                                  ? 'bg-[#820ad1] border-[#820ad1] text-white shadow-[0_4px_12px_rgba(130,10,209,0.20)]'
+                                  : 'bg-white border-black/[0.08] text-[#0d0d12] hover:border-[#820ad1]/40'
+                              }`}
+                            >
+                              {preset.shortLabel}
+                            </button>
+                          );
+                        }
                       )}
                     </div>
                   </div>
 
                   {categoria !== 'cuidador' ? (
-                    <div className="space-y-3">
+                    <div id="onboarding-credential-section" className="space-y-3">
                       <div className="space-y-1.5">
                         <label className="text-xs font-semibold text-[#0d0d12]">
                           Número Coren-SP (5–8 dígitos · conferência privada)
                         </label>
                         <input
+                          id="onboarding-coren-input"
                           type="text"
                           value={corenNumero}
                           onChange={(e) => setCorenNumero(e.target.value)}
@@ -1074,42 +1092,39 @@ export function ProfileOnboardingView({
                     </div>
                   </div>
 
-                    <div className="space-y-2">
+                    <div id="onboarding-availability-section" className="space-y-2">
                       <label className="text-xs font-semibold text-[#0d0d12]">
-                        Disponibilidade e turnos de atendimento
+                        Turnos de atendimento (1 toque)
                       </label>
                       <div className="flex flex-wrap gap-1.5">
-                        {[
-                          'Diurno 12x36 e fins de semana',
-                          'Noturno e pernoite 12x36',
-                          'Diurno flexível (manhã e tarde)',
-                          'Fins de semana e feriados',
-                        ].map((preset) => (
+                        {ONBOARDING_SHIFT_PRESETS.map((preset) => (
                           <button
-                            key={preset}
+                            key={preset.id}
                             type="button"
-                            onClick={() => setDisponibilidadeTexto(preset)}
-                            className={`min-h-[44px] px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer ${
-                              disponibilidadeTexto === preset
-                                ? 'bg-[#820ad1] border-[#820ad1] text-white font-semibold'
+                            aria-pressed={disponibilidadeTexto === preset.text}
+                            onClick={() => setDisponibilidadeTexto(preset.text)}
+                            className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-xs font-semibold border active:scale-[0.97] carelink-spring cursor-pointer ${
+                              disponibilidadeTexto === preset.text
+                                ? 'bg-[#820ad1] border-[#820ad1] text-white'
                                 : 'bg-[#f7f7f9] border-black/[0.06] text-[#3a3a40] hover:bg-white'
                             }`}
                           >
-                            {preset}
+                            {preset.label}
                           </button>
                         ))}
                       </div>
                       <input
+                        id="onboarding-availability-input"
                         type="text"
                         maxLength={160}
                         value={disponibilidadeTexto}
                         onChange={(e) => setDisponibilidadeTexto(e.target.value)}
-                        placeholder="Ex.: Diurno 12x36 e fins de semana"
+                        placeholder="Ex.: 12x36 Diurno (07h às 19h)"
                         className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[#f7f7f9] border border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white"
                       />
                     </div>
 
-                    <div className="space-y-1.5">
+                    <div id="onboarding-bio-section" className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <label className="text-xs font-semibold text-[#0d0d12]">
                           Resumo profissional (sem telefone ou @perfil)
@@ -1119,6 +1134,7 @@ export function ProfileOnboardingView({
                         </span>
                       </div>
                       <textarea
+                        id="onboarding-bio-input"
                         rows={3}
                         maxLength={400}
                         value={bio}
@@ -1172,20 +1188,57 @@ export function ProfileOnboardingView({
                   disponibilidadeTexto,
                   aceitouTermos: aceiteNaoClt,
                 });
+                const onboardingNextAction = getProfileStrengthNextStep({
+                  categoria,
+                  statusVerificacao: 'pendente',
+                  hasEvidenceFile: Boolean(onboardingEvidenceFile) || (categoria !== 'cuidador' && corenNumero.trim().length >= 5),
+                  bio,
+                  disponibilidadeTexto,
+                  especialidadesCount: especialidadesIds.length,
+                  areasSecundariasCount: areasSecundarias.length,
+                });
                 return (
                   <div className="mt-5 rounded-[24px] border border-[#E6E6EB] bg-[#F7F7F9] p-4 sm:p-5 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820AD1]">
-                          Preview ao vivo do seu perfil
+                          Força do perfil ao vivo
                         </p>
                         <p className="font-display text-sm font-bold text-[#111111]">
-                          Progresso do cadastro: <span className="font-mono tabular-nums text-[#820AD1]">{gamified.percent}%</span>
+                          Completude: <span className="font-mono tabular-nums text-[#820AD1]">{gamified.percent}%</span>
                         </p>
                       </div>
-                      <span className="text-[11px] font-semibold text-[#5e5e66] tabular-nums">
-                        {gamified.milestones.filter((m) => m.done).length}/{gamified.milestones.length} etapas
-                      </span>
+                      {onboardingNextAction ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (step === 1 && onboardingNextAction.actionKey !== 'areas') {
+                              setStep(2);
+                              return;
+                            }
+                            const targetId =
+                              onboardingNextAction.actionKey === 'credential'
+                                ? 'onboarding-coren-input'
+                                : onboardingNextAction.actionKey === 'bio'
+                                ? 'onboarding-bio-input'
+                                : onboardingNextAction.actionKey === 'availability'
+                                ? 'onboarding-availability-input'
+                                : null;
+                            if (targetId) {
+                              const el = document.getElementById(targetId);
+                              el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                              el?.focus();
+                            }
+                          }}
+                          className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer"
+                        >
+                          {onboardingNextAction.label}
+                        </button>
+                      ) : (
+                        <span className="text-[11px] font-semibold text-emerald-800">
+                          ✓ Pronto para publicar
+                        </span>
+                      )}
                     </div>
 
                     <div className="h-2 w-full overflow-hidden rounded-full bg-[#E6E6EB]">
@@ -1312,27 +1365,66 @@ export function ProfileOnboardingView({
                 </span>
               </div>
 
-              {profileCompletion && !myManagedPro.anonimizadoLgpd && (
-                <div className="bg-[#f7f7f9] rounded-2xl p-3.5 space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#0d0d12]">Força do perfil</span>
-                    <span className="font-mono font-bold text-[#820ad1] tabular-nums">
-                      {profileCompletion.percent}%
-                    </span>
+              {profileCompletion && !myManagedPro.anonimizadoLgpd && (() => {
+                const managedNextAction = getProfileStrengthNextStep({
+                  categoria: myManagedPro.categoria,
+                  statusVerificacao: myManagedPro.statusVerificacao,
+                  hasEvidenceFile: Boolean(myManagedPro.evidenciaNomeArquivo),
+                  bio: myManagedPro.bio,
+                  disponibilidadeTexto: myManagedPro.disponibilidadeTexto,
+                  especialidadesCount: myManagedPro.especialidadesIds.length,
+                  areasSecundariasCount: myManagedPro.areasSecundariasIds.length,
+                  anonimizadoLgpd: myManagedPro.anonimizadoLgpd,
+                });
+                return (
+                  <div className="bg-[#f7f7f9] rounded-2xl p-3.5 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#0d0d12]">Força do perfil</span>
+                      <span className="font-mono font-bold text-[#820ad1] tabular-nums">
+                        {profileCompletion.percent}%
+                      </span>
+                    </div>
+                    <progress
+                      aria-label="Força do perfil"
+                      max={100}
+                      value={profileCompletion.percent}
+                      className="w-full h-1.5 rounded-full overflow-hidden [&::-webkit-progress-bar]:bg-[#e6e6eb] [&::-webkit-progress-value]:bg-[#820ad1] [&::-moz-progress-bar]:bg-[#820ad1]"
+                    />
+                    {managedNextAction && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                        <span className="text-[11px] text-[#5e5e66]">Próximo passo recomendado</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (managedNextAction.actionKey === 'credential') {
+                              setAccountKind('professional');
+                              setStep(2);
+                              document
+                                .getElementById('onboarding-credential-section')
+                                ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                              return;
+                            }
+                            setEditBio(myManagedPro.bio);
+                            setEditDisp(myManagedPro.disponibilidadeTexto);
+                            setEditAreasSec(myManagedPro.areasSecundariasIds);
+                            setEditSpecs(myManagedPro.especialidadesIds);
+                            setEditError(null);
+                            setEditMode(true);
+                          }}
+                          className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#820ad1] text-white text-[11px] font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer"
+                        >
+                          {managedNextAction.label}
+                        </button>
+                      </div>
+                    )}
+                    {profileCompletion.missingSteps.length > 0 && (
+                      <p className="text-[11px] text-[#5e5e66]">
+                        Para completar: {profileCompletion.missingSteps.join(' · ')}
+                      </p>
+                    )}
                   </div>
-                  <progress
-                    aria-label="Força do perfil"
-                    max={100}
-                    value={profileCompletion.percent}
-                    className="w-full h-1.5 rounded-full overflow-hidden [&::-webkit-progress-bar]:bg-[#e6e6eb] [&::-webkit-progress-value]:bg-[#820ad1] [&::-moz-progress-bar]:bg-[#820ad1]"
-                  />
-                  {profileCompletion.missingSteps.length > 0 && (
-                    <p className="text-[11px] text-[#5e5e66]">
-                      Para completar: {profileCompletion.missingSteps.join(' · ')}
-                    </p>
-                  )}
-                </div>
-              )}
+                );
+              })()}
 
               {/* Quick Weekly Availability Toggles (>= 44px touch targets) */}
               {!myManagedPro.anonimizadoLgpd && onQuickUpdateAvailability && (() => {
@@ -1515,13 +1607,29 @@ export function ProfileOnboardingView({
                       className="w-full px-3 py-2 text-xs bg-white border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
                     />
                   </div>
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <label className="text-[11px] font-semibold text-[#0d0d12]">Disponibilidade</label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {ONBOARDING_SHIFT_PRESETS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => setEditDisp(preset.text)}
+                          className={`min-h-[44px] px-3 py-1 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                            editDisp === preset.text
+                              ? 'bg-[#820ad1] border-[#820ad1] text-white'
+                              : 'bg-white border-black/[0.08] text-[#3a3a40]'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
                     <input
                       type="text"
                       value={editDisp}
                       onChange={(e) => setEditDisp(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                      className="w-full min-h-[44px] px-3 py-2 text-xs bg-white border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
                     />
                   </div>
                   <div className="space-y-1.5">

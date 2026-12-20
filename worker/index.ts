@@ -6,6 +6,16 @@ import {
   SEED_REPORTS,
   SPECIALTIES_CATALOG,
 } from '../src/data/seedData';
+import {
+  evaluateAdminJwtAccess,
+  verifySupabaseJwtToken,
+} from '../src/server/security';
+import {
+  createSupabaseRestStore,
+  resolvePersistenceMode,
+  type PersistenceMode,
+  type SupabaseRestStore,
+} from '../src/server/supabaseStore';
 import type { WebhookEventStore } from '../src/server/webhooks';
 import {
   dispatchWorkerHttpRequest,
@@ -31,8 +41,12 @@ export interface CareLinkWorkerEnv {
   NODE_ENV?: string;
   ALLOW_DEMO_RESET?: string;
   ALLOWED_ORIGINS?: string;
+  AUTH_ISSUER_URL?: string;
+  ADMIN_EMAIL_ALLOWLIST?: string;
   SUPABASE_URL?: string;
+  SUPABASE_ANON_KEY?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
+  SUPABASE_JWT_SECRET?: string;
   JWT_SECRET?: string;
   CURSOR_SECRET?: string;
   PAYMENT_WEBHOOK_HMAC_SECRET?: string;
@@ -43,6 +57,16 @@ export interface CareLinkWorkerEnv {
   FEATURE_WHATSAPP_ENABLED?: string;
   FEATURE_CHAT_ENABLED?: string;
   FEATURE_CHECKOUT_ENABLED?: string;
+}
+
+export interface ResolvedWorkerAuth {
+  authenticatedUserId: string | null;
+  email: string | null;
+  role: string | null;
+  isAdmin: boolean;
+  userJwt: string | null;
+  actor: CurrentActor;
+  authFailureReason?: string;
 }
 
 function parseBooleanFlag(raw: string | undefined, fallback: boolean): boolean {
@@ -99,6 +123,89 @@ function buildUnauthenticatedActor(): CurrentActor {
   };
 }
 
+function mapClaimRoleToActorRole(
+  appRole: string | null,
+  role: string | null
+): CurrentActor['role'] {
+  const effective = appRole || role || '';
+  if (effective === 'professional' || effective === 'profissional') return 'professional';
+  if (effective === 'company_pj' || effective === 'empresa_pj') return 'company_pj';
+  return 'family_pf';
+}
+
+/**
+ * Fail-closed Supabase JWT verifier for Cloudflare Worker requests.
+ * Missing, expired, malformed, or tampered tokens ALWAYS yield `authenticatedUserId: null` and `isAdmin: false`.
+ */
+export async function resolveWorkerAuthContext(
+  request: Request,
+  env: CareLinkWorkerEnv,
+  options?: {
+    nowSec?: number;
+    jwks?: { keys: JsonWebKey[] };
+    fetchImpl?: typeof fetch;
+  }
+): Promise<ResolvedWorkerAuth> {
+  const authHeader = request.headers.get('Authorization');
+  if (!authHeader) {
+    return {
+      authenticatedUserId: null,
+      email: null,
+      role: null,
+      isAdmin: false,
+      userJwt: null,
+      actor: buildUnauthenticatedActor(),
+      authFailureReason: 'MISSING_OR_MALFORMED_BEARER',
+    };
+  }
+
+  const verified = await verifySupabaseJwtToken({
+    authorizationHeader: authHeader,
+    jwtSecret: env.SUPABASE_JWT_SECRET?.trim() || env.JWT_SECRET?.trim(),
+    authIssuerUrl: env.AUTH_ISSUER_URL?.trim() || env.SUPABASE_URL?.trim(),
+    jwks: options?.jwks,
+    nowSec: options?.nowSec,
+    fetchImpl: options?.fetchImpl,
+  });
+
+  if (!verified.ok) {
+    return {
+      authenticatedUserId: null,
+      email: null,
+      role: null,
+      isAdmin: false,
+      userJwt: null,
+      actor: buildUnauthenticatedActor(),
+      authFailureReason: verified.reason,
+    };
+  }
+
+  const { claims } = verified;
+  const isAdmin = evaluateAdminJwtAccess({
+    email: claims.email,
+    role: claims.role,
+    appRole: claims.appRole,
+    adminEmailAllowlistCsv: env.ADMIN_EMAIL_ALLOWLIST,
+  });
+
+  const actorRole = mapClaimRoleToActorRole(claims.appRole, claims.role);
+  return {
+    authenticatedUserId: claims.authenticatedUserId,
+    email: claims.email,
+    role: claims.appRole ?? claims.role,
+    isAdmin,
+    userJwt: claims.rawToken,
+    actor: {
+      id: claims.authenticatedUserId,
+      role: actorRole,
+      nome: isAdmin ? 'Operação CareLink' : 'Conta verificada',
+      pjAssinaturaAtiva: actorRole === 'company_pj',
+      linkedProfessionalId: actorRole === 'professional' ? claims.authenticatedUserId : '',
+      sessaoAutenticada: true,
+    },
+  };
+}
+
 function extractAllowedStorageHosts(supabaseUrl: string | undefined): string[] {
   if (!supabaseUrl) return [];
   try {
@@ -110,17 +217,41 @@ function extractAllowedStorageHosts(supabaseUrl: string | undefined): string[] {
   }
 }
 
-function buildRouterContext(env: CareLinkWorkerEnv, nowMs: number): WorkerRouterContext {
+export function buildWorkerRouterContext(params: {
+  env: CareLinkWorkerEnv;
+  nowMs: number;
+  auth: ResolvedWorkerAuth;
+  fetchImpl?: typeof fetch;
+}): {
+  context: WorkerRouterContext;
+  persistenceMode: PersistenceMode;
+  supabaseStore: SupabaseRestStore | null;
+} {
+  const { env, nowMs, auth, fetchImpl } = params;
   const isDemoSandbox =
     env.ALLOW_DEMO_RESET === 'true' && env.NODE_ENV !== 'production';
-  const dbConfigured = Boolean(
-    env.SUPABASE_URL?.trim() && env.SUPABASE_SERVICE_ROLE_KEY?.trim()
-  );
+  const persistenceMode = resolvePersistenceMode(env);
+  const supabaseStore =
+    persistenceMode === 'supabase' && env.SUPABASE_URL
+      ? createSupabaseRestStore({
+          supabaseUrl: env.SUPABASE_URL,
+          anonKey: env.SUPABASE_ANON_KEY,
+          serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
+          fetchImpl,
+        })
+      : null;
 
-  return {
+  const dbConfigured = persistenceMode === 'supabase';
+  const nowSec = Math.floor(nowMs / 1000);
+
+  const context: WorkerRouterContext = {
     env: {
       allowedOriginsCsv: env.ALLOWED_ORIGINS,
-      cursorSecret: env.CURSOR_SECRET?.trim() || env.JWT_SECRET?.trim() || '',
+      cursorSecret:
+        env.CURSOR_SECRET?.trim() ||
+        env.SUPABASE_JWT_SECRET?.trim() ||
+        env.JWT_SECRET?.trim() ||
+        '',
       paymentHmacSecret: env.PAYMENT_WEBHOOK_HMAC_SECRET,
       whatsappAppSecret: env.WHATSAPP_APP_SECRET,
       whatsappVerifyToken: env.WHATSAPP_WEBHOOK_VERIFY_TOKEN,
@@ -139,12 +270,13 @@ function buildRouterContext(env: CareLinkWorkerEnv, nowMs: number): WorkerRouter
       rtoMinutes: 60,
       nowMs,
       nowIso: new Date(nowMs).toISOString(),
+      persistenceMode,
     },
     auth: {
-      // Fail-closed: real Supabase JWT verification must be wired before granting session or admin rights.
-      authenticatedUserId: null,
-      isAdmin: false,
-      actor: buildUnauthenticatedActor(),
+      authenticatedUserId: auth.authenticatedUserId,
+      isAdmin: auth.isAdmin,
+      actor: auth.actor,
+      userJwt: auth.userJwt,
     },
     data: {
       profiles: isDemoSandbox ? SEED_PROFESSIONALS : [],
@@ -155,7 +287,43 @@ function buildRouterContext(env: CareLinkWorkerEnv, nowMs: number): WorkerRouter
       reports: isDemoSandbox ? SEED_REPORTS : [],
       webhookStore: createEphemeralWebhookStore(),
     },
+    hooks: supabaseStore
+      ? {
+          createSignedEvidenceUpload: async ({ safePath, ttlSeconds }) => {
+            const created = await supabaseStore.createEvidenceSignedUploadUrl({
+              objectPath: safePath,
+              userJwt: auth.userJwt ?? undefined,
+              ttlSeconds,
+              nowSec,
+            });
+            if (!created.ok) return null;
+            return {
+              signedUploadUrl: created.signedUploadUrl,
+              expiresAtSec: created.expiresAtSec,
+              ttlSeconds: created.ttlSeconds,
+            };
+          },
+          resolveSignedEvidenceDownload: async (objectPath: string) => {
+            const ownerPrefix = objectPath.trim().split('/')[0]?.trim() ?? '';
+            if (!ownerPrefix) return null;
+            const created = await supabaseStore.createEvidenceSignedDownloadUrl({
+              objectPath,
+              ttlSeconds: 120,
+              nowSec,
+            });
+            if (!created.ok) return null;
+            return {
+              ownerUserId: ownerPrefix,
+              anonimizadoLgpd: false,
+              signedUrl: created.signedUrl,
+              expiresAtSec: created.expiresAtSec,
+            };
+          },
+        }
+      : undefined,
   };
+
+  return { context, persistenceMode, supabaseStore };
 }
 
 function withEdgeSecurityHeaders(response: Response): Response {
@@ -189,8 +357,11 @@ export default {
     const nowMs = Date.now();
 
     if (isEdgeDispatchPath(url.pathname)) {
-      const ctx = buildRouterContext(env, nowMs);
-      return dispatchWorkerHttpRequest(request, ctx);
+      const auth = await resolveWorkerAuthContext(request, env, {
+        nowSec: Math.floor(nowMs / 1000),
+      });
+      const { context } = buildWorkerRouterContext({ env, nowMs, auth });
+      return dispatchWorkerHttpRequest(request, context);
     }
 
     if (env.ASSETS) {
@@ -224,7 +395,19 @@ export default {
     const cronSecret = env.OUTBOX_CRON_SECRET?.trim();
     if (!cronSecret) return;
 
-    const routerContext = buildRouterContext(env, controller.scheduledTime || Date.now());
+    const nowMs = controller.scheduledTime || Date.now();
+    const { context: routerContext } = buildWorkerRouterContext({
+      env,
+      nowMs,
+      auth: {
+        authenticatedUserId: null,
+        email: null,
+        role: null,
+        isAdmin: false,
+        userJwt: null,
+        actor: buildUnauthenticatedActor(),
+      },
+    });
     const cronRequest = new Request('https://internal.carelink.invalid/api/cron/outbox', {
       method: 'POST',
       headers: {

@@ -31,6 +31,7 @@ Antes de propor planos ou modificar código, execute a leitura canônica em disc
 | :--- | :--- | :--- |
 | Tipos e projeções (`A8`) | `src/types/carelink.ts` | Proibido criar tipos paralelos em UI. |
 | Motor de domínio & LGPD | `src/lib/carelinkRules.ts` | UI nunca duplica CPF, Coren-SP, `A4`, Billing ou LGPD. |
+| Entrypoint Cloudflare Worker & Deploy *(Trilha Crítica)* | `worker/index.ts` + `wrangler.toml` | Entrypoint oficial (`fetch` + cron `*/5 * * * *`), autenticação fail-closed e binding `ASSETS` SPA. |
 | Roteador HTTP Edge (BFF) | `src/server/workerRouter.ts` | Ponto único de despacho Web `Request -> Response`. |
 | Contratos BFF / SSR / Cron | `src/server/workerAdapter.ts` | Espelha toda regra crítica no servidor. |
 | Webhooks, Outbox & Billing FSM | `src/server/webhooks.ts` | Idempotência, HMAC, DLQ e NFSe LC 116 `01.05`. |
@@ -43,15 +44,14 @@ Antes de propor planos ou modificar código, execute a leitura canônica em disc
 ## 4. Fronteira de Trilhas e Travas
 
 - **Trilha Padrão (`src/**`, `docs/**`, `HANDOFF.md`, `AGENTS.md`):** Execução contínua em fatias verticais (`E0 → E6`) com validação completa antes de reportar conclusão.
-- **Trilha Crítica (TRAVADA por padrão):** `.github/**`, `infra/supabase/migrations/**`, `infra/scripts/**`, `metadata.json`, `package.json` (scripts de deploy) e ações em nuvem externa (Cloudflare/Supabase). Exige o comando explícito **`"Autorizo Trilha Crítica"`**.
-- **Achado aberto mantido em trava:** `.github/workflows/carelink-ci-cd.yml:59-60` greppa `escrita_anon_exposta` e `auditoria_sem_trigger_imutabilidade` em `infra/supabase/checks/tabela_aberta.sql` (strings ausentes no SQL). Corrigir somente após liberação de Trilha Crítica.
+- **Trilha Crítica (TRAVADA por padrão):** `.github/**`, `worker/index.ts`, `wrangler.toml`, `infra/supabase/migrations/**`, `infra/scripts/**`, `metadata.json`, `package.json` (scripts de deploy) e ações em nuvem externa (Cloudflare/Supabase). Exige o comando explícito **`"Autorizo Trilha Crítica"`**.
 
 ---
 
 ## 5. Identidade Visual & Interface do Cliente
 
 - Seguir o padrão editorial **"Quiet Luxury + Nubank Pulse"** (`#F7F7F9`, `#FFFFFF`, `#0D0D12`, `#820AD1`, `Plus Jakarta Sans` / `DM Sans` / `JetBrains Mono`).
-- Proibido exibir jargão técnico, tags de QA/requisitos (`REQ-*`, `A4`) ou botões de operação/simulador na barra pública do cliente (`Operação` acessível via `/admin` ou drawer discreto em `Perfil`).
+- Proibido exibir jargão técnico, tags de QA/requisitos (`REQ-*`, `A4`) ou botões de operação/simulador na vitrine pública (Camada 1) ou na área do usuário (Camada 2). O acesso à Camada 3 ocorre exclusivamente pelo link discreto no rodapé **`Ambiente Técnico · QA & Simulação`** ou pelas rotas `/admin`, `/dev` e `/engenharia`.
 
 ---
 

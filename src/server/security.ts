@@ -626,3 +626,298 @@ export function validateSignedDownloadUrl(params: {
     return { ok: false, reason: 'MALFORMED_URL' };
   }
 }
+
+// ============================================================================
+// FATIA 22 — WEB CRYPTO SUPABASE JWT VERIFICATION (HS256 / RS256 JWKS · FAIL-CLOSED)
+// ============================================================================
+
+export interface VerifiedSupabaseJwt {
+  authenticatedUserId: string;
+  email: string | null;
+  role: string | null;
+  appRole: string | null;
+  rawToken: string;
+  exp: number;
+  iss: string | null;
+}
+
+export type VerifySupabaseJwtOutcome =
+  | { ok: true; claims: VerifiedSupabaseJwt }
+  | { ok: false; reason: string };
+
+function decodeBase64UrlBytes(segment: string): Uint8Array | null {
+  if (!segment || !/^[A-Za-z0-9_-]+$/.test(segment)) return null;
+  const padded = segment + '='.repeat((4 - (segment.length % 4)) % 4);
+  const standard = padded.replace(/-/g, '+').replace(/_/g, '/');
+  try {
+    if (typeof Buffer !== 'undefined') {
+      return new Uint8Array(Buffer.from(standard, 'base64'));
+    }
+    const bin = atob(standard);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) {
+      out[i] = bin.charCodeAt(i);
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+function decodeBase64UrlJson<T>(segment: string): T | null {
+  const bytes = decodeBase64UrlBytes(segment);
+  if (!bytes) return null;
+  try {
+    const text = new TextDecoder().decode(bytes);
+    const parsed = JSON.parse(text) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return stripPrototypePollutionKeys(parsed as T);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeIssuer(raw: string): string {
+  return raw.trim().replace(/\/+$/, '').toLowerCase();
+}
+
+function isIssuerAccepted(tokenIss: string | null, configuredIssuer: string): boolean {
+  if (!tokenIss) return false;
+  const actual = normalizeIssuer(tokenIss);
+  const expected = normalizeIssuer(configuredIssuer);
+  if (actual === expected) return true;
+  if (!expected.endsWith('/auth/v1') && actual === `${expected}/auth/v1`) return true;
+  return false;
+}
+
+interface JwtHeaderShape {
+  alg?: unknown;
+  kid?: unknown;
+  typ?: unknown;
+}
+
+interface JwtPayloadShape {
+  sub?: unknown;
+  email?: unknown;
+  role?: unknown;
+  exp?: unknown;
+  nbf?: unknown;
+  iss?: unknown;
+  app_metadata?: { role?: unknown } | unknown;
+  app_role?: unknown;
+}
+
+async function resolveRs256Jwk(params: {
+  kid?: string;
+  jwks?: { keys: JsonWebKey[] };
+  authIssuerUrl?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<JsonWebKey | null> {
+  let keys: JsonWebKey[] = params.jwks?.keys ?? [];
+
+  if (keys.length === 0 && params.authIssuerUrl) {
+    const issuerClean = params.authIssuerUrl.trim().replace(/\/+$/, '');
+    try {
+      const parsed = new URL(issuerClean);
+      if (parsed.protocol !== 'https:') return null;
+      const jwksUrl = issuerClean.endsWith('/.well-known/jwks.json')
+        ? issuerClean
+        : `${issuerClean}/.well-known/jwks.json`;
+      const fetchFn = params.fetchImpl ?? fetch;
+      const res = await fetchFn(jwksUrl, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return null;
+      const doc = (await res.json()) as { keys?: unknown };
+      if (Array.isArray(doc.keys)) {
+        keys = doc.keys as JsonWebKey[];
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  const rsaKeys = keys.filter((k) => k && typeof k === 'object' && k.kty === 'RSA');
+  if (rsaKeys.length === 0) return null;
+  if (params.kid) {
+    const byKid = rsaKeys.find(
+      (k) => (k as JsonWebKey & { kid?: string }).kid === params.kid
+    );
+    if (byKid) return byKid;
+    return null;
+  }
+  return rsaKeys[0] ?? null;
+}
+
+/**
+ * R-113 (Fatia 22): Web Crypto API fail-closed JWT verifier for Supabase Auth tokens.
+ * Supports HS256 (symmetric `JWT_SECRET` / `SUPABASE_JWT_SECRET`) and RS256 (JWKS / `AUTH_ISSUER_URL`).
+ * Rejects missing, malformed, `alg: none`, expired, future `nbf`, issuer-mismatched, or tampered tokens.
+ */
+export async function verifySupabaseJwtToken(params: {
+  authorizationHeader?: string | null;
+  jwtSecret?: string;
+  authIssuerUrl?: string;
+  jwks?: { keys: JsonWebKey[] };
+  nowSec?: number;
+  fetchImpl?: typeof fetch;
+}): Promise<VerifySupabaseJwtOutcome> {
+  const headerVal = params.authorizationHeader?.trim() ?? '';
+  const bearerMatch = /^Bearer\s+([^\s]+)$/i.exec(headerVal);
+  if (!bearerMatch) {
+    return { ok: false, reason: 'MISSING_OR_MALFORMED_BEARER' };
+  }
+  const rawToken = bearerMatch[1];
+  const segments = rawToken.split('.');
+  if (segments.length !== 3 || segments.some((s) => s.length === 0)) {
+    return { ok: false, reason: 'MALFORMED_JWT' };
+  }
+
+  const [headerB64, payloadB64, sigB64] = segments;
+  const header = decodeBase64UrlJson<JwtHeaderShape>(headerB64);
+  const payload = decodeBase64UrlJson<JwtPayloadShape>(payloadB64);
+  const sigBytes = decodeBase64UrlBytes(sigB64);
+  if (!header || !payload || !sigBytes || sigBytes.byteLength === 0) {
+    return { ok: false, reason: 'CORRUPT_JWT_SEGMENTS' };
+  }
+
+  const alg = typeof header.alg === 'string' ? header.alg.trim() : '';
+  if (alg !== 'HS256' && alg !== 'RS256') {
+    return { ok: false, reason: 'UNSUPPORTED_JWT_ALG' };
+  }
+
+  if (typeof payload.sub !== 'string' || !payload.sub.trim() || payload.sub.trim().length > 128) {
+    return { ok: false, reason: 'MISSING_SUBJECT' };
+  }
+  if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) {
+    return { ok: false, reason: 'MISSING_EXPIRY' };
+  }
+
+  const nowSec = params.nowSec ?? Math.floor(Date.now() / 1000);
+  if (nowSec >= payload.exp) {
+    return { ok: false, reason: 'JWT_EXPIRED' };
+  }
+  if (typeof payload.nbf === 'number' && Number.isFinite(payload.nbf) && nowSec < payload.nbf) {
+    return { ok: false, reason: 'JWT_NOT_YET_VALID' };
+  }
+
+  const tokenIss = typeof payload.iss === 'string' && payload.iss.trim() ? payload.iss.trim() : null;
+  if (params.authIssuerUrl?.trim() && !isIssuerAccepted(tokenIss, params.authIssuerUrl)) {
+    return { ok: false, reason: 'JWT_ISSUER_MISMATCH' };
+  }
+
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) {
+    return { ok: false, reason: 'WEB_CRYPTO_UNAVAILABLE' };
+  }
+
+  const signingInput = new TextEncoder().encode(`${headerB64}.${payloadB64}`);
+  const sigBuffer = new Uint8Array(sigBytes).buffer;
+  const dataBuffer = new Uint8Array(signingInput).buffer;
+
+  let signatureValid = false;
+  try {
+    if (alg === 'HS256') {
+      const secret = params.jwtSecret?.trim() ?? '';
+      if (secret.length < 16) {
+        return { ok: false, reason: 'JWT_SECRET_MISSING' };
+      }
+      const key = await subtle.importKey(
+        'raw',
+        new TextEncoder().encode(secret),
+        { name: 'HMAC', hash: 'SHA-256' },
+        false,
+        ['verify']
+      );
+      signatureValid = await subtle.verify('HMAC', key, sigBuffer, dataBuffer);
+    } else {
+      const kid = typeof header.kid === 'string' ? header.kid : undefined;
+      const jwk = await resolveRs256Jwk({
+        kid,
+        jwks: params.jwks,
+        authIssuerUrl: params.authIssuerUrl,
+        fetchImpl: params.fetchImpl,
+      });
+      if (!jwk) {
+        return { ok: false, reason: 'JWKS_KEY_NOT_FOUND' };
+      }
+      const key = await subtle.importKey(
+        'jwk',
+        jwk,
+        { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+        false,
+        ['verify']
+      );
+      signatureValid = await subtle.verify('RSASSA-PKCS1-v1_5', key, sigBuffer, dataBuffer);
+    }
+  } catch {
+    return { ok: false, reason: 'JWT_CRYPTO_VERIFY_ERROR' };
+  }
+
+  if (!signatureValid) {
+    return { ok: false, reason: 'INVALID_JWT_SIGNATURE' };
+  }
+
+  const email =
+    typeof payload.email === 'string' && payload.email.includes('@')
+      ? payload.email.trim().toLowerCase()
+      : null;
+  const role =
+    typeof payload.role === 'string' && payload.role.trim()
+      ? payload.role.trim().toLowerCase()
+      : null;
+  const metaRole =
+    payload.app_metadata &&
+    typeof payload.app_metadata === 'object' &&
+    typeof (payload.app_metadata as { role?: unknown }).role === 'string'
+      ? ((payload.app_metadata as { role: string }).role).trim().toLowerCase()
+      : typeof payload.app_role === 'string'
+      ? payload.app_role.trim().toLowerCase()
+      : null;
+
+  return {
+    ok: true,
+    claims: {
+      authenticatedUserId: payload.sub.trim(),
+      email,
+      role,
+      appRole: metaRole,
+      rawToken,
+      exp: payload.exp,
+      iss: tokenIss,
+    },
+  };
+}
+
+/**
+ * R-114 (Fatia 22): Strict fail-closed admin gate combining `ADMIN_EMAIL_ALLOWLIST`
+ * (zero hardcoded emails, wildcard rejected) with explicit admin JWT claim.
+ */
+export function evaluateAdminJwtAccess(params: {
+  email: string | null;
+  role: string | null;
+  appRole: string | null;
+  adminEmailAllowlistCsv?: string;
+}): boolean {
+  if (!params.email || !params.adminEmailAllowlistCsv) return false;
+  const emailNorm = params.email.trim().toLowerCase();
+  if (!emailNorm.includes('@')) return false;
+
+  const allowlist = params.adminEmailAllowlistCsv
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter((entry) => entry.length > 3 && entry.includes('@') && !entry.includes('*'));
+
+  if (allowlist.length === 0 || !allowlist.includes(emailNorm)) {
+    return false;
+  }
+
+  const allowedAdminRoles = new Set(['admin', 'carelink_admin']);
+  const hasAdminClaim =
+    (params.appRole !== null && allowedAdminRoles.has(params.appRole)) ||
+    (params.role !== null && allowedAdminRoles.has(params.role));
+
+  return hasAdminClaim;
+}
+

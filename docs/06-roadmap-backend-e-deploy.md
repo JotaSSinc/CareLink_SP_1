@@ -10,7 +10,7 @@
   ```bash
   git init
   git add .
-  git commit -m "chore: baseline CareLink SP (Fatia 18 + docs)"
+  git commit -m "chore: baseline CareLink SP (Fatia 22 · 293/293 testes)"
   git branch -M main
   git remote add origin <URL_REPO_PRIVADO>
   git push -u origin main
@@ -18,7 +18,8 @@
 - [ ] Conferir `.gitignore` garantindo que `.env`, `.env.local`, `node_modules/` e `dist/` não sejam enviados ao GitHub.
 - [ ] Confirmar que `ALLOW_DEMO_RESET="false"` e `VITE_ALLOW_DEMO_RESET="false"` estão definidos para staging/produção.
 - [ ] Instalar CLIs locais: `node` (LTS), `docker`, `supabase` CLI e `wrangler` (Cloudflare CLI).
-- [ ] *(Trilha Crítica)* Corrigir os 2 greps em `.github/workflows/carelink-ci-cd.yml:59-60` para casarem com as invariantes reais de `infra/supabase/checks/tabela_aberta.sql` e validar o CI no GitHub Actions.
+- [x] **Concluído na Fatia 19:** Corrigidos os greps SQL em `.github/workflows/carelink-ci-cd.yml` e fallback seguro de instalação (`npm ci` / `npm install --no-audit --no-fund`).
+- [ ] Confirmar execução verde do workflow no GitHub Actions após o push em `JotaSSInc/CareLink_SP_1` (e avaliar migração para repositório privado antes do Go-Live).
 
 ---
 
@@ -43,14 +44,11 @@
 
 ## Fase 3 — Cloudflare Worker (BFF, SSR `/p/:slug` e Cron)
 
-- [ ] *(Trilha Crítica)* Criar entrypoint `worker/index.ts` delegando requisições HTTP para `dispatchWorkerHttpRequest` (`src/server/workerRouter.ts`) e eventos agendados (`scheduled`) para `handleScheduledOutboxTick` (`src/server/workerAdapter.ts`).
-- [ ] *(Trilha Crítica)* Criar `wrangler.toml` com:
-  - Compatibilidade Node/Web Standard adequada
-  - Cron Trigger **`*/5 * * * *`** para drenagem de Outbox e rotinas de retenção LGPD
-  - `ALLOWED_ORIGINS="https://app.carelinksp.com.br,https://carelinksp.com.br"`
+- [x] **Concluído na Fatia 19:** Criados `worker/index.ts` (conectado a `dispatchWorkerHttpRequest` + `scheduled` cron, autenticação fail-closed e fallback SPA `ASSETS`) e `wrangler.toml` (`nodejs_compat`, cron `*/5 * * * *` e ambiente `staging`).
+- [x] **Concluído na Fatia 22:** Implementados verificação real Web Crypto JWT (`HS256`/`RS256` JWKS) + `ADMIN_EMAIL_ALLOWLIST` em `worker/index.ts`/`src/server/security.ts` e adapter nativo `src/server/supabaseStore.ts` (RLS + URLs assinadas `TTL <= 180s` em `evidencias`, fallback automático em memória sem `SUPABASE_URL`).
 - [ ] Configurar segredos via `wrangler secret put` (nunca em `VITE_*` nem commitados):
   - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`
-  - `JWT_SECRET`, `AUTH_ISSUER_URL`
+  - `SUPABASE_JWT_SECRET` (ou `JWT_SECRET`), `AUTH_ISSUER_URL`
   - `LGPD_HASH_SALT`, `RATE_LIMIT_SALT`, `OUTBOX_CRON_SECRET`, `ADMIN_EMAIL_ALLOWLIST`
   - `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`
 - [ ] Publicar variáveis públicas de build no frontend apenas com prefixo `VITE_`: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_TURNSTILE_SITE_KEY`, `VITE_ALLOW_DEMO_RESET="false"`.
@@ -74,7 +72,8 @@
 
 ## Fase 5 — Integração Frontend → API Real
 
-- [ ] Substituir gradualmente a persistência local em `localStorage` (`carelink_sp_state_v2`) por chamadas autenticadas aos endpoints já definidos em `src/server/workerRouter.ts`:
+- [x] **Concluído na Fatia 20:** Criado adapter tipado `src/lib/carelinkApi.ts` (`VITE_DATA_MODE='sandbox'|'api'`) mapeando 1:1 todos os endpoints do `src/server/workerRouter.ts`.
+- [ ] Virar `VITE_DATA_MODE="api"` no build de produção assim que o Cloudflare Worker + Supabase Pro SP estiverem ativos:
   1. Vitrine pública (`GET /api/vitrine`) e SSR de perfil (`GET /p/:slug`)
   2. Sessão, onboarding (`POST /api/onboarding/concluir`), edição segura (`POST /api/perfil/editar`) e upload de evidência (`POST /api/evidencias/upload-intent`)
   3. Chat (`POST /api/chat/enviar`), propostas (`POST /api/chat/proposta` e `POST /api/chat/proposta-resposta`)

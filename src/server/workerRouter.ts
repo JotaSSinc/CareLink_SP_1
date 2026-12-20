@@ -12,6 +12,7 @@ import type {
 import {
   buildAuditTelemetryEnvelope,
   isAllowedCorsOrigin,
+  validateSignedDownloadUrl,
   verifyContentLengthAndJson,
 } from './security';
 import type { OutboxRow, WebhookEventStore } from './webhooks';
@@ -68,6 +69,20 @@ export interface WorkerRouterRuntimeState {
   rtoMinutes: number;
   nowMs?: number;
   nowIso?: string;
+  persistenceMode?: 'memory' | 'supabase';
+}
+
+export interface SignedEvidenceDownloadMetadata {
+  ownerUserId: string;
+  anonimizadoLgpd?: boolean;
+  signedUrl: string;
+  expiresAtSec: number;
+}
+
+export interface SignedEvidenceUploadMetadata {
+  signedUploadUrl: string;
+  expiresAtSec: number;
+  ttlSeconds?: number;
 }
 
 export interface WorkerRouterContext {
@@ -77,6 +92,7 @@ export interface WorkerRouterContext {
     authenticatedUserId: string | null;
     isAdmin: boolean;
     actor: CurrentActor;
+    userJwt?: string | null;
   };
   data: {
     profiles: ProfessionalProfile[];
@@ -102,12 +118,14 @@ export interface WorkerRouterContext {
       errorCode?: string;
     };
     dispatchOutboxRow?: Parameters<typeof handleScheduledOutboxTick>[0]['dispatch'];
-    resolveSignedEvidenceDownload?: (objectPath: string) => {
-      ownerUserId: string;
-      anonimizadoLgpd?: boolean;
-      signedUrl: string;
-      expiresAtSec: number;
-    } | null;
+    resolveSignedEvidenceDownload?: (
+      objectPath: string
+    ) => Promise<SignedEvidenceDownloadMetadata | null> | SignedEvidenceDownloadMetadata | null;
+    createSignedEvidenceUpload?: (params: {
+      safePath: string;
+      detectedMime: string;
+      ttlSeconds: number;
+    }) => Promise<SignedEvidenceUploadMetadata | null> | SignedEvidenceUploadMetadata | null;
     onTelemetry?: (envelope: ReturnType<typeof buildAuditTelemetryEnvelope>) => void;
   };
 }
@@ -341,6 +359,7 @@ ${ssr.metaHtml}
       outboxBacklogCount: ctx.runtime.outboxBacklogCount,
       killSwitches: ctx.runtime.featureFlags,
       checkedAtIso: ctx.runtime.nowIso,
+      persistenceMode: ctx.runtime.persistenceMode,
     });
     emitTelemetry(ctx, request, '/healthz', res.httpStatus, res.body.status, startedAtMs);
     return buildJsonResponse({
@@ -415,11 +434,13 @@ ${ssr.metaHtml}
   // GET /api/evidencias/signed-download?objectPath=...
   if (pathname === '/api/evidencias/signed-download') {
     const objectPath = url.searchParams.get('objectPath') ?? '';
-    const resolved = ctx.hooks?.resolveSignedEvidenceDownload?.(objectPath);
     if (!ctx.auth.authenticatedUserId) {
       emitTelemetry(ctx, request, '/api/evidencias/signed-download', 401, 'UNAUTHENTICATED', startedAtMs);
       return buildJsonResponse({ status: 401, body: { code: 'UNAUTHENTICATED' }, allowOrigin });
     }
+    const resolved = ctx.hooks?.resolveSignedEvidenceDownload
+      ? await ctx.hooks.resolveSignedEvidenceDownload(objectPath)
+      : null;
     if (!resolved) {
       emitTelemetry(ctx, request, '/api/evidencias/signed-download', 404, 'EVIDENCE_NOT_FOUND', startedAtMs);
       return buildJsonResponse({ status: 404, body: { code: 'EVIDENCE_NOT_FOUND' }, allowOrigin });
@@ -1084,12 +1105,52 @@ ${ssr.metaHtml}
     if (!bytes) {
       return buildJsonResponse({ status: 422, body: { code: 'INVALID_BASE64_BYTES' }, allowOrigin });
     }
+    const requestedTtlSec =
+      typeof payload.ttlSeconds === 'number' && Number.isFinite(payload.ttlSeconds)
+        ? payload.ttlSeconds
+        : undefined;
     const res = handleEvidenceUploadIntent({
       authenticatedUserId: ctx.auth.authenticatedUserId,
       objectPath: payload.objectPath,
       declaredMime: payload.declaredMime,
       bytes,
+      requestedTtlSec,
     });
+    if (res.httpStatus === 200 && ctx.hooks?.createSignedEvidenceUpload) {
+      const signed = await ctx.hooks.createSignedEvidenceUpload({
+        safePath: res.safePath,
+        detectedMime: res.detectedMime,
+        ttlSeconds: res.ttlSeconds,
+      });
+      if (signed) {
+        const nowSec = Math.floor(nowMs / 1000);
+        const urlCheck = validateSignedDownloadUrl({
+          rawUrl: signed.signedUploadUrl,
+          allowedHosts: ctx.env.allowedStorageHosts ?? [],
+          expiresAtSec: signed.expiresAtSec,
+          nowSec,
+          maxTtlSec: 180,
+        });
+        if (!urlCheck.ok) {
+          emitTelemetry(ctx, request, '/api/evidencias/upload-intent', 422, urlCheck.reason, startedAtMs);
+          return buildJsonResponse({
+            status: 422,
+            body: { code: urlCheck.reason, reason: urlCheck.reason },
+            allowOrigin,
+          });
+        }
+        emitTelemetry(ctx, request, '/api/evidencias/upload-intent', 200, res.code, startedAtMs);
+        return buildJsonResponse({
+          status: 200,
+          body: {
+            ...res,
+            signedUploadUrl: urlCheck.url,
+            ttlSeconds: urlCheck.remainingSec,
+          },
+          allowOrigin,
+        });
+      }
+    }
     emitTelemetry(ctx, request, '/api/evidencias/upload-intent', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({ status: res.httpStatus, body: res, allowOrigin });
   }

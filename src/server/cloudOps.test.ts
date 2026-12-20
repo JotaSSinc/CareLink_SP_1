@@ -6,6 +6,7 @@ import {
   buildNonceCspHeader,
   computeOutboxBackoffMs,
   deriveScopedBucketKey,
+  evaluateAdminJwtAccess,
   evaluateSlidingWindowRateLimit,
   generateCspNonce,
   isAllowedCorsOrigin,
@@ -22,8 +23,19 @@ import {
   verifyHmacSignature,
   verifyHmacSignatureWithRotation,
   verifyMetaWebhookPostSignature,
+  verifySupabaseJwtToken,
   verifyTurnstileToken,
 } from './security';
+import {
+  clampEvidenceSignedTtlSeconds,
+  createSupabaseRestStore,
+  resolvePersistenceMode,
+} from './supabaseStore';
+import {
+  buildWorkerRouterContext,
+  resolveWorkerAuthContext,
+  type CareLinkWorkerEnv,
+} from '../../worker/index';
 import {
   applyPaymentRefundChargeback,
   authorizeOutboxCron,
@@ -3782,6 +3794,634 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.equal(html.includes('corenNumero'), false);
         assert.equal(html.includes('cpfHash'), false);
         assert.equal(html.includes('whatsappHash'), false);
+      },
+    },
+    {
+      name: 'R-127a: Web Crypto HS256 JWT verifies valid claims and rejects expired, tampered, alg:none, and wrong issuer (fail-closed)',
+      fn: async () => {
+        const secret = 'carelink-super-secret-jwt-key-2026-prod';
+        const nowSec = 1_800_000_000;
+        const b64url = (obj: unknown) =>
+          Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
+        const signHs256 = (header: Record<string, unknown>, payload: Record<string, unknown>) => {
+          const input = `${b64url(header)}.${b64url(payload)}`;
+          const sig = createHmac('sha256', secret).update(input).digest('base64url');
+          return `${input}.${sig}`;
+        };
+
+        const validToken = signHs256(
+          { alg: 'HS256', typ: 'JWT' },
+          {
+            sub: 'user-pro-123',
+            email: 'Mariana@CareLink.example',
+            role: 'authenticated',
+            app_metadata: { role: 'professional' },
+            iss: 'https://demo.supabase.co/auth/v1',
+            exp: nowSec + 600,
+          }
+        );
+        const okRes = await verifySupabaseJwtToken({
+          authorizationHeader: `Bearer ${validToken}`,
+          jwtSecret: secret,
+          authIssuerUrl: 'https://demo.supabase.co',
+          nowSec,
+        });
+        assert.equal(okRes.ok, true);
+        if (okRes.ok) {
+          assert.equal(okRes.claims.authenticatedUserId, 'user-pro-123');
+          assert.equal(okRes.claims.email, 'mariana@carelink.example');
+          assert.equal(okRes.claims.appRole, 'professional');
+        }
+
+        const expiredToken = signHs256(
+          { alg: 'HS256', typ: 'JWT' },
+          { sub: 'user-pro-123', exp: nowSec - 1, iss: 'https://demo.supabase.co/auth/v1' }
+        );
+        const expRes = await verifySupabaseJwtToken({
+          authorizationHeader: `Bearer ${expiredToken}`,
+          jwtSecret: secret,
+          authIssuerUrl: 'https://demo.supabase.co',
+          nowSec,
+        });
+        assert.equal(expRes.ok, false);
+        if (!expRes.ok) assert.equal(expRes.reason, 'JWT_EXPIRED');
+
+        const tamperedToken = `${validToken.slice(0, -4)}AAAA`;
+        const tamperedRes = await verifySupabaseJwtToken({
+          authorizationHeader: `Bearer ${tamperedToken}`,
+          jwtSecret: secret,
+          authIssuerUrl: 'https://demo.supabase.co',
+          nowSec,
+        });
+        assert.equal(tamperedRes.ok, false);
+        if (!tamperedRes.ok) assert.equal(tamperedRes.reason, 'INVALID_JWT_SIGNATURE');
+
+        const noneAlgToken = `${b64url({ alg: 'none', typ: 'JWT' })}.${b64url({
+          sub: 'attacker',
+          exp: nowSec + 600,
+        })}.sig`;
+        const noneRes = await verifySupabaseJwtToken({
+          authorizationHeader: `Bearer ${noneAlgToken}`,
+          jwtSecret: secret,
+          nowSec,
+        });
+        assert.equal(noneRes.ok, false);
+        if (!noneRes.ok) assert.equal(noneRes.reason, 'UNSUPPORTED_JWT_ALG');
+
+        const missingRes = await verifySupabaseJwtToken({
+          authorizationHeader: undefined,
+          jwtSecret: secret,
+          nowSec,
+        });
+        assert.equal(missingRes.ok, false);
+      },
+    },
+    {
+      name: 'R-127b: Web Crypto RS256 JWKS verifies valid RSA-2048 signature and rejects tampered payload or unknown kid',
+      fn: async () => {
+        const nowSec = 1_800_000_000;
+        const keyPair = await globalThis.crypto.subtle.generateKey(
+          {
+            name: 'RSASSA-PKCS1-v1_5',
+            modulusLength: 2048,
+            publicExponent: new Uint8Array([1, 0, 1]),
+            hash: 'SHA-256',
+          },
+          true,
+          ['sign', 'verify']
+        );
+        const publicJwk = (await globalThis.crypto.subtle.exportKey(
+          'jwk',
+          keyPair.publicKey
+        )) as JsonWebKey & { kid?: string };
+        publicJwk.kid = 'carelink-rs256-k1';
+
+        const headerB64 = Buffer.from(
+          JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: 'carelink-rs256-k1' }),
+          'utf8'
+        ).toString('base64url');
+        const payloadB64 = Buffer.from(
+          JSON.stringify({
+            sub: 'user-pj-77',
+            email: 'gestor@ilpi.example',
+            role: 'authenticated',
+            app_metadata: { role: 'company_pj' },
+            iss: 'https://auth.carelinksp.example',
+            exp: nowSec + 300,
+          }),
+          'utf8'
+        ).toString('base64url');
+        const signingInput = new TextEncoder().encode(`${headerB64}.${payloadB64}`);
+        const sigBuf = await globalThis.crypto.subtle.sign(
+          'RSASSA-PKCS1-v1_5',
+          keyPair.privateKey,
+          signingInput
+        );
+        const sigB64 = Buffer.from(new Uint8Array(sigBuf)).toString('base64url');
+        const token = `${headerB64}.${payloadB64}.${sigB64}`;
+
+        const validRes = await verifySupabaseJwtToken({
+          authorizationHeader: `Bearer ${token}`,
+          authIssuerUrl: 'https://auth.carelinksp.example',
+          jwks: { keys: [publicJwk] },
+          nowSec,
+        });
+        assert.equal(validRes.ok, true);
+        if (validRes.ok) {
+          assert.equal(validRes.claims.authenticatedUserId, 'user-pj-77');
+          assert.equal(validRes.claims.appRole, 'company_pj');
+        }
+
+        const otherKey: JsonWebKey & { kid?: string } = { ...publicJwk, kid: 'other-kid' };
+        const unknownKidRes = await verifySupabaseJwtToken({
+          authorizationHeader: `Bearer ${token}`,
+          authIssuerUrl: 'https://auth.carelinksp.example',
+          jwks: { keys: [otherKey] },
+          nowSec,
+        });
+        assert.equal(unknownKidRes.ok, false);
+        if (!unknownKidRes.ok) assert.equal(unknownKidRes.reason, 'JWKS_KEY_NOT_FOUND');
+      },
+    },
+    {
+      name: 'R-127c: ADMIN_EMAIL_ALLOWLIST + admin claim strictly gates /api/admin/resumo (401/403 vs 200, zero hardcoded emails)',
+      fn: async () => {
+        const secret = 'carelink-admin-gate-secret-2026-test';
+        const nowSec = 1_800_000_000;
+        const makeJwt = (payload: Record<string, unknown>) => {
+          const h = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+          const p = Buffer.from(JSON.stringify(payload)).toString('base64url');
+          const s = createHmac('sha256', secret).update(`${h}.${p}`).digest('base64url');
+          return `${h}.${p}.${s}`;
+        };
+
+        const env: CareLinkWorkerEnv = {
+          SUPABASE_JWT_SECRET: secret,
+          ADMIN_EMAIL_ALLOWLIST: 'ops@carelink.example, auditor@carelink.example',
+          CURSOR_SECRET: 'cursor-secret-key-2026',
+        };
+
+        // 1. Missing token -> 401
+        const unauthReq = new Request('https://app.carelinksp.com.br/api/admin/resumo');
+        const unauthAuth = await resolveWorkerAuthContext(unauthReq, env, { nowSec });
+        assert.equal(unauthAuth.authenticatedUserId, null);
+        assert.equal(unauthAuth.isAdmin, false);
+        const unauthHttp = await dispatchWorkerHttpRequest(
+          unauthReq,
+          buildWorkerRouterContext({ env, nowMs: nowSec * 1000, auth: unauthAuth }).context
+        );
+        assert.equal(unauthHttp.status, 401);
+
+        // 2. Valid admin claim, but email NOT in ADMIN_EMAIL_ALLOWLIST -> 403
+        const nonAllowlistedToken = makeJwt({
+          sub: 'usr-not-listed',
+          email: 'intruder@evil.example',
+          role: 'authenticated',
+          app_metadata: { role: 'admin' },
+          exp: nowSec + 300,
+        });
+        const nonAllowlistedReq = new Request('https://app.carelinksp.com.br/api/admin/resumo', {
+          headers: { Authorization: `Bearer ${nonAllowlistedToken}` },
+        });
+        const nonAllowlistedAuth = await resolveWorkerAuthContext(nonAllowlistedReq, env, { nowSec });
+        assert.equal(nonAllowlistedAuth.authenticatedUserId, 'usr-not-listed');
+        assert.equal(nonAllowlistedAuth.isAdmin, false);
+        const nonAllowlistedHttp = await dispatchWorkerHttpRequest(
+          nonAllowlistedReq,
+          buildWorkerRouterContext({ env, nowMs: nowSec * 1000, auth: nonAllowlistedAuth }).context
+        );
+        assert.equal(nonAllowlistedHttp.status, 403);
+
+        // 3. Allowlisted email, but WITHOUT admin claim -> 403
+        const noClaimToken = makeJwt({
+          sub: 'usr-no-claim',
+          email: 'ops@carelink.example',
+          role: 'authenticated',
+          app_metadata: { role: 'professional' },
+          exp: nowSec + 300,
+        });
+        const noClaimReq = new Request('https://app.carelinksp.com.br/api/admin/resumo', {
+          headers: { Authorization: `Bearer ${noClaimToken}` },
+        });
+        const noClaimAuth = await resolveWorkerAuthContext(noClaimReq, env, { nowSec });
+        assert.equal(noClaimAuth.isAdmin, false);
+        const noClaimHttp = await dispatchWorkerHttpRequest(
+          noClaimReq,
+          buildWorkerRouterContext({ env, nowMs: nowSec * 1000, auth: noClaimAuth }).context
+        );
+        assert.equal(noClaimHttp.status, 403);
+
+        // 4. Allowlisted email AND admin claim -> 200
+        const validAdminToken = makeJwt({
+          sub: 'usr-admin-1',
+          email: 'OPS@CARELINK.EXAMPLE',
+          role: 'authenticated',
+          app_metadata: { role: 'admin' },
+          exp: nowSec + 300,
+        });
+        const adminReq = new Request('https://app.carelinksp.com.br/api/admin/resumo', {
+          headers: { Authorization: `Bearer ${validAdminToken}` },
+        });
+        const adminAuth = await resolveWorkerAuthContext(adminReq, env, { nowSec });
+        assert.equal(adminAuth.isAdmin, true);
+        const adminHttp = await dispatchWorkerHttpRequest(
+          adminReq,
+          buildWorkerRouterContext({ env, nowMs: nowSec * 1000, auth: adminAuth }).context
+        );
+        assert.equal(adminHttp.status, 200);
+
+        // 5. Wildcard allowlist rejected fail-closed
+        assert.equal(
+          evaluateAdminJwtAccess({
+            email: 'ops@carelink.example',
+            role: 'admin',
+            appRole: 'admin',
+            adminEmailAllowlistCsv: '*@carelink.example',
+          }),
+          false
+        );
+      },
+    },
+    {
+      name: 'R-127d: resolvePersistenceMode switches cleanly between memory fallback and supabase mode and reflects on /healthz',
+      fn: async () => {
+        assert.equal(resolvePersistenceMode({}), 'memory');
+        assert.equal(
+          resolvePersistenceMode({ SUPABASE_URL: 'http://insecure.supabase.co', SUPABASE_ANON_KEY: 'anon' }),
+          'memory'
+        );
+        assert.equal(
+          resolvePersistenceMode({
+            SUPABASE_URL: 'https://demo-sp.supabase.co',
+            SUPABASE_ANON_KEY: 'anon-key-test',
+          }),
+          'supabase'
+        );
+
+        const memEnv: CareLinkWorkerEnv = { CURSOR_SECRET: 'cursor-mem-secret-1234' };
+        const builtMem = buildWorkerRouterContext({
+          env: memEnv,
+          nowMs: 1_800_000_000_000,
+          auth: {
+            authenticatedUserId: null,
+            email: null,
+            role: null,
+            isAdmin: false,
+            userJwt: null,
+            actor: {
+              id: 'anon',
+              role: 'family_pf',
+              nome: 'Visitante',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: false,
+            },
+          },
+        });
+        assert.equal(builtMem.persistenceMode, 'memory');
+        assert.equal(builtMem.supabaseStore, null);
+        const healthMem = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/healthz'),
+          builtMem.context
+        );
+        const healthMemJson = (await healthMem.json()) as { persistenceMode?: string; db: string };
+        assert.equal(healthMemJson.persistenceMode, 'memory');
+        assert.equal(healthMemJson.db, 'down');
+
+        const supaEnv: CareLinkWorkerEnv = {
+          CURSOR_SECRET: 'cursor-supa-secret-1234',
+          SUPABASE_URL: 'https://demo-sp.supabase.co',
+          SUPABASE_ANON_KEY: 'anon-key-test',
+          SUPABASE_SERVICE_ROLE_KEY: 'service-role-key-test',
+        };
+        const builtSupa = buildWorkerRouterContext({
+          env: supaEnv,
+          nowMs: 1_800_000_000_000,
+          auth: {
+            authenticatedUserId: null,
+            email: null,
+            role: null,
+            isAdmin: false,
+            userJwt: null,
+            actor: {
+              id: 'anon',
+              role: 'family_pf',
+              nome: 'Visitante',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: false,
+            },
+          },
+        });
+        assert.equal(builtSupa.persistenceMode, 'supabase');
+        assert.notEqual(builtSupa.supabaseStore, null);
+        const healthSupa = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/healthz'),
+          builtSupa.context
+        );
+        const healthSupaJson = (await healthSupa.json()) as { persistenceMode?: string; db: string };
+        assert.equal(healthSupa.status, 200);
+        assert.equal(healthSupaJson.persistenceMode, 'supabase');
+        assert.equal(healthSupaJson.db, 'up');
+      },
+    },
+    {
+      name: 'R-127e: supabaseStore forwards user JWT + anonKey on RLS calls (never serviceRoleKey) and isolates serviceRoleKey to server-only ops',
+      fn: async () => {
+        const captured: { url: string; headers: Record<string, string> }[] = [];
+        const mockFetch: typeof fetch = async (input, init) => {
+          const urlStr = typeof input === 'string' ? input : input.toString();
+          const hdrs = (init?.headers ?? {}) as Record<string, string>;
+          captured.push({ url: urlStr, headers: hdrs });
+          return new Response(JSON.stringify({ conversa_id: 'conv-rls-1' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        };
+
+        const store = createSupabaseRestStore({
+          supabaseUrl: 'https://demo-sp.supabase.co',
+          anonKey: 'anon-public-key',
+          serviceRoleKey: 'srv-secret-only-server',
+          fetchImpl: mockFetch,
+        });
+
+        const rpcRes = await store.callUserRpc({
+          userJwt: 'user-jwt-rls-token',
+          rpcName: 'iniciar_ou_enviar_mensagem',
+          body: { p_profissional_id: 'pro-1' },
+        });
+        assert.equal(rpcRes.ok, true);
+        assert.equal(captured[0]?.headers.Authorization, 'Bearer user-jwt-rls-token');
+        assert.equal(captured[0]?.headers.apikey, 'anon-public-key');
+        assert.equal(captured[0]?.headers['Content-Profile'], 'api');
+
+        const missingJwtRes = await store.callUserRpc({
+          userJwt: '',
+          rpcName: 'iniciar_ou_enviar_mensagem',
+          body: {},
+        });
+        assert.equal(missingJwtRes.ok, false);
+        if (!missingJwtRes.ok) assert.equal(missingJwtRes.httpStatus, 401);
+
+        const noServiceStore = createSupabaseRestStore({
+          supabaseUrl: 'https://demo-sp.supabase.co',
+          anonKey: 'anon-public-key',
+          fetchImpl: mockFetch,
+        });
+        const webhookFail = await noServiceStore.recordWebhookEventServerSide({
+          provider: 'asaas',
+          eventId: 'evt-1',
+          payloadHash: 'abc',
+        });
+        assert.equal(webhookFail.ok, false);
+        if (!webhookFail.ok) assert.equal(webhookFail.code, 'SERVICE_ROLE_KEY_REQUIRED');
+      },
+    },
+    {
+      name: 'R-127f: supabaseStore private bucket evidencias hard-caps signed upload/download TTL <= 180s and blocks path traversal',
+      fn: async () => {
+        assert.equal(clampEvidenceSignedTtlSeconds(900), 180);
+        assert.equal(clampEvidenceSignedTtlSeconds(5), 10);
+        assert.equal(clampEvidenceSignedTtlSeconds(undefined), 120);
+
+        const bodies: unknown[] = [];
+        const mockFetch: typeof fetch = async (input, init) => {
+          const urlStr = typeof input === 'string' ? input : input.toString();
+          if (init?.body && typeof init.body === 'string') {
+            bodies.push(JSON.parse(init.body));
+          }
+          if (urlStr.includes('/object/upload/sign/')) {
+            return new Response(
+              JSON.stringify({ url: '/object/upload/sign/evidencias/user1234/coren.pdf?token=abc' }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          return new Response(
+            JSON.stringify({ signedURL: '/object/sign/evidencias/user1234/coren.pdf?token=xyz' }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        };
+
+        const store = createSupabaseRestStore({
+          supabaseUrl: 'https://demo-sp.supabase.co',
+          anonKey: 'anon-key',
+          serviceRoleKey: 'srv-key',
+          fetchImpl: mockFetch,
+        });
+        const nowSec = 1_800_000_000;
+
+        const uploadSigned = await store.createEvidenceSignedUploadUrl({
+          objectPath: 'user1234/coren.pdf',
+          userJwt: 'user-jwt',
+          ttlSeconds: 999,
+          nowSec,
+        });
+        assert.equal(uploadSigned.ok, true);
+        if (uploadSigned.ok) {
+          assert.equal(uploadSigned.ttlSeconds <= 180, true);
+          assert.equal(uploadSigned.ttlSeconds, 180);
+          assert.equal(uploadSigned.signedUploadUrl.startsWith('https://demo-sp.supabase.co/storage/v1/'), true);
+        }
+
+        const downloadSigned = await store.createEvidenceSignedDownloadUrl({
+          objectPath: 'user1234/coren.pdf',
+          ttlSeconds: 600,
+          nowSec,
+        });
+        assert.equal(downloadSigned.ok, true);
+        if (downloadSigned.ok) {
+          assert.equal(downloadSigned.ttlSeconds <= 180, true);
+          assert.equal(downloadSigned.ttlSeconds, 180);
+        }
+
+        const traversalRes = await store.createEvidenceSignedDownloadUrl({
+          objectPath: '../secrets/key.pdf',
+          ttlSeconds: 60,
+          nowSec,
+        });
+        assert.equal(traversalRes.ok, false);
+        if (!traversalRes.ok) assert.equal(traversalRes.httpStatus, 422);
+      },
+    },
+    {
+      name: 'R-127g: Edge router POST /api/evidencias/upload-intent returns signedUploadUrl (TTL <= 180s) and rejects >180s TTL from hook (422)',
+      fn: async () => {
+        const nowMs = 1_800_000_000_000;
+        const nowSec = Math.floor(nowMs / 1000);
+        const validPdfB64 = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n').toString('base64');
+
+        const baseCtx: WorkerRouterContext = {
+          env: {
+            cursorSecret: 'router-cursor-secret-key-2026',
+            allowedStorageHosts: ['demo-sp.supabase.co'],
+          },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 15,
+            rtoMinutes: 60,
+            nowMs,
+            nowIso: new Date(nowMs).toISOString(),
+            persistenceMode: 'supabase',
+          },
+          auth: {
+            authenticatedUserId: 'pro-user-01',
+            isAdmin: false,
+            actor: {
+              id: 'pro-user-01',
+              role: 'professional',
+              nome: 'Conta verificada',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: 'pro-user-01',
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: [],
+            areas: AREAS_CATALOG,
+            conversations: [],
+            outbox: [],
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+          hooks: {
+            createSignedEvidenceUpload: async ({ safePath }) => ({
+              signedUploadUrl: `https://demo-sp.supabase.co/storage/v1/object/upload/sign/evidencias/${safePath}?token=ok`,
+              expiresAtSec: nowSec + 120,
+              ttlSeconds: 120,
+            }),
+          },
+        };
+
+        const okRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/evidencias/upload-intent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              objectPath: 'pro-user-01/coren-sp.pdf',
+              declaredMime: 'application/pdf',
+              bytesBase64: validPdfB64,
+              ttlSeconds: 500,
+            }),
+          }),
+          baseCtx
+        );
+        assert.equal(okRes.status, 200);
+        const okJson = (await okRes.json()) as {
+          code: string;
+          ttlSeconds: number;
+          signedUploadUrl?: string;
+        };
+        assert.equal(okJson.code, 'UPLOAD_AUTHORIZED');
+        assert.equal(okJson.ttlSeconds <= 180, true);
+        assert.equal(okJson.signedUploadUrl?.startsWith('https://demo-sp.supabase.co/'), true);
+
+        const overTtlCtx: WorkerRouterContext = {
+          ...baseCtx,
+          hooks: {
+            createSignedEvidenceUpload: async ({ safePath }) => ({
+              signedUploadUrl: `https://demo-sp.supabase.co/storage/v1/object/upload/sign/evidencias/${safePath}?token=bad`,
+              expiresAtSec: nowSec + 3600,
+            }),
+          },
+        };
+        const badRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/evidencias/upload-intent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              objectPath: 'pro-user-01/coren-sp.pdf',
+              declaredMime: 'application/pdf',
+              bytesBase64: validPdfB64,
+            }),
+          }),
+          overTtlCtx
+        );
+        assert.equal(badRes.status, 422);
+      },
+    },
+    {
+      name: 'R-127h: Edge router GET /api/evidencias/signed-download supports async supabaseStore hook with owner/admin RBAC and TTL <= 180s',
+      fn: async () => {
+        const nowMs = 1_800_000_000_000;
+        const nowSec = Math.floor(nowMs / 1000);
+        const mockFetch: typeof fetch = async () =>
+          new Response(
+            JSON.stringify({ signedURL: '/object/sign/evidencias/pro-user-01/coren.pdf?token=short' }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+
+        const env: CareLinkWorkerEnv = {
+          SUPABASE_URL: 'https://demo-sp.supabase.co',
+          SUPABASE_ANON_KEY: 'anon-key',
+          SUPABASE_SERVICE_ROLE_KEY: 'srv-key',
+          CURSOR_SECRET: 'router-cursor-secret-2026',
+        };
+
+        const ownerBuilt = buildWorkerRouterContext({
+          env,
+          nowMs,
+          fetchImpl: mockFetch,
+          auth: {
+            authenticatedUserId: 'pro-user-01',
+            email: 'pro@carelink.example',
+            role: 'professional',
+            isAdmin: false,
+            userJwt: 'jwt-owner',
+            actor: {
+              id: 'pro-user-01',
+              role: 'professional',
+              nome: 'Conta verificada',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: 'pro-user-01',
+              sessaoAutenticada: true,
+            },
+          },
+        });
+        const ownerRes = await dispatchWorkerHttpRequest(
+          new Request(
+            'https://app.carelinksp.com.br/api/evidencias/signed-download?objectPath=pro-user-01/coren.pdf'
+          ),
+          ownerBuilt.context
+        );
+        assert.equal(ownerRes.status, 200);
+        assert.equal(ownerRes.headers.get('Cache-Control'), 'private, no-store');
+        const ownerJson = (await ownerRes.json()) as { ttlSeconds: number; downloadUrl?: string };
+        assert.equal(ownerJson.ttlSeconds <= 180 && ownerJson.ttlSeconds > 0, true);
+        assert.equal(ownerJson.downloadUrl?.startsWith('https://demo-sp.supabase.co/storage/v1/'), true);
+
+        const otherUserBuilt = buildWorkerRouterContext({
+          env,
+          nowMs,
+          fetchImpl: mockFetch,
+          auth: {
+            authenticatedUserId: 'pro-user-99',
+            email: 'other@carelink.example',
+            role: 'professional',
+            isAdmin: false,
+            userJwt: 'jwt-other',
+            actor: {
+              id: 'pro-user-99',
+              role: 'professional',
+              nome: 'Conta verificada',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: 'pro-user-99',
+              sessaoAutenticada: true,
+            },
+          },
+        });
+        const forbiddenRes = await dispatchWorkerHttpRequest(
+          new Request(
+            'https://app.carelinksp.com.br/api/evidencias/signed-download?objectPath=pro-user-01/coren.pdf'
+          ),
+          otherUserBuilt.context
+        );
+        assert.equal(forbiddenRes.status, 403);
+        assert.equal(nowSec > 0, true);
       },
     },
   ];

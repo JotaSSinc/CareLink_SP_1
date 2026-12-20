@@ -31,6 +31,7 @@ import {
   createDefaultReferralState,
   DEFAULT_EXPLAINER_VIDEO_URL,
   detectOutboxCycleAnomaly,
+  evaluateAcceptedProposalReviewShortcut,
   evaluateAdminOperationAccess,
   evaluateContingencyReadiness,
   evaluateEvidenceRetentionPolicy,
@@ -45,6 +46,8 @@ import {
   gerarSlugUnico,
   getAmbassadorTier,
   getChatNextActionSuggestion,
+  getOnboardingCategoryQuickPreset,
+  getProfileStrengthNextStep,
   GRACE_PERIOD_MAX_DAYS,
   isNewlyVerifiedBoostEligible,
   isSpecialtyAllowedForCategory,
@@ -53,6 +56,7 @@ import {
   MAX_AVAILABILITY_ALERTS,
   MAX_PRAISE_TAGS,
   normalizeDirectorySearchTerm,
+  ONBOARDING_SHIFT_PRESETS,
   parseDirectoryQuery,
   purgeExpiredEvidenceAttachments,
   recomputeBadgeAndRankScore,
@@ -149,7 +153,7 @@ export const SWARM_HIERARCHY: SwarmAgentSpec[] = [
     nome: '5. QA Crítico',
     nivel: 'Testes Limite',
     responsabilidade: 'Executa bateria determinística cobrindo todos os requisitos REQ-01..11.',
-    entregas: 'Suíte executável ao vivo com 50 asserções determinísticas (FAIL=0).',
+    entregas: 'Suíte executável ao vivo com 177/177 asserções QA + 116/116 CloudOps (293/293, FAIL=0).',
   },
   {
     id: 'gatekeeper',
@@ -2736,6 +2740,158 @@ export function runQaSuite(): QaTestCase[] {
     `${videoShareBadOrigin.shareUrl.startsWith('https://carelink-sp.pages.dev/?video=1&ref=')}/${videoSharePathOrigin.shareUrl.startsWith('https://carelink-sp.pages.dev/?video=1&ref=')}`,
     videoShareBadOrigin.shareUrl === 'https://carelink-sp.pages.dev/?video=1&ref=pj-ilpi-jardins' &&
       videoSharePathOrigin.shareUrl === 'https://carelink-sp.pages.dev/?video=1&ref=pro-ana-moema'
+  );
+
+  // Fatia 21 checks: Conversão & Retenção (QA-172..QA-177)
+  const cuidadorQuick = getOnboardingCategoryQuickPreset('cuidador', SPECIALTIES_CATALOG);
+  const cuidadorHasCorenSpec = cuidadorQuick.especialidadesIds.some((id) => {
+    const spec = SPECIALTIES_CATALOG.find((s) => s.id === id);
+    return Boolean(spec?.exigeCoren);
+  });
+  const cuidadorBioSafe = sanitizarMensagemChat(cuidadorQuick.bioSugestao).ok;
+  push(
+    'QA-172',
+    'Validador Segurança & LGPD',
+    'RN-09 / Onboarding 1 Toque',
+    'getOnboardingCategoryQuickPreset para cuidador nunca inclui especialidade privativa Coren e gera bio limpa A4',
+    'false/false/true/>0',
+    `${cuidadorHasCorenSpec}/${cuidadorQuick.exigeCoren}/${cuidadorBioSafe}/${cuidadorQuick.especialidadesIds.length}`,
+    !cuidadorHasCorenSpec &&
+      !cuidadorQuick.exigeCoren &&
+      cuidadorBioSafe &&
+      cuidadorQuick.especialidadesIds.length > 0
+  );
+
+  const enfQuick = getOnboardingCategoryQuickPreset('enfermeiro', SPECIALTIES_CATALOG);
+  const allShiftPresetsValid =
+    ONBOARDING_SHIFT_PRESETS.length === 3 &&
+    ONBOARDING_SHIFT_PRESETS.every((p) => validarDisponibilidadeTexto(p.text).ok);
+  push(
+    'QA-173',
+    'Implementador',
+    'UX / Onboarding 1 Toque',
+    'Atalhos de categoria enfermeiro e 3 presets de turno (12x36 Diurno/Noturno/FDS) passam validação',
+    'true/true/true',
+    `${enfQuick.exigeCoren}/${enfQuick.especialidadesIds.length >= 2}/${allShiftPresetsValid}`,
+    enfQuick.exigeCoren && enfQuick.especialidadesIds.length >= 2 && allShiftPresetsValid
+  );
+
+  const nextStepCoren = getProfileStrengthNextStep({
+    categoria: 'enfermeiro',
+    statusVerificacao: 'pendente',
+    hasEvidenceFile: false,
+    bio: 'Enfermeiro com atuação completa em home care em São Paulo.',
+    disponibilidadeTexto: '12x36 Diurno',
+    especialidadesCount: 2,
+    areasSecundariasCount: 1,
+  });
+  const nextStepCuidador = getProfileStrengthNextStep({
+    categoria: 'cuidador',
+    statusVerificacao: 'pendente',
+    hasEvidenceFile: false,
+    bio: 'Cuidador com atuação completa em acompanhamento domiciliar.',
+    disponibilidadeTexto: 'Plantão FDS',
+    especialidadesCount: 2,
+    areasSecundariasCount: 1,
+  });
+  const nextStepDone = getProfileStrengthNextStep({
+    categoria: 'enfermeiro',
+    statusVerificacao: 'verificado',
+    hasEvidenceFile: true,
+    bio: 'Enfermeiro intensivista com ampla experiência em home care na capital.',
+    disponibilidadeTexto: '12x36 Diurno',
+    especialidadesCount: 3,
+    areasSecundariasCount: 2,
+  });
+  push(
+    'QA-174',
+    'Implementador',
+    'UX / Força do Perfil',
+    'getProfileStrengthNextStep destaca próximo passo em 1 clique (+30% Coren/Certificado) e zera quando completo',
+    'credential:30/credential:30/null',
+    `${nextStepCoren?.actionKey}:${nextStepCoren?.gainPct}/${nextStepCuidador?.actionKey}:${nextStepCuidador?.gainPct}/${String(nextStepDone)}`,
+    nextStepCoren?.actionKey === 'credential' &&
+      nextStepCoren.label.includes('Coren-SP') &&
+      nextStepCoren.gainPct === 30 &&
+      nextStepCuidador?.actionKey === 'credential' &&
+      nextStepCuidador.label.includes('certificado') &&
+      nextStepDone === null
+  );
+
+  const acceptedWithDialog = evaluateAcceptedProposalReviewShortcut({
+    actor: pjActiveActor,
+    conversation: dialogConv,
+    targetPro: rawPro,
+    proposalStatus: 'aceita',
+  });
+  const acceptedWithoutReply = evaluateAcceptedProposalReviewShortcut({
+    actor: pjActiveActor,
+    conversation: {
+      ...dialogConv,
+      mensagens: [],
+    },
+    targetPro: rawPro,
+    proposalStatus: 'aceita',
+  });
+  const pendingProposal = evaluateAcceptedProposalReviewShortcut({
+    actor: pjActiveActor,
+    conversation: dialogConv,
+    targetPro: rawPro,
+    proposalStatus: 'pendente',
+  });
+  push(
+    'QA-175',
+    'QA Crítico',
+    'REQ-06 / Proposta Aceita',
+    'evaluateAcceptedProposalReviewShortcut libera avaliação apenas após Aceita + diálogo prévio REQ-06',
+    'true:true/true:false/false:false',
+    `${acceptedWithDialog.showConfirmationStrip}:${acceptedWithDialog.canEvaluateNow}/${acceptedWithoutReply.showConfirmationStrip}:${acceptedWithoutReply.canEvaluateNow}/${pendingProposal.showConfirmationStrip}:${pendingProposal.canEvaluateNow}`,
+    acceptedWithDialog.showConfirmationStrip &&
+      acceptedWithDialog.canEvaluateNow &&
+      acceptedWithoutReply.showConfirmationStrip &&
+      !acceptedWithoutReply.canEvaluateNow &&
+      !pendingProposal.showConfirmationStrip &&
+      !pendingProposal.canEvaluateNow
+  );
+
+  const acceptedAsPro = evaluateAcceptedProposalReviewShortcut({
+    actor: ownerActor,
+    conversation: dialogConv,
+    targetPro: rawPro,
+    proposalStatus: 'aceita',
+  });
+  push(
+    'QA-176',
+    'Validador Segurança & LGPD',
+    'Chat / Zero Intermediação',
+    'Faixa de confirmação de proposta aceita reforça acerto direto sem comissão e bloqueia autoavaliação do profissional',
+    'true/false/true',
+    `${acceptedAsPro.showConfirmationStrip}/${acceptedAsPro.canEvaluateNow}/${acceptedAsPro.statusNote.includes('sem comissão')}`,
+    acceptedAsPro.showConfirmationStrip &&
+      !acceptedAsPro.canEvaluateNow &&
+      acceptedAsPro.statusNote.includes('sem comissão')
+  );
+
+  const pjFav24h = filterDirectoryProfessionals({
+    professionals: [
+      { ...proMatchLocal, id: 'fav-24h', disponivelProximas24h: true },
+      { ...proMatchFar, id: 'fav-no24h', disponivelProximas24h: false },
+      { ...proMatchLocal, id: 'nonfav-24h', disponivelProximas24h: true },
+    ],
+    areasCatalog: AREAS_CATALOG,
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+    favoriteIds: ['fav-24h', 'fav-no24h'],
+    apenasFavoritos: true,
+    disponivel24h: true,
+  });
+  push(
+    'QA-177',
+    'Implementador',
+    'UX / Escala PJ 24h',
+    'Filtro combinado Meus Favoritos + Disponíveis 24h isola apenas profissionais salvos prontos para plantão',
+    '1/fav-24h',
+    `${pjFav24h.length}/${pjFav24h[0]?.id ?? 'none'}`,
+    pjFav24h.length === 1 && pjFav24h[0].id === 'fav-24h'
   );
 
   return results;
