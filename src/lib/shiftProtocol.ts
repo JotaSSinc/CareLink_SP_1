@@ -25,8 +25,13 @@ export const SHIFT_AGREEMENT_ACTIVITIES: readonly ShiftAgreementActivity[] = [
   { id: 'acompanhamento_rotina', label: 'Acompanhamento de rotina e mobilidade', exigeCoren: false },
   { id: 'apoio_higiene_alimentacao', label: 'Apoio em higiene, conforto e alimentação', exigeCoren: false },
   { id: 'vigilia_noturna', label: 'Vigília e apoio em segurança noturna', exigeCoren: false },
+  { id: 'proc_banho_assistido_pontual', label: 'Procedimento rápido: banho assistido e conforto seguro', exigeCoren: false },
   { id: 'medicacao_prescrita', label: 'Administração de medicação e acesso venoso', exigeCoren: true },
+  { id: 'proc_administracao_medicamentos_pontual', label: 'Procedimento rápido: administração de medicamentos prescritos', exigeCoren: true },
   { id: 'curativo_especial', label: 'Curativos complexos e manejo de dispositivos', exigeCoren: true },
+  { id: 'proc_curativo_pontual', label: 'Procedimento rápido: curativo e assepsia clínica', exigeCoren: true },
+  { id: 'pos_op_cirurgia_plastica_dreno', label: 'Pós-operatório (Cirurgia Plástica): drenos, cinta e curativos', exigeCoren: true },
+  { id: 'pos_op_transplante_protocolo', label: 'Pós-operatório (Transplante): protocolo asséptico e sinais clínicos', exigeCoren: true },
   { id: 'evolucao_enfermagem', label: 'Sinais vitais clínicos e passagem de plantão', exigeCoren: true },
 ] as const;
 

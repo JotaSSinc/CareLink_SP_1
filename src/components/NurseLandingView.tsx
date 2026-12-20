@@ -16,6 +16,7 @@ import {
   PROFESSIONAL_ECONOMY_PROOF,
   validateExplainerVideoUrl,
 } from '../lib/carelinkRules';
+import { getRuntimePublicOrigin } from '../lib/cycleAndOpsEngine';
 import { BrandLogoMark, BrandWordmark } from './BrandLogo';
 import { EconomyCalculatorCard } from './EconomyCalculatorCard';
 import { ExplainerVideoTrigger } from './ExplainerVideoModal';
@@ -121,14 +122,15 @@ export function NurseLandingView({
   const isDirectVideo = Boolean(
     safeVideoUrl && /\.(mp4|webm)(\?.*)?$/i.test(safeVideoUrl)
   );
+  const runtimeOrigin = getRuntimePublicOrigin();
   const shareBundle = buildWhatsAppReferralShareUrl({
     code: safeRefCode,
     label: 'CareLink SP',
-    origin: typeof window !== 'undefined' ? window.location.origin : 'https://carelink-sp.pages.dev',
+    origin: runtimeOrigin,
     kind: 'pro',
   });
   const videoShareBundle = buildExplainerVideoWhatsAppShareUrl({
-    origin: typeof window !== 'undefined' ? window.location.origin : undefined,
+    origin: runtimeOrigin,
     refCode: safeRefCode,
   });
   const inviteShareUrl = shareBundle.shareUrl;

@@ -39,6 +39,7 @@ import {
   isNewlyVerifiedBoostEligible,
   isProfessionalAvailable24h,
   matchQuickShiftRequest,
+  MODALITY_FILTER_OPTIONS,
   parseDirectoryQuery,
   QUICK_SHIFT_SLOT_META,
   type QuickShiftSlot,
@@ -51,6 +52,7 @@ import type {
   AvailabilityAlert,
   Conversation,
   CurrentActor,
+  DirectoryModalityFilter,
   DirectoryShiftFilter,
   DirectorySortMode,
   MacroZoneId,
@@ -371,6 +373,7 @@ export function DirectoryView({
   const [zona, setZona] = useState<'todas' | MacroZoneId>(initialQuery.zona);
   const [areaId, setAreaId] = useState<string>(initialQuery.areaId);
   const [categoria, setCategoria] = useState<'todas' | ProfessionalCategory>(initialQuery.categoria);
+  const [modalidade, setModalidade] = useState<DirectoryModalityFilter>(initialQuery.modalidade);
   const [especialidadeId, setEspecialidadeId] = useState<string>(initialQuery.especialidadeId);
   const [turno, setTurno] = useState<DirectoryShiftFilter>(initialQuery.turno);
   const [disponivel24h, setDisponivel24h] = useState(initialQuery.disponivel24h);
@@ -399,6 +402,7 @@ export function DirectoryView({
   const [careMatchBriefing, setCareMatchBriefing] = useState<CareMatchBriefing>({
     poleId: 'todas',
     turno: 'qualquer',
+    modalidade: initialQuery.modalidade,
     exigeCoren: false,
     categoriaMinima: 'todas',
     especialidadesIds: [],
@@ -463,6 +467,8 @@ export function DirectoryView({
     else params.delete('area');
     if (categoria !== 'todas') params.set('cat', categoria);
     else params.delete('cat');
+    if (modalidade !== 'todos') params.set('mod', modalidade);
+    else params.delete('mod');
     if (especialidadeId !== 'todas') params.set('esp', especialidadeId);
     else params.delete('esp');
     if (turno !== 'todos') params.set('turno', turno);
@@ -483,6 +489,7 @@ export function DirectoryView({
     zona,
     areaId,
     categoria,
+    modalidade,
     especialidadeId,
     turno,
     disponivel24h,
@@ -497,6 +504,7 @@ export function DirectoryView({
     zona,
     areaId,
     categoria,
+    modalidade,
     especialidadeId,
     turno,
     disponivel24h,
@@ -554,6 +562,8 @@ export function DirectoryView({
         poleId: resolvedPole,
         areaId: areaId !== 'todas' ? areaId : undefined,
         turno: mergedShift,
+        modalidade:
+          modalidade !== 'todos' ? modalidade : careMatchBriefing.modalidade ?? 'todos',
         especialidadesIds: mergedSpecs,
         urgencia: disponivel24h ? 'urgente_24h' : careMatchBriefing.urgencia,
         categoriaMinima: categoria !== 'todas' ? categoria : careMatchBriefing.categoriaMinima,
@@ -569,6 +579,7 @@ export function DirectoryView({
     zona,
     areaId,
     turno,
+    modalidade,
     especialidadeId,
     disponivel24h,
     categoria,
@@ -588,6 +599,7 @@ export function DirectoryView({
       careMatchBriefing.exigeCoren ||
       careMatchBriefing.urgencia === 'urgente_24h' ||
       careMatchBriefing.turno !== 'qualquer' ||
+      (careMatchBriefing.modalidade && careMatchBriefing.modalidade !== 'todos') ||
       careMatchBriefing.especialidadesIds.length > 0 ||
       selectedPoleId !== 'todas'
   );
@@ -600,6 +612,7 @@ export function DirectoryView({
       zona,
       areaId,
       categoria,
+      modalidade,
       especialidadeId,
       turno,
       disponivel24h,
@@ -642,6 +655,7 @@ export function DirectoryView({
     zona,
     areaId,
     categoria,
+    modalidade,
     especialidadeId,
     turno,
     disponivel24h,
@@ -721,6 +735,7 @@ export function DirectoryView({
     zona !== 'todas' ||
     areaId !== 'todas' ||
     categoria !== 'todas' ||
+    modalidade !== 'todos' ||
     especialidadeId !== 'todas' ||
     turno !== 'todos' ||
     disponivel24h ||
@@ -734,12 +749,21 @@ export function DirectoryView({
     (zona !== 'todas' ? 1 : 0) +
     (areaId !== 'todas' ? 1 : 0) +
     (categoria !== 'todas' ? 1 : 0) +
+    (modalidade !== 'todos' ? 1 : 0) +
     (especialidadeId !== 'todas' ? 1 : 0) +
     (turno !== 'todos' ? 1 : 0) +
     (disponivel24h ? 1 : 0) +
     (ordenacao !== 'ranking' ? 1 : 0) +
     (apenasSelo ? 1 : 0) +
     (apenasFavoritos ? 1 : 0);
+
+  const selectedSpecialty = useMemo(
+    () =>
+      especialidadeId !== 'todas'
+        ? SPECIALTIES_CATALOG.find((s) => s.id === especialidadeId) ?? null
+        : null,
+    [especialidadeId]
+  );
 
   const resetFilters = () => {
     triggerFilterShimmer();
@@ -750,6 +774,7 @@ export function DirectoryView({
     setCareMatchBriefing({
       poleId: 'todas',
       turno: 'qualquer',
+      modalidade: 'todos',
       exigeCoren: false,
       categoriaMinima: 'todas',
       especialidadesIds: [],
@@ -757,6 +782,7 @@ export function DirectoryView({
       textoLivre: '',
     });
     setCategoria('todas');
+    setModalidade('todos');
     setEspecialidadeId('todas');
     setTurno('todos');
     setDisponivel24h(false);
@@ -1401,6 +1427,9 @@ export function DirectoryView({
             triggerFilterShimmer();
             setCareMatchBriefing(next);
             if (presetId !== undefined) setActivePresetId(presetId);
+            if (next.modalidade !== undefined && next.modalidade !== modalidade) {
+              setModalidade(next.modalidade);
+            }
             if (next.poleId && next.poleId !== selectedPoleId) {
               setSelectedPoleId(next.poleId);
               if (next.poleId === 'todas') {
@@ -1418,11 +1447,13 @@ export function DirectoryView({
               setCareMatchBriefing((prev) => ({
                 ...prev,
                 turno: 'qualquer',
+                modalidade: 'todos',
                 exigeCoren: false,
                 especialidadesIds: [],
                 urgencia: 'normal',
                 textoLivre: '',
               }));
+              setModalidade('todos');
               return;
             }
             setActivePresetId(preset.id);
@@ -1435,9 +1466,11 @@ export function DirectoryView({
             triggerFilterShimmer();
             setActivePresetId(null);
             setSelectedPoleId('todas');
+            setModalidade('todos');
             setCareMatchBriefing({
               poleId: 'todas',
               turno: 'qualquer',
+              modalidade: 'todos',
               exigeCoren: false,
               categoriaMinima: 'todas',
               especialidadesIds: [],
@@ -1487,34 +1520,155 @@ export function DirectoryView({
           </div>
         </div>
 
-        {/* One-tap Shift Segmented Control */}
-        <div
-          className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1"
-          role="group"
-          aria-label="Filtrar por turno"
-        >
-          {QUICK_SHIFT_OPTIONS.map((opt) => {
-            const active = turno === opt.id;
-            return (
+        {/* Modality & Featured Specialties One-Tap Bar */}
+        <div className="space-y-2">
+          <div
+            className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1"
+            role="group"
+            aria-label="Filtrar por modalidade de atendimento"
+          >
+            {MODALITY_FILTER_OPTIONS.map((opt) => {
+              const active = modalidade === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    triggerFilterShimmer();
+                    setModalidade(opt.id);
+                    if (
+                      opt.id === 'procedimento_rapido' &&
+                      especialidadeId !== 'todas' &&
+                      SPECIALTIES_CATALOG.find((s) => s.id === especialidadeId)?.modalidade !==
+                        'procedimento_rapido'
+                    ) {
+                      setEspecialidadeId('todas');
+                    }
+                    if (
+                      opt.id === 'plantao' &&
+                      especialidadeId !== 'todas' &&
+                      SPECIALTIES_CATALOG.find((s) => s.id === especialidadeId)?.modalidade ===
+                        'procedimento_rapido'
+                    ) {
+                      setEspecialidadeId('todas');
+                    }
+                  }}
+                  className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.97] carelink-spring cursor-pointer ${
+                    active
+                      ? 'bg-[#820ad1] text-white shadow-[0_4px_12px_rgba(130,10,209,0.22)]'
+                      : 'bg-white border border-black/[0.06] text-[#3a3a40] hover:border-black/15'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+            <span aria-hidden="true" className="text-black/15 px-1 select-none">
+              |
+            </span>
+            {[
+              { id: 'pos_op_cirurgia_plastica', label: 'Pós-op Cirurgia Plástica', mod: 'plantao' as const },
+              { id: 'pos_op_transplante', label: 'Pós-op Transplante', mod: 'plantao' as const },
+              { id: 'proc_curativo', label: 'Curativo', mod: 'procedimento_rapido' as const },
+              {
+                id: 'proc_administracao_medicamentos',
+                label: 'Administração de medicamentos',
+                mod: 'procedimento_rapido' as const,
+              },
+              { id: 'proc_banho_assistido', label: 'Banho assistido', mod: 'procedimento_rapido' as const },
+            ].map((item) => {
+              const active = especialidadeId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    triggerFilterShimmer();
+                    if (active) {
+                      setEspecialidadeId('todas');
+                    } else {
+                      setEspecialidadeId(item.id);
+                      setModalidade(item.mod);
+                    }
+                  }}
+                  className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.97] carelink-spring cursor-pointer ${
+                    active
+                      ? 'bg-[#f6eefc] border border-[#820ad1] text-[#4e0580]'
+                      : 'bg-white border border-black/[0.06] text-[#3a3a40] hover:border-[#820ad1]/40'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* One-tap Shift Segmented Control */}
+          <div
+            className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1"
+            role="group"
+            aria-label="Filtrar por turno"
+          >
+            {QUICK_SHIFT_OPTIONS.map((opt) => {
+              const active = turno === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    triggerFilterShimmer();
+                    setTurno(opt.id);
+                  }}
+                  className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.97] carelink-spring cursor-pointer ${
+                    active
+                      ? 'bg-[#0d0d12] text-white'
+                      : 'bg-white border border-black/[0.06] text-[#3a3a40] hover:border-black/15'
+                  }`}
+                >
+                  {opt.id === 'todos' ? 'Turno: Todos' : opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Clinical Safety Explanation when Cuidador + Coren-SP specialty are combined */}
+        {categoria === 'cuidador' && selectedSpecialty?.exigeCoren && (
+          <div
+            role="status"
+            className="rounded-2xl border border-[#d9b8f1] bg-[#f6eefc]/85 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#350458]"
+          >
+            <p className="leading-relaxed">
+              Para segurança do paciente, <strong>{selectedSpecialty.label}</strong> exige registro ativo no Coren-SP (enfermeiro, técnico ou auxiliar). Para cuidadores, escolha <strong>Banho assistido</strong> ou cuidados gerais.
+            </p>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
-                key={opt.id}
                 type="button"
-                aria-pressed={active}
                 onClick={() => {
                   triggerFilterShimmer();
-                  setTurno(opt.id);
+                  setCategoria('todas');
                 }}
-                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.97] carelink-spring cursor-pointer ${
-                  active
-                    ? 'bg-[#0d0d12] text-white'
-                    : 'bg-white border border-black/[0.06] text-[#3a3a40] hover:border-black/15'
-                }`}
+                className="min-h-[44px] px-3.5 rounded-full bg-[#820ad1] text-white font-semibold hover:bg-[#6807aa] cursor-pointer whitespace-nowrap"
               >
-                {opt.id === 'todos' ? 'Turno: Todos' : opt.label}
+                Ver enfermagem habilitada
               </button>
-            );
-          })}
-        </div>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerFilterShimmer();
+                  setEspecialidadeId('proc_banho_assistido');
+                  setModalidade('procedimento_rapido');
+                }}
+                className="min-h-[44px] px-3.5 rounded-full bg-white border border-[#d9b8f1] text-[#4e0580] font-semibold hover:bg-[#f6eefc] cursor-pointer whitespace-nowrap"
+              >
+                Filtrar Banho assistido
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Saved Availability Alerts Bar */}
         {availabilityAlerts.length > 0 && (
@@ -1597,6 +1751,22 @@ export function DirectoryView({
                 className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
               >
                 <span>Categoria: {CATEGORY_LABELS[categoria]}</span>
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {modalidade !== 'todos' && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerFilterShimmer();
+                  setModalidade('todos');
+                }}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+              >
+                <span>
+                  Modalidade:{' '}
+                  {MODALITY_FILTER_OPTIONS.find((m) => m.id === modalidade)?.label || modalidade}
+                </span>
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
@@ -1732,6 +1902,8 @@ export function DirectoryView({
               <p className="text-sm text-[#5e5e66] max-w-md mx-auto">
                 {apenasFavoritos && activeFavoriteCount === 0
                   ? 'Você ainda não favoritou nenhum perfil. Toque no coração nos cards para montar sua lista.'
+                  : categoria === 'cuidador' && selectedSpecialty?.exigeCoren
+                  ? `Por segurança clínica, ${selectedSpecialty.label} exige registro ativo no Coren-SP. Troque a categoria para enfermagem ou filtre Banho assistido.`
                   : 'Você pode ampliar para bairros vizinhos, flexibilizar turno/selo ou salvar um alerta para esta região.'}
               </p>
             </div>
@@ -2148,7 +2320,25 @@ export function DirectoryView({
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#0d0d12]">Especialidade</label>
+                <label className="text-xs font-semibold text-[#0d0d12]">Modalidade</label>
+                <select
+                  value={modalidade}
+                  onChange={(e) => {
+                    triggerFilterShimmer();
+                    setModalidade(e.target.value as DirectoryModalityFilter);
+                  }}
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f7f7f9] border border-black/[0.06] rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                >
+                  {MODALITY_FILTER_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-semibold text-[#0d0d12]">Especialidade ou procedimento</label>
                 <select
                   value={especialidadeId}
                   onChange={(e) => {
@@ -2157,12 +2347,21 @@ export function DirectoryView({
                   }}
                   className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f7f7f9] border border-black/[0.06] rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
                 >
-                  <option value="todas">Todas as especialidades</option>
-                  {SPECIALTIES_CATALOG.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label} {s.exigeCoren ? '(Coren)' : ''}
-                    </option>
-                  ))}
+                  <option value="todas">Todas as especialidades e procedimentos</option>
+                  <optgroup label="Plantões e Pós-operatório">
+                    {SPECIALTIES_CATALOG.filter((s) => s.modalidade !== 'procedimento_rapido').map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.label} {s.exigeCoren ? '(Coren-SP)' : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Procedimentos rápidos">
+                    {SPECIALTIES_CATALOG.filter((s) => s.modalidade === 'procedimento_rapido').map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.label} {s.exigeCoren ? '(Coren-SP)' : '(Cuidador ou Enfermagem)'}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
               </div>
 
@@ -2599,10 +2798,10 @@ export function DirectoryView({
             </div>
 
             {/* Step 3: Especialidade */}
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-[#0d0d12] flex items-center gap-1.5">
-                  <span className="font-mono text-[#820ad1]">3.</span> Tipo de cuidado / especialidade
+                  <span className="font-mono text-[#820ad1]">3.</span> Tipo de cuidado, especialidade ou procedimento
                 </p>
                 {quickShiftResult.requiresCoren && (
                   <span className="text-[11px] font-medium text-[#4e0580]">
@@ -2610,29 +2809,73 @@ export function DirectoryView({
                   </span>
                 )}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {SPECIALTIES_CATALOG.map((spec) => {
-                  const active = quickSpecialtyId === spec.id;
-                  return (
-                    <button
-                      key={spec.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setQuickSpecialtyId(spec.id)}
-                      className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs border text-left flex items-center justify-between gap-2 carelink-spring cursor-pointer ${
-                        active
-                          ? 'bg-[#f6eefc] border-[#820ad1] text-[#350458] font-semibold'
-                          : 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
-                      }`}
-                    >
-                      <span className="truncate">{spec.label}</span>
-                      {spec.exigeCoren && (
-                        <span className="text-[10px] font-mono text-[#820ad1] shrink-0">Coren</span>
-                      )}
-                    </button>
-                  );
-                })}
+
+              <div className="space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#5e5e66]">
+                  Plantões e Pós-operatório
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {SPECIALTIES_CATALOG.filter((s) => s.modalidade !== 'procedimento_rapido').map((spec) => {
+                    const active = quickSpecialtyId === spec.id;
+                    return (
+                      <button
+                        key={spec.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setQuickSpecialtyId(spec.id)}
+                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs border text-left flex items-center justify-between gap-2 carelink-spring cursor-pointer ${
+                          active
+                            ? 'bg-[#f6eefc] border-[#820ad1] text-[#350458] font-semibold'
+                            : 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
+                        }`}
+                      >
+                        <span className="truncate">{spec.label}</span>
+                        {spec.exigeCoren && (
+                          <span className="text-[10px] font-mono text-[#820ad1] shrink-0">Coren</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+
+              <div className="space-y-2 pt-1">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#820ad1]">
+                  Procedimentos rápidos
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {SPECIALTIES_CATALOG.filter((s) => s.modalidade === 'procedimento_rapido').map((spec) => {
+                    const active = quickSpecialtyId === spec.id;
+                    return (
+                      <button
+                        key={spec.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setQuickSpecialtyId(spec.id)}
+                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs border text-left flex items-center justify-between gap-2 carelink-spring cursor-pointer ${
+                          active
+                            ? 'bg-[#f6eefc] border-[#820ad1] text-[#350458] font-semibold'
+                            : 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
+                        }`}
+                      >
+                        <span className="truncate">{spec.label}</span>
+                        <span className="text-[10px] font-mono text-[#820ad1] shrink-0">
+                          {spec.exigeCoren ? 'Coren' : 'Geral'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {quickShiftResult.clinicalSafetyMessage && (
+                <p
+                  role="status"
+                  className="rounded-xl border border-[#d9b8f1] bg-[#f6eefc]/85 px-3 py-2 text-[11px] text-[#350458] leading-snug"
+                >
+                  {quickShiftResult.clinicalSafetyMessage}
+                </p>
+              )}
             </div>
 
             {/* Live Compatible Matches (A8 Public Projection only) */}

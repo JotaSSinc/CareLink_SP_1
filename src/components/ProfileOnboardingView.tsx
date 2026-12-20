@@ -67,6 +67,8 @@ import type {
 } from '../types/carelink';
 import {
   clearSafeOnboardingDraft,
+  getPublicProfileUrl,
+  getRuntimePublicOrigin,
   loadSafeOnboardingDraft,
   resolveHumanSubscriptionBanner,
   saveSafeOnboardingDraft,
@@ -837,33 +839,57 @@ export function ProfileOnboardingView({
                 </div>
               </div>
 
-              {createdSlug && (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-emerald-50 border border-emerald-200 text-emerald-950 rounded-2xl p-4 text-sm">
-                  <div className="flex items-start gap-2.5">
-                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
-                    <div>
-                      <strong>Perfil publicado na vitrine!</strong> Link:{' '}
-                      <span className="font-mono">/p/{createdSlug}</span>.{' '}
-                      {createdDeferredDoc
-                        ? 'Status inicial: Em conferência. Para conquistar o selo verificado, anexe seu Coren-SP ou certificado no Passo 2 dentro de Meu Perfil.'
-                        : 'Já disponível para famílias e em conferência de credencial.'}
+              {createdSlug && (() => {
+                const createdUrlInfo = getPublicProfileUrl(createdSlug);
+                const isLocalMode =
+                  createdUrlInfo.isResilientQueryRoute ||
+                  import.meta.env.VITE_DATA_MODE !== 'api';
+                return (
+                  <div className="bg-emerald-50 border border-emerald-200 text-emerald-950 rounded-2xl p-4 text-sm space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-start gap-2.5">
+                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
+                        <div>
+                          <strong>Perfil publicado na vitrine!</strong> Endereço:{' '}
+                          <span className="font-mono">{createdUrlInfo.displayPath}</span>.{' '}
+                          {createdDeferredDoc
+                            ? 'Status inicial: Em conferência. Para conquistar o selo verificado, anexe seu Coren-SP ou certificado no Passo 2 dentro de Meu Perfil.'
+                            : 'Já disponível para famílias e em conferência de credencial.'}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {onOpenPublicPage && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenPublicPage(createdSlug)}
+                            className="min-h-[44px] px-4 py-1.5 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] whitespace-nowrap cursor-pointer"
+                          >
+                            Visualizar minha página pública
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard
+                              ?.writeText(createdUrlInfo.url)
+                              .catch(() => {});
+                            setCopiedCreatedSlug(true);
+                            window.setTimeout(() => setCopiedCreatedSlug(false), 1800);
+                          }}
+                          className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-white border border-emerald-300 text-emerald-900 text-xs font-semibold hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
+                        >
+                          {copiedCreatedSlug ? '✓ Link copiado' : 'Copiar link público'}
+                        </button>
+                      </div>
                     </div>
+                    {isLocalMode && (
+                      <p className="text-[11px] text-emerald-900/80 bg-white/70 rounded-xl px-3 py-2 border border-emerald-200/80">
+                        Este link abre normalmente neste aparelho para você testar sua página. Quando o aplicativo estiver no ar em domínio próprio, o endereço funcionará em qualquer celular.
+                      </p>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard
-                        ?.writeText(`https://carelinksp.com.br/p/${createdSlug}`)
-                        .catch(() => {});
-                      setCopiedCreatedSlug(true);
-                      window.setTimeout(() => setCopiedCreatedSlug(false), 1800);
-                    }}
-                    className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-white border border-emerald-300 text-emerald-900 text-xs font-semibold hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    {copiedCreatedSlug ? '✓ Link copiado' : 'Copiar link público'}
-                  </button>
-                </div>
-              )}
+                );
+              })()}
 
               {formError && (
                 <div role="alert" className="bg-red-50 border border-red-200 text-red-900 rounded-xl p-3.5 text-xs font-medium">
@@ -1230,38 +1256,80 @@ export function ProfileOnboardingView({
                     )}
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="space-y-3">
                     <label className="text-xs font-semibold text-[#0d0d12]">
-                      Especialidades (até 5 · {especialidadesIds.length}/5)
+                      Especialidades e serviços (até 5 · {especialidadesIds.length}/5)
                     </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {SPECIALTIES_CATALOG.map((spec) => {
-                        const allowed = isSpecialtyAllowedForCategory(spec, categoria);
-                        const active = especialidadesIds.includes(spec.id);
-                        return (
-                          <button
-                            key={spec.id}
-                            type="button"
-                            onClick={() => handleToggleSpecialty(spec.id)}
-                            className={`min-h-[44px] text-left px-3 py-2 rounded-xl text-xs border active:scale-[0.98] carelink-spring cursor-pointer ${
-                              active
-                                ? 'bg-[#f6eefc] border-[#820ad1] text-[#350458] font-semibold'
-                                : allowed
-                                ? 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
-                                : 'bg-[#f7f7f9] border-black/[0.05] text-slate-400 line-through'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span>{spec.label}</span>
-                              {spec.exigeCoren && (
-                                <span className="text-[10px] font-mono">
-                                  {allowed ? 'Coren' : 'Bloq.'}
-                                </span>
-                              )}
-                            </div>
-                          </button>
-                        );
-                      })}
+                    <p className="text-[11px] text-[#5e5e66]">
+                      Escolha seus atendimentos de plantão e procedimentos rápidos. Procedimentos privativos de enfermagem ficam disponíveis apenas com Coren-SP.
+                    </p>
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5e5e66]">
+                        Plantões e acompanhamento
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {SPECIALTIES_CATALOG.filter((s) => (s.modalidade ?? 'plantao') === 'plantao').map((spec) => {
+                          const allowed = isSpecialtyAllowedForCategory(spec, categoria);
+                          const active = especialidadesIds.includes(spec.id);
+                          return (
+                            <button
+                              key={spec.id}
+                              type="button"
+                              onClick={() => handleToggleSpecialty(spec.id)}
+                              className={`min-h-[44px] text-left px-3 py-2 rounded-xl text-xs border active:scale-[0.98] carelink-spring cursor-pointer ${
+                                active
+                                  ? 'bg-[#f6eefc] border-[#820ad1] text-[#350458] font-semibold'
+                                  : allowed
+                                  ? 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
+                                  : 'bg-[#f7f7f9] border-black/[0.05] text-slate-400 line-through'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span>{spec.label}</span>
+                                {spec.exigeCoren && (
+                                  <span className="text-[10px] font-mono">
+                                    {allowed ? 'Coren' : 'Bloq.'}
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#820ad1]">
+                        Procedimentos rápidos
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {SPECIALTIES_CATALOG.filter((s) => s.modalidade === 'procedimento_rapido').map((spec) => {
+                          const allowed = isSpecialtyAllowedForCategory(spec, categoria);
+                          const active = especialidadesIds.includes(spec.id);
+                          return (
+                            <button
+                              key={spec.id}
+                              type="button"
+                              onClick={() => handleToggleSpecialty(spec.id)}
+                              className={`min-h-[44px] text-left px-3 py-2 rounded-xl text-xs border active:scale-[0.98] carelink-spring cursor-pointer ${
+                                active
+                                  ? 'bg-[#f6eefc] border-[#820ad1] text-[#350458] font-semibold'
+                                  : allowed
+                                  ? 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
+                                  : 'bg-[#f7f7f9] border-black/[0.05] text-slate-400 line-through'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span>{spec.label}</span>
+                                {spec.exigeCoren && (
+                                  <span className="text-[10px] font-mono">
+                                    {allowed ? 'Coren' : 'Bloq.'}
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
 
@@ -1655,7 +1723,12 @@ export function ProfileOnboardingView({
             )}
           </div>
 
-          {myManagedPro && (
+          {myManagedPro && (() => {
+            const managedPublicUrl = getPublicProfileUrl(myManagedPro.slug);
+            const isLocalManagedMode =
+              managedPublicUrl.isResilientQueryRoute ||
+              import.meta.env.VITE_DATA_MODE !== 'api';
+            return (
             <div className="space-y-4 pt-3 border-t border-black/[0.05]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -1668,13 +1741,22 @@ export function ProfileOnboardingView({
                       onClick={() => onOpenPublicPage(myManagedPro.slug)}
                       className="text-xs font-mono text-[#820ad1] hover:underline cursor-pointer"
                     >
-                      /p/{myManagedPro.slug} ↗
+                      {managedPublicUrl.displayPath} ↗
                     </button>
                   ) : (
-                    <p className="text-xs font-mono text-[#5e5e66]">/p/{myManagedPro.slug}</p>
+                    <p className="text-xs font-mono text-[#5e5e66]">{managedPublicUrl.displayPath}</p>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {onOpenPublicPage && !myManagedPro.anonimizadoLgpd && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenPublicPage(myManagedPro.slug)}
+                      className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] inline-flex items-center gap-1.5 carelink-spring cursor-pointer"
+                    >
+                      <span>Visualizar minha página pública</span>
+                    </button>
+                  )}
                   {!myManagedPro.anonimizadoLgpd && (
                     <button
                       type="button"
@@ -1700,6 +1782,11 @@ export function ProfileOnboardingView({
                   </span>
                 </div>
               </div>
+              {isLocalManagedMode && !myManagedPro.anonimizadoLgpd && (
+                <p className="text-[11px] text-[#5e5e66] bg-[#f7f7f9] rounded-xl px-3 py-2 border border-black/[0.05]">
+                  Link de visualização ativo neste aparelho. Quando publicado em domínio oficial, qualquer pessoa abre seu cartão pelo mesmo endereço.
+                </p>
+              )}
 
               {profileCompletion && !myManagedPro.anonimizadoLgpd && (() => {
                 const managedNextAction = getProfileStrengthNextStep({
@@ -2015,32 +2102,65 @@ export function ProfileOnboardingView({
                         })}
                     </div>
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <label className="text-[11px] font-semibold text-[#0d0d12]">
-                      Especialidades ({editSpecs.length}/5)
+                      Especialidades e procedimentos ({editSpecs.length}/5)
                     </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {SPECIALTIES_CATALOG.map((spec) => {
-                        const allowed = isSpecialtyAllowedForCategory(spec, myManagedPro.categoria);
-                        const active = editSpecs.includes(spec.id);
-                        return (
-                          <button
-                            key={spec.id}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => handleToggleEditSpec(spec.id)}
-                            className={`min-h-[44px] px-3 py-1.5 rounded-full text-[11px] border cursor-pointer ${
-                              active
-                                ? 'bg-[#f6eefc] border-[#820ad1] text-[#350458] font-semibold'
-                                : allowed
-                                ? 'bg-white border-black/[0.08] text-[#3a3a40]'
-                                : 'bg-[#ececf0] border-black/[0.06] text-slate-400 line-through'
-                            }`}
-                          >
-                            {spec.label}
-                          </button>
-                        );
-                      })}
+                    <div className="space-y-1.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#5e5e66]">
+                        Plantões
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {SPECIALTIES_CATALOG.filter((s) => (s.modalidade ?? 'plantao') === 'plantao').map((spec) => {
+                          const allowed = isSpecialtyAllowedForCategory(spec, myManagedPro.categoria);
+                          const active = editSpecs.includes(spec.id);
+                          return (
+                            <button
+                              key={spec.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => handleToggleEditSpec(spec.id)}
+                              className={`min-h-[44px] px-3 py-1.5 rounded-full text-[11px] border cursor-pointer ${
+                                active
+                                  ? 'bg-[#f6eefc] border-[#820ad1] text-[#350458] font-semibold'
+                                  : allowed
+                                  ? 'bg-white border-black/[0.08] text-[#3a3a40]'
+                                  : 'bg-[#ececf0] border-black/[0.06] text-slate-400 line-through'
+                              }`}
+                            >
+                              {spec.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#820ad1]">
+                        Procedimentos rápidos
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {SPECIALTIES_CATALOG.filter((s) => s.modalidade === 'procedimento_rapido').map((spec) => {
+                          const allowed = isSpecialtyAllowedForCategory(spec, myManagedPro.categoria);
+                          const active = editSpecs.includes(spec.id);
+                          return (
+                            <button
+                              key={spec.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => handleToggleEditSpec(spec.id)}
+                              className={`min-h-[44px] px-3 py-1.5 rounded-full text-[11px] border cursor-pointer ${
+                                active
+                                  ? 'bg-[#f6eefc] border-[#820ad1] text-[#350458] font-semibold'
+                                  : allowed
+                                  ? 'bg-white border-black/[0.08] text-[#3a3a40]'
+                                  : 'bg-[#ececf0] border-black/[0.06] text-slate-400 line-through'
+                              }`}
+                            >
+                              {spec.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                   <button
@@ -2323,7 +2443,7 @@ export function ProfileOnboardingView({
                 const proShare = buildWhatsAppReferralShareUrl({
                   code: proCode,
                   label: myManagedPro.nomePublico,
-                  origin: typeof window !== 'undefined' ? window.location.origin : 'https://carelink-sp.pages.dev',
+                  origin: getRuntimePublicOrigin(),
                   kind: 'pro',
                 });
                 const tierInfo = getAmbassadorTier(
@@ -2386,7 +2506,8 @@ export function ProfileOnboardingView({
                 );
               })()}
             </div>
-          )}
+            );
+          })()}
           </>
           )}
         </aside>

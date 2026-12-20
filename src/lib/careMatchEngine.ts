@@ -1,6 +1,7 @@
 import { AREAS_CATALOG, SPECIALTIES_CATALOG } from '../data/seedData';
 import type {
   AreaOption,
+  DirectoryModalityFilter,
   MacroZoneId,
   ProfessionalCategory,
   PublicProfessionalCard,
@@ -172,6 +173,7 @@ export interface CareMatchBriefing {
   poleId?: RadarPoleId | 'todas';
   areaId?: string;
   turno: CareMatchShift;
+  modalidade?: DirectoryModalityFilter;
   exigeCoren: boolean;
   categoriaMinima?: ProfessionalCategory | 'todas';
   especialidadesIds: string[];
@@ -181,7 +183,7 @@ export interface CareMatchBriefing {
 
 export interface CareMatchChip {
   id: string;
-  kind: 'pole' | 'turno' | 'especialidade' | 'seguranca' | 'urgencia';
+  kind: 'pole' | 'turno' | 'modalidade' | 'especialidade' | 'seguranca' | 'urgencia';
   label: string;
   value: string;
 }
@@ -220,6 +222,7 @@ export interface CareMatchResult {
   detectedChips: CareMatchChip[];
   effectivePoleId: RadarPoleId | 'todas';
   effectiveShift: CareMatchShift;
+  effectiveModality: DirectoryModalityFilter;
   effectiveUrgency: CareMatchUrgency;
   effectiveSpecialtiesIds: string[];
 }
@@ -274,9 +277,13 @@ export const CAREMATCH_SCENARIO_PRESETS: readonly CareMatchScenarioPreset[] = [
 ] as const;
 
 const CLINICAL_COREN_KEYWORDS: readonly { pattern: RegExp; label: string; specialtyId?: string }[] = [
+  { pattern: /\b(cirurgia\s*plastica|lipoaspiracao|lipo|mamoplastia|abdominoplastia|rinoplastia|blefaroplastia)\b/i, label: 'Pós-operatório (Cirurgia Plástica)', specialtyId: 'pos_op_cirurgia_plastica' },
+  { pattern: /\b(transplante|pos[\s-]*transplante|transplantad[oa]|imunossupress)\b/i, label: 'Pós-operatório (Transplante)', specialtyId: 'pos_op_transplante' },
+  { pattern: /\b(administracao\s*de\s*medicamentos?|aplicacao\s*de\s*medicacao|medicacao|medicamento|injecao|intramuscular|subcutanea)\b/i, label: 'Administração de medicamentos', specialtyId: 'proc_administracao_medicamentos' },
   { pattern: /\b(medicacao\s*ev|endovenos|acesso\s*venoso|puncao|soro|injetavel)\b/i, label: 'Medicação e acesso venoso', specialtyId: 'medicacao_acesso' },
   { pattern: /\b(sonda|sondagem|traqueo|gastrostomia|dispositivo|aspiracao|oxigenio)\b/i, label: 'Dispositivos invasivos', specialtyId: 'dispositivos_invasivos' },
   { pattern: /\b(curativo\s*complex|escara|ferida|lesao|estomia)\b/i, label: 'Curativos complexos', specialtyId: 'curativos_complexos' },
+  { pattern: /\b(curativos?|assepsia|retirada\s*de\s*pontos?|sutura|dreno)\b/i, label: 'Curativo', specialtyId: 'proc_curativo' },
   { pattern: /\b(uti|terapia\s*intensiva|alta\s*complexidade)\b/i, label: 'UTI adulto', specialtyId: 'uti_adulto' },
   { pattern: /\b(pediatri|neonat|recem[\s-]nascido)\b/i, label: 'UTI pediátrica / neo', specialtyId: 'uti_ped_neo' },
   { pattern: /\b(home\s*care|nead)\b/i, label: 'Home Care / NEAD', specialtyId: 'home_care_nead' },
@@ -284,6 +291,7 @@ const CLINICAL_COREN_KEYWORDS: readonly { pattern: RegExp; label: string; specia
 ];
 
 const GENERAL_CARE_KEYWORDS: readonly { pattern: RegExp; specialtyId: string; label: string }[] = [
+  { pattern: /\b(banho\s*assistido|banho\s*no\s*leito|banho\s*de\s*aspersao|banho)\b/i, specialtyId: 'proc_banho_assistido', label: 'Banho assistido' },
   { pattern: /\b(pos[\s-]*operatorio|cirurgia|alta\s*hospitalar|acamado)\b/i, specialtyId: 'pos_operatorio', label: 'Pós-operatório' },
   { pattern: /\b(ilpi|casa\s*de\s*repouso|alzheimer|demencia|parkinson|idoso)\b/i, specialtyId: 'ilpi_demencias', label: 'ILPI / Demências' },
   { pattern: /\b(hospital|internad|acompanhamento\s*hospitalar)\b/i, specialtyId: 'acompanhamento_hospitalar', label: 'Acompanhamento hospitalar' },
@@ -446,6 +454,7 @@ export function computeSpRadarMetrics(
 export interface ParsedFreeTextBriefing {
   detectedPoleId?: RadarPoleId;
   detectedShift?: CareMatchShift;
+  detectedModality?: DirectoryModalityFilter;
   detectedUrgency?: CareMatchUrgency;
   detectedSpecialtiesIds: string[];
   detectedRequiresCoren: boolean;
@@ -467,6 +476,7 @@ export function parseFreeTextToBriefing(rawText: string): ParsedFreeTextBriefing
   let detectedRequiresCoren = false;
   let detectedPoleId: RadarPoleId | undefined;
   let detectedShift: CareMatchShift | undefined;
+  let detectedModality: DirectoryModalityFilter | undefined;
   let detectedUrgency: CareMatchUrgency | undefined;
 
   for (const rule of POLE_TEXT_KEYWORDS) {
@@ -502,6 +512,16 @@ export function parseFreeTextToBriefing(rawText: string): ParsedFreeTextBriefing
     });
   }
 
+  if (/\b(procedimento\s*rapido|procedimentos\s*rapidos|visita\s*pontual|aplicacao\s*rapida)\b/i.test(norm)) {
+    detectedModality = 'procedimento_rapido';
+    chips.push({
+      id: 'mod:procedimento_rapido',
+      kind: 'modalidade',
+      label: 'Procedimentos rápidos',
+      value: 'procedimento_rapido',
+    });
+  }
+
   if (/\b(urgente|hoje|24h|agora|emergencia|imediato)\b/i.test(norm)) {
     detectedUrgency = 'urgente_24h';
     chips.push({
@@ -514,6 +534,17 @@ export function parseFreeTextToBriefing(rawText: string): ParsedFreeTextBriefing
 
   for (const rule of CLINICAL_COREN_KEYWORDS) {
     if (rule.pattern.test(norm)) {
+      // Skip plain 'curativo' when 'curativos_complexos' was already detected to keep exact specificity
+      if (rule.specialtyId === 'proc_curativo' && specSet.has('curativos_complexos')) {
+        continue;
+      }
+      // Skip plain 'medicacao' when 'medicacao_acesso' was explicitly matched (EV/puncao)
+      if (rule.specialtyId === 'medicacao_acesso' && specSet.has('proc_administracao_medicamentos')) {
+        // Prefer more specific EV match and remove generic duplicate
+        specSet.delete('proc_administracao_medicamentos');
+        const idx = chips.findIndex((c) => c.id === 'esp:proc_administracao_medicamentos');
+        if (idx >= 0) chips.splice(idx, 1);
+      }
       detectedRequiresCoren = true;
       if (rule.specialtyId && !specSet.has(rule.specialtyId)) {
         specSet.add(rule.specialtyId);
@@ -537,6 +568,13 @@ export function parseFreeTextToBriefing(rawText: string): ParsedFreeTextBriefing
   }
 
   for (const rule of GENERAL_CARE_KEYWORDS) {
+    // Avoid adding generic pos_operatorio when specific Plastica or Transplante already matched
+    if (
+      rule.specialtyId === 'pos_operatorio' &&
+      (specSet.has('pos_op_cirurgia_plastica') || specSet.has('pos_op_transplante'))
+    ) {
+      continue;
+    }
     if (rule.pattern.test(norm) && !specSet.has(rule.specialtyId)) {
       specSet.add(rule.specialtyId);
       chips.push({
@@ -551,6 +589,7 @@ export function parseFreeTextToBriefing(rawText: string): ParsedFreeTextBriefing
   return {
     detectedPoleId,
     detectedShift,
+    detectedModality,
     detectedUrgency,
     detectedSpecialtiesIds: Array.from(specSet),
     detectedRequiresCoren,
@@ -775,6 +814,11 @@ export function evaluateCareMatch(params: {
   const effectiveShift: CareMatchShift =
     briefing.turno !== 'qualquer' ? briefing.turno : parsedFree.detectedShift ?? 'qualquer';
 
+  const effectiveModality: DirectoryModalityFilter =
+    briefing.modalidade && briefing.modalidade !== 'todos'
+      ? briefing.modalidade
+      : parsedFree.detectedModality ?? 'todos';
+
   const effectiveUrgency: CareMatchUrgency =
     briefing.urgencia === 'urgente_24h'
       ? 'urgente_24h'
@@ -823,6 +867,20 @@ export function evaluateCareMatch(params: {
     if (disallowedSpec) {
       bloqueadosPorSegurancaRN09 += 1;
       continue;
+    }
+
+    if (effectiveModality !== 'todos') {
+      const matchingSpecsForModality = pro.especialidadesIds.some((sid) => {
+        const spec = specialtiesCatalog.find((s) => s.id === sid);
+        return (
+          spec &&
+          (spec.modalidade ?? 'plantao') === effectiveModality &&
+          isSpecialtyAllowedForCategory(spec, pro.categoria)
+        );
+      });
+      if (!matchingSpecsForModality) {
+        continue;
+      }
     }
 
     if (
@@ -926,6 +984,7 @@ export function evaluateCareMatch(params: {
     detectedChips: parsedFree.chips,
     effectivePoleId,
     effectiveShift,
+    effectiveModality,
     effectiveUrgency,
     effectiveSpecialtiesIds,
   };

@@ -1,10 +1,10 @@
 # HANDOFF — CareLink SP (CMF v3.1.0)
 
-- **Atualizado em:** `2026-12-20` (Fatia 26 — Fechamento de Ciclo & Reputação Viva `CL-17`, Listas PJ + Disparo em Lote, Página Pública `/p/:slug` Blindada `A8`, Estados Humanos + Resiliência Mobile 3G/4G e BrandLogoMark oficial)
+- **Atualizado em:** `2026-12-20` (Fatia 26 + Pós-op/Procedimentos Rápidos + URL Pública Dinâmica `/p/:slug` & Passaporte)
 - **Responsável:** `J. Strass` (`Jstracci.inc@gmail.com`)
 - **Applet ID:** `e0939842-c6b4-40a7-9f1d-a530969e965f`
-- **Etapa atual:** `E6` (Fatia 26 concluída; **`11/11` requisitos em `'detalhado'`** · **`316/316` testes verdes: `200/200` QA + `116/116` CloudOps, `FAIL=0`**)
-- **Trilha ativa:** `Padrão` (`src/types/carelink.ts`, `src/lib/{cycleAndOpsEngine,qaSuite}.ts`, `src/components/{AccountStatusBanner,NetworkResilienceBar,PjRosterBatchPanel,PublicSlugProfileView,BrandLogo,ChatView,DirectoryView,ProfileDrawer,ProfileOnboardingView,DocsPortalView}.tsx`, `src/App.tsx`, `docs/apresentacao-ceo.html`, `docs/index.html`, `docs/01..06-*.md`, `README.md`, `AGENTS.md`, `HANDOFF.md`). Todos os arquivos de `Trilha Crítica` permanecem **TRAVADOS**.
+- **Etapa atual:** `E6` (Fatia 26 + Pós-op/Procedimentos + URL Pública `/p/:slug` concluídos; **`11/11` requisitos em `'detalhado'`** · **`330/330` testes verdes: `212/212` QA + `118/118` CloudOps, `FAIL=0`**)
+- **Trilha ativa:** `Padrão` (`index.html`, `src/types/carelink.ts`, `src/data/seedData.ts`, `src/lib/{carelinkRules,careMatchEngine,shiftPassport,shiftProtocol,cycleAndOpsEngine,qaSuite}.ts`, `src/server/{workerAdapter,cloudOps.test}.ts`, `src/components/{AccountStatusBanner,NetworkResilienceBar,PjRosterBatchPanel,PublicSlugProfileView,BrandLogo,CareMatchPanel,ChatView,DirectoryView,NurseLandingView,ProfileDrawer,ProfileOnboardingView,ShiftPassportModal,DocsPortalView}.tsx`, `src/App.tsx`, `docs/apresentacao-ceo.html`, `docs/index.html`, `docs/01..06-*.md`, `README.md`, `AGENTS.md`, `HANDOFF.md`). Todos os arquivos de `Trilha Crítica` permanecem **TRAVADOS**.
 - **Arquitetura alvo (inegociável):** Cloudflare Worker único (SSR + BFF + Cron) + Supabase PostgreSQL (`api`/`app` com RLS). Sem Firebase, sem VPS dedicada, sem n8n e sem Redis separado (`infra/GO_LIVE_RUNBOOK.md`).
 
 ---
@@ -93,13 +93,22 @@ Todo agente ou nova instância DEVE ler antes de editar qualquer arquivo:
   - **Pilar 2 (`src/components/PjRosterBatchPanel.tsx`, `src/components/DirectoryView.tsx`, `src/App.tsx`):** **Listas de Escala Rápida PJ** (`Plantão Noturno`, `Urgência 24h`, `Pós-Operatório`) integradas aos favoritos existentes, **Disparo de Convite Estruturado em Lote** com exclusão automática de `cuidador` em vaga Coren-SP (`RN-09`) + aviso clínico humano, filtro `A4`, projeção `A8`, trava PJ Dia 1 (`R$ 100/mês`) e mini-painel ao vivo de status das respostas (`Pendentes`, `Aceitos`, `Contrapropostas`, `Recusados`).
   - **Pilar 3 (`src/components/PublicSlugProfileView.tsx`, `src/components/ProfileDrawer.tsx`, `src/App.tsx`):** página pública dedicada **`/p/:slug`** (e fallback `?p=slug`) otimizada para WhatsApp/Passaporte com `BrandLogoMark`, verificação Coren-SP, zonas/turnos, selo `CL-17` condicional, avaliações reais verificadas, CTA único acima da dobra (**"Enviar proposta de plantão"**) e blindagem `A8` estrita (zero CPF, WhatsApp, e-mail, Coren literal ou hashes).
   - **Pilar 4 (`src/components/AccountStatusBanner.tsx`, `src/components/NetworkResilienceBar.tsx`, `ChatView.tsx`, `ProfileOnboardingView.tsx`, `DirectoryView.tsx`):** banners humanos sem jargão para os 6 estados de assinatura (Trial 60d ativo, Fim de trial, Carência 5d, Inadimplente/Pausada, Cancelamento 1 clique, Cota PF `5/24h` com aviso amigável no 6º chat) + resiliência 3G/4G (barra offline com **Tentar novamente**, skeletons sem salto de layout, feedback otimista no envio/favoritos e rascunhos automáticos em chat e onboarding sem salvar PII sensível).
-  - **QA & Documentação (`src/lib/qaSuite.ts`, `docs/**`, `DocsPortalView.tsx`, `README.md`, `AGENTS.md`):** +8 testes determinísticos (`QA-193`..`QA-200`) -> **`200/200` QA** + **`116/116` CloudOps** = **`316/316` (`FAIL=0`)**.
+  - **QA & Documentação (`src/lib/qaSuite.ts`, `docs/**`, `DocsPortalView.tsx`, `README.md`, `AGENTS.md`):** +8 testes determinísticos (`QA-193`..`QA-200`) -> `200/200` QA + `116/116` CloudOps = `316/316` (`FAIL=0`).
+- **Pós-Operatório Especializado, Procedimentos Rápidos & Limpeza Meta OG (Trilha Padrão):**
+  - `index.html`: remoção completa de *"simulador SaaS"* das metas públicas (`description`, `og:description`, `twitter:description`, JSON-LD) com copy voltada ao cliente final.
+  - `src/types/carelink.ts`, `src/data/seedData.ts`, `src/lib/{carelinkRules,careMatchEngine,shiftProtocol,cycleAndOpsEngine}.ts`, `src/server/workerAdapter.ts` e UI (`DirectoryView`, `CareMatchPanel`, `PjRosterBatchPanel`, `ProfileOnboardingView`): inclusão de `Pós-operatório (Cirurgia Plástica)`, `Pós-operatório (Transplante)` e modalidade **"Procedimentos rápidos"** (`Curativo`, `Administração de medicamentos`, `Banho assistido`), reforçando exclusão matemática `RN-09` de `cuidador` em qualquer procedimento/especialidade `exigeCoren`.
+  - Testes adicionados: `QA-201`..`QA-208` + `R-128a..R-128b` (`118/118` CloudOps).
+- **Correção de URL Pública `/p/:slug` e Passaporte (Trilha Padrão — Atual):**
+  - `src/lib/cycleAndOpsEngine.ts` (`getRuntimePublicOrigin`, `getPublicProfileUrl`, `parsePublicSlugFromLocation`): remoção do domínio fixo em links compartilháveis, gerando `${origin}/?p=:slug` em hosts de preview/estáticos (`*.ai.studio`, `*.run.app`, `*.github.io`, `localhost`) e `${origin}/p/:slug` em domínio próprio (`carelinksp.com.br`), preservando `displayPath` limpo (`/p/:slug`) e bloqueio `A8` de Coren/CPF/WhatsApp no slug (`sanitizarSlugPerfil`).
+  - `src/App.tsx`: suporte completo a `/p/:slug`, `?p=:slug` e `#/p/:slug` na inicialização, `popstate` e `hashchange`, além de flag discreto para perfis criados localmente no aparelho.
+  - `src/lib/shiftPassport.ts`, `src/components/{ShiftPassportModal,PublicSlugProfileView,ProfileDrawer,ProfileOnboardingView,NurseLandingView}.tsx`: Passaporte PNG, botões de cópia, compartilhamento WhatsApp (`?ref=`) e botão **"Visualizar minha página pública"** com aviso humano sem jargão técnico no modo local.
+  - **QA Unificada (`src/lib/qaSuite.ts`, `src/server/cloudOps.test.ts`, `docs/**`, `DocsPortalView.tsx`):** +4 testes determinísticos (`QA-209`..`QA-212`) -> **`212/212` QA** + **`118/118` CloudOps** = **`330/330` (`FAIL=0`)**, além de correção responsiva (`minmax(0, 1fr)`) em `docs/index.html` e unificação total dos números no portal e no deck CEO.
 
 ---
 
 ## 2. Estado de Verificação & Próximos Passos
 
-- **Verificado localmente (Gate E5 — Fatia 26):** `npx tsc --noEmit` (`0 erros`), `qaSuite` (**`200/200`**, `FAIL=0`), `cloudOps.test.ts` (**`116/116`**, `FAIL=0`), total **`316/316`**, `ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build` verde, `SERVER_SECRETS_IN_BUNDLE=0` (`dist/` e `docs/`), `JARGON_HITS=0` e `NEW_VISUALS_SVG_MERMAID=0` nos novos módulos da Fatia 26 e em `docs/apresentacao-ceo.html`.
+- **Verificado localmente (Gate E5):** `npx tsc --noEmit` (`0 erros`), `qaSuite` (**`212/212`**, `FAIL=0`), `cloudOps.test.ts` (**`118/118`**, `FAIL=0`), total combinado **`330/330`**, `ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build` verde, `SERVER_SECRETS_IN_BUNDLE=0` (`dist/` e `docs/`), `JARGON_HITS=0` e `NEW_VISUALS_SVG_MERMAID=0` nas Camadas 1–2 e em `docs/apresentacao-ceo.html`.
 - **NÃO EXECUTADO (sem runtime/git remoto conectado):** `git push` remoto no GitHub, execução remota do GitHub Actions em `JotaSSInc/CareLink_SP_1`, verificação ao vivo em `jotassinc.github.io/CareLink_SP_1/docs/apresentacao-ceo.html`, `wrangler deploy` / Cloudflare Worker remoto, Supabase PostgreSQL remoto (`sa-east-1`), testes `pgTAP` (`0001_matriz_acesso.test.sql`), webhooks reais Asaas/Meta e emissão NFSe real.
 - **Pendências Humanas de Go-Live (`D1–D5`):** `D1` Migração p/ repo privado + Docker/Supabase CLI | `D2` Gateway PIX/cartão + WhatsApp Cloud API | `D3` Critério editorial Cuidador vs. Coren-SP | `D4` Revisão jurídica Termos/LGPD + marca INPI | `D5` Provisionamento Cloudflare + Supabase Pro SP + Secrets + DNS/TLS/Turnstile + RPO/RTO.
 
@@ -107,6 +116,6 @@ Todo agente ou nova instância DEVE ler antes de editar qualquer arquivo:
 
 ## 3. Próximos Passos
 
-1. **Sincronizar com GitHub & ativar GitHub Pages:** usar o botão **GitHub** no AI Studio para subir até a Fatia 26 (`316/316`) e conferir `jotassinc.github.io/CareLink_SP_1/docs/apresentacao-ceo.html`.
-2. **Publicação no link público (`ais-pre`):** usar o botão **Publish** no AI Studio para publicar o app atualizado com a logo oficial e `/p/:slug`.
+1. **Sincronizar com GitHub & ativar GitHub Pages:** usar o botão **GitHub** no AI Studio para subir o baseline **`330/330`** e conferir `jotassinc.github.io/CareLink_SP_1/docs/` e `apresentacao-ceo.html` no celular.
+2. **Publicação no link público (`ais-pre`):** usar o botão **Publish** no AI Studio para publicar o app atualizado com a logo oficial, procedimentos rápidos e `/p/:slug` dinâmico.
 3. **Go-Live Cloud (`D1–D5`):** provisionar secrets via `wrangler secret put`, rodar `0001`/`0002` + `pgTAP` no Supabase Pro SP e executar `wrangler deploy`.

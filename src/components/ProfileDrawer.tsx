@@ -27,6 +27,7 @@ import {
   REPORT_REASONS,
   sanitizarSlugPerfil,
 } from '../lib/carelinkRules';
+import { getPublicProfileUrl, getRuntimePublicOrigin } from '../lib/cycleAndOpsEngine';
 import type {
   AreaOption,
   PublicProfessionalCard,
@@ -107,13 +108,15 @@ export function ProfileDrawer({
   );
 
   const shareRefCode = buildReferralCode('perfil', canonicalSlug);
+  const publicUrlInfo = getPublicProfileUrl(canonicalSlug, { refCode: shareRefCode });
   const shareBundle = buildWhatsAppReferralShareUrl({
     code: shareRefCode,
     label: profile.nomePublico,
-    origin: typeof window !== 'undefined' ? window.location.origin : 'https://carelinksp.com.br',
+    origin: getRuntimePublicOrigin(),
     kind: 'perfil',
+    targetUrl: publicUrlInfo.url,
   });
-  const shareUrl = `carelinksp.com.br/p/${canonicalSlug}?ref=${shareRefCode}`;
+  const shareUrl = publicUrlInfo.url;
   const ringStatus = metrics.seloRecomendacao
     ? 'recommended'
     : profile.statusVerificacao === 'verificado'
@@ -121,7 +124,7 @@ export function ProfileDrawer({
     : 'none';
 
   const handleCopy = () => {
-    navigator.clipboard?.writeText(`https://${shareUrl}`).catch(() => {});
+    navigator.clipboard?.writeText(publicUrlInfo.url).catch(() => {});
     setCopiedSlug(true);
     setTimeout(() => setCopiedSlug(false), 1800);
   };
@@ -485,7 +488,7 @@ export function ProfileDrawer({
 
             {showOgPreview && (
               <div className="bg-[#f6eefc] border border-[#d9b8f1] rounded-2xl p-4 space-y-2.5">
-                <p className="text-[11px] font-mono text-[#4e0580]">{shareUrl}</p>
+                <p className="text-[11px] font-mono text-[#4e0580] break-all">{shareUrl}</p>
                 <p className="text-sm font-bold text-[#0d0d12]">
                   {profile.nomePublico} — {CATEGORY_LABELS[profile.categoria]} em {areaPrincipal?.nome}
                 </p>

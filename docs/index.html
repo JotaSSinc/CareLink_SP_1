@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>CareLink SP — Portal Executivo &amp; Documentação Técnica</title>
-  <meta name="description" content="Portal web executivo e técnico do CareLink SP: apresentação CEO, app publicado, CareMatch & Radar 10 polos SP/ABC, confirmação mútua de plantão, listas PJ em lote, página pública /p/:slug, cadeia de 6 agentes (316/316), simulador SaaS, LGPD e roadmap." />
+  <meta name="description" content="Portal web executivo e técnico do CareLink SP: apresentação CEO, app publicado, CareMatch & Radar 10 polos SP/ABC, confirmação mútua de plantão, listas PJ em lote, página pública /p/:slug, cadeia de 6 agentes (330/330), LGPD e roadmap." />
   <link rel="icon" type="image/jpeg" href="./assets/carelink-logo.jpeg" />
   <link rel="apple-touch-icon" href="./assets/carelink-logo.jpeg" />
   <style>
@@ -70,12 +70,13 @@
     .topbar-inner {
       max-width: 1260px;
       margin: 0 auto;
-      padding: 0 16px;
-      height: 60px;
+      padding: 8px 14px;
+      min-height: 60px;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 8px 12px;
     }
     .brand {
       display: inline-flex;
@@ -108,12 +109,13 @@
     .topbar-actions {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 8px;
-      flex-shrink: 0;
+      max-width: 100%;
     }
     .btn {
       min-height: 44px;
-      padding: 0 16px;
+      padding: 0 14px;
       border-radius: 999px;
       font-family: var(--font-sans);
       font-size: 13px;
@@ -128,7 +130,7 @@
       cursor: pointer;
       text-decoration: none;
       white-space: nowrap;
-      flex-shrink: 0;
+      max-width: 100%;
       transition: transform 160ms var(--ease), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
     }
     .btn:hover { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-dark); }
@@ -156,10 +158,10 @@
     .shell {
       max-width: 1260px;
       margin: 0 auto;
-      padding: 20px 16px 64px;
+      padding: 18px 14px 64px;
       display: grid;
-      grid-template-columns: 1fr;
-      gap: 24px;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
     }
     @media (min-width: 980px) {
       .shell {
@@ -175,6 +177,8 @@
       display: flex;
       flex-direction: column;
       gap: 14px;
+      min-width: 0;
+      max-width: 100%;
     }
     @media (min-width: 980px) {
       .sidebar {
@@ -270,8 +274,8 @@
     .side-card strong { color: var(--ink); display: block; margin-bottom: 4px; font-family: var(--font-display); }
 
     /* Content */
-    .main { min-width: 0; }
-    .section { display: none; animation: fadeIn 180ms var(--ease) both; }
+    .main { min-width: 0; max-width: 100%; }
+    .section { display: none; animation: fadeIn 180ms var(--ease) both; min-width: 0; max-width: 100%; }
     .section.active { display: block; }
     @keyframes fadeIn {
       from { opacity: 0; transform: translateY(4px); }
@@ -286,9 +290,10 @@
       background: var(--surface);
       border: 1px solid var(--line-strong);
       border-radius: 26px;
-      padding: 26px 22px;
+      padding: 22px 18px;
       box-shadow: var(--shadow);
       margin-bottom: 20px;
+      max-width: 100%;
     }
     @media (min-width: 640px) { .hero { padding: 36px 36px; } }
     .kicker {
@@ -434,7 +439,7 @@
     /* Quiet Luxury 6-Agent Chain */
     .agent-grid {
       display: grid;
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 14px;
       margin: 14px 0 8px;
     }
@@ -551,7 +556,7 @@
     /* Charts & Financial Simulator (07) */
     .donut-layout {
       display: grid;
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 20px;
       align-items: center;
       margin-top: 12px;
@@ -576,7 +581,7 @@
 
     .sim-grid {
       display: grid;
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 16px;
       margin-top: 14px;
     }
@@ -719,7 +724,7 @@
     /* Operational Modules Map */
     .module-grid {
       display: grid;
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 14px;
       margin-top: 12px;
     }
@@ -997,8 +1002,8 @@
       </nav>
 
       <div class="side-card">
-        <strong>Baseline verificada (Fatia 26)</strong>
-        11/11 requisitos · 316/316 testes (200 QA + 116 CloudOps, FAIL=0) · CareMatch, Radar 10 polos, Passaporte PNG, Acordo + Confirmação Mútua, Listas/Lote PJ, /p/:slug e Resiliência 3G/4G.
+        <strong>Baseline verificada</strong>
+        11/11 requisitos · 330/330 testes (212 QA + 118 CloudOps, FAIL=0) · CareMatch, Radar 10 polos, Passaporte PNG, Acordo + Confirmação Mútua, Listas/Lote PJ, /p/:slug dinâmico e Resiliência 3G/4G.
       </div>
       <div class="side-card">
         <strong>Dica para reunião executiva</strong>
@@ -1018,11 +1023,11 @@
       <!-- 00: OVERVIEW -->
       <section class="section active" id="sec-overview" data-title="00 · Visão Geral">
         <div class="hero">
-          <div class="kicker">CareLink SP · Portal Executivo &amp; Técnico · Edição 3 (Fatia 26)</div>
+          <div class="kicker">CareLink SP · Portal Executivo &amp; Técnico · Edição 3</div>
           <h1>Enfermagem e cuidados em São Paulo com zero comissão por plantão.</h1>
           <p class="hero-sub">
             Dossiê executivo standalone para apresentação ao CEO e handoff de engenharia no GitHub.
-            Todo o conteúdo reflete exatamente o que já está implementado e validado no código — com 316/316 testes determinísticos verdes, CareMatch explicável, Radar Vivo 10 polos SP/ABC, confirmação mútua de plantão, escala PJ em lote e zero segredos no cliente.
+            Todo o conteúdo reflete exatamente o que já está implementado e validado no código — com 330/330 testes determinísticos verdes (212 QA + 118 servidor), CareMatch explicável, Radar Vivo 10 polos SP/ABC, confirmação mútua de plantão, escala PJ em lote e zero segredos no cliente.
           </p>
           <div class="hero-actions">
             <a
@@ -1039,7 +1044,7 @@
           <div class="hero-meta">
             <span><strong>Praça:</strong> São Paulo &amp; Grande ABC (10 polos)</span>
             <span><strong>Modelo:</strong> Assinatura mensal fixa (SaaS B2B2C)</span>
-            <span><strong>Qualidade:</strong> 316/316 testes verdes (FAIL=0)</span>
+            <span><strong>Qualidade:</strong> 330/330 testes verdes (212 QA + 118 servidor · FAIL=0)</span>
             <span><strong>Atualizado:</strong> 2026-12-20</span>
           </div>
         </div>
@@ -1048,8 +1053,8 @@
           <div class="kpi"><div class="kpi-val accent">R$ 0</div><div class="kpi-label">Comissão por plantão negociado</div></div>
           <div class="kpi"><div class="kpi-val">60d</div><div class="kpi-label">Grátis para profissionais (1 trial/CPF)</div></div>
           <div class="kpi"><div class="kpi-val">R$ 25</div><div class="kpi-label">Assinatura Pro/mês · PJ R$ 100</div></div>
-          <div class="kpi"><div class="kpi-val tabular">200/200</div><div class="kpi-label">Asserções de QA aprovadas</div></div>
-          <div class="kpi"><div class="kpi-val tabular">116/116</div><div class="kpi-label">Testes CloudOps &amp; BFF aprovados</div></div>
+          <div class="kpi"><div class="kpi-val tabular">212/212</div><div class="kpi-label">Asserções de QA aprovadas</div></div>
+          <div class="kpi"><div class="kpi-val tabular">118/118</div><div class="kpi-label">Testes CloudOps &amp; BFF aprovados</div></div>
           <div class="kpi"><div class="kpi-val tabular">3,1 MB</div><div class="kpi-label">Assets públicos (limpos de 7,4 MB)</div></div>
         </div>
 
@@ -1066,17 +1071,17 @@
             <button type="button" class="agent-mini" data-go="qa">
               <span class="mini-stage">01 · Planejamento</span>
               <span class="mini-name">Arquiteto &amp; Decompositor</span>
-              <span class="mini-metric">8/8 contratos</span>
+              <span class="mini-metric">9/9 contratos</span>
             </button>
             <button type="button" class="agent-mini" data-go="qa">
               <span class="mini-stage">02 · Execução</span>
               <span class="mini-name">Implementador UX</span>
-              <span class="mini-metric">47/47 fluxos</span>
+              <span class="mini-metric">51/51 fluxos</span>
             </button>
             <button type="button" class="agent-mini" data-go="qa">
               <span class="mini-stage">03 · Auditoria</span>
               <span class="mini-name">Segurança &amp; LGPD</span>
-              <span class="mini-metric">93/93 blindagens</span>
+              <span class="mini-metric">97/97 blindagens</span>
             </button>
             <button type="button" class="agent-mini" data-go="qa">
               <span class="mini-stage">04 · Loop Recursivo</span>
@@ -1086,7 +1091,7 @@
             <button type="button" class="agent-mini" data-go="qa">
               <span class="mini-stage">05 · Testes Limite</span>
               <span class="mini-name">QA Crítico</span>
-              <span class="mini-metric">316/316 · FAIL=0</span>
+              <span class="mini-metric">330/330 · FAIL=0</span>
             </button>
             <button type="button" class="agent-mini dark" data-go="qa">
               <span class="mini-stage">06 · Gate Produção</span>
@@ -1127,7 +1132,7 @@
             <button type="button" class="subcard clickable" data-go="qa">
               <span class="meta-top">CAPÍTULO 05</span>
               <h3>QA &amp; Qualidade</h3>
-              <p>Cadeia de 6 agentes, cobertura real (316/316, FAIL=0) e critérios objetivos de Go-Live.</p>
+              <p>Cadeia de 6 agentes, cobertura real (330/330 · 212 QA + 118 servidor) e critérios de Go-Live.</p>
             </button>
             <button type="button" class="subcard clickable" data-go="roadmap">
               <span class="meta-top">CAPÍTULO 06</span>
@@ -1137,7 +1142,7 @@
             <button type="button" class="subcard clickable" data-go="tech-sim" style="grid-column: 1 / -1; background: var(--accent-soft); border-color: var(--accent-line);">
               <span class="meta-top">CAPÍTULO 07 · ESPELHO EXECUTIVO INTERATIVO</span>
               <h3>Ambiente Técnico &amp; Simulador Financeiro SaaS</h3>
-              <p>Gráfico Donut de cobertura (316/316), calculadora interativa de MRR/ARR vs. infra Cloud e mapa visual dos módulos operacionais + 4 personas.</p>
+              <p>Gráfico Donut de cobertura (330/330), calculadora interativa de MRR/ARR vs. infra Cloud e mapa visual dos módulos operacionais + 4 personas.</p>
             </button>
           </div>
         </div>
@@ -1157,21 +1162,21 @@
             </div>
           </div>
           <div class="card" style="margin-bottom:0;">
-            <h2>Qualidade verificada no código (316/316)</h2>
+            <h2>Qualidade verificada no código (330/330)</h2>
             <div class="bar-row" style="margin-top:12px;">
-              <div class="bar-head"><span>CloudOps, BFF &amp; Webhooks</span><span>116/116</span></div>
+              <div class="bar-head"><span>CloudOps, BFF &amp; Webhooks</span><span>118/118</span></div>
               <div class="bar-track"><div class="bar-fill" style="width:100%;"></div></div>
             </div>
             <div class="bar-row">
-              <div class="bar-head"><span>Segurança &amp; LGPD (qaSuite)</span><span>93/93</span></div>
+              <div class="bar-head"><span>Segurança &amp; LGPD (qaSuite)</span><span>97/97</span></div>
               <div class="bar-track"><div class="bar-fill ink" style="width:100%;"></div></div>
             </div>
             <div class="bar-row">
-              <div class="bar-head"><span>QA Crítico (regras de borda)</span><span>52/52</span></div>
+              <div class="bar-head"><span>QA Crítico (regras de borda)</span><span>55/55</span></div>
               <div class="bar-track"><div class="bar-fill ok" style="width:100%;"></div></div>
             </div>
             <div class="bar-row" style="margin-bottom:0;">
-              <div class="bar-head"><span>Implementador (47) &amp; Arquiteto (8)</span><span>55/55</span></div>
+              <div class="bar-head"><span>Implementador (51) &amp; Arquiteto (9)</span><span>60/60</span></div>
               <div class="bar-track"><div class="bar-fill warn" style="width:100%;"></div></div>
             </div>
           </div>
@@ -1235,8 +1240,8 @@
               <thead><tr><th>Área</th><th>Pronto hoje no repositório</th><th>Próxima fase (Cloud)</th></tr></thead>
               <tbody>
                 <tr><td>Interface &amp; 3 Camadas</td><td>Completo, mobile-first (≥ 44px), Radar 10 polos, CareMatch, Passaporte PNG, <code>/p/:slug</code>, listas PJ em lote, resiliência 3G/4G</td><td>Teste em dispositivos físicos e domínio oficial</td></tr>
-                <tr><td>Regras &amp; LGPD</td><td><code>carelinkRules.ts</code> + motores CareMatch/Passport/Protocol/Cycle + A8 + 200/200 QA</td><td>Execução autoritativa no PostgreSQL com RLS</td></tr>
-                <tr><td>API / BFF / Edge</td><td><code>worker/index.ts</code>, <code>supabaseStore.ts</code>, JWT Web Crypto + 116/116</td><td>Deploy Cloudflare + Supabase Pro SP real + secrets em nuvem</td></tr>
+                <tr><td>Regras &amp; LGPD</td><td><code>carelinkRules.ts</code> + motores CareMatch/Passport/Protocol/Cycle + A8 + 212/212 QA</td><td>Execução autoritativa no PostgreSQL com RLS</td></tr>
+                <tr><td>API / BFF / Edge</td><td><code>worker/index.ts</code>, <code>supabaseStore.ts</code>, JWT Web Crypto + 118/118</td><td>Deploy Cloudflare + Supabase Pro SP real + secrets em nuvem</td></tr>
                 <tr><td>Banco, Auth &amp; Storage</td><td>Migrations 0001/0002, seed, <code>tabela_aberta.sql</code> e <code>pgTAP</code></td><td>Supabase Pro (<code>sa-east-1</code>) + bucket privado <code>evidencias</code></td></tr>
                 <tr><td>Pagamentos &amp; WhatsApp</td><td>FSM, HMAC, idempotência, DLQ/outbox e payload NFSe</td><td>Chaves reais (PIX/cartão, NFSe SP e Meta Cloud API)</td></tr>
               </tbody>
@@ -1399,13 +1404,13 @@
             <div>
               <div class="kicker" style="margin-bottom:4px;">Capítulo 05 · docs/05-qa-e-criterios-de-qualidade.md</div>
               <h1 class="section-title">QA, Cadeia de 6 Agentes e Critérios de Go-Live</h1>
-              <p class="section-desc">Métricas reais coletadas sobre a Fatia 26 — 316/316 testes verificados, FAIL=0.</p>
+              <p class="section-desc">Métricas reais consolidadas — 330/330 testes verificados (212 QA + 118 servidor), FAIL=0.</p>
             </div>
             <a class="btn md-link" data-md="05-qa-e-criterios-de-qualidade.md" href="./05-qa-e-criterios-de-qualidade.md">Ver Markdown</a>
           </div>
 
           <div class="callout ok">
-            <strong>Suite verde (316/316):</strong> <code>QA_TOTAL=200 PASS=200 FAIL=0</code> · <code>CLOUDOPS_TOTAL=116 PASS=116 FAIL=0</code> · <code>tsc --noEmit: 0 erros</code> · <code>CI_SQL_INVARIANTS=OK</code> · <code>SERVER_SECRETS_IN_BUNDLE=0</code>.
+            <strong>Suite verde (330/330):</strong> <code>QA_TOTAL=212 PASS=212 FAIL=0</code> · <code>CLOUDOPS_TOTAL=118 PASS=118 FAIL=0</code> · <code>tsc --noEmit: 0 erros</code> · <code>CI_SQL_INVARIANTS=OK</code> · <code>SERVER_SECRETS_IN_BUNDLE=0</code>.
           </div>
 
           <h2>Cadeia Recursiva de 6 Agentes (Governança de Engenharia)</h2>
@@ -1417,7 +1422,7 @@
                 <h3>Arquiteto &amp; Decompositor</h3>
                 <p>Mapeia dependências técnicas, contratos de dados e critérios de aceite antes de escrever código.</p>
               </div>
-              <div class="agent-deliverable"><strong>Entregas:</strong> 8/8 asserções de contratos REQ-01..11, FeatureFlags, Backoff Outbox, CL-17 e SSR.</div>
+              <div class="agent-deliverable"><strong>Entregas:</strong> 9/9 asserções de contratos REQ-01..11, catálogos Pós-op/Procedimentos, Backoff Outbox, CL-17 e SSR.</div>
             </article>
 
             <article class="agent-card">
@@ -1426,7 +1431,7 @@
                 <h3>Implementador (Frontend/UX)</h3>
                 <p>Constrói as 3 camadas com tokens #820AD1 / #F7F7F9, mobile-first (≥ 44px) e estados completos.</p>
               </div>
-              <div class="agent-deliverable"><strong>Entregas:</strong> 47/47 asserções de fluxos, onboarding ~30s, CareMatch, Radar 10 polos, listas PJ e /p/:slug.</div>
+              <div class="agent-deliverable"><strong>Entregas:</strong> 51/51 asserções de fluxos, onboarding ~30s, CareMatch, Radar 10 polos, listas PJ e URL dinâmica /p/:slug.</div>
             </article>
 
             <article class="agent-card">
@@ -1435,7 +1440,7 @@
                 <h3>Validador Segurança &amp; LGPD</h3>
                 <p>Audita RBAC, filtro Unicode A4, rate limit, magic bytes de upload, kill switches e LGPD Art. 18.</p>
               </div>
-              <div class="agent-deliverable"><strong>Entregas:</strong> 93/93 asserções: projeção A8, RN-09 no CareMatch/Acordo/Lote PJ, /p/:slug sem PII, cota PF e rascunhos limpos.</div>
+              <div class="agent-deliverable"><strong>Entregas:</strong> 97/97 asserções: projeção A8, RN-09 no CareMatch/Acordo/Lote PJ, /p/:slug sem PII, cota PF e rascunhos limpos.</div>
             </article>
 
             <article class="agent-card">
@@ -1453,7 +1458,7 @@
                 <h3>QA Crítico</h3>
                 <p>Executa bateria determinística cobrindo todos os requisitos de borda, BFF, JWT Web Crypto e RLS.</p>
               </div>
-              <div class="agent-deliverable"><strong>Entregas:</strong> <strong>200/200</strong> asserções QA + <strong>116/116</strong> CloudOps = <strong>316/316 (FAIL=0)</strong>.</div>
+              <div class="agent-deliverable"><strong>Entregas:</strong> <strong>212/212</strong> asserções QA + <strong>118/118</strong> CloudOps = <strong>330/330 (FAIL=0)</strong>.</div>
             </article>
 
             <article class="agent-card dark">
@@ -1462,44 +1467,44 @@
                 <h3>Aprovador Final (Gatekeeper)</h3>
                 <p>Libera somente com build estrito limpo, 100% QA verde, aderência visual e zero vazamento de PII.</p>
               </div>
-              <div class="agent-deliverable"><strong>Gate E5:</strong> <code>ALLOW_DEMO_RESET=false</code>, 316/316 aprovados e pronto para Trava 7 humana.</div>
+              <div class="agent-deliverable"><strong>Gate E5:</strong> <code>ALLOW_DEMO_RESET=false</code>, 330/330 aprovados e pronto para Trava 7 humana.</div>
             </article>
           </div>
 
-          <h2>Distribuição dos 316 testes verificados</h2>
+          <h2>Distribuição dos 330 testes verificados</h2>
           <div class="bar-row">
-            <div class="bar-head"><span>CloudOps, BFF, JWT &amp; Supabase Store (<code>cloudOps.test.ts</code>)</span><span>116/116 (36,7%)</span></div>
-            <div class="bar-track"><div class="bar-fill" style="width:36.7%;"></div></div>
+            <div class="bar-head"><span>CloudOps, BFF, JWT &amp; Supabase Store (<code>cloudOps.test.ts</code>)</span><span>118/118 (35,8%)</span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:35.8%;"></div></div>
           </div>
           <div class="bar-row">
-            <div class="bar-head"><span>Validador Segurança &amp; LGPD (<code>qaSuite.ts</code>)</span><span>93/93 (29,4%)</span></div>
+            <div class="bar-head"><span>Validador Segurança &amp; LGPD (<code>qaSuite.ts</code>)</span><span>97/97 (29,4%)</span></div>
             <div class="bar-track"><div class="bar-fill ink" style="width:29.4%;"></div></div>
           </div>
           <div class="bar-row">
-            <div class="bar-head"><span>QA Crítico — regras de borda (<code>qaSuite.ts</code>)</span><span>52/52 (16,5%)</span></div>
-            <div class="bar-track"><div class="bar-fill ok" style="width:16.5%;"></div></div>
+            <div class="bar-head"><span>QA Crítico — regras de borda (<code>qaSuite.ts</code>)</span><span>55/55 (16,7%)</span></div>
+            <div class="bar-track"><div class="bar-fill ok" style="width:16.7%;"></div></div>
           </div>
           <div class="bar-row">
-            <div class="bar-head"><span>Implementador — fluxos de produto (<code>qaSuite.ts</code>)</span><span>47/47 (14,9%)</span></div>
-            <div class="bar-track"><div class="bar-fill warn" style="width:14.9%;"></div></div>
+            <div class="bar-head"><span>Implementador — fluxos de produto (<code>qaSuite.ts</code>)</span><span>51/51 (15,5%)</span></div>
+            <div class="bar-track"><div class="bar-fill warn" style="width:15.5%;"></div></div>
           </div>
           <div class="bar-row">
-            <div class="bar-head"><span>Arquiteto &amp; Decompositor — contratos (<code>qaSuite.ts</code>)</span><span>8/8 (2,5%)</span></div>
-            <div class="bar-track"><div class="bar-fill slate" style="width:2.5%;"></div></div>
+            <div class="bar-head"><span>Arquiteto &amp; Decompositor — contratos (<code>qaSuite.ts</code>)</span><span>9/9 (2,7%)</span></div>
+            <div class="bar-track"><div class="bar-fill slate" style="width:2.7%;"></div></div>
           </div>
 
           <h2>Itens resolvidos &amp; <code>NÃO EXECUTADO</code></h2>
           <ul class="clean">
             <li><strong>CI Gate (<code>carelink-ci-cd.yml</code>):</strong> <strong>Resolvido</strong> (greps alinhados a <code>tabela_aberta.sql</code> e fallback <code>npm ci</code> / <code>npm install</code>).</li>
             <li><strong>Worker + JWT Web Crypto + Supabase Store:</strong> <strong>Implementado</strong> (<code>worker/index.ts</code> + <code>supabaseStore.ts</code> com HS256/RS256 fail-closed, <code>ADMIN_EMAIL_ALLOWLIST</code>, RLS por JWT do usuário e <code>TTL ≤ 180s</code> em <code>evidencias</code>).</li>
-            <li><strong>Radar Vivo, Ciclo Completo &amp; Poder PJ (Fatias 23–26):</strong> <strong>Implementado</strong> (CareMatch Engine, Radar 10 polos SP/ABC sem SVG, Passaporte PNG Canvas, Protocolo de Acordo + Confirmação Mútua + Plano B, Listas/Disparo em Lote PJ, página pública <code>/p/:slug</code> e Resiliência 3G/4G + Deck CEO responsivo).</li>
+            <li><strong>Radar Vivo, Ciclo Completo, Pós-op/Procedimentos &amp; <code>/p/:slug</code> dinâmico:</strong> <strong>Implementado</strong> (CareMatch Engine, Radar 10 polos SP/ABC, Passaporte PNG Canvas, Acordo + Confirmação Mútua + Plano B, Listas/Lote PJ, Pós-op Plástica/Transplante, Procedimentos rápidos, página pública <code>/p/:slug</code> / <code>?p=</code> / <code>#/p/</code> e Resiliência 3G/4G + Deck CEO responsivo).</li>
             <li><strong>NÃO EXECUTADO (sem nuvem conectada):</strong> GitHub Actions remoto, Supabase PostgreSQL remoto / <code>pgTAP</code>, <code>wrangler deploy</code>, webhooks reais Asaas/Meta e NFSe real.</li>
           </ul>
 
           <h2>8 critérios para liberar produção</h2>
           <ol class="clean" style="padding-left:20px;">
             <li>Repositório Git privado e GitHub Actions verde.</li>
-            <li><code>tsc</code>, <code>lint</code>, <code>qaSuite</code> (200/200), <code>cloudOps</code> (116/116) e build estrito (<code>ALLOW_DEMO_RESET=false</code>) verdes.</li>
+            <li><code>tsc</code>, <code>lint</code>, <code>qaSuite</code> (212/212), <code>cloudOps</code> (118/118) e build estrito (<code>ALLOW_DEMO_RESET=false</code>) verdes.</li>
             <li>Migrations 0001/0002 + seed + <code>tabela_aberta.sql</code> + <code>pgTAP</code> verdes no Supabase Pro (<code>sa-east-1</code>).</li>
             <li>Bucket privado <code>evidencias</code> validado com URL assinada curta e expurgo automático.</li>
             <li>Cloudflare Worker publicado com Cron Trigger (<code>*/5 * * * *</code>), DNS/TLS, Turnstile e secrets fora do código.</li>
@@ -1537,7 +1542,7 @@
           <h3>Comandos iniciais no computador local</h3>
           <pre class="code">git init
 git add .
-git commit -m "chore: CareLink SP Fatia 26 (316/316 testes + Deck CEO mobile)"
+git commit -m "chore: CareLink SP (330/330 testes + /p/:slug dinâmico + Deck CEO mobile)"
 git branch -M main
 git remote add origin &lt;URL_DO_REPOSITORIO_PRIVADO&gt;
 git push -u origin main</pre>
@@ -1562,20 +1567,20 @@ git push -u origin main</pre>
             >Testar no App ↗</a>
           </div>
 
-          <h2>1. Cobertura Real da Suíte QA Crítico &amp; CloudOps (316/316 · FAIL=0)</h2>
+          <h2>1. Cobertura Real da Suíte QA Crítico &amp; CloudOps (330/330 · FAIL=0)</h2>
           <div class="donut-layout">
             <div class="donut-box">
-              <svg viewBox="0 0 220 220" width="210" height="210" role="img" aria-label="Gráfico Donut de distribuição dos 316 testes aprovados: 116 CloudOps, 93 Segurança e LGPD, 52 QA Crítico, 47 Implementador e 8 Arquiteto">
+              <svg viewBox="0 0 220 220" width="210" height="210" role="img" aria-label="Gráfico Donut de distribuição dos 330 testes aprovados: 118 CloudOps, 97 Segurança e LGPD, 55 QA Crítico, 51 Implementador e 9 Arquiteto">
                 <circle cx="110" cy="110" r="78" fill="none" stroke="#efeff3" stroke-width="24"></circle>
                 <g transform="rotate(-90 110 110)">
                   <!-- Circumference = 2 * pi * 78 = 490.09 -->
-                  <circle cx="110" cy="110" r="78" fill="none" stroke="#820ad1" stroke-width="24" stroke-dasharray="179.90 490.09" stroke-dashoffset="0"></circle>
-                  <circle cx="110" cy="110" r="78" fill="none" stroke="#0d0d12" stroke-width="24" stroke-dasharray="144.24 490.09" stroke-dashoffset="-179.90"></circle>
-                  <circle cx="110" cy="110" r="78" fill="none" stroke="#15803d" stroke-width="24" stroke-dasharray="80.65 490.09" stroke-dashoffset="-324.14"></circle>
-                  <circle cx="110" cy="110" r="78" fill="none" stroke="#d97706" stroke-width="24" stroke-dasharray="72.89 490.09" stroke-dashoffset="-404.79"></circle>
-                  <circle cx="110" cy="110" r="78" fill="none" stroke="#6e6e7a" stroke-width="24" stroke-dasharray="12.41 490.09" stroke-dashoffset="-477.68"></circle>
+                  <circle cx="110" cy="110" r="78" fill="none" stroke="#820ad1" stroke-width="24" stroke-dasharray="175.24 490.09" stroke-dashoffset="0"></circle>
+                  <circle cx="110" cy="110" r="78" fill="none" stroke="#0d0d12" stroke-width="24" stroke-dasharray="144.06 490.09" stroke-dashoffset="-175.24"></circle>
+                  <circle cx="110" cy="110" r="78" fill="none" stroke="#15803d" stroke-width="24" stroke-dasharray="81.68 490.09" stroke-dashoffset="-319.30"></circle>
+                  <circle cx="110" cy="110" r="78" fill="none" stroke="#d97706" stroke-width="24" stroke-dasharray="75.74 490.09" stroke-dashoffset="-400.98"></circle>
+                  <circle cx="110" cy="110" r="78" fill="none" stroke="#6e6e7a" stroke-width="24" stroke-dasharray="13.37 490.09" stroke-dashoffset="-476.72"></circle>
                 </g>
-                <text x="110" y="104" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="24" font-weight="800" fill="#0d0d12">316/316</text>
+                <text x="110" y="104" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="24" font-weight="800" fill="#0d0d12">330/330</text>
                 <text x="110" y="124" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#15803d">100% · FAIL=0</text>
               </svg>
             </div>
@@ -1584,37 +1589,37 @@ git push -u origin main</pre>
               <div class="bar-row">
                 <div class="bar-head">
                   <span class="bar-head-left"><span class="legend-dot" style="background:#820ad1;"></span>CloudOps, BFF, JWT &amp; Supabase Store</span>
-                  <span>116 (36,7%)</span>
+                  <span>118 (35,8%)</span>
                 </div>
-                <div class="bar-track"><div class="bar-fill" style="width:36.7%;"></div></div>
+                <div class="bar-track"><div class="bar-fill" style="width:35.8%;"></div></div>
               </div>
               <div class="bar-row">
                 <div class="bar-head">
                   <span class="bar-head-left"><span class="legend-dot" style="background:#0d0d12;"></span>Validador Segurança &amp; LGPD</span>
-                  <span>93 (29,4%)</span>
+                  <span>97 (29,4%)</span>
                 </div>
                 <div class="bar-track"><div class="bar-fill ink" style="width:29.4%;"></div></div>
               </div>
               <div class="bar-row">
                 <div class="bar-head">
                   <span class="bar-head-left"><span class="legend-dot" style="background:#15803d;"></span>QA Crítico (cenários limite)</span>
-                  <span>52 (16,5%)</span>
+                  <span>55 (16,7%)</span>
                 </div>
-                <div class="bar-track"><div class="bar-fill ok" style="width:16.5%;"></div></div>
+                <div class="bar-track"><div class="bar-fill ok" style="width:16.7%;"></div></div>
               </div>
               <div class="bar-row">
                 <div class="bar-head">
                   <span class="bar-head-left"><span class="legend-dot" style="background:#d97706;"></span>Implementador (fluxos &amp; UX)</span>
-                  <span>47 (14,9%)</span>
+                  <span>51 (15,5%)</span>
                 </div>
-                <div class="bar-track"><div class="bar-fill warn" style="width:14.9%;"></div></div>
+                <div class="bar-track"><div class="bar-fill warn" style="width:15.5%;"></div></div>
               </div>
               <div class="bar-row" style="margin-bottom:0;">
                 <div class="bar-head">
                   <span class="bar-head-left"><span class="legend-dot" style="background:#6e6e7a;"></span>Arquiteto &amp; Decompositor</span>
-                  <span>8 (2,5%)</span>
+                  <span>9 (2,7%)</span>
                 </div>
-                <div class="bar-track"><div class="bar-fill slate" style="width:2.5%;"></div></div>
+                <div class="bar-track"><div class="bar-fill slate" style="width:2.7%;"></div></div>
               </div>
             </div>
           </div>
@@ -1868,7 +1873,7 @@ git push -u origin main</pre>
   </div>
 
   <footer class="footer">
-    <span>CareLink SP · Portal Executivo &amp; Técnico (Fatia 26 · CMF v3.1.0 · 316/316 testes)</span>
+    <span>CareLink SP · Portal Executivo &amp; Técnico (330/330 testes verificados · 212 QA + 118 servidor)</span>
     <span>Fonte canônica: <code>docs/apresentacao-ceo.html</code>, <code>docs/01..06-*.md</code>, <code>src/lib/qaSuite.ts</code> e <code>src/server/cloudOps.test.ts</code></span>
   </footer>
 

@@ -11,7 +11,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { AREAS_CATALOG } from '../data/seedData';
+import { AREAS_CATALOG, SPECIALTIES_CATALOG } from '../data/seedData';
 import {
   CATEGORY_LABELS,
   SHIFT_PROPOSAL_WINDOWS,
@@ -73,12 +73,19 @@ export function PjRosterBatchPanel({
     new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
   );
   const [valorBrl, setValorBrl] = useState<string>(String(activePreset.defaultValorBrl));
+  const [selectedSpecId, setSelectedSpecId] = useState<string>('');
   const [exigeCoren, setExigeCoren] = useState<boolean>(activePreset.defaultExigeCoren);
   const [observacoes, setObservacoes] = useState<string>('');
   const [dispatchFeedback, setDispatchFeedback] = useState<{
     kind: 'ok' | 'error';
     text: string;
   } | null>(null);
+
+  const selectedSpecialty = useMemo(
+    () => SPECIALTIES_CATALOG.find((s) => s.id === selectedSpecId) ?? null,
+    [selectedSpecId]
+  );
+  const effectiveExigeCoren = Boolean(exigeCoren || selectedSpecialty?.exigeCoren);
 
   const activeMemberIds = rosters[activeListId] ?? [];
 
@@ -114,7 +121,8 @@ export function PjRosterBatchPanel({
         janela,
         dataIso,
         valorReferenciaBrl: Number(valorBrl),
-        exigeCoren,
+        exigeCoren: effectiveExigeCoren,
+        especialidadesIds: selectedSpecId ? [selectedSpecId] : [],
         observacoes,
       }),
     [
@@ -126,7 +134,8 @@ export function PjRosterBatchPanel({
       janela,
       dataIso,
       valorBrl,
-      exigeCoren,
+      effectiveExigeCoren,
+      selectedSpecId,
       observacoes,
     ]
   );
@@ -142,6 +151,7 @@ export function PjRosterBatchPanel({
     setJanela(meta.defaultWindow);
     setValorBrl(String(meta.defaultValorBrl));
     setExigeCoren(meta.defaultExigeCoren);
+    setSelectedSpecId('');
     setDispatchFeedback(null);
   };
 
@@ -511,15 +521,44 @@ export function PjRosterBatchPanel({
               </label>
             </div>
 
+            <label className="block space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+              <span>Foco clínico ou procedimento (opcional)</span>
+              <select
+                value={selectedSpecId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setSelectedSpecId(nextId);
+                  const spec = SPECIALTIES_CATALOG.find((s) => s.id === nextId);
+                  if (spec?.exigeCoren) {
+                    setExigeCoren(true);
+                  }
+                }}
+                className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+              >
+                <option value="">Escala geral da ala</option>
+                {SPECIALTIES_CATALOG.map((spec) => (
+                  <option key={spec.id} value={spec.id}>
+                    {spec.modalidade === 'procedimento_rapido' ? 'Procedimento rápido · ' : ''}
+                    {spec.label}
+                    {spec.exigeCoren ? ' (Coren-SP)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+
             <label className="flex items-start gap-3 rounded-2xl bg-[#f7f7f9] border border-black/[0.06] p-3.5 cursor-pointer">
               <input
                 type="checkbox"
-                checked={exigeCoren}
+                checked={effectiveExigeCoren}
+                disabled={Boolean(selectedSpecialty?.exigeCoren)}
                 onChange={(e) => setExigeCoren(e.target.checked)}
                 className="mt-0.5 w-4 h-4 accent-[#820ad1]"
               />
               <span className="text-xs text-[#0d0d12] leading-snug">
-                <strong>Esta cobertura exige Coren-SP ativo</strong> (curativos, medicação ou procedimentos de enfermagem). Cuidadores da lista são filtrados automaticamente para segurança clínica.
+                <strong>Esta cobertura exige Coren-SP ativo</strong>{' '}
+                {selectedSpecialty?.exigeCoren
+                  ? `(${selectedSpecialty.label} é privativo de enfermagem). Cuidadores da lista são filtrados automaticamente para segurança clínica.`
+                  : '(curativos, medicação, cirurgia plástica, transplante ou procedimentos de enfermagem). Cuidadores da lista são filtrados automaticamente para segurança clínica.'}
               </span>
             </label>
 

@@ -5,6 +5,7 @@ import type {
   ConsentLogEntry,
   Conversation,
   CurrentActor,
+  DirectoryModalityFilter,
   DirectoryShiftFilter,
   DirectorySortMode,
   ExplainerVideoScene,
@@ -467,6 +468,18 @@ const VALID_SHIFTS: ReadonlySet<string> = new Set([
   'fim_de_semana',
 ]);
 
+export const MODALITY_FILTER_OPTIONS: { id: DirectoryModalityFilter; label: string }[] = [
+  { id: 'todos', label: 'Todos' },
+  { id: 'plantao', label: 'Plantões' },
+  { id: 'procedimento_rapido', label: 'Procedimentos rápidos' },
+];
+
+const VALID_MODALITIES: ReadonlySet<string> = new Set([
+  'todos',
+  'plantao',
+  'procedimento_rapido',
+]);
+
 export function classifyAvailabilityShift(
   disponibilidadeTexto: string
 ): Exclude<DirectoryShiftFilter, 'todos'>[] {
@@ -512,6 +525,7 @@ export function parseDirectoryQuery(search: string): {
   areaId: string;
   categoria: 'todas' | ProfessionalCategory;
   especialidadeId: string;
+  modalidade: DirectoryModalityFilter;
   turno: DirectoryShiftFilter;
   apenasSelo: boolean;
   disponivel24h: boolean;
@@ -526,6 +540,7 @@ export function parseDirectoryQuery(search: string): {
   const rawSort = params.get('ord') || 'ranking';
   const rawArea = params.get('area') || 'todas';
   const rawEsp = params.get('esp') || 'todas';
+  const rawMod = params.get('mod') || 'todos';
   const rawTurno = params.get('turno') || 'todos';
   const safeSlugId = /^[a-z0-9_-]{1,40}$/;
   return {
@@ -533,6 +548,7 @@ export function parseDirectoryQuery(search: string): {
     areaId: safeSlugId.test(rawArea) ? rawArea : 'todas',
     categoria: (VALID_CATEGORIES.has(rawCat) ? rawCat : 'todas') as 'todas' | ProfessionalCategory,
     especialidadeId: safeSlugId.test(rawEsp) ? rawEsp : 'todas',
+    modalidade: (VALID_MODALITIES.has(rawMod) ? rawMod : 'todos') as DirectoryModalityFilter,
     turno: (VALID_SHIFTS.has(rawTurno) ? rawTurno : 'todos') as DirectoryShiftFilter,
     apenasSelo: params.get('selo') === '1',
     disponivel24h: params.get('disp24h') === '1',
@@ -634,7 +650,7 @@ export function aplicarEdicaoSeguraPerfil(
     if (!isSpecialtyAllowedForCategory(spec, original.categoria)) {
       return {
         ok: false,
-        motivo: `Trava legal (RN-09): "${spec.label}" exige Coren ativo.`,
+        motivo: `Para segurança clínica, "${spec.label}" exige registro Coren-SP ativo.`,
       };
     }
   }
@@ -1158,6 +1174,10 @@ export function sanitizarSlugPerfil(
   }
   if (normalized === 'admin' || normalized === 'api' || normalized === 'healthz' || normalized === 'webhooks') {
     return { ok: false, reason: 'RESERVED_SLUG' };
+  }
+  const digitsOnly = normalized.replace(/[^0-9]/g, '');
+  if (/coren-?(?:sp-?)?\d{4,}/i.test(normalized) || digitsOnly.length >= 9) {
+    return { ok: false, reason: 'PII_IN_SLUG_BLOCKED' };
   }
   return { ok: true, slug: normalized };
 }
@@ -2737,6 +2757,7 @@ export function filterDirectoryProfessionals<
   areaId?: string;
   categoria?: 'todas' | ProfessionalCategory;
   especialidadeId?: string;
+  modalidade?: DirectoryModalityFilter;
   turno?: DirectoryShiftFilter;
   disponivel24h?: boolean;
   apenasSelo?: boolean;
@@ -2759,6 +2780,23 @@ export function filterDirectoryProfessionals<
     params.especialidadeId && params.especialidadeId !== 'todas'
       ? params.specialtiesCatalog.find((s) => s.id === params.especialidadeId) ?? null
       : null;
+  const modalidadeFilter = params.modalidade ?? 'todos';
+  const modalityAllowedSpecIdsByCat =
+    modalidadeFilter === 'todos'
+      ? null
+      : new Map<ProfessionalCategory, Set<string>>(
+          (['enfermeiro', 'tecnico', 'auxiliar', 'cuidador'] as ProfessionalCategory[]).map(
+            (cat) => [
+              cat,
+              new Set(
+                params.specialtiesCatalog
+                  .filter((s) => (s.modalidade ?? 'plantao') === modalidadeFilter)
+                  .filter((s) => isSpecialtyAllowedForCategory(s, cat))
+                  .map((s) => s.id)
+              ),
+            ]
+          )
+        );
   const favSet = params.apenasFavoritos ? new Set(params.favoriteIds ?? []) : null;
   const query = normalizeDirectorySearchTerm(params.busca ?? '');
 
@@ -2777,6 +2815,13 @@ export function filterDirectoryProfessionals<
     if (selectedSpecialty) {
       if (selectedSpecialty.exigeCoren && pro.categoria === 'cuidador') return false;
       if (!pro.especialidadesIds.includes(selectedSpecialty.id)) return false;
+    }
+
+    if (modalityAllowedSpecIdsByCat) {
+      const allowedSpecsForCat = modalityAllowedSpecIdsByCat.get(pro.categoria);
+      if (!allowedSpecsForCat || !pro.especialidadesIds.some((sid) => allowedSpecsForCat.has(sid))) {
+        return false;
+      }
     }
 
     const proAreas = [pro.areaPrincipalId, ...pro.areasSecundariasIds];
@@ -3349,13 +3394,18 @@ export function buildWhatsAppReferralShareUrl(params: {
   label: string;
   origin?: string;
   kind: 'pro' | 'pj' | 'perfil';
+  targetUrl?: string;
 }): { shareUrl: string; message: string; whatsappUrl: string } {
   const safeCode = sanitizeReferralCode(params.code) ?? 'pro-rede-sp';
   const baseOrigin =
     params.origin && /^https?:\/\//i.test(params.origin)
       ? params.origin.replace(/\/+$/, '')
-      : 'https://carelink-sp.pages.dev';
-  const shareUrl = `${baseOrigin}/?ref=${encodeURIComponent(safeCode)}`;
+      : 'https://carelinksp.com.br';
+  const safeTargetUrl =
+    params.targetUrl && /^https?:\/\//i.test(params.targetUrl)
+      ? params.targetUrl
+      : `${baseOrigin}/?ref=${encodeURIComponent(safeCode)}`;
+  const shareUrl = safeTargetUrl;
   const safeLabel = normalizeUnicodeForSecurity(params.label)
     .replace(/[\r\n\0]+/g, ' ')
     .trim()
@@ -4055,6 +4105,7 @@ export interface QuickShiftRequestResult {
   specialtyLabel: string;
   requiresCoren: boolean;
   excludedCaregiversCount: number;
+  clinicalSafetyMessage: string | null;
   matches: QuickShiftMatchItem[];
   proposalInput: {
     bairro: string;
@@ -4190,6 +4241,10 @@ export function matchQuickShiftRequest(params: {
     specialtyLabel,
     requiresCoren,
     excludedCaregiversCount,
+    clinicalSafetyMessage:
+      requiresCoren && excludedCaregiversCount > 0
+        ? 'Cuidadores foram ocultados automaticamente porque este procedimento exige registro Coren-SP ativo.'
+        : null,
     matches: scored.slice(0, limit),
     proposalInput: {
       bairro: areaNome,

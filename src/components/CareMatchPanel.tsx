@@ -1,5 +1,6 @@
 import { ShieldCheck, Sparkles, X } from 'lucide-react';
 import { SPECIALTIES_CATALOG } from '../data/seedData';
+import { MODALITY_FILTER_OPTIONS } from '../lib/carelinkRules';
 import {
   CAREMATCH_SCENARIO_PRESETS,
   getRadarPoleDefinition,
@@ -10,6 +11,7 @@ import {
   type CareMatchShift,
   type RadarPoleId,
 } from '../lib/careMatchEngine';
+import type { DirectoryModalityFilter } from '../types/carelink';
 
 interface CareMatchPanelProps {
   briefing: CareMatchBriefing;
@@ -29,6 +31,14 @@ const SHIFT_CHIPS: { id: CareMatchShift; label: string }[] = [
   { id: 'fim_de_semana', label: 'Fim de semana' },
 ];
 
+const FEATURED_CARE_CHIPS: readonly { id: string; shortLabel: string; exigeCoren: boolean }[] = [
+  { id: 'pos_op_cirurgia_plastica', shortLabel: 'Pós-op Cirurgia Plástica', exigeCoren: true },
+  { id: 'pos_op_transplante', shortLabel: 'Pós-op Transplante', exigeCoren: true },
+  { id: 'proc_curativo', shortLabel: 'Curativo', exigeCoren: true },
+  { id: 'proc_administracao_medicamentos', shortLabel: 'Administração de medicamentos', exigeCoren: true },
+  { id: 'proc_banho_assistido', shortLabel: 'Banho assistido', exigeCoren: false },
+];
+
 export function CareMatchPanel({
   briefing,
   activePresetId,
@@ -44,6 +54,7 @@ export function CareMatchPanel({
     briefing.exigeCoren ||
     briefing.urgencia === 'urgente_24h' ||
     briefing.turno !== 'qualquer' ||
+    (briefing.modalidade !== undefined && briefing.modalidade !== 'todos') ||
     briefing.especialidadesIds.length > 0 ||
     (briefing.poleId !== undefined && briefing.poleId !== 'todas');
 
@@ -146,7 +157,7 @@ export function CareMatchPanel({
             onChange={(e) =>
               onUpdateBriefing({ ...briefing, textoLivre: e.target.value }, null)
             }
-            placeholder="Ex.: curativo complexo noturno em Moema urgente..."
+            placeholder="Ex.: cirurgia plástica em Moema, curativo ou banho assistido..."
             className="w-full min-h-[44px] px-4 py-2 text-xs sm:text-sm bg-[#f7f7f9] border border-black/[0.08] rounded-full text-[#0d0d12] placeholder:text-[#73737c] focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white"
           />
         </div>
@@ -223,35 +234,91 @@ export function CareMatchPanel({
         </div>
       </div>
 
-      {/* Shift Selector + Detected Editable Chips */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-          {SHIFT_CHIPS.map((opt) => {
-            const active = matchResult.effectiveShift === opt.id;
+      {/* Modality + Featured Specialized Care / Quick Procedures */}
+      <div className="space-y-2 pt-0.5">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Modalidade de atendimento no CareMatch">
+          {MODALITY_FILTER_OPTIONS.map((mod) => {
+            const active = matchResult.effectiveModality === mod.id;
             return (
               <button
-                key={opt.id}
+                key={mod.id}
                 type="button"
                 aria-pressed={active}
                 onClick={() =>
-                  onUpdateBriefing({ ...briefing, turno: opt.id }, null)
+                  onUpdateBriefing(
+                    { ...briefing, modalidade: mod.id as DirectoryModalityFilter },
+                    null
+                  )
                 }
-                className={`min-h-[44px] px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 carelink-spring cursor-pointer ${
+                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 carelink-spring cursor-pointer border ${
                   active
-                    ? 'bg-[#0d0d12] text-white'
-                    : 'bg-[#f7f7f9] text-[#3a3a40] hover:bg-[#ececf2]'
+                    ? 'bg-[#820ad1] border-[#820ad1] text-white'
+                    : 'bg-white border-black/[0.08] text-[#3a3a40] hover:border-[#820ad1]/40'
                 }`}
               >
-                {opt.label}
+                {mod.label}
+              </button>
+            );
+          })}
+          {FEATURED_CARE_CHIPS.map((chip) => {
+            const active = briefing.especialidadesIds.includes(chip.id);
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleToggleSpecialty(chip.id)}
+                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 carelink-spring cursor-pointer border inline-flex items-center gap-1.5 ${
+                  active
+                    ? 'bg-[#0d0d12] border-[#0d0d12] text-white'
+                    : 'bg-[#f7f7f9] border-black/[0.06] text-[#3a3a40] hover:bg-white hover:border-[#820ad1]/40'
+                }`}
+              >
+                <span>{chip.shortLabel}</span>
+                {chip.exigeCoren && (
+                  <span
+                    className={`text-[10px] font-mono ${
+                      active ? 'text-[#e3c6fa]' : 'text-[#820ad1]'
+                    }`}
+                  >
+                    Coren
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
 
-        <p className="text-xs font-mono tabular-nums text-[#5e5e66]">
-          <strong className="text-[#0d0d12]">{matchResult.elegiveis.length}</strong> compatíveis ·{' '}
-          {activePoleLabel}
-        </p>
+        {/* Shift Selector + Match Count */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {SHIFT_CHIPS.map((opt) => {
+              const active = matchResult.effectiveShift === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() =>
+                    onUpdateBriefing({ ...briefing, turno: opt.id }, null)
+                  }
+                  className={`min-h-[44px] px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 carelink-spring cursor-pointer ${
+                    active
+                      ? 'bg-[#0d0d12] text-white'
+                      : 'bg-[#f7f7f9] text-[#3a3a40] hover:bg-[#ececf2]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="text-xs font-mono tabular-nums text-[#5e5e66]">
+            <strong className="text-[#0d0d12]">{matchResult.elegiveis.length}</strong> compatíveis ·{' '}
+            {activePoleLabel}
+          </p>
+        </div>
       </div>
 
       {/* Editable Active Specialty / Parsed Chips */}

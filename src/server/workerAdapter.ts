@@ -20,6 +20,7 @@ import {
   evaluateSubscriptionGraceLifecycle,
   isNewlyVerifiedBoostEligible,
   isProfessionalAvailable24h,
+  isSpecialtyAllowedForCategory,
   matchesDirectoryShiftFilter,
   normalizeUnicodeForSecurity,
   parseDirectoryQuery,
@@ -897,6 +898,8 @@ export function handleVitrineSearchRequest(params: {
     filters.especialidadeId !== 'todas'
       ? params.specialties?.find((s) => s.id === filters.especialidadeId) ?? null
       : null;
+  const modalityFilter = filters.modalidade;
+  const modalityCatalog = params.specialties ?? [];
 
   const filtered = params.profiles.filter((p) => {
     if (!p.publicado || p.anonimizadoLgpd || p.suspensoPreventivo) return false;
@@ -904,6 +907,17 @@ export function handleVitrineSearchRequest(params: {
     if (filters.especialidadeId !== 'todas') {
       if (selectedSpecialty?.exigeCoren && p.categoria === 'cuidador') return false;
       if (!p.especialidadesIds.includes(filters.especialidadeId)) return false;
+    }
+    if (modalityFilter !== 'todos' && modalityCatalog.length > 0) {
+      const hasModalityMatch = p.especialidadesIds.some((sid) => {
+        const spec = modalityCatalog.find((s) => s.id === sid);
+        return (
+          spec &&
+          (spec.modalidade ?? 'plantao') === modalityFilter &&
+          isSpecialtyAllowedForCategory(spec, p.categoria)
+        );
+      });
+      if (!hasModalityMatch) return false;
     }
     if (filters.areaId !== 'todas') {
       const coversArea =

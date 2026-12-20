@@ -4424,6 +4424,85 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.equal(nowSec > 0, true);
       },
     },
+    {
+      name: 'R-128a: BFF handleVitrineSearchRequest enforces modality filter & RN-09 caregiver exclusion for Coren-SP procedures',
+      fn: () => {
+        const procAll = handleVitrineSearchRequest({
+          queryString: '?mod=procedimento_rapido',
+          profiles: SEED_PROFESSIONALS,
+          areas: AREAS_CATALOG,
+          specialties: SPECIALTIES_CATALOG,
+          cursorSecret: 'test-cursor-secret-vitrine',
+        });
+        assert.equal(procAll.httpStatus, 200);
+        assert.ok(procAll.items.length >= 4);
+
+        const cuidadorCurativo = handleVitrineSearchRequest({
+          queryString: '?mod=procedimento_rapido&cat=cuidador&esp=proc_curativo',
+          profiles: SEED_PROFESSIONALS,
+          areas: AREAS_CATALOG,
+          specialties: SPECIALTIES_CATALOG,
+          cursorSecret: 'test-cursor-secret-vitrine',
+        });
+        assert.equal(cuidadorCurativo.httpStatus, 200);
+        assert.equal(cuidadorCurativo.items.length, 0);
+
+        const cuidadorBanho = handleVitrineSearchRequest({
+          queryString: '?mod=procedimento_rapido&cat=cuidador&esp=proc_banho_assistido',
+          profiles: SEED_PROFESSIONALS,
+          areas: AREAS_CATALOG,
+          specialties: SPECIALTIES_CATALOG,
+          cursorSecret: 'test-cursor-secret-vitrine',
+        });
+        assert.equal(cuidadorBanho.httpStatus, 200);
+        assert.ok(cuidadorBanho.items.length >= 1);
+        assert.ok(cuidadorBanho.items.every((p) => p.categoria === 'cuidador'));
+      },
+    },
+    {
+      name: 'R-128b: Worker HTTP router GET /api/vitrine?mod=plantao&esp=pos_op_cirurgia_plastica returns only Coren-SP A8 cards',
+      fn: async () => {
+        const env: CareLinkWorkerEnv = {
+          CURSOR_SECRET: 'router-cursor-secret-2026',
+          ALLOW_DEMO_RESET: 'true',
+          NODE_ENV: 'test',
+        };
+        const { context } = buildWorkerRouterContext({
+          env,
+          nowMs: 1_800_000_000_000,
+          auth: {
+            authenticatedUserId: null,
+            email: null,
+            role: null,
+            isAdmin: false,
+            userJwt: null,
+            actor: {
+              id: 'anon-vitrine',
+              role: 'family_pf',
+              nome: 'Visitante',
+              linkedProfessionalId: '',
+              pjAssinaturaAtiva: false,
+              sessaoAutenticada: false,
+            },
+          },
+        });
+        const res = await dispatchWorkerHttpRequest(
+          new Request(
+            'https://app.carelinksp.com.br/api/vitrine?mod=plantao&esp=pos_op_cirurgia_plastica'
+          ),
+          context
+        );
+        assert.equal(res.status, 200);
+        const body = (await res.json()) as {
+          items: Array<{ categoria: string; nomePublico: string }>;
+        };
+        assert.ok(body.items.length >= 2);
+        assert.ok(body.items.every((item) => item.categoria !== 'cuidador'));
+        const serialized = JSON.stringify(body.items);
+        assert.equal(serialized.includes('corenNumero'), false);
+        assert.equal(serialized.includes('cpfHash'), false);
+      },
+    },
   ];
 
   let passed = 0;

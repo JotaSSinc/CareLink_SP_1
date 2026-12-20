@@ -10,6 +10,7 @@ import {
   getWeeklyShiftFlags,
   sanitizarSlugPerfil,
 } from './carelinkRules';
+import { getPublicProfileUrl } from './cycleAndOpsEngine';
 
 export interface ShiftPassportPayload {
   nomePublico: string;
@@ -109,8 +110,8 @@ export function buildPassportPayload(
 
   const safeSlug = sanitizarSlugPerfil(pro.slug);
   const slugLimpo = safeSlug.ok ? safeSlug.slug : 'perfil-sp';
-  const cleanOrigin = (options?.origin ?? 'https://carelinksp.com.br').replace(/\/+$/, '');
-  const urlPublica = `${cleanOrigin}/p/${slugLimpo}`;
+  const publicUrlInfo = getPublicProfileUrl(slugLimpo, { origin: options?.origin });
+  const urlPublica = publicUrlInfo.url;
 
   const safeRef = options?.faixaReferenciaPublica
     ? stripDisallowedPiiFragment(options.faixaReferenciaPublica, 'Acerto direto sem comissão')

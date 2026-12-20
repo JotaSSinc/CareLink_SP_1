@@ -22,6 +22,10 @@ export type DirectorySortMode = 'ranking' | 'match' | 'avaliacoes' | 'resposta';
 
 export type DirectoryShiftFilter = 'todos' | 'diurno' | 'noturno' | '12x36' | 'fim_de_semana';
 
+export type ServiceModality = 'plantao' | 'procedimento_rapido';
+
+export type DirectoryModalityFilter = 'todos' | ServiceModality;
+
 export type ShiftProposalWindow =
   | 'diurno_12h'
   | 'noturno_12h'
@@ -65,6 +69,7 @@ export interface SpecialtyOption {
   id: string;
   label: string;
   exigeCoren: boolean;
+  modalidade?: ServiceModality;
   descricao: string;
 }
 

@@ -73,6 +73,7 @@ import {
 import {
   applyMutualShiftConfirmation,
   createDefaultPjRosters,
+  getPublicProfileUrl,
   parsePublicSlugFromLocation,
   recomputeLiveReputationWithReview,
   toggleProfileInPjRoster,
@@ -240,7 +241,11 @@ export default function App() {
   const initial = useMemo(() => loadInitialState(), []);
   const [publicSlugView, setPublicSlugView] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
-    return parsePublicSlugFromLocation(window.location.pathname, '');
+    return parsePublicSlugFromLocation(
+      window.location.pathname,
+      window.location.search,
+      window.location.hash
+    );
   });
   const [showNurseLanding, setShowNurseLanding] = useState<boolean>(() => isNurseLandingUrl());
   const [showDocsPortal, setShowDocsPortal] = useState<boolean>(() => isDocsUrl());
@@ -252,8 +257,14 @@ export default function App() {
   >(undefined);
 
   useEffect(() => {
-    const onPopState = () => {
-      setPublicSlugView(parsePublicSlugFromLocation(window.location.pathname, ''));
+    const syncRouteFromLocation = () => {
+      setPublicSlugView(
+        parsePublicSlugFromLocation(
+          window.location.pathname,
+          window.location.search,
+          window.location.hash
+        )
+      );
       setShowNurseLanding(isNurseLandingUrl());
       setShowDocsPortal(isDocsUrl());
       const nextAdmin = isAdminUrl();
@@ -263,8 +274,12 @@ export default function App() {
         setTechSection('operacao');
       }
     };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    window.addEventListener('popstate', syncRouteFromLocation);
+    window.addEventListener('hashchange', syncRouteFromLocation);
+    return () => {
+      window.removeEventListener('popstate', syncRouteFromLocation);
+      window.removeEventListener('hashchange', syncRouteFromLocation);
+    };
   }, []);
 
   // R-15: Cross-tab localStorage sync so LGPD erasures/suspensions reflect immediately across open tabs
@@ -2259,17 +2274,23 @@ export default function App() {
     setShowNurseLanding(false);
     setShowDocsPortal(false);
     setAdminMode(false);
-    setPublicSlugView(slug);
+    const urlInfo = getPublicProfileUrl(slug);
+    setPublicSlugView(urlInfo.slug);
     if (typeof window !== 'undefined') {
-      window.history.pushState(null, '', `/p/${slug}`);
+      window.history.pushState(null, '', urlInfo.relativeRoute);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const exitPublicSlugPage = () => {
     setPublicSlugView(null);
-    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/p/')) {
-      window.history.pushState(null, '', '/');
+    if (typeof window !== 'undefined') {
+      const hasPublicPath = window.location.pathname.startsWith('/p/');
+      const hasPublicQuery = new URLSearchParams(window.location.search).has('p');
+      const hasPublicHash = /^#\/?p\//i.test(window.location.hash);
+      if (hasPublicPath || hasPublicQuery || hasPublicHash) {
+        window.history.pushState(null, '', '/');
+      }
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -2314,12 +2335,17 @@ export default function App() {
   if (publicSlugView) {
     const matchedPublicPro =
       publicDirectoryCards.find((p) => p.slug === publicSlugView) ?? null;
+    const isLocalOnlyProfile =
+      import.meta.env.VITE_DATA_MODE !== 'api' &&
+      Boolean(matchedPublicPro) &&
+      !SEED_PROFESSIONALS.some((s) => s.id === matchedPublicPro?.id);
     return (
       <>
         <NetworkResilienceBar />
         <PublicSlugProfileView
           profile={matchedPublicPro}
           slugRequested={publicSlugView}
+          isLocalOnlyProfile={isLocalOnlyProfile}
           onSendProposal={(pro) => {
             exitPublicSlugPage();
             handleStartChat(pro);

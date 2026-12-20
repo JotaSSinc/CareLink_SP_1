@@ -5,6 +5,7 @@ import {
   buildPassportWhatsAppText,
   renderPassportToCanvas,
 } from '../lib/shiftPassport';
+import { getRuntimePublicOrigin } from '../lib/cycleAndOpsEngine';
 import type { PublicProfessionalCard } from '../types/carelink';
 import { BrandLogoMark, CARELINK_BRAND_LOGO_SRC } from './BrandLogo';
 
@@ -28,9 +29,7 @@ export function ShiftPassportModal({
 
   const payload = useMemo(() => {
     if (!profile) return null;
-    const origin =
-      typeof window !== 'undefined' ? window.location.origin : 'https://carelinksp.com.br';
-    return buildPassportPayload(profile, { origin });
+    return buildPassportPayload(profile, { origin: getRuntimePublicOrigin() });
   }, [profile]);
 
   const whatsAppText = useMemo(

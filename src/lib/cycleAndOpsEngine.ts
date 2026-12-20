@@ -23,6 +23,8 @@ import {
   computeTopPraiseTags,
   recomputeBadgeAndRankScore,
   sanitizarMensagemChat,
+  sanitizarSlugPerfil,
+  sanitizeReferralCode,
   toPublicDirectoryCard,
   VERIFICATION_LABELS,
 } from './carelinkRules';
@@ -318,8 +320,10 @@ export function buildPjBatchInvitePlan(params: {
   dataIso: string;
   valorReferenciaBrl: number;
   exigeCoren: boolean;
+  especialidadesIds?: string[];
   observacoes?: string;
   areasCatalog?: AreaOption[];
+  specialtiesCatalog?: SpecialtyOption[];
 }): PjBatchInvitePlanResult {
   const {
     listId,
@@ -331,8 +335,10 @@ export function buildPjBatchInvitePlan(params: {
     dataIso,
     valorReferenciaBrl,
     exigeCoren,
+    especialidadesIds = [],
     observacoes = '',
     areasCatalog = AREAS_CATALOG,
+    specialtiesCatalog = SPECIALTIES_CATALOG,
   } = params;
 
   if (actor.role !== 'company_pj' || !actor.pjAssinaturaAtiva) {
@@ -373,12 +379,22 @@ export function buildPjBatchInvitePlan(params: {
   const presetMeta =
     PJ_ROSTER_PRESETS.find((p) => p.id === listId) ?? PJ_ROSTER_PRESETS[0];
 
+  const selectedSpecialties = especialidadesIds
+    .map((sid) => specialtiesCatalog.find((s) => s.id === sid))
+    .filter((s): s is SpecialtyOption => Boolean(s));
+  const anySpecRequiresCoren = selectedSpecialties.some((s) => s.exigeCoren);
+  const effectiveExigeCoren = Boolean(exigeCoren || anySpecRequiresCoren);
+  const perfilAlaLabel =
+    selectedSpecialties.length > 0
+      ? `${presetMeta.label} · ${selectedSpecialties.map((s) => s.label).join(', ')}`.slice(0, 72)
+      : presetMeta.label;
+
   const proposalBuild = buildStructuredShiftProposal({
     areaId,
     janela,
     dataIso,
     valorCombinadoBrl: valorReferenciaBrl,
-    perfilAla: presetMeta.label,
+    perfilAla: perfilAlaLabel,
     observacoes: observacoes.trim() || undefined,
     areasCatalog,
   });
@@ -411,7 +427,7 @@ export function buildPjBatchInvitePlan(params: {
       excludedUnavailableCount += 1;
       continue;
     }
-    if (exigeCoren && pro.categoria === 'cuidador') {
+    if (effectiveExigeCoren && pro.categoria === 'cuidador') {
       excludedCaregivers.push(pro);
       continue;
     }
@@ -436,7 +452,7 @@ export function buildPjBatchInvitePlan(params: {
       : null;
 
   const formattedDate = dataIso.split('-').reverse().join('/');
-  const messageText = `Convite de escala (${presetMeta.label}): ${proposalBuild.proposta.janelaLabel} em ${proposalBuild.proposta.areaNome} (${formattedDate}) · Referência R$ ${proposalBuild.proposta.valorReferenciaBrl} (acerto direto, R$ 0 comissão).`;
+  const messageText = `Convite de escala (${perfilAlaLabel}): ${proposalBuild.proposta.janelaLabel} em ${proposalBuild.proposta.areaNome} (${formattedDate}) · Referência R$ ${proposalBuild.proposta.valorReferenciaBrl} (acerto direto, R$ 0 comissão).`;
 
   return {
     ok: true,
@@ -507,18 +523,127 @@ export function summarizePjBatchResponses(params: {
 // 3. PERFIL PÚBLICO /p/:slug (BLINDAGEM A8 + CONVERSÃO WHATSAPP)
 // ============================================================================
 
+export function isStaticPreviewHostname(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase();
+  if (!host) return false;
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host.endsWith('.ai.studio') ||
+    host === 'ai.studio' ||
+    host.endsWith('.run.app') ||
+    host.endsWith('.github.io')
+  );
+}
+
+export function getRuntimePublicOrigin(explicitOrigin?: string): string {
+  const candidate =
+    explicitOrigin && explicitOrigin.trim()
+      ? explicitOrigin.trim()
+      : typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://carelinksp.com.br';
+  try {
+    const parsed = new URL(candidate);
+    if (
+      (parsed.protocol === 'https:' ||
+        (parsed.protocol === 'http:' &&
+          (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1'))) &&
+      !parsed.username &&
+      !parsed.password
+    ) {
+      return parsed.origin;
+    }
+  } catch {
+    // fallback to canonical production domain outside browser / malformed input
+  }
+  return 'https://carelinksp.com.br';
+}
+
+export interface PublicProfileUrlResult {
+  slug: string;
+  origin: string;
+  url: string;
+  relativeRoute: string;
+  canonicalPath: string;
+  displayPath: string;
+  displayUrl: string;
+  isResilientQueryRoute: boolean;
+  isLocalPreviewHost: boolean;
+}
+
+/**
+ * Generates dynamic, host-aware public profile URLs:
+ * - On custom Cloudflare Worker domain (e.g. carelinksp.com.br): `${origin}/p/${slug}`
+ * - On static/preview hosts (AI Studio, run.app, GitHub Pages, localhost): `${origin}/?p=${slug}`
+ * Keeps visual displayPath clean as `/p/${slug}` and guarantees zero PII in slug/URL (A8).
+ */
+export function getPublicProfileUrl(
+  rawSlug: string,
+  options?: {
+    origin?: string;
+    refCode?: string;
+  }
+): PublicProfileUrlResult {
+  const safe = sanitizarSlugPerfil(rawSlug);
+  const slug = safe.ok ? safe.slug : 'perfil-sp';
+  const origin = getRuntimePublicOrigin(options?.origin);
+  let hostname = 'carelinksp.com.br';
+  try {
+    hostname = new URL(origin).hostname.toLowerCase();
+  } catch {
+    hostname = 'carelinksp.com.br';
+  }
+  const isResilientQueryRoute = isStaticPreviewHostname(hostname);
+  const isLocalPreviewHost =
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname.endsWith('.ai.studio') ||
+    hostname === 'ai.studio' ||
+    hostname.endsWith('.run.app');
+
+  const safeRef = options?.refCode ? sanitizeReferralCode(options.refCode) : null;
+  const canonicalPath = `/p/${slug}`;
+  const displayPath = canonicalPath;
+  const displayUrl = `${hostname}${canonicalPath}`;
+  const relativeRoute = isResilientQueryRoute
+    ? `/?p=${encodeURIComponent(slug)}${safeRef ? `&ref=${encodeURIComponent(safeRef)}` : ''}`
+    : `${canonicalPath}${safeRef ? `?ref=${encodeURIComponent(safeRef)}` : ''}`;
+
+  return {
+    slug,
+    origin,
+    url: `${origin}${relativeRoute}`,
+    relativeRoute,
+    canonicalPath,
+    displayPath,
+    displayUrl,
+    isResilientQueryRoute,
+    isLocalPreviewHost,
+  };
+}
+
 export function parsePublicSlugFromLocation(
   pathname: string,
-  search: string
+  search: string,
+  hash = ''
 ): string | null {
   const cleanPath = pathname.trim().replace(/\/+$/, '');
   const match = cleanPath.match(/^\/p\/([a-z0-9-]+)$/i);
   if (match?.[1]) {
-    return match[1].toLowerCase();
+    const safe = sanitizarSlugPerfil(match[1]);
+    return safe.ok ? safe.slug : null;
   }
   const param = new URLSearchParams(search).get('p')?.trim().toLowerCase();
   if (param && /^[a-z0-9-]+$/i.test(param)) {
-    return param;
+    const safe = sanitizarSlugPerfil(param);
+    return safe.ok ? safe.slug : null;
+  }
+  const cleanHash = hash.trim().replace(/^#/, '').split('?')[0]?.replace(/\/+$/, '') ?? '';
+  const hashMatch = cleanHash.match(/^\/?p\/([a-z0-9-]+)$/i);
+  if (hashMatch?.[1]) {
+    const safe = sanitizarSlugPerfil(hashMatch[1]);
+    return safe.ok ? safe.slug : null;
   }
   return null;
 }

@@ -20,6 +20,7 @@ import {
   buildContingencyPlanB,
   detectSensitivePatientPii,
   LGPD_MINIMIZATION_NOTICE,
+  SHIFT_AGREEMENT_ACTIVITIES,
   validateAndBuildShiftAgreement,
 } from './shiftProtocol';
 import {
@@ -30,6 +31,8 @@ import {
   clearSafeOnboardingDraft,
   createDefaultPjRosters,
   evaluateShiftCompletionEligibility,
+  getPublicProfileUrl,
+  getRuntimePublicOrigin,
   loadChatMessageDraft,
   loadSafeOnboardingDraft,
   ONBOARDING_DRAFT_STORAGE_KEY,
@@ -99,6 +102,7 @@ import {
   matchQuickShiftRequest,
   matchesDirectoryShiftFilter,
   MAX_AVAILABILITY_ALERTS,
+  MODALITY_FILTER_OPTIONS,
   MAX_PRAISE_TAGS,
   normalizeDirectorySearchTerm,
   ONBOARDING_SHIFT_PRESETS,
@@ -4002,6 +4006,442 @@ export function runQaSuite(): QaTestCase[] {
       pjSummary.aceitos === 1 &&
       pjSummary.pendentes === 1 &&
       pjSummary.recusados === 0
+  );
+
+  // QA-201: Catálogo de Pós-Operatório Especializado & Procedimentos Rápidos
+  const specById = new Map(SPECIALTIES_CATALOG.map((s) => [s.id, s]));
+  const quickPlastSpec = specById.get('pos_op_cirurgia_plastica');
+  const quickTranspSpec = specById.get('pos_op_transplante');
+  const quickCurativoSpec = specById.get('proc_curativo');
+  const quickMedSpec = specById.get('proc_administracao_medicamentos');
+  const quickBanhoSpec = specById.get('proc_banho_assistido');
+  const catalogModalitiesOk =
+    Boolean(
+      quickPlastSpec &&
+        quickPlastSpec.exigeCoren &&
+        quickPlastSpec.modalidade !== 'procedimento_rapido'
+    ) &&
+    Boolean(
+      quickTranspSpec &&
+        quickTranspSpec.exigeCoren &&
+        quickTranspSpec.modalidade !== 'procedimento_rapido'
+    ) &&
+    Boolean(
+      quickCurativoSpec &&
+        quickCurativoSpec.exigeCoren &&
+        quickCurativoSpec.modalidade === 'procedimento_rapido'
+    ) &&
+    Boolean(
+      quickMedSpec &&
+        quickMedSpec.exigeCoren &&
+        quickMedSpec.modalidade === 'procedimento_rapido'
+    ) &&
+    Boolean(
+      quickBanhoSpec &&
+        !quickBanhoSpec.exigeCoren &&
+        quickBanhoSpec.modalidade === 'procedimento_rapido'
+    );
+  push(
+    'QA-201',
+    'Arquiteto & Decompositor',
+    'RN-09 / Especialidades & Procedimentos',
+    'Catálogo inclui Cirurgia Plástica, Transplante, Curativo e Administração de medicamentos (Coren) além de Banho assistido (geral)',
+    'true',
+    String(catalogModalitiesOk),
+    catalogModalitiesOk
+  );
+
+  // QA-202: RN-09 bloqueia matematicamente cuidador nas 4 especialidades/procedimentos Coren-SP e libera Banho assistido
+  const corenOnlyNewSpecs = [
+    quickPlastSpec,
+    quickTranspSpec,
+    quickCurativoSpec,
+    quickMedSpec,
+  ].filter((s): s is NonNullable<typeof s> => Boolean(s));
+  const cuidadorBlockedAll4 =
+    corenOnlyNewSpecs.length === 4 &&
+    corenOnlyNewSpecs.every((spec) => !isSpecialtyAllowedForCategory(spec, 'cuidador'));
+  const cuidadorAllowedBanho = Boolean(
+    quickBanhoSpec && isSpecialtyAllowedForCategory(quickBanhoSpec, 'cuidador')
+  );
+  const cuidadorBaseProfile = SEED_PROFESSIONALS.find((p) => p.categoria === 'cuidador') ?? rawPro;
+  const blockedEditPlast = aplicarEdicaoSeguraPerfil(
+    { ...cuidadorBaseProfile, categoria: 'cuidador' },
+    {
+      areasSecundariasIds: [],
+      especialidadesIds: ['pos_op_cirurgia_plastica'],
+      bio: 'Perfil de teste cuidador tentando salvar especialidade privativa.',
+      disponibilidadeTexto: 'Diurno',
+    },
+    SPECIALTIES_CATALOG
+  );
+  const quickMatchPlast = matchQuickShiftRequest({
+    professionals: publicSeedCards,
+    areaId: 'sp-zs-moema',
+    shift: 'diurno',
+    specialtyId: 'pos_op_cirurgia_plastica',
+    areasCatalog: AREAS_CATALOG,
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+  });
+  const quickMatchBanho = matchQuickShiftRequest({
+    professionals: publicSeedCards,
+    areaId: 'abc-santo-andre',
+    shift: 'diurno',
+    specialtyId: 'proc_banho_assistido',
+    areasCatalog: AREAS_CATALOG,
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+  });
+  push(
+    'QA-202',
+    'QA Crítico',
+    'RN-09 / Trava Clínica Pós-Op & Procedimentos',
+    'RN-09 bloqueia cuidador em Cirurgia Plástica, Transplante, Curativo e Medicação, libera Banho assistido e traz >= 2 opções verificadas no Pedido Rápido',
+    'true/true/false/true/true',
+    `${cuidadorBlockedAll4}/${cuidadorAllowedBanho}/${blockedEditPlast.ok}/${quickMatchPlast.matches.every((m) => m.profile.categoria !== 'cuidador') && quickMatchPlast.matches.length >= 2}/${quickMatchBanho.matches.some((m) => m.profile.categoria === 'cuidador')}`,
+    cuidadorBlockedAll4 &&
+      cuidadorAllowedBanho &&
+      !blockedEditPlast.ok &&
+      quickMatchPlast.requiresCoren &&
+      quickMatchPlast.matches.length >= 2 &&
+      quickMatchPlast.matches.every((m) => m.profile.categoria !== 'cuidador') &&
+      !quickMatchBanho.requiresCoren &&
+      quickMatchBanho.matches.some((m) => m.profile.categoria === 'cuidador')
+  );
+
+  // QA-203: Filtro de modalidade (?mod=procedimento_rapido | ?mod=plantao) e sanitização contra valores inválidos
+  const qModProc = parseDirectoryQuery('?mod=procedimento_rapido&esp=proc_curativo');
+  const qModInvalid = parseDirectoryQuery('?mod=invalido_xss');
+  const filteredProcAll = filterDirectoryProfessionals({
+    professionals: publicSeedCards,
+    areasCatalog: AREAS_CATALOG,
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+    modalidade: 'procedimento_rapido',
+  });
+  const filteredCurativoCuidador = filterDirectoryProfessionals({
+    professionals: publicSeedCards,
+    areasCatalog: AREAS_CATALOG,
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+    modalidade: 'procedimento_rapido',
+    categoria: 'cuidador',
+    especialidadeId: 'proc_curativo',
+  });
+  const filteredBanhoCuidador = filterDirectoryProfessionals({
+    professionals: publicSeedCards,
+    areasCatalog: AREAS_CATALOG,
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+    modalidade: 'procedimento_rapido',
+    categoria: 'cuidador',
+    especialidadeId: 'proc_banho_assistido',
+  });
+  push(
+    'QA-203',
+    'Implementador',
+    'REQ-03 / Filtro de Modalidade',
+    'parseDirectoryQuery e filterDirectoryProfessionals filtram Procedimentos rápidos sem quebrar proteção Coren para cuidador',
+    'procedimento_rapido/todos/true/0/true',
+    `${qModProc.modalidade}/${qModInvalid.modalidade}/${filteredProcAll.length >= 4 && MODALITY_FILTER_OPTIONS.length === 3}/${filteredCurativoCuidador.length}/${filteredBanhoCuidador.length >= 1}`,
+    qModProc.modalidade === 'procedimento_rapido' &&
+      qModInvalid.modalidade === 'todos' &&
+      MODALITY_FILTER_OPTIONS.length === 3 &&
+      filteredProcAll.length >= 4 &&
+      filteredCurativoCuidador.length === 0 &&
+      filteredBanhoCuidador.length >= 1 &&
+      filteredBanhoCuidador.every((p) => p.categoria === 'cuidador')
+  );
+
+  // QA-204: CareMatch interpreta texto livre e modalidade para Plástica, Transplante, Curativo, Medicação e Banho
+  const cmTransplante = evaluateCareMatch({
+    briefing: {
+      poleId: 'todas',
+      turno: 'qualquer',
+      exigeCoren: false,
+      especialidadesIds: [],
+      urgencia: 'normal',
+      textoLivre: 'Pós-operatório de transplante em Moema',
+    },
+    professionals: publicSeedCards,
+    areasCatalog: AREAS_CATALOG,
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+  });
+  const cmCurativo = evaluateCareMatch({
+    briefing: {
+      poleId: 'todas',
+      turno: 'qualquer',
+      modalidade: 'procedimento_rapido',
+      exigeCoren: false,
+      especialidadesIds: [],
+      urgencia: 'normal',
+      textoLivre: 'preciso de curativo simples hoje',
+    },
+    professionals: publicSeedCards,
+    areasCatalog: AREAS_CATALOG,
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+  });
+  const cmBanho = evaluateCareMatch({
+    briefing: {
+      poleId: 'todas',
+      turno: 'qualquer',
+      modalidade: 'procedimento_rapido',
+      exigeCoren: false,
+      especialidadesIds: [],
+      urgencia: 'normal',
+      textoLivre: 'banho assistido no leito para idoso',
+    },
+    professionals: publicSeedCards,
+    areasCatalog: AREAS_CATALOG,
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+  });
+  push(
+    'QA-204',
+    'Implementador',
+    'CareMatch / Texto Livre & Modalidade',
+    'CareMatch detecta Transplante/Curativo (Coren obrigatório, exclui cuidador) e Banho assistido (inclui cuidador)',
+    'true/true/true',
+    `${cmTransplante.exigeCorenEfetivo && cmTransplante.elegiveis.every((c) => c.profile.categoria !== 'cuidador') && cmTransplante.elegiveis.length >= 2}/${cmCurativo.exigeCorenEfetivo && cmCurativo.effectiveModality === 'procedimento_rapido' && cmCurativo.elegiveis.every((c) => c.profile.categoria !== 'cuidador')}/${!cmBanho.exigeCorenEfetivo && cmBanho.elegiveis.some((c) => c.profile.categoria === 'cuidador')}`,
+    cmTransplante.exigeCorenEfetivo &&
+      cmTransplante.elegiveis.length >= 2 &&
+      cmTransplante.elegiveis.every((c) => c.profile.categoria !== 'cuidador') &&
+      cmCurativo.exigeCorenEfetivo &&
+      cmCurativo.effectiveModality === 'procedimento_rapido' &&
+      cmCurativo.elegiveis.every((c) => c.profile.categoria !== 'cuidador') &&
+      !cmBanho.exigeCorenEfetivo &&
+      cmBanho.elegiveis.some((c) => c.profile.categoria === 'cuidador')
+  );
+
+  // QA-205: Protocolo de Acordo bloqueia atividades privativas de Plástica/Transplante/Curativo/Medicação para cuidador e libera Banho
+  const protocolSpecCheck =
+    SHIFT_AGREEMENT_ACTIVITIES.some((a) => a.id === 'proc_banho_assistido_pontual' && !a.exigeCoren) &&
+    SHIFT_AGREEMENT_ACTIVITIES.some((a) => a.id === 'proc_curativo_pontual' && a.exigeCoren) &&
+    SHIFT_AGREEMENT_ACTIVITIES.some((a) => a.id === 'pos_op_cirurgia_plastica_dreno' && a.exigeCoren);
+  const agreementBlockedPlast = validateAndBuildShiftAgreement({
+    draft: {
+      turnoHorario: '07h às 19h',
+      modelo: '12x36',
+      atividadesIds: ['pos_op_cirurgia_plastica_dreno'],
+      bairroReferencia: 'Moema (Zona Sul)',
+      valorAcordadoBrl: 380,
+      avisoPrevioHoras: 12,
+    },
+    professionalCategory: 'cuidador',
+    professionalPublicName: 'Cuidador Teste',
+  });
+  const agreementAllowedBanho = validateAndBuildShiftAgreement({
+    draft: {
+      turnoHorario: '09h às 11h',
+      modelo: 'avulso',
+      atividadesIds: ['proc_banho_assistido_pontual'],
+      bairroReferencia: 'Santo André (Grande ABC)',
+      valorAcordadoBrl: 180,
+      avisoPrevioHoras: 12,
+    },
+    professionalCategory: 'cuidador',
+    professionalPublicName: 'Cuidador Teste',
+  });
+  push(
+    'QA-205',
+    'Validador Segurança & LGPD',
+    'Protocolo / Escopo Clínico RN-09',
+    'ShiftProtocol bloqueia cuidador em dreno/curativo/medicação/transplante e permite Banho assistido pontual',
+    'true/false/true',
+    `${protocolSpecCheck}/${agreementBlockedPlast.ok}/${agreementAllowedBanho.ok}`,
+    protocolSpecCheck && !agreementBlockedPlast.ok && agreementAllowedBanho.ok
+  );
+
+  // QA-206: Lote PJ força trava Coren-SP automaticamente quando seleciona especialidade privativa
+  const pjBatchPlastica = buildPjBatchInvitePlan({
+    listId: 'pos_operatorio',
+    memberIds: mixedBatchIds,
+    professionals: publicSeedCards,
+    actor: { role: 'company_pj', pjAssinaturaAtiva: true },
+    areaId: 'sp-zs-moema',
+    janela: 'diurno_12h',
+    dataIso: '2026-12-28',
+    valorReferenciaBrl: 450,
+    exigeCoren: false,
+    especialidadesIds: ['pos_op_cirurgia_plastica'],
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+  });
+  const pjBatchBanho = buildPjBatchInvitePlan({
+    listId: 'urgencia_24h',
+    memberIds: mixedBatchIds,
+    professionals: publicSeedCards,
+    actor: { role: 'company_pj', pjAssinaturaAtiva: true },
+    areaId: 'sp-zs-moema',
+    janela: 'diurno_12h',
+    dataIso: '2026-12-28',
+    valorReferenciaBrl: 220,
+    exigeCoren: false,
+    especialidadesIds: ['proc_banho_assistido'],
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+  });
+  push(
+    'QA-206',
+    'QA Crítico',
+    'Lote PJ / RN-09 por Especialidade',
+    'buildPjBatchInvitePlan ativa trava Coren-SP quando especialidadesIds inclui Cirurgia Plástica mesmo com exigeCoren=false, e aceita cuidador em Banho assistido',
+    'true/true',
+    `${pjBatchPlastica.ok && pjBatchPlastica.excludedCaregivers.length === 1 && pjBatchPlastica.eligibleTargets.every((t) => t.categoria !== 'cuidador')}/${pjBatchBanho.ok && pjBatchBanho.excludedCaregivers.length === 0 && pjBatchBanho.eligibleTargets.some((t) => t.categoria === 'cuidador')}`,
+    pjBatchPlastica.ok &&
+      pjBatchPlastica.excludedCaregivers.length === 1 &&
+      pjBatchPlastica.eligibleTargets.every((t) => t.categoria !== 'cuidador') &&
+      pjBatchBanho.ok &&
+      pjBatchBanho.excludedCaregivers.length === 0 &&
+      pjBatchBanho.eligibleTargets.some((t) => t.categoria === 'cuidador')
+  );
+
+  // QA-207: Mensagens clínicas visíveis nas Camadas 1 e 2 livres de jargão técnico interno
+  const clinicalStringsToCheck = [
+    blockedEditPlast.ok ? '' : blockedEditPlast.motivo,
+    quickMatchPlast.clinicalSafetyMessage ?? '',
+    cmTransplante.avisoSegurancaClinica ?? '',
+    cmCurativo.avisoSegurancaClinica ?? '',
+    agreementBlockedPlast.ok ? '' : agreementBlockedPlast.reason,
+    pjBatchPlastica.ok ? pjBatchPlastica.clinicalWarning ?? '' : '',
+  ].filter(Boolean);
+  const clinicalCopyClean =
+    clinicalStringsToCheck.length >= 5 &&
+    clinicalStringsToCheck.every((msg) => !jargonRegex.test(msg) && !/simulador saas/i.test(msg));
+  push(
+    'QA-207',
+    'Validador Segurança & LGPD',
+    'Editorial / Zero Jargão Clínico',
+    'Alertas de trava Coren-SP em edição de perfil, Pedido Rápido, CareMatch, Protocolo e Lote PJ não expõem códigos internos',
+    'true',
+    String(clinicalCopyClean),
+    clinicalCopyClean
+  );
+
+  // QA-208: Integridade dos perfis seed (máx. 5 especialidades e zero cuidador com item exigeCoren)
+  const corenSpecIds = new Set(SPECIALTIES_CATALOG.filter((s) => s.exigeCoren).map((s) => s.id));
+  const seedSpecsIntegrity =
+    SEED_PROFESSIONALS.every((p) => p.especialidadesIds.length <= 5) &&
+    SEED_PROFESSIONALS.filter((p) => p.categoria === 'cuidador').every((p) =>
+      p.especialidadesIds.every((sid) => !corenSpecIds.has(sid))
+    );
+  push(
+    'QA-208',
+    'Validador Segurança & LGPD',
+    'Dados Sintéticos / Invariantes Seed',
+    'Todos os perfis SEED respeitam teto de <= 5 especialidades e nenhum cuidador possui especialidade privativa de Coren-SP',
+    'true',
+    String(seedSpecsIntegrity),
+    seedSpecsIntegrity
+  );
+
+  // QA-209: URL pública dinâmica (/p/:slug em domínio próprio vs ?p=:slug em preview/AI Studio) + Passaporte
+  const aiStudioUrl = getPublicProfileUrl('jota-moema', {
+    origin: 'https://carelink-sp.ai.studio',
+  });
+  const customDomainUrl = getPublicProfileUrl('jota-moema', {
+    origin: 'https://carelinksp.com.br',
+  });
+  const blockedEvilOrigin = getRuntimePublicOrigin('javascript:alert(1)');
+  const passportSampleCard = toPublicDirectoryCard(sensitiveProfile);
+  const passportAiStudio = buildPassportPayload(passportSampleCard, {
+    origin: 'https://carelink-sp.ai.studio',
+  });
+  const passportCustomDomain = buildPassportPayload(passportSampleCard, {
+    origin: 'https://carelinksp.com.br',
+  });
+  push(
+    'QA-209',
+    'Implementador',
+    'Página Pública / URL Dinâmica & Passaporte',
+    'getPublicProfileUrl e buildPassportPayload adaptam origem em runtime (?p= em preview AI Studio/run.app e /p/ em carelinksp.com.br) mantendo displayPath /p/ e bloqueando origem insegura',
+    'true/true/https://carelinksp.com.br',
+    `${aiStudioUrl.url === 'https://carelink-sp.ai.studio/?p=jota-moema' && aiStudioUrl.displayPath === '/p/jota-moema' && aiStudioUrl.isResilientQueryRoute}/${customDomainUrl.url === 'https://carelinksp.com.br/p/jota-moema' && !customDomainUrl.isResilientQueryRoute}/${blockedEvilOrigin}`,
+    aiStudioUrl.url === 'https://carelink-sp.ai.studio/?p=jota-moema' &&
+      aiStudioUrl.displayPath === '/p/jota-moema' &&
+      aiStudioUrl.isResilientQueryRoute &&
+      customDomainUrl.url === 'https://carelinksp.com.br/p/jota-moema' &&
+      !customDomainUrl.isResilientQueryRoute &&
+      blockedEvilOrigin === 'https://carelinksp.com.br' &&
+      passportAiStudio.urlPublica === 'https://carelink-sp.ai.studio/?p=camila-silva-sp' &&
+      passportCustomDomain.urlPublica === 'https://carelinksp.com.br/p/camila-silva-sp'
+  );
+
+  // QA-210: Compatibilidade das 3 formas de rota (/p/:slug, ?p=:slug, #/p/:slug) e rejeição de PII
+  const routePath = parsePublicSlugFromLocation('/p/jota-moema', '', '');
+  const routeQuery = parsePublicSlugFromLocation('/', '?p=jota-moema', '');
+  const routeHash = parsePublicSlugFromLocation('/', '', '#/p/jota-moema');
+  const routeBlockedCoren = parsePublicSlugFromLocation('/', '?p=coren-sp-123456', '');
+  const routeBlockedEmail = parsePublicSlugFromLocation('/', '', '#/p/teste@email.com');
+  push(
+    'QA-210',
+    'QA Crítico',
+    'Roteamento /p/:slug Resiliente',
+    'parsePublicSlugFromLocation aceita /p/:slug, ?p=:slug e #/p/:slug com mesmo sanitizador A8 e bloqueia slug com Coren ou e-mail',
+    'jota-moema/jota-moema/jota-moema/null/null',
+    `${routePath}/${routeQuery}/${routeHash}/${String(routeBlockedCoren)}/${String(routeBlockedEmail)}`,
+    routePath === 'jota-moema' &&
+      routeQuery === 'jota-moema' &&
+      routeHash === 'jota-moema' &&
+      routeBlockedCoren === null &&
+      routeBlockedEmail === null
+  );
+
+  // QA-211: Perfil recém-criado local (A8 zero PII na URL/slug/model) abre direto na PublicSlugProfileView
+  const newlyCreatedLocalPro = makeBasePro({
+    id: 'pro-local-novo-01',
+    slug: 'jota-moema',
+    nomeCompleto: 'Jota Almeida Privado',
+    nomePublico: 'Jota A.',
+    corenNumero: 'COREN-SP 998877-ENF',
+    cpfHash: 'cpf_hash_local_998877',
+    whatsappHash: 'wa_hash_local_998877',
+    evidenciaNomeArquivo: 'diploma-local-privado.pdf',
+    bloqueadoPorModeracao: false,
+    publicado: true,
+    statusVerificacao: 'pendente',
+  });
+  const localCard = toPublicDirectoryCard(newlyCreatedLocalPro);
+  const localSlugModel = buildPublicSlugPageModel(localCard);
+  const localModelJson = JSON.stringify(localSlugModel);
+  const localUrlRes = getPublicProfileUrl(localCard.slug, {
+    origin: 'https://ais-pre-app.us-west2.run.app',
+  });
+  const localA8Safe =
+    !localModelJson.includes('Privado') &&
+    !localModelJson.includes('998877') &&
+    !localModelJson.includes('cpf_hash_local') &&
+    !localModelJson.includes('wa_hash_local') &&
+    !localModelJson.includes('diploma-local-privado') &&
+    !/\d{9,}/.test(localUrlRes.url);
+  push(
+    'QA-211',
+    'Validador Segurança & LGPD',
+    'Perfil Local Recém-Criado / A8',
+    'Perfil recém-criado abre na página pública via ?p=:slug ou /p/:slug sem expor CPF, WhatsApp, Coren ou nome completo',
+    'true/true',
+    `${localUrlRes.url === 'https://ais-pre-app.us-west2.run.app/?p=jota-moema'}/${localA8Safe}`,
+    localUrlRes.url === 'https://ais-pre-app.us-west2.run.app/?p=jota-moema' &&
+      localSlugModel.canonicalPath === '/p/jota-moema' &&
+      localA8Safe
+  );
+
+  // QA-212: Compartilhamento de perfil via WhatsApp (ProfileDrawer) usa targetUrl dinâmica com ?ref= sem duplicar query string
+  const drawerPublicInfo = getPublicProfileUrl('jota-moema', {
+    origin: 'https://carelink-sp.ai.studio',
+    refCode: 'perfil-jota-moema',
+  });
+  const drawerShareBundle = buildWhatsAppReferralShareUrl({
+    code: 'perfil-jota-moema',
+    label: 'Jota A.',
+    origin: 'https://carelink-sp.ai.studio',
+    kind: 'perfil',
+    targetUrl: drawerPublicInfo.url,
+  });
+  const singleQuestionMark = (drawerShareBundle.shareUrl.match(/\?/g) ?? []).length === 1;
+  push(
+    'QA-212',
+    'Implementador',
+    'Compartilhamento Dinâmico WhatsApp',
+    'Link compartilhado no cartão usa ?p=:slug&ref= no preview e /p/:slug?ref= no domínio oficial sem query string malformada',
+    'true/true',
+    `${drawerShareBundle.shareUrl === 'https://carelink-sp.ai.studio/?p=jota-moema&ref=perfil-jota-moema'}/${singleQuestionMark}`,
+    drawerShareBundle.shareUrl === 'https://carelink-sp.ai.studio/?p=jota-moema&ref=perfil-jota-moema' &&
+      singleQuestionMark &&
+      drawerShareBundle.whatsappUrl.startsWith('https://wa.me/?text=')
   );
 
   return results;

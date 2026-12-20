@@ -11,7 +11,7 @@ import {
   Sparkles,
   Star,
 } from 'lucide-react';
-import { buildPublicSlugPageModel } from '../lib/cycleAndOpsEngine';
+import { buildPublicSlugPageModel, getPublicProfileUrl } from '../lib/cycleAndOpsEngine';
 import type { PublicProfessionalCard } from '../types/carelink';
 import { Avatar } from './Avatar';
 import { BrandLogoMark, BrandWordmark } from './BrandLogo';
@@ -20,6 +20,7 @@ import { ShiftPassportModal } from './ShiftPassportModal';
 interface PublicSlugProfileViewProps {
   profile: PublicProfessionalCard | null;
   slugRequested: string;
+  isLocalOnlyProfile?: boolean;
   onSendProposal: (profile: PublicProfessionalCard) => void;
   onExploreDirectory: () => void;
   onTrackShare?: () => void;
@@ -28,6 +29,7 @@ interface PublicSlugProfileViewProps {
 export function PublicSlugProfileView({
   profile,
   slugRequested,
+  isLocalOnlyProfile = false,
   onSendProposal,
   onExploreDirectory,
   onTrackShare,
@@ -40,13 +42,14 @@ export function PublicSlugProfileView({
     [profile]
   );
 
+  const publicUrlInfo = useMemo(
+    () => (model ? getPublicProfileUrl(model.publicCard.slug) : null),
+    [model]
+  );
+
   const handleCopyUrl = () => {
-    if (!model) return;
-    const url =
-      typeof window !== 'undefined'
-        ? `${window.location.origin}${model.canonicalPath}`
-        : `https://carelinksp.com.br${model.canonicalPath}`;
-    navigator.clipboard?.writeText(url).catch(() => {});
+    if (!model || !publicUrlInfo) return;
+    navigator.clipboard?.writeText(publicUrlInfo.url).catch(() => {});
     setCopiedLink(true);
     onTrackShare?.();
     window.setTimeout(() => setCopiedLink(false), 2000);
@@ -217,6 +220,11 @@ export function PublicSlugProfileView({
             <span>✓ Conversa protegida dentro do CareLink SP</span>
             <span>✓ Dados pessoais preservados pela LGPD</span>
           </div>
+          {isLocalOnlyProfile && (
+            <p className="text-[11px] text-[#5e5e66] bg-[#f7f7f9] rounded-xl px-3.5 py-2 border border-black/[0.05]">
+              Perfil salvo neste aparelho para visualização imediata. Quando publicado no domínio oficial, este endereço abre em qualquer celular.
+            </p>
+          )}
         </section>
 
         {/* Regions, Shifts & Specialties Grid */}
