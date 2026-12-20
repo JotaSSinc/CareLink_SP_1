@@ -3534,6 +3534,7 @@ export function runQaSuite(): QaTestCase[] {
     avaliacoes: [
       {
         id: 'rev-f26-1',
+        conversaId: 'conv-f26-oneway',
         autorNome: 'Família Sintética A',
         autorTipo: 'family_pf',
         nota: 5,
@@ -3543,6 +3544,7 @@ export function runQaSuite(): QaTestCase[] {
       },
       {
         id: 'rev-f26-2',
+        conversaId: 'conv-f26-oneway',
         autorNome: 'Família Sintética B',
         autorTipo: 'family_pf',
         nota: 5,
@@ -3557,6 +3559,7 @@ export function runQaSuite(): QaTestCase[] {
     role: 'family_pf' as const,
     nome: 'Família Sintética C',
     sessaoAutenticada: true,
+    linkedProfessionalId: '',
     pfChatsUltimas24h: 1,
     pjAssinaturaAtiva: false,
   };
@@ -3565,7 +3568,7 @@ export function runQaSuite(): QaTestCase[] {
     role: 'professional' as const,
     nome: syntheticProForCycle.nomePublico,
     sessaoAutenticada: true,
-    profissionalId: syntheticProForCycle.id,
+    linkedProfessionalId: syntheticProForCycle.id,
     pfChatsUltimas24h: 0,
     pjAssinaturaAtiva: false,
   };
@@ -3647,6 +3650,7 @@ export function runQaSuite(): QaTestCase[] {
   // QA-194: CL-17 exact integer basis-point boundary (469 bps vs 470 bps + verified requirement)
   const mkRev = (idx: number, nota: 1 | 2 | 3 | 4 | 5) => ({
     id: `rev-bps-${idx}`,
+    conversaId: `conv-bps-${idx}`,
     autorNome: `Avaliador Sintético ${idx}`,
     autorTipo: 'family_pf' as const,
     nota,
@@ -3697,6 +3701,7 @@ export function runQaSuite(): QaTestCase[] {
   // QA-195: Live reputation recomputation activates and revokes CL-17 in real time
   const liveActivated = recomputeLiveReputationWithReview(syntheticProForCycle, {
     id: 'rev-live-3',
+    conversaId: 'conv-f26-twoway',
     autorNome: 'Família Sintética C',
     autorTipo: 'family_pf',
     nota: 5,
@@ -3706,6 +3711,7 @@ export function runQaSuite(): QaTestCase[] {
   });
   const liveRevoked = recomputeLiveReputationWithReview(liveActivated.updatedProfile, {
     id: 'rev-live-4',
+    conversaId: 'conv-f26-4',
     autorNome: 'Família Sintética D',
     autorTipo: 'family_pf',
     nota: 2,

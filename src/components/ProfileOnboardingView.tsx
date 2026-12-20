@@ -655,7 +655,7 @@ export function ProfileOnboardingView({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section className="lg:col-span-7 bg-white rounded-[28px] p-5 sm:p-8 space-y-5 carelink-surface">
+        <section className="min-w-0 lg:col-span-7 bg-white rounded-[28px] p-5 sm:p-8 space-y-5 carelink-surface">
           {/* Endowed Progress Bar */}
           <div className="space-y-2 bg-[#f7f7f9] rounded-2xl p-3.5 sm:p-4">
             <div className="flex items-center justify-between gap-2 text-xs">
@@ -1488,10 +1488,148 @@ export function ProfileOnboardingView({
           )}
         </section>
 
-        {/* Managed Profile Controls: Edição + Pausa + Assinatura + LGPD */}
-        <aside className="lg:col-span-5 bg-white rounded-[28px] p-5 sm:p-7 space-y-6 carelink-surface">
+        {/* Managed Profile Controls: Contexto Profissional ou Empresa PJ */}
+        <aside className="min-w-0 lg:col-span-5 bg-white rounded-[28px] p-5 sm:p-7 space-y-6 carelink-surface">
+          {accountKind === 'company_pj' ? (() => {
+            const refState = referralState ?? createDefaultReferralState();
+            const pjBenefits = evaluatePjReferralBenefits(refState);
+            const pjTransactions = transactions.filter(
+              (tx) => tx.alvoTipo === 'company_pj'
+            );
+            const shownTransactions = (pjTransactions.length > 0 ? pjTransactions : transactions).slice(0, 4);
+            return (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-black/[0.05] pb-4">
+                  <div className="min-w-0 space-y-1">
+                    <h2 className="font-display text-lg font-bold text-[#0d0d12]">
+                      Gestão Institucional PJ
+                    </h2>
+                    <p className="text-xs text-[#5e5e66] leading-relaxed">
+                      Operação contínua de escalas para clínicas, ILPIs e home care com comissão zero.
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center rounded-full bg-[#f6eefc] border border-[#d9b8f1] px-3 py-1 font-mono text-[11px] font-bold text-[#6807aa] tabular-nums shrink-0">
+                    R$ 100/mês · Dia 1
+                  </span>
+                </div>
+
+                <AccountStatusBanner
+                  banner={resolveHumanSubscriptionBanner({
+                    role: 'company_pj',
+                    status: actor.pjAssinaturaStatus,
+                    pjAssinaturaAtiva: actor.pjAssinaturaAtiva,
+                  })}
+                  compact
+                  onPrimaryAction={onOpenCheckoutPj}
+                  onSecondaryAction={
+                    actor.pjAssinaturaAtiva && actor.pjAssinaturaStatus !== 'past_due'
+                      ? onCancelPjSubscription
+                      : undefined
+                  }
+                />
+
+                {pjValidatedDoc && (
+                  <div className="rounded-2xl border border-[#d9b8f1] bg-[#f6eefc]/70 p-3.5 text-xs text-[#350458] space-y-1">
+                    <p className="font-semibold">CNPJ validado no cadastro</p>
+                    <p className="font-mono font-bold tabular-nums break-all">{pjValidatedDoc}</p>
+                    {razaoSocial.trim() && (
+                      <p className="text-[11px] text-[#4e0580] truncate">{razaoSocial.trim()}</p>
+                    )}
+                  </div>
+                )}
+
+                <div className="rounded-2xl border border-[#E6E6EB] bg-[#F7F7F9] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-[#0d0d12]">Recursos inclusos na assinatura PJ</p>
+                    <span className="text-[11px] font-semibold text-[#15803d]">R$ 0 comissão</span>
+                  </div>
+                  <ul className="space-y-2 text-xs text-[#3a3a40]">
+                    <li className="flex items-start gap-2">
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#820AD1]" />
+                      <span>
+                        <strong>Listas de Escala Rápida:</strong> organize equipes por turno (Noturno, Urgência 24h e Pós-Operatório).
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#820AD1]" />
+                      <span>
+                        <strong>Disparo em Lote + Plano B:</strong> envie convites estruturados para múltiplos compatíveis e acione reservas em falta.
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#820AD1]" />
+                      <span>
+                        <strong>Sem limite diário de conversas:</strong> abertura contínua de contatos + recibo fiscal NFSe São Paulo.
+                      </span>
+                    </li>
+                  </ul>
+                  <button
+                    type="button"
+                    onClick={onOpenCheckoutPj}
+                    className="w-full min-h-[44px] rounded-full bg-[#820AD1] px-4 text-xs font-semibold text-white hover:bg-[#6807AA] transition-colors cursor-pointer"
+                  >
+                    {actor.pjAssinaturaAtiva ? 'Gerenciar pagamento PJ (R$ 100/mês)' : 'Ativar conta PJ agora'}
+                  </button>
+                </div>
+
+                {shownTransactions.length > 0 && (
+                  <div className="pt-3 border-t border-black/[0.05] space-y-2">
+                    <p className="text-xs font-semibold text-[#0d0d12]">Últimos lançamentos e recibos</p>
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                      {shownTransactions.map((tx) => (
+                        <div
+                          key={tx.id}
+                          className="flex items-center justify-between text-[11px] bg-[#f7f7f9] rounded-lg px-3 py-1.5 gap-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-[#3a3a40]">
+                              {tx.metodo.toUpperCase()} · {tx.alvoNome}
+                            </p>
+                            {tx.nfseRpsNumero && (
+                              <p className="text-[10px] font-mono text-[#5e5e66]">
+                                {tx.nfseRpsNumero} · {tx.nfseCompetencia}
+                              </p>
+                            )}
+                          </div>
+                          <span
+                            className={`font-mono font-semibold tabular-nums shrink-0 ${
+                              tx.status === 'confirmado' ? 'text-emerald-800' : 'text-red-700'
+                            }`}
+                          >
+                            {formatBRL(tx.valorMensal)} · {tx.status === 'confirmado' ? 'Pago' : 'Recusado'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="rounded-2xl border border-[#E6E6EB] bg-white p-3.5 space-y-2">
+                  <p className="text-xs font-bold text-[#111111]">Indicação Institucional (ILPI / Clínica)</p>
+                  <p className="text-[11px] text-[#5e5e66]">{pjBenefits.label}</p>
+                  {onActivatePjReferralBonus && !pjBenefits.fastReply15Unlocked && (
+                    <button
+                      type="button"
+                      onClick={onActivatePjReferralBonus}
+                      className="min-h-[44px] rounded-full bg-[#0d0d12] px-4 text-xs font-semibold text-white hover:bg-[#23232e] cursor-pointer"
+                    >
+                      Indicar outra clínica
+                    </button>
+                  )}
+                </div>
+
+                <div className="rounded-2xl border border-black/[0.06] bg-[#f7f7f9] p-3.5 text-[11px] text-[#5e5e66] flex items-start gap-2">
+                  <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#820AD1]" />
+                  <span>
+                    Dados fiscais e convites da instituição ficam protegidos pela LGPD e o chat mantém o acordo formal registrado sem intermediação salarial.
+                  </span>
+                </div>
+              </div>
+            );
+          })() : (
+          <>
           <div className="flex items-start justify-between gap-3">
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <h2 className="font-display text-lg font-bold text-[#0d0d12]">
                 Vitrine, assinatura e dados
               </h2>
@@ -1510,7 +1648,7 @@ export function ProfileOnboardingView({
                   setEditError(null);
                   setEditMode((v) => !v);
                 }}
-                className="min-h-[44px] px-2 text-xs font-semibold text-[#820ad1] hover:underline whitespace-nowrap cursor-pointer"
+                className="min-h-[44px] px-2 text-xs font-semibold text-[#820ad1] hover:underline whitespace-nowrap cursor-pointer shrink-0"
               >
                 {editMode ? 'Cancelar' : 'Editar perfil'}
               </button>
@@ -2248,6 +2386,8 @@ export function ProfileOnboardingView({
                 );
               })()}
             </div>
+          )}
+          </>
           )}
         </aside>
       </div>

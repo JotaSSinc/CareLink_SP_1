@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>CareLink SP — Apresentação Executiva para o CEO</title>
-  <meta name="description" content="Apresentação executiva standalone do CareLink SP: tese de mercado, modelo comercial zero comissão, CareMatch, Radar 10 polos SP/ABC, governança 308/308, simulador MRR/ARR e decisões D1-D5." />
+  <meta name="description" content="Apresentação executiva do CareLink SP: tese de mercado, modelo comercial zero comissão, CareMatch, Radar 10 polos SP/ABC, operação PJ em lote, página pública /p/:slug, 316 verificações aprovadas, simulador MRR/ARR e decisões D1-D5." />
   <link rel="icon" type="image/jpeg" href="./assets/carelink-logo.jpeg" />
   <link rel="apple-touch-icon" href="./assets/carelink-logo.jpeg" />
   <style>
@@ -38,10 +38,15 @@
       --ease: cubic-bezier(0.22, 1, 0.36, 1);
     }
 
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      max-width: 100%;
+      overflow-x: clip;
+    }
     body {
       margin: 0;
+      max-width: 100%;
       font-family: var(--font-sans);
       background:
         radial-gradient(circle at 92% 4%, rgba(130, 10, 209, 0.08), transparent 36%),
@@ -50,12 +55,26 @@
       color: var(--ink);
       line-height: 1.58;
       -webkit-font-smoothing: antialiased;
-      overflow-x: clip;
+      overflow-x: hidden;
     }
 
-    h1, h2, h3, h4 { font-family: var(--font-display); margin: 0; text-wrap: balance; }
+    h1, h2, h3, h4 {
+      font-family: var(--font-display);
+      margin: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    p, li, td, th, span, strong, a {
+      overflow-wrap: anywhere;
+    }
     p { margin: 0 0 12px; }
     .mono, code { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    code {
+      background: var(--surface-soft);
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-size: 0.9em;
+    }
     .tabular { font-variant-numeric: tabular-nums; }
 
     /* Top Control Bar */
@@ -63,7 +82,8 @@
       position: sticky;
       top: 0;
       z-index: 40;
-      background: rgba(247, 247, 249, 0.9);
+      width: 100%;
+      background: rgba(247, 247, 249, 0.92);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border-bottom: 1px solid rgba(13, 13, 18, 0.07);
@@ -77,7 +97,7 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px 12px;
     }
     .brand {
       display: inline-flex;
@@ -90,6 +110,7 @@
       color: var(--ink);
       text-decoration: none;
       min-height: 44px;
+      min-width: 0;
     }
     .brand-mark {
       width: 32px;
@@ -106,6 +127,7 @@
       flex-wrap: wrap;
       align-items: center;
       gap: 8px;
+      min-width: 0;
     }
     .btn {
       min-height: 44px;
@@ -124,6 +146,7 @@
       text-decoration: none;
       cursor: pointer;
       white-space: nowrap;
+      max-width: 100%;
       transition: transform 160ms var(--ease), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
     }
     .btn:hover { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-dark); }
@@ -150,22 +173,26 @@
     /* Deck Stage */
     .deck-stage {
       max-width: 1180px;
+      width: 100%;
       margin: 0 auto;
-      padding: 20px 16px 88px;
+      padding: 18px 14px 96px;
     }
     @media (min-width: 768px) {
-      .deck-stage { padding: 30px 24px 96px; }
+      .deck-stage { padding: 30px 24px 104px; }
     }
 
     .slide {
       display: none;
+      width: 100%;
+      max-width: 100%;
       background: var(--surface);
       border: 1px solid var(--line-strong);
       border-radius: var(--radius);
-      padding: 24px 20px;
+      padding: 20px 16px;
       box-shadow: var(--shadow);
-      margin-bottom: 22px;
+      margin-bottom: 20px;
       animation: slideIn 220ms var(--ease) both;
+      overflow: hidden;
     }
     @media (min-width: 768px) {
       .slide { padding: 40px 44px; min-height: 580px; }
@@ -187,18 +214,19 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding-bottom: 16px;
-      margin-bottom: 22px;
+      gap: 8px 12px;
+      padding-bottom: 14px;
+      margin-bottom: 18px;
       border-bottom: 1px solid var(--line);
     }
     .slide-kicker {
       font-family: var(--font-mono);
-      font-size: 11.5px;
+      font-size: 11px;
       font-weight: 700;
       color: var(--accent);
       letter-spacing: 0.03em;
       text-transform: uppercase;
+      min-width: 0;
     }
     .slide-num {
       font-family: var(--font-mono);
@@ -208,27 +236,28 @@
       background: var(--surface-soft);
       padding: 5px 11px;
       border-radius: 999px;
+      flex-shrink: 0;
     }
 
     .hero-title {
-      font-size: clamp(1.9rem, 4.2vw, 3.15rem);
-      font-weight: 800;
-      letter-spacing: -0.035em;
-      line-height: 1.08;
-      margin-bottom: 16px;
-    }
-    .slide-title {
-      font-size: clamp(1.45rem, 2.8vw, 2.15rem);
+      font-size: clamp(1.5rem, 5.4vw, 3.05rem);
       font-weight: 800;
       letter-spacing: -0.03em;
-      line-height: 1.15;
+      line-height: 1.12;
+      margin-bottom: 14px;
+    }
+    .slide-title {
+      font-size: clamp(1.25rem, 4.4vw, 2.1rem);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.18;
       margin-bottom: 10px;
     }
     .lead {
-      font-size: 15.5px;
+      font-size: 15px;
       color: var(--muted);
       max-width: 68ch;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
 
     /* Dark Cover Feature Box */
@@ -236,30 +265,69 @@
       background: #0d0d12;
       color: #ffffff;
       border-radius: 22px;
-      padding: 24px;
+      padding: 20px 18px;
       border: 1px solid #24242e;
+      min-width: 0;
+      max-width: 100%;
+    }
+    @media (min-width: 768px) {
+      .dark-panel { padding: 26px 28px; }
     }
     .dark-panel p { color: #d1d1dc; }
+    .cover-badge-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+      min-width: 0;
+    }
+    .cover-logo {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      object-fit: cover;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 6px 20px rgba(130, 10, 209, 0.35);
+      flex-shrink: 0;
+    }
+    .cover-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #d9b8f1;
+      margin: 0;
+      letter-spacing: 0.02em;
+      min-width: 0;
+    }
 
     /* Grids */
-    .grid-2 { display: grid; grid-template-columns: 1fr; gap: 14px; }
-    .grid-3 { display: grid; grid-template-columns: 1fr; gap: 14px; }
-    .grid-4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid-2, .grid-3, .grid-4, .sim-wrap {
+      width: 100%;
+      max-width: 100%;
+    }
+    .grid-2 > *, .grid-3 > *, .grid-4 > *, .sim-wrap > * {
+      min-width: 0;
+      max-width: 100%;
+    }
+    .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     @media (min-width: 720px) {
       .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
     }
 
     .kpi-card {
       background: var(--bg);
       border: 1px solid var(--line-strong);
       border-radius: 18px;
-      padding: 16px;
+      padding: 14px;
+      min-width: 0;
     }
+    @media (min-width: 720px) { .kpi-card { padding: 16px; } }
     .kpi-val {
       font-family: var(--font-display);
-      font-size: 24px;
+      font-size: clamp(1.25rem, 4.5vw, 1.55rem);
       font-weight: 800;
       letter-spacing: -0.03em;
       font-variant-numeric: tabular-nums;
@@ -267,14 +335,17 @@
     }
     .kpi-val.accent { color: var(--accent); }
     .kpi-val.ok { color: var(--ok-solid); }
-    .kpi-label { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .kpi-label { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.35; }
 
     .box {
       background: var(--bg);
       border: 1px solid var(--line-strong);
       border-radius: var(--radius-md);
-      padding: 18px;
+      padding: 16px;
+      min-width: 0;
+      max-width: 100%;
     }
+    @media (min-width: 720px) { .box { padding: 18px; } }
     .box.white { background: #fff; }
     .box.accent { background: var(--accent-soft); border-color: var(--accent-line); color: #4e0580; }
     .box.ok { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok-ink); }
@@ -286,10 +357,19 @@
     .box.warn p { color: var(--warn-ink); }
 
     ul.clean { margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; color: var(--ink-soft); }
-    ul.clean li { margin-bottom: 6px; }
+    ul.clean li { margin-bottom: 7px; }
 
     /* Tables */
-    .table-wrap { overflow-x: auto; border: 1px solid var(--line-strong); border-radius: 18px; margin: 14px 0; }
+    .table-wrap {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--line-strong);
+      border-radius: 18px;
+      margin: 14px 0;
+      background: #fff;
+    }
     table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 520px; background: #fff; }
     th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
     th { background: var(--bg); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
@@ -297,9 +377,23 @@
 
     /* Pure CSS Bars (Zero SVG) */
     .bar-list { display: grid; gap: 12px; margin-top: 12px; }
-    .bar-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; margin-bottom: 5px; }
-    .bar-head strong { color: var(--ink); }
-    .bar-head span { font-family: var(--font-mono); font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .bar-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 4px 10px;
+      font-size: 13px;
+      margin-bottom: 5px;
+    }
+    .bar-head strong { color: var(--ink); min-width: 0; }
+    .bar-head span {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
     .bar-track { height: 11px; border-radius: 999px; background: var(--surface-soft); overflow: hidden; }
     .bar-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 220ms var(--ease); }
     .bar-fill.ink { background: var(--ink); }
@@ -316,22 +410,32 @@
       padding: 3px 9px;
       border-radius: 999px;
       margin-bottom: 8px;
+      max-width: 100%;
     }
     .tag-ok { background: var(--ok-bg); color: var(--ok-ink); border: 1px solid var(--ok-line); }
     .tag-accent { background: var(--accent-soft); color: var(--accent-dark); border: 1px solid var(--accent-line); }
     .tag-warn { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-line); }
 
     /* Interactive Simulator Controls */
-    .sim-wrap { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 14px; }
+    .sim-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 14px; }
     @media (min-width: 840px) { .sim-wrap { grid-template-columns: 1.1fr 0.9fr; } }
     .slider-group { margin-bottom: 14px; }
-    .slider-label { display: flex; justify-content: space-between; align-items: baseline; font-size: 13.5px; font-weight: 700; margin-bottom: 6px; }
+    .slider-label {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 4px 10px;
+      font-size: 13.5px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
     .slider-num { font-family: var(--font-mono); font-size: 16px; color: var(--accent); font-variant-numeric: tabular-nums; }
     input[type="range"] { width: 100%; accent-color: var(--accent); height: 8px; cursor: pointer; }
     .preset-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
     .preset-chip {
       min-height: 44px;
-      padding: 0 14px;
+      padding: 6px 14px;
       border-radius: 999px;
       border: 1px solid var(--line-strong);
       background: #fff;
@@ -339,26 +443,52 @@
       font-weight: 600;
       color: var(--ink);
       cursor: pointer;
+      max-width: 100%;
+      text-align: left;
     }
     .preset-chip:hover, .preset-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 
-    .sim-big { font-family: var(--font-display); font-size: clamp(1.9rem, 3.2vw, 2.6rem); font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .sim-big {
+      font-family: var(--font-display);
+      font-size: clamp(1.75rem, 4.5vw, 2.55rem);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
 
     /* Decision Cards */
     .decision-list { display: grid; gap: 10px; margin-top: 12px; }
     .decision-row {
       display: grid;
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 8px;
       padding: 14px 16px;
       border-radius: 16px;
       border: 1px solid var(--line-strong);
       background: var(--bg);
+      min-width: 0;
     }
+    .decision-row > div { min-width: 0; }
     @media (min-width: 720px) {
-      .decision-row { grid-template-columns: 88px 1.2fr 1fr; align-items: center; gap: 14px; }
+      .decision-row { grid-template-columns: 92px 1.2fr 1fr; align-items: center; gap: 14px; }
     }
     .decision-id { font-family: var(--font-mono); font-size: 12px; font-weight: 800; color: var(--accent); }
+
+    /* Clean Executive Footer */
+    .deck-exec-footer {
+      max-width: 1180px;
+      margin: 4px auto 0;
+      padding: 14px 4px 6px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+      font-size: 12px;
+      color: var(--muted);
+    }
 
     /* Bottom Deck Navigation */
     .deck-footer-nav {
@@ -367,6 +497,7 @@
       right: 0;
       bottom: 0;
       z-index: 35;
+      width: 100%;
       background: rgba(255, 255, 255, 0.94);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
@@ -376,20 +507,23 @@
     .deck-footer-inner {
       max-width: 1180px;
       margin: 0 auto;
-      padding: 8px 16px;
+      padding: 8px 12px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
     }
     .slide-dots {
       display: flex;
       align-items: center;
       gap: 6px;
       overflow-x: auto;
+      min-width: 0;
+      scrollbar-width: none;
     }
+    .slide-dots::-webkit-scrollbar { display: none; }
     .dot-btn {
-      min-width: 36px;
+      min-width: 34px;
       min-height: 36px;
       border-radius: 999px;
       border: 1px solid var(--line-strong);
@@ -399,11 +533,17 @@
       font-size: 11.5px;
       font-weight: 700;
       cursor: pointer;
+      flex-shrink: 0;
     }
     .dot-btn.active { background: var(--ink); border-color: var(--ink); color: #fff; }
 
     @media (max-width: 640px) {
       .hide-sm { display: none !important; }
+      .deck-bar-inner { padding: 8px 12px; }
+      .brand { font-size: 14.5px; gap: 8px; }
+      .bar-actions .btn { min-height: 40px; padding: 0 12px; font-size: 12px; }
+      .deck-footer-inner .btn { min-height: 40px; padding: 0 11px; font-size: 12px; }
+      .dot-btn { min-width: 30px; min-height: 34px; font-size: 11px; }
     }
 
     @media print {
@@ -438,9 +578,9 @@
 <body>
   <header class="deck-bar">
     <div class="deck-bar-inner">
-      <a class="brand" href="./index.html" aria-label="Voltar ao Portal de Documentação CareLink SP">
+      <a class="brand" href="./index.html" aria-label="Voltar ao Portal Executivo CareLink SP">
         <img class="brand-mark" src="./assets/carelink-logo.jpeg" alt="" aria-hidden="true" width="32" height="32" />
-        <span>CareLink SP · Deck CEO</span>
+        <span>CareLink SP · CEO</span>
       </a>
       <div class="bar-actions">
         <a class="btn hide-sm" href="./index.html">← Portal Docs</a>
@@ -463,18 +603,18 @@
     <!-- SLIDE 01: CAPA -->
     <section class="slide active" data-slide="1" aria-label="Slide 1: Capa Executiva">
       <div class="slide-top">
-        <span class="slide-kicker">Apresentação Executiva · CareLink SP · Edição 3 (Fatia 25)</span>
+        <span class="slide-kicker">Apresentação Executiva · CareLink SP</span>
         <span class="slide-num">01 / 08</span>
       </div>
 
       <div class="dark-panel" style="margin-bottom:20px;">
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
-          <img src="./assets/carelink-logo.jpeg" alt="CareLink SP" width="44" height="44" style="border-radius:12px;object-fit:cover;border:1px solid rgba(255,255,255,0.22);box-shadow:0 6px 20px rgba(130,10,209,0.35);" />
-          <p class="mono" style="font-size:12px;color:#d9b8f1;margin:0;">SÃO PAULO &amp; GRANDE ABC · SAAS B2B2C DE ENFERMAGEM E CUIDADOS</p>
+        <div class="cover-badge-row">
+          <img src="./assets/carelink-logo.jpeg" alt="CareLink SP" width="42" height="42" class="cover-logo" />
+          <p class="cover-eyebrow">SÃO PAULO &amp; GRANDE ABC · PLATAFORMA DE ENFERMAGEM E CUIDADOS</p>
         </div>
         <h1 class="hero-title" style="color:#ffffff;">Infraestrutura confiável de plantões com zero comissão por atendimento.</h1>
-        <p style="font-size:16px;max-width:66ch;margin-bottom:20px;">
-          Conectamos <strong>Famílias (PF)</strong>, <strong>Clínicas &amp; ILPIs (PJ)</strong> e <strong>Profissionais de Enfermagem e Cuidados</strong> via busca explicável (CareMatch), Radar Vivo em 10 polos SP/ABC, Passaporte verificável (PNG) e Protocolo de Acordo protegido pela LGPD.
+        <p style="font-size:15.5px;max-width:66ch;margin-bottom:20px;">
+          Conectamos <strong>Famílias (PF)</strong>, <strong>Clínicas &amp; ILPIs (PJ)</strong> e <strong>Profissionais de Enfermagem e Cuidados</strong> via busca inteligente por região, Radar Vivo em 10 polos SP/ABC, página pública verificável, Passaporte PNG e fechamento completo do plantão protegido pela LGPD.
         </p>
         <div style="display:flex;flex-wrap:wrap;gap:10px;" class="no-print">
           <a
@@ -483,7 +623,7 @@
             target="_blank"
             rel="noopener noreferrer"
           >Abrir App Publicado ↗</a>
-          <a class="btn" href="./index.html" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.22);">Portal de Documentação</a>
+          <a class="btn" href="./index.html" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.22);">Portal Executivo</a>
           <a class="btn" href="https://github.com/JotaSSInc/CareLink_SP_1" target="_blank" rel="noopener noreferrer" style="background:rgba(255,255,255,0.06);color:#e4e4ec;border-color:rgba(255,255,255,0.18);">Repositório GitHub ↗</a>
         </div>
       </div>
@@ -498,60 +638,60 @@
           <div class="kpi-label">Radar Vivo (5 Capital + 5 ABC)</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-val ok">308/308</div>
-          <div class="kpi-label">Testes verdes (192 QA + 116 CloudOps)</div>
+          <div class="kpi-val ok">316/316</div>
+          <div class="kpi-label">Verificações aprovadas sem falhas</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-val">0</div>
-          <div class="kpi-label">Segredos server-side no bundle cliente</div>
+          <div class="kpi-val">100%</div>
+          <div class="kpi-label">Dados sensíveis isolados do cliente</div>
         </div>
       </div>
     </section>
 
     <!-- SLIDE 02: PROBLEMA VS TESE E DIFERENCIAIS -->
-    <section class="slide" data-slide="2" aria-label="Slide 2: Problema vs. Tese e Radar Vivo">
+    <section class="slide" data-slide="2" aria-label="Slide 2: Problema vs. Tese e Diferenciais">
       <div class="slide-top">
-        <span class="slide-kicker">02 · Problema vs. Tese de Produto (Fatias 23–25)</span>
+        <span class="slide-kicker">02 · Problema vs. Tese de Produto</span>
         <span class="slide-num">02 / 08</span>
       </div>
       <h2 class="slide-title">Do garimpo informal no WhatsApp para um motor de decisão em 1 toque.</h2>
-      <p class="lead">Em vez de cobrar 20%–30% por plantão ou virar mais um classificado estático, o CareLink SP entrega liquidez organizada, segurança clínica e prova de economia imediata.</p>
+      <p class="lead">Em vez de cobrar 20%–30% por plantão ou virar mais um classificado estático, o CareLink SP entrega liquidez organizada, segurança clínica, escala PJ em lote e prova de economia imediata.</p>
 
       <div class="grid-2" style="margin-bottom:14px;">
         <div class="box warn">
           <span class="tag tag-warn">MERCADO ATUAL (FRICÇÃO)</span>
           <h3>Agências caras ou grupos abertos sem filtro</h3>
           <ul class="clean">
-            <li>Profissionais perdem até 20%–30% por plantão e expõem telefone/CPF em grupos públicos.</li>
+            <li>Profissionais perdem até 20%–30% por plantão e expõem telefone e CPF em grupos públicos.</li>
             <li>Famílias em urgência pós-operatória garimpam anúncios sem saber quem tem Coren-SP ativo.</li>
-            <li>Clínicas e ILPIs perdem horas reagindo a faltas de última hora sem plano de contingência.</li>
+            <li>Clínicas e ILPIs perdem horas reagindo a faltas de última hora sem escalas salvas nem plano de contingência.</li>
           </ul>
         </div>
         <div class="box ok">
-          <span class="tag tag-ok">TESE CARELINK SP (IMPLEMENTADA)</span>
-          <h3>Assinatura fixa + 4 pilares de confiança</h3>
+          <span class="tag tag-ok">SOLUÇÃO CARELINK SP (EM PRODUÇÃO DE DEMO)</span>
+          <h3>Assinatura fixa + 5 pilares de confiança e conversão</h3>
           <ul class="clean">
-            <li><strong>CareMatch Engine:</strong> cenários em 1 toque, texto curto vira chips editáveis, score 0–100 explicável e exclusão matemática de cuidadores quando exige Coren-SP.</li>
-            <li><strong>Radar SP &amp; ABC (10 polos):</strong> contagem real da base, transparência em polos zerados (Diadema/Mauá) com expansão para eixos vizinhos.</li>
-            <li><strong>Passaporte PNG + Calculadora:</strong> cartão 1080×1350 sem PII para WhatsApp + prova interativa de economia anual.</li>
-            <li><strong>Protocolo de Acordo + Plano B:</strong> checklist no chat com bloqueio de CPF/telefone + 2–3 reservas imediatas.</li>
+            <li><strong>Busca Inteligente &amp; Radar 10 polos:</strong> cenários em 1 toque, leitura transparente por bairro e bloqueio automático de cuidadores quando o procedimento exige Coren-SP.</li>
+            <li><strong>Passaporte PNG + Página Pública <code>/p/:slug</code>:</strong> link direto compartilhável no WhatsApp sem exposição de CPF ou telefone, com contratação guiada.</li>
+            <li><strong>Ciclo Completo do Plantão:</strong> proposta protegida, acordo confirmado, confirmação mútua de plantão realizado e avaliação rápida que atualiza o selo de destaque na hora.</li>
+            <li><strong>Operação PJ de Alto Valor:</strong> listas de escala rápida, disparo de convite em lote e Plano B imediato para faltas — além de resiliência para uso em 3G/4G.</li>
           </ul>
         </div>
       </div>
 
       <div class="box accent">
-        <strong>Onboarding Progressivo (~30s):</strong> o profissional publica o perfil inicial em segundos e anexa a carteira Coren-SP ou certificado no Passo 2 — mantendo o selo <em>Verificado</em> e o destaque estritamente travados até a conferência editorial.
+        <strong>Cadastro Progressivo (~30s):</strong> o profissional publica o perfil inicial em segundos com rascunho automático no aparelho e envia a carteira Coren-SP ou certificado na Etapa 2 — mantendo o selo <em>Verificado</em> estritamente travado até a conferência da equipe.
       </div>
     </section>
 
     <!-- SLIDE 03: MODELO COMERCIAL -->
     <section class="slide" data-slide="3" aria-label="Slide 3: Modelo Comercial">
       <div class="slide-top">
-        <span class="slide-kicker">03 · Modelo Comercial Travado no Domínio e no Servidor</span>
+        <span class="slide-kicker">03 · Modelo Comercial Protegido na Plataforma</span>
         <span class="slide-num">03 / 08</span>
       </div>
       <h2 class="slide-title">Receita recorrente previsível, sem intermediação financeira de plantões.</h2>
-      <p class="lead">Os preços oficiais estão travados no código de domínio e nos contratos BFF (`2500` e `10000` centavos) — o cliente não pode adulterar o valor no checkout.</p>
+      <p class="lead">Os preços oficiais ficam protegidos tanto nas regras do aplicativo quanto na camada de cobrança — ninguém pode alterar o valor da mensalidade no navegador.</p>
 
       <div class="table-wrap">
         <table>
@@ -559,9 +699,9 @@
             <tr>
               <th>Público</th>
               <th>Mensalidade Fixa</th>
-              <th>Trial / Cota</th>
+              <th>Período Gratuito / Cota</th>
               <th>Comissão</th>
-              <th>Regras de Proteção</th>
+              <th>Regras de Proteção &amp; Valor</th>
             </tr>
           </thead>
           <tbody>
@@ -570,21 +710,21 @@
               <td class="mono"><strong>R$ 0</strong> (Gratuito)</td>
               <td>5 novas conversas / 24h</td>
               <td class="mono" style="color:var(--ok-solid);font-weight:700;">R$ 0</td>
-              <td>Cota anti-spam/scraping; avaliação apenas após diálogo prévio.</td>
+              <td>Cota anti-spam; avaliação liberada apenas após diálogo e plantão real.</td>
             </tr>
             <tr>
               <td><strong>Profissionais</strong></td>
               <td class="mono"><strong>R$ 25,00</strong> / mês</td>
               <td>60 dias grátis (1 por CPF/WhatsApp)</td>
               <td class="mono" style="color:var(--ok-solid);font-weight:700;">R$ 0</td>
-              <td>Carência de 5 dias, cancelamento em 1 clique e hash antifraude pós-LGPD.</td>
+              <td>Carência de 5 dias, cancelamento em 1 clique e controle antifraude LGPD.</td>
             </tr>
             <tr>
               <td><strong>Clínicas &amp; ILPIs (PJ)</strong></td>
               <td class="mono"><strong>R$ 100,00</strong> / mês</td>
               <td>Cobrança desde o Dia 1</td>
               <td class="mono" style="color:var(--ok-solid);font-weight:700;">R$ 0</td>
-              <td>Favoritos 24h, Plano B priorizando favoritos e NFSe SP (LC 116 01.05).</td>
+              <td>Listas de escala, convite em lote, Plano B prioritário e nota fiscal SP.</td>
             </tr>
           </tbody>
         </table>
@@ -596,8 +736,8 @@
           <p>Com 60 dias grátis, o <strong>Ano 1 custa R$ 250</strong> (10 mensalidades de R$ 25). A partir do Ano 2, <strong>R$ 300/ano</strong>. Um único plantão direto sem comissão de agência já paga meses de assinatura.</p>
         </div>
         <div class="box warn">
-          <h3>Ponto de Decisão Comercial (Cold-Start PJ Mês 1)</h3>
-          <p>A regra oficial cobra <strong>R$ 100/mês no Dia 1</strong>. Na entrada em cada bairro, o CEO pode optar por piloto assistido para as primeiras clínicas âncora antes de abrir cobrança aberta.</p>
+          <h3>Decisão Comercial (Entrada PJ no Mês 1)</h3>
+          <p>A regra oficial cobra <strong>R$ 100/mês no Dia 1</strong>. Na entrada em cada bairro, a diretoria pode optar por piloto assistido para as primeiras clínicas âncora antes de abrir a cobrança geral.</p>
         </div>
       </div>
     </section>
@@ -605,46 +745,46 @@
     <!-- SLIDE 04: STATUS REAL VS NAO EXECUTADO -->
     <section class="slide" data-slide="4" aria-label="Slide 4: Status Real vs. Não Executado">
       <div class="slide-top">
-        <span class="slide-kicker">04 · Transparência Radical (Regra Zero-Bluff CMF v3.1.0)</span>
+        <span class="slide-kicker">04 · Transparência Executiva (Entregue vs. Próxima Etapa)</span>
         <span class="slide-num">04 / 08</span>
       </div>
-      <h2 class="slide-title">O que já foi verificado hoje vs. o que depende de provisionamento em nuvem.</h2>
-      <p class="lead">Nenhuma integração sem runtime remoto conectado é reportada como concluída em produção. Esta matriz separa prova real executada de etapas pendentes.</p>
+      <h2 class="slide-title">O que já funciona hoje na demonstração vs. o que depende de virada para nuvem.</h2>
+      <p class="lead">Nenhuma integração externa sem conta real conectada é apresentada como concluída em produção. Abaixo está a separação exata entre o que já está validado e o que aguarda execução externa.</p>
 
       <div class="grid-3">
         <div class="box ok">
-          <span class="tag tag-ok">EXECUTADO &amp; VERIFICADO LOCAL</span>
-          <h3>Produto, Motor &amp; BFF em Disco</h3>
+          <span class="tag tag-ok">VERIFICADO &amp; FUNCIONANDO HOJE</span>
+          <h3>Produto, Regras &amp; Experiência</h3>
           <ul class="clean">
-            <li>3 camadas separadas (Pública, Usuário e Ambiente Técnico `/admin`).</li>
-            <li>CareMatch, Radar 10 polos, Passaporte Canvas PNG, Acordo + Plano B.</li>
-            <li>TypeScript `0` erros, `192/192` QA, `116/116` CloudOps (`308/308`).</li>
-            <li>Build estrito (`ALLOW_DEMO_RESET=false`) e `0` segredos no bundle.</li>
-            <li>JWT Web Crypto (`HS256`/`RS256` JWKS) e adapter `supabaseStore.ts`.</li>
+            <li>Vitrine pública, área logada do usuário e painel técnico interno isolado.</li>
+            <li>Busca inteligente, Radar 10 polos, Passaporte PNG e página <code>/p/:slug</code>.</li>
+            <li>Chat protegido, confirmação mútua de plantão, avaliações ao vivo e escalas em lote PJ.</li>
+            <li><strong>316/316 verificações aprovadas</strong> (200 de produto/LGPD + 116 de operação/servidor).</li>
+            <li>Zero segredos expostos ao navegador e modo demonstração travado para produção.</li>
           </ul>
         </div>
 
         <div class="box accent">
-          <span class="tag tag-accent">PRONTO EM CÓDIGO (ESPECIFICADO)</span>
-          <h3>Infraestrutura &amp; Contratos Cloud</h3>
+          <span class="tag tag-accent">ESTRUTURA PRONTA PARA NUVEM</span>
+          <h3>Servidor, Banco &amp; Automação</h3>
           <ul class="clean">
-            <li>`worker/index.ts` + `wrangler.toml` (Cloudflare Worker + Cron 5 min).</li>
-            <li>Migrations SQL (`0001`, `0002`), seed oficial e `tabela_aberta.sql`.</li>
-            <li>Suíte `pgTAP` (`0001_matriz_acesso.test.sql` · 45 asserções).</li>
-            <li>CI/CD `.github/workflows/carelink-ci-cd.yml` alinhado.</li>
-            <li>Cliente desacoplado `carelinkApi.ts` pronto para `VITE_DATA_MODE=api`.</li>
+            <li>Camada de servidor na borda com rotas seguras e rotinas automáticas a cada 5 minutos.</li>
+            <li>Estrutura completa do banco em São Paulo com isolamento de acesso por perfil.</li>
+            <li>Cofre privado de documentos com links temporários de curta duração (até 3 min).</li>
+            <li>Fluxo de fila inteligente de WhatsApp e preparação para nota fiscal paulistana.</li>
+            <li>Integração preparada para trocar do modo demonstração para API oficial sem reescrever telas.</li>
           </ul>
         </div>
 
         <div class="box warn">
-          <span class="tag tag-warn">NÃO EXECUTADO (CONTA REMOTA)</span>
-          <h3>Depende de Cutover Humano</h3>
+          <span class="tag tag-warn">NÃO EXECUTADO (CONTA EXTERNA)</span>
+          <h3>Depende de Aprovação &amp; Chaves Reais</h3>
           <ul class="clean">
-            <li>Push remoto Git + verificação ao vivo no GitHub Actions/Pages.</li>
-            <li>Provisionamento **Supabase Pro (`sa-east-1`)** + execução real de `pgTAP`.</li>
-            <li>Deploy real no **Cloudflare Worker** + `wrangler secret put`.</li>
-            <li>Contas reais: Gateway PIX/Cartão, NFSe SP e Meta WhatsApp Cloud API.</li>
-            <li>Revisão jurídica (D4), registro de marca e aprovação final (Trava 7).</li>
+            <li>Publicação contínua em repositório privado com rotinas automáticas na nuvem.</li>
+            <li>Contratação e subida do banco oficial em São Paulo com testes reais de banco.</li>
+            <li>Publicação do servidor definitivo e inserção segura das chaves de ambiente.</li>
+            <li>Credenciais reais: Gateway PIX/Cartão, emissor NFSe SP e WhatsApp Oficial (Meta).</li>
+            <li>Revisão jurídica final, checagem de marca no INPI e aprovação das decisões D1–D5.</li>
           </ul>
         </div>
       </div>
@@ -656,31 +796,31 @@
         <span class="slide-kicker">05 · Qualidade Verificada, Segurança &amp; LGPD por Desenho</span>
         <span class="slide-num">05 / 08</span>
       </div>
-      <h2 class="slide-title">308 asserções determinísticas verdes com privacidade garantida no código.</h2>
-      <p class="lead">Cada módulo novo (CareMatch, Radar 10 polos, Passaporte PNG, Calculadora, Protocolo de Acordo e Plano B) nasceu acompanhado de testes determinísticos e blindagem LGPD.</p>
+      <h2 class="slide-title">316 verificações determinísticas aprovadas com privacidade protegida na origem.</h2>
+      <p class="lead">Cada recurso entregue — da busca inteligente ao fechamento mútuo do plantão e disparo em lote PJ — possui checagem automática de comportamento, segurança clínica e conformidade LGPD.</p>
 
       <div class="grid-2">
         <div class="box white">
-          <h3>Distribuição Real das Suítes (308/308 · FAIL=0)</h3>
+          <h3>Cobertura Verificada no Código (316/316 · 0 falhas)</h3>
           <div class="bar-list">
             <div>
-              <div class="bar-head"><strong>CloudOps, BFF, JWT &amp; Supabase Store</strong><span>116 / 116 (37,7%)</span></div>
+              <div class="bar-head"><strong>Operação, Estabilidade &amp; Integrações</strong><span>116 / 116 (36,7%)</span></div>
               <div class="bar-track"><div class="bar-fill" style="width:100%;"></div></div>
             </div>
             <div>
-              <div class="bar-head"><strong>Validador Segurança &amp; LGPD (qaSuite)</strong><span>89 / 89 (28,9%)</span></div>
-              <div class="bar-track"><div class="bar-fill ink" style="width:76.7%;"></div></div>
+              <div class="bar-head"><strong>Privacidade, LGPD &amp; Proteção de Dados</strong><span>93 / 93 (29,4%)</span></div>
+              <div class="bar-track"><div class="bar-fill ink" style="width:80.2%;"></div></div>
             </div>
             <div>
-              <div class="bar-head"><strong>QA Crítico — Regras de Borda (qaSuite)</strong><span>50 / 50 (16,2%)</span></div>
-              <div class="bar-track"><div class="bar-fill ok" style="width:43.1%;"></div></div>
+              <div class="bar-head"><strong>Segurança Clínica &amp; Regras Comerciais</strong><span>52 / 52 (16,5%)</span></div>
+              <div class="bar-track"><div class="bar-fill ok" style="width:44.8%;"></div></div>
             </div>
             <div>
-              <div class="bar-head"><strong>Implementador — Fluxos &amp; UX (qaSuite)</strong><span>45 / 45 (14,6%)</span></div>
-              <div class="bar-track"><div class="bar-fill warn" style="width:38.8%;"></div></div>
+              <div class="bar-head"><strong>Fluxos do Produto &amp; Experiência</strong><span>47 / 47 (14,9%)</span></div>
+              <div class="bar-track"><div class="bar-fill warn" style="width:40.5%;"></div></div>
             </div>
             <div>
-              <div class="bar-head"><strong>Arquiteto &amp; Contratos (qaSuite)</strong><span>8 / 8 (2,6%)</span></div>
+              <div class="bar-head"><strong>Arquitetura &amp; Confiabilidade</strong><span>8 / 8 (2,5%)</span></div>
               <div class="bar-track"><div class="bar-fill slate" style="width:12%;"></div></div>
             </div>
           </div>
@@ -689,11 +829,11 @@
         <div class="box">
           <h3>Blindagens Invioláveis Ativas</h3>
           <ul class="clean">
-            <li><strong>Projeção Pública Estrita:</strong> vitrine, CareMatch, comparador e Passaporte PNG omitem CPF, WhatsApp, nome completo, Coren literal, anexos e hashes.</li>
-            <li><strong>Segurança Clínica Matemática:</strong> cuidadores são excluídos automaticamente sempre que o turno ou procedimento exigir Coren-SP.</li>
-            <li><strong>Chat &amp; Acordo Protegidos:</strong> bloqueio de telefone, CPF, e-mail, link, chave Pix e homógrafos Unicode antes do envio.</li>
-            <li><strong>Cofre Privado de Evidências:</strong> validação de magic bytes (≤ 5 MB), URL assinada curta (≤ 180s) e expurgo `30d / 7d / 0d`.</li>
-            <li><strong>Isolamento Total de Engenharia:</strong> zero jargão técnico nas telas do cliente e `0` segredos de servidor no bundle compilado.</li>
+            <li><strong>Vitrine e Links Públicos Seguros:</strong> perfis, comparador, Passaporte PNG e página <code>/p/:slug</code> nunca expõem CPF, WhatsApp, nome civil completo ou carteira Coren literal.</li>
+            <li><strong>Segurança Clínica Matemática:</strong> cuidadores são excluídos automaticamente sempre que o plantão ou especialidade exigir habilitação Coren-SP.</li>
+            <li><strong>Chat, Acordo &amp; Avaliação Limpos:</strong> bloqueio automático de telefone, CPF, e-mail, links e chave Pix; avaliação só após diálogo e plantão confirmados.</li>
+            <li><strong>Cofre Privado de Documentos:</strong> validação real do arquivo (até 5 MB), acesso temporário curto e descarte automático conforme prazos LGPD.</li>
+            <li><strong>Experiência Limpa &amp; Resiliente:</strong> zero termos internos nas telas de clientes, aviso claro em 3G/4G e proteção de rascunho sem gravar dados sensíveis.</li>
           </ul>
         </div>
       </div>
@@ -702,11 +842,11 @@
     <!-- SLIDE 06: SIMULADOR INTERATIVO MRR / ARR -->
     <section class="slide" data-slide="6" aria-label="Slide 6: Simulador Interativo MRR/ARR">
       <div class="slide-top">
-        <span class="slide-kicker">06 · Simulador Financeiro Interativo (Unit Economics)</span>
+        <span class="slide-kicker">06 · Simulador Financeiro Interativo</span>
         <span class="slide-num">06 / 08</span>
       </div>
-      <h2 class="slide-title">Alavancagem de assinatura fixa sobre infraestrutura enxuta.</h2>
-      <p class="lead">Ajuste os controles abaixo para testar cenários de receita recorrente e ponto de equilíbrio operacional em São Paulo e Grande ABC.</p>
+      <h2 class="slide-title">Alavancagem de assinatura fixa sobre operação enxuta.</h2>
+      <p class="lead">Ajuste os controles abaixo para testar cenários de receita recorrente mensal e ponto de equilíbrio operacional em São Paulo e Grande ABC.</p>
 
       <div class="sim-wrap">
         <div class="box">
@@ -728,7 +868,7 @@
 
           <div class="slider-group" style="margin-bottom:6px;">
             <div class="slider-label">
-              <label for="sim-cost">Custo Fixo Mensal Estimado (Cloud + Operação)</label>
+              <label for="sim-cost">Custo Fixo Mensal Estimado (Nuvem + Operação)</label>
               <span id="out-cost" class="slider-num">R$ 2.500</span>
             </div>
             <input id="sim-cost" type="range" min="200" max="30000" step="100" value="2500" />
@@ -743,14 +883,14 @@
 
         <div class="dark-panel" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
           <div>
-            <p class="mono" style="font-size:11.5px;color:#d9b8f1;margin-bottom:4px;">MRR ILUSTRATIVO MENSAL</p>
+            <p class="mono" style="font-size:11.5px;color:#d9b8f1;margin-bottom:4px;">RECEITA MENSAL RECORRENTE ILUSTRATIVA</p>
             <div id="res-mrr" class="sim-big">R$ 28.000</div>
             <p id="res-split" class="mono" style="font-size:12.5px;color:#c7c7d6;margin-top:6px;">Profissionais: R$ 20.000 · PJ: R$ 8.000</p>
           </div>
 
           <div class="grid-2">
             <div style="background:rgba(255,255,255,0.06);border-radius:14px;padding:12px;">
-              <div style="font-size:11.5px;color:#b8b8c8;">ARR Anualizado</div>
+              <div style="font-size:11.5px;color:#b8b8c8;">Receita Anualizada</div>
               <div id="res-arr" class="mono" style="font-size:17px;font-weight:700;color:#fff;margin-top:3px;">R$ 336.000</div>
             </div>
             <div style="background:rgba(255,255,255,0.06);border-radius:14px;padding:12px;">
@@ -760,8 +900,8 @@
           </div>
 
           <div style="background:rgba(255,255,255,0.06);border-radius:14px;padding:12px;">
-            <div style="display:flex;justify-content:space-between;font-size:12px;color:#dedee8;margin-bottom:6px;">
-              <span>Cobertura de Break-Even</span>
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:12px;color:#dedee8;margin-bottom:6px;">
+              <span>Cobertura do Custo Fixo</span>
               <span id="res-be" class="mono" style="font-weight:700;">11,2× custo fixo</span>
             </div>
             <div style="height:8px;border-radius:999px;background:rgba(255,255,255,0.14);overflow:hidden;">
@@ -774,44 +914,44 @@
       </div>
 
       <div class="box warn" style="margin-top:14px;">
-        <strong>Aviso transparente:</strong> simulação ilustrativa editável baseada apenas nos preços oficiais (`R$ 25/mês` Pro e `R$ 100/mês` PJ) e no custo fixo informado acima — <strong>não</strong> representa projeção garantida, tráfego real nem faturamento auditado.
+        <strong>Aviso transparente:</strong> simulação ilustrativa editável baseada apenas nas mensalidades oficiais (<strong>R$ 25/mês</strong> Profissional e <strong>R$ 100/mês</strong> PJ) e no custo fixo informado acima — <strong>não</strong> representa projeção garantida, tráfego real nem faturamento auditado.
       </div>
     </section>
 
     <!-- SLIDE 07: 5 DECISOES DO CEO -->
     <section class="slide" data-slide="7" aria-label="Slide 7: 5 Decisões Executivas do CEO">
       <div class="slide-top">
-        <span class="slide-kicker">07 · 5 Decisões Executivas do CEO (Travas Humanas)</span>
+        <span class="slide-kicker">07 · 5 Decisões Executivas do CEO</span>
         <span class="slide-num">07 / 08</span>
       </div>
-      <h2 class="slide-title">Decisões que destravam a virada de Sandbox para Produção Real.</h2>
-      <p class="lead">A arquitetura e o código estão prontos para corte. Estes são os cinco pontos estratégicos que exigem aprovação humana direta.</p>
+      <h2 class="slide-title">Decisões que destravam a virada de Demonstração para Operação Real.</h2>
+      <p class="lead">O produto está pronto para corte em nuvem. Estes são os cinco pontos estratégicos que dependem de aprovação executiva direta.</p>
 
       <div class="decision-list">
         <div class="decision-row">
           <div class="decision-id">DECISÃO 01<br />(D1)</div>
-          <div><strong>Repositório Privado &amp; Rotina de Deploy</strong><br /><span style="font-size:13px;color:var(--muted);">Definir momento de tornar o repositório privado e ativar Docker + Supabase/Wrangler CLI.</span></div>
-          <div style="font-size:13px;"><strong>Recomendação:</strong> manter `/docs` público para vitrine executiva ou mover código-fonte para privado antes do Go-Live.</div>
+          <div><strong>Governança do Código &amp; Publicação Contínua</strong><br /><span style="font-size:13px;color:var(--muted);">Definir momento de tornar o código privado e aprovar a rotina definitiva de publicação.</span></div>
+          <div style="font-size:13px;"><strong>Recomendação:</strong> manter vitrine executiva acessível para parceiros e restringir o código-fonte antes da abertura comercial.</div>
         </div>
         <div class="decision-row">
           <div class="decision-id">DECISÃO 02<br />(D2)</div>
-          <div><strong>Gateway PIX/Cartão + WhatsApp Cloud API</strong><br /><span style="font-size:13px;color:var(--muted);">Escolher provedor oficial (ex.: Asaas), conta Meta WABA verificada e emissor NFSe SP.</span></div>
-          <div style="font-size:13px;"><strong>Recomendação:</strong> iniciar com PIX recorrente + webhook HMAC validado em homologação sintética.</div>
+          <div><strong>Meios de Pagamento + WhatsApp Oficial + NFSe</strong><br /><span style="font-size:13px;color:var(--muted);">Escolher provedor PIX/Cartão, conta WhatsApp Business verificada e emissor de nota fiscal SP.</span></div>
+          <div style="font-size:13px;"><strong>Recomendação:</strong> começar com PIX recorrente e alertas automáticos validados em conta de teste controlada.</div>
         </div>
         <div class="decision-row">
           <div class="decision-id">DECISÃO 03<br />(D3)</div>
-          <div><strong>Critério Editorial: Cuidador vs. Coren-SP</strong><br /><span style="font-size:13px;color:var(--muted);">Validar lista de documentos aceitos para cuidadores (certificado/MEI/referência) e SLA de conferência.</span></div>
-          <div style="font-size:13px;"><strong>Recomendação:</strong> manter bloqueio automático de cuidadores em procedimentos invasivos já ativo no CareMatch e Acordo.</div>
+          <div><strong>Critério Editorial: Cuidador vs. Coren-SP</strong><br /><span style="font-size:13px;color:var(--muted);">Validar lista de documentos aceitos para cuidadores (certificado/MEI/referência) e prazo de análise.</span></div>
+          <div style="font-size:13px;"><strong>Recomendação:</strong> manter o bloqueio automático de cuidadores em procedimentos que exigem Coren-SP ativo.</div>
         </div>
         <div class="decision-row">
           <div class="decision-id">DECISÃO 04<br />(D4 + MARCA)</div>
-          <div><strong>Jurídico, LGPD &amp; Registro de Marca</strong><br /><span style="font-size:13px;color:var(--muted);">Revisão formal dos Termos/LGPD e checagem INPI quanto a colisões nominais no setor de saúde.</span></div>
-          <div style="font-size:13px;"><strong>Recomendação:</strong> parecer jurídico/INPI antes de escalar mídia paga (hard stop de marca preservado até decisão).</div>
+          <div><strong>Jurídico, LGPD &amp; Registro de Marca</strong><br /><span style="font-size:13px;color:var(--muted);">Revisão formal dos Termos de Uso/LGPD e checagem no INPI para proteção nominal no setor de saúde.</span></div>
+          <div style="font-size:13px;"><strong>Recomendação:</strong> parecer jurídico/INPI antes de investir em mídia paga em escala.</div>
         </div>
         <div class="decision-row">
           <div class="decision-id">DECISÃO 05<br />(D5 + PJ)</div>
-          <div><strong>Go-Live Cloud SP/ABC &amp; Cold-Start PJ</strong><br /><span style="font-size:13px;color:var(--muted);">Aprovar provisionamento Supabase Pro (`sa-east-1`) + Cloudflare Worker e política de clínicas âncora no Mês 1.</span></div>
-          <div style="font-size:13px;"><strong>Recomendação:</strong> focar densidade inicial na Zona Sul + Santo André/SBC/SCS antes de abrir expansão paga para Diadema e Mauá.</div>
+          <div><strong>Virada em Nuvem SP/ABC &amp; Entrada PJ</strong><br /><span style="font-size:13px;color:var(--muted);">Aprovar contratação da nuvem em São Paulo e política comercial para as primeiras clínicas âncora.</span></div>
+          <div style="font-size:13px;"><strong>Recomendação:</strong> concentrar densidade inicial na Zona Sul e Santo André/SBC/SCS antes de expandir para Diadema e Mauá.</div>
         </div>
       </div>
     </section>
@@ -819,38 +959,38 @@
     <!-- SLIDE 08: PROXIMOS PASSOS E CUTOVER -->
     <section class="slide" data-slide="8" aria-label="Slide 8: Próximos Passos e Plano de Corte">
       <div class="slide-top">
-        <span class="slide-kicker">08 · Plano de Corte (Cutover) &amp; Próximos Passos</span>
+        <span class="slide-kicker">08 · Plano de Entrada em Produção</span>
         <span class="slide-num">08 / 08</span>
       </div>
       <h2 class="slide-title">Roteiro direto da demonstração de hoje até os primeiros plantões reais.</h2>
-      <p class="lead">Quatro marcos objetivos sem reescrever o produto — aproveitando 100% dos contratos BFF, Worker e migrations já prontos no repositório.</p>
+      <p class="lead">Quatro marcos objetivos sem reescrever o produto — aproveitando integralmente a estrutura já pronta.</p>
 
       <div class="grid-4" style="margin-bottom:18px;">
         <div class="box">
           <span class="tag tag-accent">ETAPA 1</span>
-          <h3>Sync &amp; Demo</h3>
-          <p>Sincronizar GitHub + Publish do link público e conduzir testes com 10 profissionais e 3 clínicas piloto.</p>
+          <h3>Validação em Campo</h3>
+          <p>Rodar demonstração guiada com 10 profissionais e 3 clínicas ou ILPIs piloto em SP/ABC.</p>
         </div>
         <div class="box">
           <span class="tag tag-accent">ETAPA 2</span>
-          <h3>Banco SP &amp; Auth</h3>
-          <p>Subir Supabase Pro (`sa-east-1`) com PITR, rodar migrations `0001`/`0002`, `pgTAP` e bucket `evidencias`.</p>
+          <h3>Nuvem em São Paulo</h3>
+          <p>Provisionar banco definitivo em São Paulo com backup contínuo e cofre privado de documentos.</p>
         </div>
         <div class="box">
           <span class="tag tag-accent">ETAPA 3</span>
-          <h3>Worker &amp; API</h3>
-          <p>Injetar secrets (`wrangler secret put`), publicar Worker + Cron 5 min e virar `VITE_DATA_MODE=api`.</p>
+          <h3>Conexão Oficial</h3>
+          <p>Publicar servidor em nuvem, configurar domínio oficial e conectar pagamentos PIX e WhatsApp.</p>
         </div>
         <div class="box ok">
           <span class="tag tag-ok">ETAPA 4</span>
-          <h3>Go-Live (Trava 7)</h3>
-          <p>Validar webhooks PIX/WhatsApp em homologação sintética, revisar D3/D4 e liberar tráfego real SP/ABC.</p>
+          <h3>Abertura Comercial</h3>
+          <p>Concluir revisões jurídicas e de marca (D3/D4) e liberar operação comercial real na praça.</p>
         </div>
       </div>
 
       <div class="dark-panel">
         <h3 style="font-size:18px;margin-bottom:8px;">Acessos Rápidos da Apresentação</h3>
-        <p style="font-size:14px;margin-bottom:16px;">Compartilhe esta apresentação ou salve em PDF para a diretoria. Todos os números refletem o estado real verificado em disco.</p>
+        <p style="font-size:14px;margin-bottom:16px;">Compartilhe esta apresentação no celular ou salve em PDF para a diretoria. Todos os indicadores refletem o estado real verificado no produto.</p>
         <div style="display:flex;flex-wrap:wrap;gap:10px;" class="no-print">
           <a
             class="btn btn-primary"
@@ -858,12 +998,17 @@
             target="_blank"
             rel="noopener noreferrer"
           >Testar App CareLink SP ↗</a>
-          <a class="btn" href="./index.html" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.22);">Abrir Portal Docs Completo</a>
+          <a class="btn" href="./index.html" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.22);">Abrir Portal Executivo</a>
           <a class="btn" href="https://github.com/JotaSSInc/CareLink_SP_1" target="_blank" rel="noopener noreferrer" style="background:rgba(255,255,255,0.06);color:#e4e4ec;border-color:rgba(255,255,255,0.18);">Ver Repositório GitHub ↗</a>
           <button type="button" id="btn-print-end" class="btn" style="background:#fff;color:#0d0d12;">Salvar PDF Executivo</button>
         </div>
       </div>
     </section>
+
+    <footer class="deck-exec-footer">
+      <span>CareLink SP · Apresentação Executiva · Dados verificados no código</span>
+      <span>São Paulo &amp; Grande ABC · Zero comissão por plantão</span>
+    </footer>
   </main>
 
   <nav class="deck-footer-nav" aria-label="Navegação entre slides">
