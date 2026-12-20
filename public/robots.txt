@@ -1,0 +1,8 @@
+# CareLink SP — Política de rastreamento (substituir domínio final em produção)
+User-agent: *
+Allow: /
+Allow: /sou-enfermeiro
+Disallow: /api/
+Disallow: /webhooks/
+
+Sitemap: https://app.carelinksp.com.br/sitemap.xml

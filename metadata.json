@@ -1,0 +1,6 @@
+{
+  "name": "CareLink SP",
+  "description": "Diretório regional qualificado da enfermagem e cuidados em São Paulo com Coren verificado, reputação por bairro, chat blindado e simulador SaaS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

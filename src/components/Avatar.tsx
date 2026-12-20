@@ -1,0 +1,58 @@
+import { useState } from 'react';
+
+interface AvatarProps {
+  src?: string;
+  alt: string;
+  initials: string;
+  size?: 'sm' | 'md' | 'lg' | 'xl';
+  statusRing?: 'verified' | 'recommended' | 'none';
+  className?: string;
+}
+
+const SIZE_CLASSES: Record<NonNullable<AvatarProps['size']>, string> = {
+  sm: 'w-10 h-10 text-xs',
+  md: 'w-12 h-12 text-sm',
+  lg: 'w-14 h-14 sm:w-16 sm:h-16 text-base',
+  xl: 'w-16 h-16 sm:w-20 sm:h-20 text-lg',
+};
+
+const RING_CLASSES: Record<NonNullable<AvatarProps['statusRing']>, string> = {
+  recommended: 'ring-2 ring-[#820ad1] ring-offset-2 ring-offset-white',
+  verified: 'ring-2 ring-emerald-600/80 ring-offset-2 ring-offset-white',
+  none: '',
+};
+
+export function Avatar({
+  src,
+  alt,
+  initials,
+  size = 'md',
+  statusRing = 'none',
+  className = '',
+}: AvatarProps) {
+  const [failed, setFailed] = useState(false);
+  const ringClass = RING_CLASSES[statusRing];
+
+  if (src && !failed) {
+    return (
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className={`${SIZE_CLASSES[size]} ${ringClass} rounded-2xl object-cover object-top shrink-0 bg-slate-100 ${className}`}
+      />
+    );
+  }
+
+  return (
+    <div
+      aria-label={alt}
+      className={`${SIZE_CLASSES[size]} ${ringClass} rounded-2xl shrink-0 bg-[#111111] text-white font-display font-bold flex items-center justify-center tracking-tight ${className}`}
+    >
+      {initials}
+    </div>
+  );
+}

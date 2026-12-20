@@ -1,0 +1,1854 @@
+import { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  Lock,
+  LogIn,
+  LogOut,
+  PauseCircle,
+  PlayCircle,
+  Settings,
+  ShieldCheck,
+  Star,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { AREAS_CATALOG, SPECIALTIES_CATALOG } from '../data/seedData';
+import {
+  aplicarEdicaoSeguraPerfil,
+  buildLgpdExportPayload,
+  canReplyOrContestReview,
+  canSubmitSuspensionAppeal,
+  CATEGORY_LABELS,
+  computeMetrics,
+  computeProfileCompletionScore,
+  formatBRL,
+  formatPublicDisplayName,
+  formatWhatsAppMask,
+  gerarSlugUnico,
+  getInitials,
+  isSpecialtyAllowedForCategory,
+  maskDocumentLGPD,
+  onlyDigits,
+  sanitizarMensagemChat,
+  SUBSCRIPTION_LABELS,
+  validarArquivoEvidencia,
+  validarCNPJ,
+  validarCPF,
+  validarCredencialOnboarding,
+  validarDisponibilidadeTexto,
+  validarNomeExibicao,
+  validarWhatsAppE164,
+  validateTrialAndDocumentUniqueness,
+  VERIFICATION_LABELS,
+} from '../lib/carelinkRules';
+import type {
+  Conversation,
+  CurrentActor,
+  PaymentTransaction,
+  ProfessionalCategory,
+  ProfessionalProfile,
+  SubscriptionStatus,
+  UserRole,
+} from '../types/carelink';
+
+function formatCpfInput(raw: string): string {
+  const digits = onlyDigits(raw).slice(0, 11);
+  if (digits.length <= 3) return digits;
+  if (digits.length <= 6) return `${digits.slice(0, 3)}.${digits.slice(3)}`;
+  if (digits.length <= 9) return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
+  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+}
+
+function formatCnpjInput(raw: string): string {
+  const digits = onlyDigits(raw).slice(0, 14);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 5) return `${digits.slice(0, 2)}.${digits.slice(2)}`;
+  if (digits.length <= 8) return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5)}`;
+  if (digits.length <= 12) {
+    return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8)}`;
+  }
+  return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}`;
+}
+
+interface ProfileOnboardingViewProps {
+  actor: CurrentActor;
+  onToggleSession: () => void;
+  onSwitchActor: (role: UserRole, proId?: string) => void;
+  onOpenAdminTool: (tab: 'operacao' | 'simulador') => void;
+  pfChatsUsed24h: number;
+  onSimulatePjInadimplente: () => void;
+  professionals: ProfessionalProfile[];
+  conversations: Conversation[];
+  transactions: PaymentTransaction[];
+  onCreateProfile: (newPro: ProfessionalProfile) => void;
+  onSafeUpdateProfile: (updated: ProfessionalProfile) => void;
+  onResubmitEvidence: (proId: string, fileName: string) => void;
+  onReplyReview: (proId: string, reviewId: string, replicaTexto: string) => void;
+  onContestReview: (proId: string, reviewId: string, motivo: string) => void;
+  onAnonymizeProfile: (proId: string) => void;
+  onExportLgpdLogged: (pro: ProfessionalProfile) => void;
+  onCancelSubscription: (proId: string) => void;
+  onCancelPjSubscription: () => void;
+  onAdvanceBillingCycle: () => void;
+  onTogglePauseProfile: (proId: string) => void;
+  onUpdateSubscription: (proId: string, status: SubscriptionStatus) => void;
+  onSubmitSuspensionAppeal: (proId: string, motivo: string) => void;
+  onOpenCheckoutPro: (pro: ProfessionalProfile) => void;
+  onOpenCheckoutPj: () => void;
+}
+
+export function ProfileOnboardingView({
+  actor,
+  onToggleSession,
+  onSwitchActor,
+  onOpenAdminTool,
+  pfChatsUsed24h,
+  onSimulatePjInadimplente,
+  professionals,
+  conversations,
+  transactions,
+  onCreateProfile,
+  onSafeUpdateProfile,
+  onResubmitEvidence,
+  onReplyReview,
+  onContestReview,
+  onAnonymizeProfile,
+  onExportLgpdLogged,
+  onCancelSubscription,
+  onCancelPjSubscription,
+  onAdvanceBillingCycle,
+  onTogglePauseProfile,
+  onUpdateSubscription,
+  onSubmitSuspensionAppeal,
+  onOpenCheckoutPro,
+  onOpenCheckoutPj,
+}: ProfileOnboardingViewProps) {
+  const [accountKind, setAccountKind] = useState<'professional' | 'company_pj'>('professional');
+  const [step, setStep] = useState<1 | 2>(1);
+  const [nomeCompleto, setNomeCompleto] = useState('');
+  const [cpf, setCpf] = useState('');
+  const [cnpj, setCnpj] = useState('');
+  const [razaoSocial, setRazaoSocial] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
+  const [areaPrincipalId, setAreaPrincipalId] = useState('sp-zs-moema');
+  const [areasSecundarias, setAreasSecundarias] = useState<string[]>(['sp-zs-brooklin']);
+  const [aceiteNaoClt, setAceiteNaoClt] = useState(false);
+
+  const [categoria, setCategoria] = useState<ProfessionalCategory>('tecnico');
+  const [corenNumero, setCorenNumero] = useState('');
+  const [cuidadorDocTipo, setCuidadorDocTipo] = useState<'certificado_curso' | 'registro_experiencia_mei'>('certificado_curso');
+  const [onboardingEvidenceFile, setOnboardingEvidenceFile] = useState<{
+    name: string;
+    type: string;
+    size: number;
+  } | null>(null);
+  const [especialidadesIds, setEspecialidadesIds] = useState<string[]>(['ilpi_demencias']);
+  const [disponibilidadeTexto, setDisponibilidadeTexto] = useState('Diurno 12x36 e fins de semana');
+  const [bio, setBio] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [createdSlug, setCreatedSlug] = useState<string | null>(null);
+  const [copiedCreatedSlug, setCopiedCreatedSlug] = useState(false);
+  const [pjValidatedDoc, setPjValidatedDoc] = useState<string | null>(null);
+  const [showDevDrawer, setShowDevDrawer] = useState(false);
+
+  const myManagedPro =
+    (actor.role === 'professional' &&
+      professionals.find((p) => p.id === actor.linkedProfessionalId && !p.anonimizadoLgpd)) ||
+    professionals[0];
+
+  // Safe profile edit state
+  const [editMode, setEditMode] = useState(false);
+  const [editBio, setEditBio] = useState(myManagedPro?.bio || '');
+  const [editDisp, setEditDisp] = useState(myManagedPro?.disponibilidadeTexto || '');
+  const [editAreasSec, setEditAreasSec] = useState<string[]>(
+    myManagedPro?.areasSecundariasIds || []
+  );
+  const [editSpecs, setEditSpecs] = useState<string[]>(myManagedPro?.especialidadesIds || []);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
+  const [replyTargetId, setReplyTargetId] = useState<string | null>(null);
+  const [replyMode, setReplyMode] = useState<'reply' | 'contest'>('reply');
+  const [replyDraft, setReplyDraft] = useState('');
+  const [replyError, setReplyError] = useState<string | null>(null);
+  const [appealDraft, setAppealDraft] = useState('');
+  const [appealError, setAppealError] = useState<string | null>(null);
+  const [confirmAnon, setConfirmAnon] = useState(false);
+
+  useEffect(() => {
+    if (!showDevDrawer) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowDevDrawer(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showDevDrawer]);
+
+  useEffect(() => {
+    if (!myManagedPro) return;
+    setEditBio(myManagedPro.bio);
+    setEditDisp(myManagedPro.disponibilidadeTexto);
+    setEditAreasSec(myManagedPro.areasSecundariasIds);
+    setEditSpecs(myManagedPro.especialidadesIds);
+    setEditMode(false);
+    setEditError(null);
+    setReplyTargetId(null);
+    setReplyError(null);
+  }, [myManagedPro?.id]);
+
+  const handleToggleSecondaryArea = (id: string) => {
+    if (id === areaPrincipalId) return;
+    if (areasSecundarias.includes(id)) {
+      setAreasSecundarias((prev) => prev.filter((a) => a !== id));
+    } else if (areasSecundarias.length < 4) {
+      setAreasSecundarias((prev) => [...prev, id]);
+    } else {
+      setFormError('Você pode escolher 1 bairro principal e até 4 bairros vizinhos.');
+    }
+  };
+
+  const handleCategoryChange = (nextCat: ProfessionalCategory) => {
+    setCategoria(nextCat);
+    setFormError(null);
+    if (nextCat === 'cuidador') {
+      setEspecialidadesIds((prev) =>
+        prev.filter((sid) => {
+          const s = SPECIALTIES_CATALOG.find((item) => item.id === sid);
+          return s ? !s.exigeCoren : false;
+        })
+      );
+      setCorenNumero('');
+    }
+  };
+
+  const handleToggleSpecialty = (id: string) => {
+    const spec = SPECIALTIES_CATALOG.find((s) => s.id === id);
+    if (!spec) return;
+    if (!isSpecialtyAllowedForCategory(spec, categoria)) {
+      setFormError(
+        `A especialidade "${spec.label}" é exclusiva para profissionais de enfermagem com Coren ativo.`
+      );
+      return;
+    }
+    setFormError(null);
+    if (especialidadesIds.includes(id)) {
+      setEspecialidadesIds((prev) => prev.filter((x) => x !== id));
+    } else if (especialidadesIds.length < 5) {
+      setEspecialidadesIds((prev) => [...prev, id]);
+    } else {
+      setFormError('Selecione no máximo 5 especialidades por perfil.');
+    }
+  };
+
+  const handleNextStep = () => {
+    setFormError(null);
+    const nomeCheck = validarNomeExibicao(nomeCompleto);
+    if (!nomeCheck.ok) {
+      setFormError(nomeCheck.motivo || 'Nome inválido.');
+      return;
+    }
+    if (!validarCPF(cpf)) {
+      setFormError('CPF inválido. Confira os dígitos e tente novamente.');
+      return;
+    }
+    const cleanWpp = whatsapp.replace(/[\s()-]/g, '');
+    if (!validarWhatsAppE164(cleanWpp)) {
+      setFormError('WhatsApp deve estar no formato +55 DDD 9XXXX-XXXX.');
+      return;
+    }
+    if (!aceiteNaoClt) {
+      setFormError('Confirme o aceite dos Termos LGPD e modelo de diretório independente.');
+      return;
+    }
+    const trialCheck = validateTrialAndDocumentUniqueness({
+      cpf,
+      whatsapp: cleanWpp,
+      existingProfiles: professionals,
+    });
+    if (!trialCheck.ok) {
+      setFormError(trialCheck.reason);
+      return;
+    }
+    setStep(2);
+  };
+
+  const handleValidatePj = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    setPjValidatedDoc(null);
+    if (razaoSocial.trim().length < 3) {
+      setFormError('Informe o nome da ILPI, clínica ou empresa de home care.');
+      return;
+    }
+    const razaoCheck = validarNomeExibicao(razaoSocial);
+    if (!razaoCheck.ok) {
+      setFormError(razaoCheck.motivo || 'Nome da instituição inválido.');
+      return;
+    }
+    if (!validarCNPJ(cnpj)) {
+      setFormError('CNPJ inválido. Confira os dígitos e tente novamente.');
+      return;
+    }
+    if (!aceiteNaoClt) {
+      setFormError('Confirme o aceite LGPD e os termos de assinatura institucional.');
+      return;
+    }
+    setPjValidatedDoc(maskDocumentLGPD(cnpj));
+    onOpenCheckoutPj();
+  };
+
+  const handleFinishOnboarding = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+
+    const trialCheck = validateTrialAndDocumentUniqueness({
+      cpf,
+      whatsapp: whatsapp.replace(/[\s()-]/g, ''),
+      existingProfiles: professionals,
+    });
+    if (!trialCheck.ok) {
+      setFormError(trialCheck.reason);
+      return;
+    }
+
+    const credCheck = validarCredencialOnboarding({
+      categoria,
+      corenNumero,
+      cuidadorDocTipo: categoria === 'cuidador' ? cuidadorDocTipo : undefined,
+      evidenceFile: onboardingEvidenceFile,
+    });
+    if (!credCheck.ok) {
+      setFormError(credCheck.reason);
+      return;
+    }
+    if (especialidadesIds.length === 0) {
+      setFormError('Escolha ao menos 1 especialidade compatível com sua categoria.');
+      return;
+    }
+    const dispCheck = validarDisponibilidadeTexto(disponibilidadeTexto);
+    if (!dispCheck.ok) {
+      setFormError(dispCheck.motivo || 'Informe sua disponibilidade de turnos (3 a 160 caracteres).');
+      return;
+    }
+    if (bio.trim()) {
+      const bioCheck = sanitizarMensagemChat(bio);
+      if (!bioCheck.ok) {
+        setFormError(`Resumo profissional bloqueado: ${bioCheck.motivo}`);
+        return;
+      }
+    }
+
+    const slug = gerarSlugUnico(
+      nomeCompleto,
+      areaPrincipalId,
+      AREAS_CATALOG,
+      professionals.map((p) => p.slug)
+    );
+
+    const newPro: ProfessionalProfile = {
+      id: `pro-${Date.now()}`,
+      slug,
+      nomeCompleto: nomeCompleto.trim(),
+      nomePublico: formatPublicDisplayName(nomeCompleto),
+      iniciais: getInitials(nomeCompleto),
+      categoria,
+      areaPrincipalId,
+      areasSecundariasIds: areasSecundarias.filter((a) => a !== areaPrincipalId),
+      especialidadesIds,
+      bio:
+        bio.trim() ||
+        `${CATEGORY_LABELS[categoria]} com atuação regional em São Paulo e disponibilidade para coberturas.`,
+      corenNumero: credCheck.corenNormalized,
+      cpfHash: trialCheck.cpfHash,
+      whatsappHash: trialCheck.whatsappHash,
+      cuidadorDocTipo: categoria === 'cuidador' ? cuidadorDocTipo : undefined,
+      statusVerificacao: 'pendente',
+      assinaturaStatus: 'trial',
+      trialDiasRestantes: 60,
+      publicado: true,
+      disponibilidadeTexto: disponibilidadeTexto.trim(),
+      tempoRespostaMin: 20,
+      evidenciaNomeArquivo: credCheck.evidenceName,
+      avaliacoes: [],
+    };
+
+    onCreateProfile(newPro);
+    setCreatedSlug(slug);
+    setStep(1);
+    setNomeCompleto('');
+    setCpf('');
+    setWhatsapp('');
+    setCorenNumero('');
+    setOnboardingEvidenceFile(null);
+    setDisponibilidadeTexto('Diurno 12x36 e fins de semana');
+    setBio('');
+    setAceiteNaoClt(false);
+  };
+
+  const handleToggleEditArea = (id: string) => {
+    if (!myManagedPro || id === myManagedPro.areaPrincipalId) return;
+    setEditError(null);
+    setEditAreasSec((prev) => {
+      if (prev.includes(id)) return prev.filter((a) => a !== id);
+      if (prev.length >= 4) {
+        setEditError('Selecione no máximo 4 bairros vizinhos.');
+        return prev;
+      }
+      return [...prev, id];
+    });
+  };
+
+  const handleToggleEditSpec = (id: string) => {
+    if (!myManagedPro) return;
+    const spec = SPECIALTIES_CATALOG.find((s) => s.id === id);
+    if (!spec) return;
+    if (!isSpecialtyAllowedForCategory(spec, myManagedPro.categoria)) {
+      setEditError(`"${spec.label}" é exclusiva para profissionais com Coren ativo.`);
+      return;
+    }
+    setEditError(null);
+    setEditSpecs((prev) => {
+      if (prev.includes(id)) return prev.filter((s) => s !== id);
+      if (prev.length >= 5) {
+        setEditError('Selecione no máximo 5 especialidades.');
+        return prev;
+      }
+      return [...prev, id];
+    });
+  };
+
+  const handleSaveSafeEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!myManagedPro) return;
+    setEditError(null);
+    const res = aplicarEdicaoSeguraPerfil(
+      myManagedPro,
+      {
+        bio: editBio,
+        disponibilidadeTexto: editDisp,
+        areasSecundariasIds: editAreasSec,
+        especialidadesIds: editSpecs,
+      },
+      SPECIALTIES_CATALOG,
+      AREAS_CATALOG
+    );
+    if (!res.ok) {
+      setEditError(res.motivo);
+      return;
+    }
+    onSafeUpdateProfile(res.updated);
+    setEditMode(false);
+  };
+
+  const handleEvidenceFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!myManagedPro) return;
+    setEvidenceError(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const check = validarArquivoEvidencia({ name: file.name, type: file.type, size: file.size });
+    if (!check.ok) {
+      setEvidenceError(check.motivo || 'Arquivo inválido.');
+      e.target.value = '';
+      return;
+    }
+    onResubmitEvidence(myManagedPro.id, file.name);
+    e.target.value = '';
+  };
+
+  const handleSubmitReplyOrContest = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!myManagedPro || !replyTargetId) return;
+    setReplyError(null);
+    const effectiveActor: CurrentActor =
+      actor.role === 'professional'
+        ? actor
+        : { ...actor, role: 'professional', linkedProfessionalId: myManagedPro.id };
+    const guard = canReplyOrContestReview({
+      actor: effectiveActor,
+      targetPro: myManagedPro,
+      reviewId: replyTargetId,
+      mode: replyMode,
+      texto: replyDraft,
+    });
+    if (!guard.ok) {
+      setReplyError(guard.reason);
+      return;
+    }
+    if (replyMode === 'reply') {
+      onReplyReview(myManagedPro.id, replyTargetId, guard.sanitizedText);
+    } else {
+      onContestReview(myManagedPro.id, replyTargetId, guard.sanitizedText);
+    }
+    setReplyDraft('');
+    setReplyTargetId(null);
+  };
+
+  const handleExportLgpd = () => {
+    if (!myManagedPro) return;
+    const payload = buildLgpdExportPayload(myManagedPro, conversations);
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lgpd-carelink-${myManagedPro.slug}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onExportLgpdLogged(myManagedPro);
+  };
+
+  const liveBioWarning =
+    bio.trim().length >= 4
+      ? (() => {
+          const res = sanitizarMensagemChat(bio);
+          return res.ok ? null : res.motivo || 'Remova contatos externos da apresentação.';
+        })()
+      : null;
+
+  const profileCompletion = myManagedPro
+    ? computeProfileCompletionScore(myManagedPro)
+    : null;
+
+  const endowedPercent = createdSlug
+    ? 100
+    : accountKind === 'company_pj'
+    ? pjValidatedDoc
+      ? 90
+      : 55
+    : step === 1
+    ? 45
+    : 85;
+
+  return (
+    <div className="space-y-8 sm:space-y-10">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-black/[0.06] pb-5">
+        <div className="space-y-1 max-w-2xl">
+          <p className="text-xs font-semibold text-[#820ad1]">
+            Cadastro rápido · Privacidade LGPD
+          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0d0d12] tracking-[-0.03em]">
+            Perfil e assinatura
+          </h1>
+          <p className="text-xs sm:text-sm text-[#5e5e66]">
+            Publique seu perfil na vitrine ou gerencie assinatura, avaliações e seus dados.
+          </p>
+        </div>
+
+        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+          <div className="flex items-center gap-1 bg-white border border-black/[0.06] p-1 rounded-full">
+            <button
+              type="button"
+              aria-pressed={accountKind === 'professional'}
+              onClick={() => {
+                setAccountKind('professional');
+                setFormError(null);
+              }}
+              className={`min-h-[38px] px-4 py-1.5 rounded-full text-xs font-semibold carelink-spring whitespace-nowrap cursor-pointer ${
+                accountKind === 'professional'
+                  ? 'bg-[#820ad1] text-white'
+                  : 'text-[#3a3a40] hover:text-[#0d0d12]'
+              }`}
+            >
+              Profissional
+            </button>
+            <button
+              type="button"
+              aria-pressed={accountKind === 'company_pj'}
+              onClick={() => {
+                setAccountKind('company_pj');
+                setFormError(null);
+              }}
+              className={`min-h-[38px] px-4 py-1.5 rounded-full text-xs font-semibold carelink-spring whitespace-nowrap cursor-pointer ${
+                accountKind === 'company_pj'
+                  ? 'bg-[#820ad1] text-white'
+                  : 'text-[#3a3a40] hover:text-[#0d0d12]'
+              }`}
+            >
+              Empresa PJ
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowDevDrawer(true)}
+            aria-label="Configurações avançadas e ferramentas de teste"
+            title="Configurações avançadas e ferramentas de teste"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-white border border-black/[0.06] text-[#5e5e66] hover:text-[#0d0d12] hover:border-black/15 active:scale-[0.96] carelink-spring cursor-pointer"
+          >
+            <Settings className="w-[18px] h-[18px]" />
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <section className="lg:col-span-7 bg-white rounded-[28px] p-5 sm:p-8 space-y-5 carelink-surface">
+          {/* Endowed Progress Bar */}
+          <div className="space-y-2 bg-[#f7f7f9] rounded-2xl p-3.5 sm:p-4">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#0d0d12]">
+                {createdSlug
+                  ? 'Perfil publicado na vitrine!'
+                  : accountKind === 'company_pj'
+                  ? 'Ativação empresarial · falta pouco'
+                  : step === 1
+                  ? 'Etapa 1 de 2 · Você já começou bem'
+                  : 'Quase pronto · Último passo para publicar'}
+              </span>
+              <span className="font-mono font-bold text-[#820ad1] tabular-nums">
+                {endowedPercent}%
+              </span>
+            </div>
+            <progress
+              aria-label="Progresso do cadastro"
+              max={100}
+              value={endowedPercent}
+              className="w-full h-2 rounded-full overflow-hidden [&::-webkit-progress-bar]:bg-[#e6e6eb] [&::-webkit-progress-value]:bg-[#820ad1] [&::-moz-progress-bar]:bg-[#820ad1]"
+            />
+          </div>
+
+          {accountKind === 'company_pj' ? (
+            <form onSubmit={handleValidatePj} className="space-y-5">
+              <div className="flex items-center justify-between border-b border-black/[0.05] pb-4">
+                <h2 className="font-display text-lg font-bold text-[#0d0d12]">
+                  Empresa PJ (ILPI, Home Care ou Clínica)
+                </h2>
+                <span className="font-mono text-xs font-semibold text-[#820ad1]">R$ 100/mês</span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#f7f7f9] rounded-xl px-3.5 py-2.5 text-xs">
+                <span className="text-[#3a3a40]">
+                  Status institucional:{' '}
+                  <strong className="text-[#0d0d12]">
+                    {!actor.pjAssinaturaAtiva
+                      ? 'Expirada (assinatura necessária)'
+                      : actor.pjAssinaturaStatus === 'past_due'
+                      ? 'Cancelada · Em carência'
+                      : 'Ativa · R$ 100/mês'}
+                  </strong>
+                </span>
+                {actor.pjAssinaturaAtiva && actor.pjAssinaturaStatus !== 'past_due' && (
+                  <button
+                    type="button"
+                    onClick={onCancelPjSubscription}
+                    className="min-h-[44px] px-2 font-semibold text-red-700 hover:underline cursor-pointer inline-flex items-center"
+                  >
+                    Cancelar recorrência PJ (1 clique)
+                  </button>
+                )}
+              </div>
+
+              {formError && (
+                <div role="alert" className="bg-red-50 border border-red-200 text-red-900 rounded-xl p-3.5 text-xs font-medium">
+                  {formError}
+                </div>
+              )}
+
+              {pjValidatedDoc && (
+                <div className="bg-[#f6eefc] border border-[#d9b8f1] text-[#350458] rounded-xl p-3.5 text-xs font-medium">
+                  CNPJ validado com proteção LGPD: <span className="font-mono font-semibold">{pjValidatedDoc}</span>. Continue no checkout PIX/Cartão.
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-[#0d0d12]">Nome fantasia / Instituição</label>
+                <input
+                  type="text"
+                  value={razaoSocial}
+                  onChange={(e) => setRazaoSocial(e.target.value)}
+                  placeholder="Ex.: Residencial Sênior Jardim Sul"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[#f7f7f9] border border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-[#0d0d12]">CNPJ</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={cnpj}
+                  onChange={(e) => setCnpj(formatCnpjInput(e.target.value))}
+                  placeholder="00.000.000/0001-00"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 text-sm font-mono bg-[#f7f7f9] border border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white"
+                />
+              </div>
+
+              <label className="flex items-start gap-2.5 pt-1 text-xs text-[#3a3a40] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={aceiteNaoClt}
+                  onChange={(e) => setAceiteNaoClt(e.target.checked)}
+                  className="mt-0.5 accent-[#820ad1]"
+                />
+                <span>
+                  Declaro ciência de que o acesso institucional é recorrente desde o início, sem taxa por turno e sem vínculo trabalhista pela plataforma.
+                </span>
+              </label>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRazaoSocial('Residencial Sênior Jardim Sul');
+                    setCnpj('11222333000181');
+                    setAceiteNaoClt(true);
+                    setFormError(null);
+                  }}
+                  className="min-h-[40px] text-xs font-semibold text-[#820ad1] hover:underline cursor-pointer"
+                >
+                  Preencher CNPJ de exemplo
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-[48px] px-6 py-2.5 rounded-full bg-[#820ad1] text-white text-sm font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer"
+                >
+                  Validar e continuar
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <div className="flex items-center justify-between border-b border-black/[0.05] pb-4">
+                <h2 className="font-display text-lg font-bold text-[#0d0d12]">
+                  {step === 1
+                    ? 'Identidade e região principal'
+                    : 'Categoria e especialidades'}
+                </h2>
+                <span className="font-mono text-xs font-semibold text-[#820ad1]">60 dias grátis</span>
+              </div>
+
+              {createdSlug && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-emerald-50 border border-emerald-200 text-emerald-950 rounded-2xl p-4 text-sm">
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
+                    <div>
+                      <strong>Perfil publicado na vitrine!</strong> Link:{' '}
+                      <span className="font-mono">/p/{createdSlug}</span>. Já disponível para famílias e em conferência de credencial.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard
+                        ?.writeText(`https://carelinksp.com.br/p/${createdSlug}`)
+                        .catch(() => {});
+                      setCopiedCreatedSlug(true);
+                      window.setTimeout(() => setCopiedCreatedSlug(false), 1800);
+                    }}
+                    className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-white border border-emerald-300 text-emerald-900 text-xs font-semibold hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {copiedCreatedSlug ? '✓ Link copiado' : 'Copiar link público'}
+                  </button>
+                </div>
+              )}
+
+              {formError && (
+                <div role="alert" className="bg-red-50 border border-red-200 text-red-900 rounded-xl p-3.5 text-xs font-medium">
+                  {formError}
+                </div>
+              )}
+
+              {step === 1 ? (
+                <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-[#0d0d12]">
+                      Nome completo (na vitrine aparece só Primeiro Nome + Inicial)
+                    </label>
+                    <input
+                      type="text"
+                      value={nomeCompleto}
+                      onChange={(e) => setNomeCompleto(e.target.value)}
+                      placeholder="Ex.: Juliana Ferreira"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[#f7f7f9] border border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white"
+                    />
+                    {nomeCompleto.trim() && (
+                      <p className="text-xs text-[#5e5e66]">
+                        Na vitrine: <strong className="text-[#0d0d12]">{formatPublicDisplayName(nomeCompleto)}</strong>
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-[#0d0d12]">
+                        CPF (protegido pela LGPD)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={cpf}
+                        onChange={(e) => setCpf(formatCpfInput(e.target.value))}
+                        placeholder="000.000.000-00"
+                        className="w-full min-h-[44px] px-3.5 py-2.5 text-sm font-mono bg-[#f7f7f9] border border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-[#0d0d12]">
+                        WhatsApp privado (nunca exibido)
+                      </label>
+                      <input
+                        type="tel"
+                        value={whatsapp}
+                        onChange={(e) => setWhatsapp(formatWhatsAppMask(e.target.value))}
+                        placeholder="+55 (11) 98765-4321"
+                        className="w-full min-h-[44px] px-3.5 py-2.5 text-sm font-mono bg-[#f7f7f9] border border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-[#0d0d12]">
+                      Bairro principal em São Paulo
+                    </label>
+                    <select
+                      value={areaPrincipalId}
+                      onChange={(e) => setAreaPrincipalId(e.target.value)}
+                      className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[#f7f7f9] border border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white"
+                    >
+                      {AREAS_CATALOG.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.nome} — {a.zonaLabel} ({a.municipio})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-xs font-semibold text-[#0d0d12]">
+                      Bairros vizinhos (até 4 · {areasSecundarias.length}/4)
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {AREAS_CATALOG.filter((a) => a.id !== areaPrincipalId)
+                        .slice(0, 10)
+                        .map((a) => {
+                          const active = areasSecundarias.includes(a.id);
+                          return (
+                            <button
+                              key={a.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => handleToggleSecondaryArea(a.id)}
+                              className={`min-h-[40px] px-3.5 py-1.5 rounded-full text-xs border active:scale-[0.97] carelink-spring cursor-pointer ${
+                                active
+                                  ? 'bg-[#820ad1] border-[#820ad1] text-white font-semibold'
+                                  : 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
+                              }`}
+                            >
+                              {a.nome}
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+
+                  <label className="flex items-start gap-2.5 pt-2 text-xs text-[#3a3a40] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={aceiteNaoClt}
+                      onChange={(e) => setAceiteNaoClt(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 accent-[#820ad1]"
+                    />
+                    <span>
+                      Aceito os Termos LGPD e declaro atuação independente sem vínculo CLT ou intermediação de plantões.
+                    </span>
+                  </label>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNomeCompleto('Juliana Ferreira');
+                        setCpf('52998224725');
+                        setWhatsapp('+55 (11) 99123-4567');
+                        setAceiteNaoClt(true);
+                        setFormError(null);
+                      }}
+                      className="min-h-[40px] text-xs font-semibold text-[#820ad1] hover:underline cursor-pointer"
+                    >
+                      Preencher exemplo válido
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNextStep}
+                      className="min-h-[48px] w-full sm:w-auto px-6 py-2.5 rounded-full bg-[#820ad1] text-white text-sm font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer"
+                    >
+                      Continuar para passo 2
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={handleFinishOnboarding} className="space-y-5">
+                  <div className="space-y-2">
+                    <label className="text-xs font-semibold text-[#0d0d12]">Categoria profissional</label>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {(['enfermeiro', 'tecnico', 'auxiliar', 'cuidador'] as ProfessionalCategory[]).map(
+                        (cat) => (
+                          <button
+                            key={cat}
+                            type="button"
+                            aria-pressed={categoria === cat}
+                            onClick={() => handleCategoryChange(cat)}
+                            className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border active:scale-[0.97] carelink-spring cursor-pointer ${
+                              categoria === cat
+                                ? 'bg-[#820ad1] border-[#820ad1] text-white'
+                                : 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
+                            }`}
+                          >
+                            {CATEGORY_LABELS[cat].replace('(a)', '')}
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+
+                  {categoria !== 'cuidador' ? (
+                    <div className="space-y-3">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold text-[#0d0d12]">
+                          Número Coren-SP (5–8 dígitos · conferência privada)
+                        </label>
+                        <input
+                          type="text"
+                          value={corenNumero}
+                          onChange={(e) => setCorenNumero(e.target.value)}
+                          placeholder="Ex.: 1482091"
+                          className="w-full min-h-[44px] px-3.5 py-2.5 text-sm font-mono bg-[#f7f7f9] border border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white"
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-[#f7f7f9] rounded-xl px-3.5 py-2.5">
+                        <span className="text-[#5e5e66] truncate">
+                          {onboardingEvidenceFile
+                            ? `Anexo: ${onboardingEvidenceFile.name}`
+                            : 'Carteira Coren-SP (opcional · PDF/JPG/PNG até 5 MB)'}
+                        </span>
+                        <div className="flex items-center gap-3 shrink-0">
+                          {onboardingEvidenceFile && (
+                            <button
+                              type="button"
+                              onClick={() => setOnboardingEvidenceFile(null)}
+                              className="font-medium text-[#5e5e66] hover:text-red-700 cursor-pointer"
+                            >
+                              Remover
+                            </button>
+                          )}
+                          <label className="font-semibold text-[#820ad1] hover:underline cursor-pointer">
+                            Anexar documento
+                            <input
+                              type="file"
+                              accept=".pdf,.jpg,.jpeg,.png"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                const fileMeta = {
+                                  name: file.name,
+                                  type: file.type,
+                                  size: file.size,
+                                };
+                                const check = validarArquivoEvidencia(fileMeta);
+                                if (!check.ok) {
+                                  setFormError(check.motivo || 'Arquivo de documento inválido.');
+                                  e.target.value = '';
+                                  return;
+                                }
+                                setFormError(null);
+                                setOnboardingEvidenceFile(fileMeta);
+                              }}
+                              className="sr-only"
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-3 bg-amber-50/70 border border-amber-200 rounded-2xl p-4">
+                      <div className="text-xs text-amber-950 flex items-start gap-2">
+                        <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                        <span>
+                          <strong>Critério para Cuidador(a):</strong> especialidades privativas com Coren ficam bloqueadas e é obrigatório anexar formação ou comprovação de experiência.
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        {(
+                          [
+                            { id: 'certificado_curso' as const, label: 'Certificado de curso (≥ 80h)' },
+                            { id: 'registro_experiencia_mei' as const, label: 'Experiência comprovada / MEI' },
+                          ]
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setCuidadorDocTipo(opt.id)}
+                            className={`min-h-[40px] px-3 py-2 rounded-xl border text-left font-semibold cursor-pointer ${
+                              cuidadorDocTipo === opt.id
+                                ? 'bg-[#820ad1] border-[#820ad1] text-white'
+                                : 'bg-white border-amber-200 text-[#0d0d12]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white rounded-xl border border-amber-200 px-3.5 py-2.5">
+                        <span className="text-[#3a3a40] truncate">
+                          {onboardingEvidenceFile
+                            ? `Comprovante: ${onboardingEvidenceFile.name}`
+                            : 'Anexe PDF, JPG ou PNG (até 5 MB)'}
+                        </span>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOnboardingEvidenceFile({
+                                name: 'certificado-cuidador-sp.pdf',
+                                type: 'application/pdf',
+                                size: 420_000,
+                              })
+                            }
+                            className="font-semibold text-[#5e5e66] hover:text-[#0d0d12] cursor-pointer"
+                          >
+                            Usar certificado demo
+                          </button>
+                          <label className="font-semibold text-[#820ad1] hover:underline cursor-pointer">
+                            Anexar arquivo
+                            <input
+                              type="file"
+                              accept=".pdf,.jpg,.jpeg,.png"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                const fileMeta = {
+                                  name: file.name,
+                                  type: file.type,
+                                  size: file.size,
+                                };
+                                const check = validarArquivoEvidencia(fileMeta);
+                                if (!check.ok) {
+                                  setFormError(check.motivo || 'Arquivo de comprovação inválido.');
+                                  e.target.value = '';
+                                  return;
+                                }
+                                setFormError(null);
+                                setOnboardingEvidenceFile(fileMeta);
+                              }}
+                              className="sr-only"
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-2">
+                    <label className="text-xs font-semibold text-[#0d0d12]">
+                      Especialidades (até 5 · {especialidadesIds.length}/5)
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {SPECIALTIES_CATALOG.map((spec) => {
+                        const allowed = isSpecialtyAllowedForCategory(spec, categoria);
+                        const active = especialidadesIds.includes(spec.id);
+                        return (
+                          <button
+                            key={spec.id}
+                            type="button"
+                            onClick={() => handleToggleSpecialty(spec.id)}
+                            className={`min-h-[44px] text-left px-3 py-2 rounded-xl text-xs border active:scale-[0.98] carelink-spring cursor-pointer ${
+                              active
+                                ? 'bg-[#f6eefc] border-[#820ad1] text-[#350458] font-semibold'
+                                : allowed
+                                ? 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
+                                : 'bg-[#f7f7f9] border-black/[0.05] text-slate-400 line-through'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span>{spec.label}</span>
+                              {spec.exigeCoren && (
+                                <span className="text-[10px] font-mono">
+                                  {allowed ? 'Coren' : 'Bloq.'}
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                    <div className="space-y-2">
+                      <label className="text-xs font-semibold text-[#0d0d12]">
+                        Disponibilidade e turnos de atendimento
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          'Diurno 12x36 e fins de semana',
+                          'Noturno e pernoite 12x36',
+                          'Diurno flexível (manhã e tarde)',
+                          'Fins de semana e feriados',
+                        ].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setDisponibilidadeTexto(preset)}
+                            className={`min-h-[36px] px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer ${
+                              disponibilidadeTexto === preset
+                                ? 'bg-[#820ad1] border-[#820ad1] text-white font-semibold'
+                                : 'bg-[#f7f7f9] border-black/[0.06] text-[#3a3a40] hover:bg-white'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="text"
+                        maxLength={160}
+                        value={disponibilidadeTexto}
+                        onChange={(e) => setDisponibilidadeTexto(e.target.value)}
+                        placeholder="Ex.: Diurno 12x36 e fins de semana"
+                        className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[#f7f7f9] border border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-xs font-semibold text-[#0d0d12]">
+                          Resumo profissional (sem telefone ou @perfil)
+                        </label>
+                        <span className="text-[11px] font-mono text-[#5e5e66] tabular-nums">
+                          {bio.length}/400
+                        </span>
+                      </div>
+                      <textarea
+                        rows={3}
+                        maxLength={400}
+                        value={bio}
+                        onChange={(e) => setBio(e.target.value)}
+                        placeholder="Conte sua experiência com ILPI, home care ou pós-operatório..."
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#f7f7f9] border border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white"
+                      />
+                      {liveBioWarning && (
+                        <p role="status" className="text-xs font-medium text-amber-800">
+                          Proteção de privacidade ativa: {liveBioWarning}
+                        </p>
+                      )}
+                    </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setStep(1)}
+                      className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#f7f7f9] text-sm font-semibold text-[#0d0d12] hover:bg-[#ececf2] active:scale-[0.98] carelink-spring cursor-pointer"
+                    >
+                      Voltar
+                    </button>
+                    <button
+                      type="submit"
+                      className="min-h-[48px] flex-1 sm:flex-initial px-6 py-2.5 rounded-full bg-[#820ad1] text-white text-sm font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer"
+                    >
+                      Publicar e ativar 60d grátis
+                    </button>
+                  </div>
+                </form>
+              )}
+            </>
+          )}
+        </section>
+
+        {/* Managed Profile Controls: Edição + Pausa + Assinatura + LGPD */}
+        <aside className="lg:col-span-5 bg-white rounded-[28px] p-5 sm:p-7 space-y-6 carelink-surface">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <h2 className="font-display text-lg font-bold text-[#0d0d12]">
+                Vitrine, assinatura e dados
+              </h2>
+              <p className="text-xs text-[#5e5e66] leading-relaxed">
+                Atualize sua apresentação, disponibilidade e regiões sem perder avaliações.
+              </p>
+            </div>
+            {myManagedPro && !myManagedPro.anonimizadoLgpd && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditBio(myManagedPro.bio);
+                  setEditDisp(myManagedPro.disponibilidadeTexto);
+                  setEditAreasSec(myManagedPro.areasSecundariasIds);
+                  setEditSpecs(myManagedPro.especialidadesIds);
+                  setEditError(null);
+                  setEditMode((v) => !v);
+                }}
+                className="min-h-[40px] px-2 text-xs font-semibold text-[#820ad1] hover:underline whitespace-nowrap cursor-pointer"
+              >
+                {editMode ? 'Cancelar' : 'Editar perfil'}
+              </button>
+            )}
+          </div>
+
+          {myManagedPro && (
+            <div className="space-y-4 pt-3 border-t border-black/[0.05]">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="font-display font-bold text-[#0d0d12]">
+                    {myManagedPro.nomePublico}
+                  </p>
+                  <p className="text-xs font-mono text-[#5e5e66]">/p/{myManagedPro.slug}</p>
+                </div>
+                <span
+                  className={`text-xs font-semibold ${
+                    myManagedPro.publicado ? 'text-emerald-800' : 'text-amber-800'
+                  }`}
+                >
+                  {myManagedPro.anonimizadoLgpd
+                    ? 'Anonimizado'
+                    : myManagedPro.suspensoPreventivo
+                    ? 'Suspenso'
+                    : myManagedPro.publicado
+                    ? 'Publicado'
+                    : 'Pausado'}
+                </span>
+              </div>
+
+              {profileCompletion && !myManagedPro.anonimizadoLgpd && (
+                <div className="bg-[#f7f7f9] rounded-2xl p-3.5 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#0d0d12]">Força do perfil</span>
+                    <span className="font-mono font-bold text-[#820ad1] tabular-nums">
+                      {profileCompletion.percent}%
+                    </span>
+                  </div>
+                  <progress
+                    aria-label="Força do perfil"
+                    max={100}
+                    value={profileCompletion.percent}
+                    className="w-full h-1.5 rounded-full overflow-hidden [&::-webkit-progress-bar]:bg-[#e6e6eb] [&::-webkit-progress-value]:bg-[#820ad1] [&::-moz-progress-bar]:bg-[#820ad1]"
+                  />
+                  {profileCompletion.missingSteps.length > 0 && (
+                    <p className="text-[11px] text-[#5e5e66]">
+                      Para completar: {profileCompletion.missingSteps.join(' · ')}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {myManagedPro.assinaturaStatus === 'past_due' && !myManagedPro.anonimizadoLgpd && (
+                <div
+                  role="alert"
+                  className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-950 space-y-2"
+                >
+                  <p className="flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                    <span>
+                      <strong>
+                        Assinatura em carência
+                        {myManagedPro.carenciaDiasRestantes
+                          ? ` (${myManagedPro.carenciaDiasRestantes}d restantes)`
+                          : ''}
+                        .
+                      </strong>{' '}
+                      Regularize antes do vencimento para continuar respondendo normalmente no chat.
+                    </span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onOpenCheckoutPro(myManagedPro)}
+                    className="px-3.5 py-1.5 rounded-full bg-amber-800 text-white font-semibold hover:bg-amber-900 cursor-pointer"
+                  >
+                    Regularizar agora
+                  </button>
+                </div>
+              )}
+
+              {myManagedPro.statusVerificacao === 'rejeitado' && !myManagedPro.anonimizadoLgpd && (
+                <div
+                  role="alert"
+                  className="bg-red-50 border border-red-200 rounded-2xl p-3.5 text-xs text-red-950 space-y-2.5"
+                >
+                  <p className="font-semibold">Reenvio de credencial solicitado</p>
+                  <p>
+                    Motivo: {myManagedPro.ultimoMotivoRejeicao || 'Documento ilegível ou incompleto.'}
+                  </p>
+                  {evidenceError && (
+                    <p className="text-red-700 font-medium">{evidenceError}</p>
+                  )}
+                  <label className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-red-300 text-red-900 font-semibold hover:bg-red-100 cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    Reenviar PDF/JPG/PNG (até 5 MB)
+                    <input
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      onChange={handleEvidenceFile}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {myManagedPro.suspensoPreventivo && !myManagedPro.anonimizadoLgpd && (
+                <div
+                  role="alert"
+                  className="bg-red-50 border border-red-200 rounded-2xl p-3.5 text-xs text-red-950 space-y-2.5"
+                >
+                  <p className="font-semibold flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-red-700 shrink-0" />
+                    {myManagedPro.bloqueadoPorModeracao
+                      ? 'Conta com bloqueio definitivo pela moderação'
+                      : 'Perfil suspenso preventivamente pela moderação'}
+                  </p>
+                  {myManagedPro.apelacaoPendente ? (
+                    <p className="text-red-900">
+                      Recurso em análise: &ldquo;{myManagedPro.apelacaoMotivo}&rdquo;
+                    </p>
+                  ) : !myManagedPro.bloqueadoPorModeracao ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setAppealError(null);
+                        const effectiveActor: CurrentActor =
+                          actor.role === 'professional'
+                            ? actor
+                            : { ...actor, role: 'professional', linkedProfessionalId: myManagedPro.id };
+                        const check = canSubmitSuspensionAppeal({
+                          actor: effectiveActor,
+                          profile: myManagedPro,
+                          motivo: appealDraft,
+                        });
+                        if (!check.ok) {
+                          setAppealError(check.reason);
+                          return;
+                        }
+                        onSubmitSuspensionAppeal(myManagedPro.id, check.sanitizedMotivo);
+                        setAppealDraft('');
+                      }}
+                      className="space-y-2"
+                    >
+                      {appealError && (
+                        <p className="text-[11px] font-medium text-red-800">{appealError}</p>
+                      )}
+                      <input
+                        type="text"
+                        value={appealDraft}
+                        onChange={(e) => setAppealDraft(e.target.value)}
+                        placeholder="Protocolar recurso formal (15 a 400 chars, sem contatos)..."
+                        className="w-full px-3 py-2 text-xs bg-white border border-red-200 rounded-xl"
+                      />
+                      <button
+                        type="submit"
+                        className="px-3.5 py-1.5 rounded-full bg-red-800 text-white font-semibold hover:bg-red-900 cursor-pointer"
+                      >
+                        Enviar recurso à moderação
+                      </button>
+                    </form>
+                  ) : (
+                    <p className="text-red-900">
+                      Documento bloqueado por violação grave recorrente.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {editMode && (
+                <form onSubmit={handleSaveSafeEdit} className="space-y-3 bg-[#f7f7f9] rounded-2xl p-4">
+                  {editError && (
+                    <div role="alert" className="text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg p-2.5">
+                      {editError}
+                    </div>
+                  )}
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-[#0d0d12]">Apresentação</label>
+                    <textarea
+                      rows={3}
+                      value={editBio}
+                      onChange={(e) => setEditBio(e.target.value)}
+                      className="w-full px-3 py-2 text-xs bg-white border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-[#0d0d12]">Disponibilidade</label>
+                    <input
+                      type="text"
+                      value={editDisp}
+                      onChange={(e) => setEditDisp(e.target.value)}
+                      className="w-full px-3 py-2 text-xs bg-white border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-semibold text-[#0d0d12]">
+                      Bairros vizinhos ({editAreasSec.length}/4)
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {AREAS_CATALOG.filter((a) => a.id !== myManagedPro.areaPrincipalId)
+                        .slice(0, 10)
+                        .map((a) => {
+                          const active = editAreasSec.includes(a.id);
+                          return (
+                            <button
+                              key={a.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => handleToggleEditArea(a.id)}
+                              className={`min-h-[36px] px-3 py-1.5 rounded-full text-[11px] border cursor-pointer ${
+                                active
+                                  ? 'bg-[#820ad1] border-[#820ad1] text-white font-semibold'
+                                  : 'bg-white border-black/[0.08] text-[#3a3a40]'
+                              }`}
+                            >
+                              {a.nome}
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-semibold text-[#0d0d12]">
+                      Especialidades ({editSpecs.length}/5)
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {SPECIALTIES_CATALOG.map((spec) => {
+                        const allowed = isSpecialtyAllowedForCategory(spec, myManagedPro.categoria);
+                        const active = editSpecs.includes(spec.id);
+                        return (
+                          <button
+                            key={spec.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => handleToggleEditSpec(spec.id)}
+                            className={`min-h-[36px] px-3 py-1.5 rounded-full text-[11px] border cursor-pointer ${
+                              active
+                                ? 'bg-[#f6eefc] border-[#820ad1] text-[#350458] font-semibold'
+                                : allowed
+                                ? 'bg-white border-black/[0.08] text-[#3a3a40]'
+                                : 'bg-[#ececf0] border-black/[0.06] text-slate-400 line-through'
+                            }`}
+                          >
+                            {spec.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    className="w-full min-h-[44px] py-2.5 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] cursor-pointer"
+                  >
+                    Salvar alterações
+                  </button>
+                </form>
+              )}
+
+              {!myManagedPro.anonimizadoLgpd && (
+                <button
+                  type="button"
+                  onClick={() => onTogglePauseProfile(myManagedPro.id)}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-black/[0.1] text-sm font-semibold text-[#0d0d12] hover:bg-[#f7f7f9] transition-colors cursor-pointer"
+                >
+                  {myManagedPro.publicado ? (
+                    <>
+                      <PauseCircle className="w-4 h-4 text-amber-700" />
+                      Pausar perfil na vitrine
+                    </>
+                  ) : (
+                    <>
+                      <PlayCircle className="w-4 h-4 text-emerald-700" />
+                      Reativar perfil na vitrine
+                    </>
+                  )}
+                </button>
+              )}
+
+              <div className="pt-4 border-t border-black/[0.05] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-[#0d0d12]">
+                    Assinatura · {SUBSCRIPTION_LABELS[myManagedPro.assinaturaStatus]}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onOpenCheckoutPro(myManagedPro)}
+                    className="text-xs font-semibold text-[#820ad1] hover:underline cursor-pointer"
+                  >
+                    Gerenciar plano
+                  </button>
+                </div>
+                {myManagedPro.assinaturaStatus === 'ativo' && (
+                  <button
+                    type="button"
+                    onClick={() => onCancelSubscription(myManagedPro.id)}
+                    className="text-xs text-[#5e5e66] hover:text-red-700 cursor-pointer"
+                  >
+                    Cancelar recorrência em 1 clique (mantém saldo de dias)
+                  </button>
+                )}
+                <p className="text-xs text-[#5e5e66] flex items-center gap-1.5 pt-0.5">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[#820ad1]" />
+                  <span>Credencial: {VERIFICATION_LABELS[myManagedPro.statusVerificacao]}</span>
+                </p>
+              </div>
+
+              {!myManagedPro.anonimizadoLgpd && computeMetrics(myManagedPro).activeReviews.length > 0 && (
+                <div className="pt-4 border-t border-black/[0.05] space-y-2">
+                  <p className="text-xs font-semibold text-[#0d0d12]">
+                    Avaliações recebidas ({computeMetrics(myManagedPro).activeReviews.length})
+                  </p>
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
+                    {computeMetrics(myManagedPro).activeReviews.map((rev) => (
+                      <div
+                        key={rev.id}
+                        className="bg-[#f7f7f9] rounded-2xl p-3.5 text-xs space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-[#0d0d12] truncate">{rev.autorNome}</span>
+                          <span className="font-mono text-[#3a3a40] flex items-center gap-1 shrink-0 tabular-nums">
+                            <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                            {rev.nota.toFixed(1)}
+                          </span>
+                        </div>
+                        <p className="text-[#3a3a40] leading-relaxed">{rev.elogio}</p>
+                        {rev.replicaProfissional && (
+                          <p className="text-[11px] text-[#4e0580] bg-[#f6eefc] rounded-lg px-2.5 py-1.5">
+                            Réplica: {rev.replicaProfissional}
+                          </p>
+                        )}
+                        {rev.contestada && (
+                          <p className="text-[11px] text-amber-800 font-medium">
+                            Contestação em análise{rev.contestacaoMotivo ? `: ${rev.contestacaoMotivo}` : ''}
+                          </p>
+                        )}
+                        {(!rev.replicaProfissional || !rev.contestada) && (
+                          <div className="flex items-center gap-4 pt-1">
+                            {!rev.replicaProfissional && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReplyTargetId(rev.id);
+                                  setReplyMode('reply');
+                                  setReplyDraft('');
+                                  setReplyError(null);
+                                }}
+                                className="min-h-[36px] text-xs font-semibold text-[#820ad1] hover:underline cursor-pointer"
+                              >
+                                Responder
+                              </button>
+                            )}
+                            {!rev.contestada && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReplyTargetId(rev.id);
+                                  setReplyMode('contest');
+                                  setReplyDraft('');
+                                  setReplyError(null);
+                                }}
+                                className="min-h-[36px] text-xs font-medium text-[#5e5e66] hover:text-amber-800 cursor-pointer"
+                              >
+                                Contestar
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {replyTargetId === rev.id && (
+                          <form onSubmit={handleSubmitReplyOrContest} className="space-y-2 pt-1.5">
+                            {replyError && (
+                              <p className="text-[11px] text-red-700">{replyError}</p>
+                            )}
+                            <input
+                              type="text"
+                              value={replyDraft}
+                              onChange={(e) => setReplyDraft(e.target.value)}
+                              placeholder={
+                                replyMode === 'reply'
+                                  ? 'Escreva uma resposta respeitosa (sem contatos)...'
+                                  : 'Explique o motivo da contestação...'
+                              }
+                              className="w-full px-2.5 py-1.5 text-xs bg-white border border-black/[0.08] rounded-lg"
+                            />
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="submit"
+                                className="px-3 py-1 rounded-full bg-[#820ad1] text-white text-[11px] font-semibold cursor-pointer"
+                              >
+                                {replyMode === 'reply' ? 'Publicar réplica' : 'Enviar contestação'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setReplyTargetId(null)}
+                                className="px-2.5 py-1 rounded-full bg-white border border-black/[0.08] text-[11px] text-[#3a3a40] cursor-pointer"
+                              >
+                                Cancelar
+                              </button>
+                            </div>
+                          </form>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {transactions.length > 0 && (
+                <div className="pt-4 border-t border-black/[0.05] space-y-2">
+                  <p className="text-xs font-semibold text-[#0d0d12]">Últimas cobranças</p>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                    {transactions.slice(0, 4).map((tx) => (
+                      <div
+                        key={tx.id}
+                        className="flex items-center justify-between text-[11px] bg-[#f7f7f9] rounded-lg px-3 py-1.5 gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-[#3a3a40]">
+                            {tx.metodo.toUpperCase()} · {tx.alvoNome}
+                          </p>
+                          {tx.nfseRpsNumero && (
+                            <p className="text-[10px] font-mono text-[#5e5e66]">
+                              {tx.nfseRpsNumero} · {tx.nfseCompetencia}
+                            </p>
+                          )}
+                        </div>
+                        <span
+                          className={`font-mono font-semibold tabular-nums shrink-0 ${
+                            tx.status === 'confirmado' ? 'text-emerald-800' : 'text-red-700'
+                          }`}
+                        >
+                          {formatBRL(tx.valorMensal)} · {tx.status === 'confirmado' ? 'Pago' : 'Recusado'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-4 border-t border-black/[0.05] space-y-2">
+                <p className="text-xs font-semibold text-[#0d0d12]">Seus direitos (LGPD Art. 18)</p>
+                <button
+                  type="button"
+                  onClick={handleExportLgpd}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-[#f7f7f9] text-xs font-semibold text-[#0d0d12] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Exportar meus dados (JSON)
+                </button>
+
+                {!myManagedPro.anonimizadoLgpd && !confirmAnon && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAnon(true)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Anonimizar e excluir minha conta
+                  </button>
+                )}
+
+                {confirmAnon && (
+                  <div className="bg-red-50 border border-red-200 rounded-2xl p-3 space-y-2 text-xs text-red-900">
+                    <p>Confirmar anonimização irreversível desta conta? O perfil sai da vitrine imediatamente.</p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onAnonymizeProfile(myManagedPro.id);
+                          setConfirmAnon(false);
+                          setEditMode(false);
+                        }}
+                        className="px-3 py-1.5 rounded-full bg-red-700 text-white font-semibold hover:bg-red-800 cursor-pointer"
+                      >
+                        Confirmar anonimização
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmAnon(false)}
+                        className="px-3 py-1.5 rounded-full bg-white border border-red-200 text-red-800 cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </aside>
+      </div>
+
+      {/* Discrete Dev & QA Drawer (triggered from Gear icon) */}
+      {showDevDrawer && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-[2px]"
+          onClick={() => setShowDevDrawer(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ferramentas de teste e operação"
+        >
+          <div
+            className="carelink-sheet-enter w-full sm:max-w-lg bg-white rounded-t-[28px] sm:rounded-[28px] max-h-[88vh] flex flex-col overflow-hidden shadow-[0_20px_60px_rgba(13,13,18,0.24)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-black/[0.06] flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-base font-bold text-[#0d0d12]">
+                  Ferramentas de teste e operação
+                </h3>
+                <p className="text-xs text-[#5e5e66]">
+                  Controles internos separados da vitrine principal
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDevDrawer(false)}
+                aria-label="Fechar ferramentas"
+                className="w-10 h-10 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f7f7f9] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5 overflow-y-auto text-xs">
+              {/* Persona Switcher */}
+              <div className="space-y-2">
+                <p className="font-semibold text-[#0d0d12]">Trocar persona ativa</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onSwitchActor('company_pj')}
+                    className={`min-h-[40px] px-3 py-2 rounded-xl font-semibold border cursor-pointer ${
+                      actor.role === 'company_pj'
+                        ? 'bg-[#820ad1] border-[#820ad1] text-white'
+                        : 'bg-[#f7f7f9] border-black/[0.06] text-[#0d0d12]'
+                    }`}
+                  >
+                    Empresa PJ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSwitchActor('family_pf')}
+                    className={`min-h-[40px] px-3 py-2 rounded-xl font-semibold border cursor-pointer ${
+                      actor.role === 'family_pf'
+                        ? 'bg-[#820ad1] border-[#820ad1] text-white'
+                        : 'bg-[#f7f7f9] border-black/[0.06] text-[#0d0d12]'
+                    }`}
+                  >
+                    Família PF ({pfChatsUsed24h}/5)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSwitchActor('professional', 'pro-1')}
+                    className={`min-h-[40px] px-3 py-2 rounded-xl font-semibold border cursor-pointer ${
+                      actor.role === 'professional' && actor.linkedProfessionalId === 'pro-1'
+                        ? 'bg-[#820ad1] border-[#820ad1] text-white'
+                        : 'bg-[#f7f7f9] border-black/[0.06] text-[#0d0d12]'
+                    }`}
+                  >
+                    Pro ativa (Mariana)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSwitchActor('professional', 'pro-5')}
+                    className={`min-h-[40px] px-3 py-2 rounded-xl font-semibold border cursor-pointer ${
+                      actor.role === 'professional' && actor.linkedProfessionalId === 'pro-5'
+                        ? 'bg-red-700 border-red-700 text-white'
+                        : 'bg-[#f7f7f9] border-black/[0.06] text-[#0d0d12]'
+                    }`}
+                  >
+                    Pro expirada (Camila)
+                  </button>
+                </div>
+              </div>
+
+              {/* Subscription & Session Simulation */}
+              {myManagedPro && (
+                <div className="space-y-2 pt-3 border-t border-black/[0.06]">
+                  <p className="font-semibold text-[#0d0d12]">
+                    Simular status da assinatura ({myManagedPro.nomePublico})
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['trial', 'ativo', 'past_due', 'expirado'] as SubscriptionStatus[]).map(
+                      (st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          aria-pressed={myManagedPro.assinaturaStatus === st}
+                          onClick={() => onUpdateSubscription(myManagedPro.id, st)}
+                          className={`min-h-[38px] px-3 py-1.5 rounded-xl font-semibold border cursor-pointer ${
+                            myManagedPro.assinaturaStatus === st
+                              ? 'bg-[#820ad1] border-[#820ad1] text-white'
+                              : 'bg-white border-black/[0.08] text-[#3a3a40]'
+                          }`}
+                        >
+                          {SUBSCRIPTION_LABELS[st]}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2 pt-3 border-t border-black/[0.06]">
+                <p className="font-semibold text-[#0d0d12]">Sessão e Paywall PJ</p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={onToggleSession}
+                    className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#f7f7f9] text-[#0d0d12] font-semibold hover:bg-[#ececf2] cursor-pointer"
+                  >
+                    {actor.sessaoAutenticada ? (
+                      <>
+                        <LogOut className="w-3.5 h-3.5" />
+                        Encerrar sessão demo
+                      </>
+                    ) : (
+                      <>
+                        <LogIn className="w-3.5 h-3.5" />
+                        Entrar novamente
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={
+                      actor.pjAssinaturaAtiva ? onSimulatePjInadimplente : onOpenCheckoutPj
+                    }
+                    className="min-h-[40px] px-3.5 py-2 rounded-full bg-[#f7f7f9] text-[#0d0d12] font-semibold hover:bg-[#ececf2] cursor-pointer"
+                  >
+                    {actor.pjAssinaturaAtiva
+                      ? 'Simular inadimplência PJ'
+                      : 'Ativar plano PJ (R$ 100/mês)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onAdvanceBillingCycle}
+                    className="min-h-[40px] px-3.5 py-2 rounded-full bg-amber-50 border border-amber-200 text-amber-900 font-semibold hover:bg-amber-100 cursor-pointer"
+                  >
+                    Simular fim da carência (+6 dias)
+                  </button>
+                </div>
+              </div>
+
+              {/* Admin / Backoffice Tools */}
+              <div className="space-y-2 pt-3 border-t border-black/[0.06]">
+                <p className="font-semibold text-[#0d0d12]">Backoffice e QA</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDevDrawer(false);
+                      onOpenAdminTool('operacao');
+                    }}
+                    className="min-h-[44px] px-4 py-2 rounded-2xl bg-[#0d0d12] text-white font-semibold hover:bg-[#24242c] cursor-pointer"
+                  >
+                    Operação &amp; QA
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDevDrawer(false);
+                      onOpenAdminTool('simulador');
+                    }}
+                    className="min-h-[44px] px-4 py-2 rounded-2xl bg-[#f7f7f9] border border-black/[0.08] text-[#0d0d12] font-semibold hover:bg-[#ececf2] cursor-pointer"
+                  >
+                    Simulador SaaS
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

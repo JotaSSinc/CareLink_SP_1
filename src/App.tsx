@@ -1,0 +1,1887 @@
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import {
+  Compass,
+  MessageSquare,
+  ShieldCheck,
+  UserRound,
+} from 'lucide-react';
+import {
+  CheckoutModal,
+  type CheckoutResult,
+  type CheckoutTarget,
+} from './components/CheckoutModal';
+import { DirectoryView } from './components/DirectoryView';
+import { ProfileDrawer } from './components/ProfileDrawer';
+
+const ChatView = lazy(() =>
+  import('./components/ChatView').then((m) => ({ default: m.ChatView }))
+);
+const NurseLandingView = lazy(() =>
+  import('./components/NurseLandingView').then((m) => ({ default: m.NurseLandingView }))
+);
+const OperationsView = lazy(() =>
+  import('./components/OperationsView').then((m) => ({ default: m.OperationsView }))
+);
+const ProfileOnboardingView = lazy(() =>
+  import('./components/ProfileOnboardingView').then((m) => ({ default: m.ProfileOnboardingView }))
+);
+const SimulatorView = lazy(() =>
+  import('./components/SimulatorView').then((m) => ({ default: m.SimulatorView }))
+);
+import {
+  SEED_CONVERSATIONS,
+  SEED_OUTBOX,
+  SEED_PROFESSIONALS,
+  SEED_REPORTS,
+} from './data/seedData';
+import {
+  advanceOutboxFailure,
+  anonymizeProfileLGPD,
+  buildNfseReceiptPayload,
+  canAccessMessageContent,
+  canReplyOrContestReview,
+  canSubmitReviewOnConversation,
+  canSubmitSuspensionAppeal,
+  cancelSubscriptionOneClick,
+  checkChatRateLimit,
+  evaluateModerationEscalation,
+  evaluateSubscriptionGraceLifecycle,
+  normalizeUnicodeForSecurity,
+  purgeExpiredEvidenceAttachments,
+  resolveReviewContestation,
+  resolveShiftProposalResponse,
+  resolveSuspensionAppeal,
+  sanitizarMensagemChat,
+  toPublicDirectoryCard,
+  validateCheckoutTarget,
+  validateModerationReportInput,
+  verificarIntegridadeEstadoLocal,
+} from './lib/carelinkRules';
+import type {
+  AppTab,
+  ConsentLogEntry,
+  Conversation,
+  CurrentActor,
+  FeatureFlags,
+  ModerationReport,
+  OutboxNotification,
+  PaymentTransaction,
+  ProfessionalProfile,
+  PublicProfessionalCard,
+  StructuredShiftProposal,
+  SubscriptionStatus,
+  UserRole,
+} from './types/carelink';
+
+const STORAGE_KEY = 'carelink_sp_state_v2';
+
+const DEFAULT_FLAGS: FeatureFlags = {
+  whatsappEnabled: true,
+  chatEnabled: true,
+  checkoutEnabled: true,
+};
+
+interface PersistedState {
+  professionals: ProfessionalProfile[];
+  conversations: Conversation[];
+  outbox: OutboxNotification[];
+  reports: ModerationReport[];
+  consentLogs: ConsentLogEntry[];
+  transactions: PaymentTransaction[];
+  featureFlags: FeatureFlags;
+  whatsappEnabled?: boolean;
+}
+
+const SEED_CONSENT_LOGS: ConsentLogEntry[] = [
+  {
+    id: 'log-1',
+    evento: 'termo_nao_clt_aceito',
+    titular: 'Mariana S.',
+    versaoTermo: 'lgpd-2026.1',
+    detalhe: 'Aceite versionado de diretório sem vínculo CLT no onboarding.',
+    criadoEm: '18/12 10:05',
+  },
+];
+
+function loadInitialState(): PersistedState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('carelink_sp_state_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<PersistedState>;
+      const checked = verificarIntegridadeEstadoLocal(parsed);
+      if (checked.validProfessionals) {
+        return {
+          professionals: checked.validProfessionals,
+          conversations: parsed.conversations || SEED_CONVERSATIONS,
+          outbox: parsed.outbox || SEED_OUTBOX,
+          reports: parsed.reports || SEED_REPORTS,
+          consentLogs: parsed.consentLogs || SEED_CONSENT_LOGS,
+          transactions: parsed.transactions || [],
+          featureFlags: checked.safeFlags,
+        };
+      }
+    }
+  } catch {
+    // fallback to seed state
+  }
+  return {
+    professionals: SEED_PROFESSIONALS,
+    conversations: SEED_CONVERSATIONS,
+    outbox: SEED_OUTBOX,
+    reports: SEED_REPORTS,
+    consentLogs: SEED_CONSENT_LOGS,
+    transactions: [],
+    featureFlags: DEFAULT_FLAGS,
+  };
+}
+
+function nowStamp(): string {
+  const d = new Date();
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${dd}/${mm} ${hh}:${min}`;
+}
+
+function isNurseLandingUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+  const pageParam = new URLSearchParams(window.location.search).get('page')?.toLowerCase();
+  return (
+    path === '/convite' ||
+    path === '/sou-enfermeiro' ||
+    pageParam === 'convite' ||
+    pageParam === 'sou-enfermeiro'
+  );
+}
+
+function isAdminUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+  const pageParam = new URLSearchParams(window.location.search).get('page')?.toLowerCase();
+  return path === '/admin' || pageParam === 'admin';
+}
+
+export default function App() {
+  const initial = useMemo(() => loadInitialState(), []);
+  const [showNurseLanding, setShowNurseLanding] = useState<boolean>(() => isNurseLandingUrl());
+  const [adminMode, setAdminMode] = useState<boolean>(() => isAdminUrl());
+  const [activeTab, setActiveTab] = useState<AppTab>(() => (isAdminUrl() ? 'operacao' : 'explorar'));
+
+  useEffect(() => {
+    const onPopState = () => {
+      setShowNurseLanding(isNurseLandingUrl());
+      const nextAdmin = isAdminUrl();
+      setAdminMode(nextAdmin);
+      if (nextAdmin) {
+        setActiveTab('operacao');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // R-15: Cross-tab localStorage sync so LGPD erasures/suspensions reflect immediately across open tabs
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== STORAGE_KEY || !event.newValue) return;
+      try {
+        const parsed = JSON.parse(event.newValue) as Partial<PersistedState>;
+        const checked = verificarIntegridadeEstadoLocal(parsed);
+        if (checked.validProfessionals) setProfessionals(checked.validProfessionals);
+        if (Array.isArray(parsed.conversations)) setConversations(parsed.conversations);
+        if (Array.isArray(parsed.outbox)) setOutbox(parsed.outbox);
+        if (Array.isArray(parsed.reports)) setReports(parsed.reports);
+        if (Array.isArray(parsed.consentLogs)) setConsentLogs(parsed.consentLogs);
+        if (Array.isArray(parsed.transactions)) setTransactions(parsed.transactions);
+        if (parsed.featureFlags) setFeatureFlags(checked.safeFlags);
+      } catch {
+        // Ignore malformed cross-tab payloads safely
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  const [professionals, setProfessionals] = useState<ProfessionalProfile[]>(initial.professionals);
+  const [conversations, setConversations] = useState<Conversation[]>(initial.conversations);
+  const [outbox, setOutbox] = useState<OutboxNotification[]>(initial.outbox);
+  const [reports, setReports] = useState<ModerationReport[]>(initial.reports);
+  const [consentLogs, setConsentLogs] = useState<ConsentLogEntry[]>(initial.consentLogs);
+  const [transactions, setTransactions] = useState<PaymentTransaction[]>(initial.transactions);
+  const [featureFlags, setFeatureFlags] = useState<FeatureFlags>(initial.featureFlags);
+  const [rateLimitTimestamps, setRateLimitTimestamps] = useState<number[]>([]);
+
+  const [selectedProfileId, setSelectedProfileId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const slug = new URLSearchParams(window.location.search).get('p');
+    if (!slug || !/^[a-z0-9-]{1,80}$/i.test(slug)) return null;
+    const match = initial.professionals.find(
+      (p) =>
+        p.slug === slug &&
+        p.publicado &&
+        !p.suspensoPreventivo &&
+        !p.anonimizadoLgpd
+    );
+    return match ? match.id : null;
+  });
+  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(
+    initial.conversations[0]?.id || null
+  );
+  const [checkoutTarget, setCheckoutTarget] = useState<CheckoutTarget | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const [actor, setActor] = useState<CurrentActor>({
+    id: 'pj-demo',
+    role: 'company_pj',
+    nome: 'ILPI Vila Nova (PJ)',
+    pjAssinaturaAtiva: true,
+    pjAssinaturaStatus: 'ativo',
+    linkedProfessionalId: 'pro-1',
+    sessaoAutenticada: true,
+  });
+
+  useEffect(() => {
+    try {
+      const payload: PersistedState = {
+        professionals,
+        conversations,
+        outbox,
+        reports,
+        consentLogs,
+        transactions,
+        featureFlags,
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [professionals, conversations, outbox, reports, consentLogs, transactions, featureFlags]);
+
+  // Sync ?p=<slug> deep link whenever ProfileDrawer opens or closes
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (selectedProfileId) {
+      const found = professionals.find((p) => p.id === selectedProfileId);
+      if (found) params.set('p', found.slug);
+    } else {
+      params.delete('p');
+    }
+    const qs = params.toString();
+    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+    window.history.replaceState(null, '', nextUrl);
+  }, [selectedProfileId, professionals]);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((curr) => (curr === msg ? null : curr));
+    }, 3600);
+  };
+
+  const appendConsentLog = (
+    evento: ConsentLogEntry['evento'],
+    titular: string,
+    detalhe: string
+  ) => {
+    setConsentLogs((prev) => [
+      {
+        id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        evento,
+        titular,
+        versaoTermo: 'lgpd-2026.1',
+        detalhe,
+        criadoEm: nowStamp(),
+      },
+      ...prev,
+    ]);
+  };
+
+  // A8 Public Projection — strictly strips PII before DirectoryView & ProfileDrawer receive data
+  const publicDirectoryCards = useMemo<PublicProfessionalCard[]>(
+    () => professionals.map(toPublicDirectoryCard),
+    [professionals]
+  );
+
+  const selectedPublicProfile =
+    publicDirectoryCards.find((p) => p.id === selectedProfileId) || null;
+
+  const pfChatsUsed24h = useMemo(
+    () =>
+      conversations.filter((c) => c.contratanteTipo === 'family_pf' && c.criadaNasUltimas24h)
+        .length,
+    [conversations]
+  );
+
+  const visibleConversationsCount = useMemo(() => {
+    if (actor.role === 'professional') {
+      return conversations.filter((c) => c.profissionalId === actor.linkedProfessionalId).length;
+    }
+    if (actor.role === 'family_pf') {
+      return conversations.filter((c) => c.contratanteTipo === 'family_pf').length;
+    }
+    return conversations.filter((c) => c.contratanteTipo === 'company_pj').length;
+  }, [actor.linkedProfessionalId, actor.role, conversations]);
+
+  const handleSwitchActor = (role: UserRole, proId?: string) => {
+    if (role === 'company_pj') {
+      setActor((prev) => ({
+        ...prev,
+        id: 'pj-demo',
+        role: 'company_pj',
+        nome: 'ILPI Vila Nova (PJ)',
+      }));
+    } else if (role === 'family_pf') {
+      setActor((prev) => ({
+        ...prev,
+        id: 'pf-demo',
+        role: 'family_pf',
+        nome: 'Família Oliveira (PF)',
+      }));
+    } else {
+      const targetProId = proId || 'pro-1';
+      const target = professionals.find((p) => p.id === targetProId);
+      setActor((prev) => ({
+        ...prev,
+        id: targetProId,
+        role: 'professional',
+        nome: target?.nomePublico || 'Profissional',
+        linkedProfessionalId: targetProId,
+      }));
+    }
+  };
+
+  const handleStartChat = (profile: PublicProfessionalCard) => {
+    if (!actor.sessaoAutenticada) {
+      showToast('Sessão encerrada. Entre novamente em Meu Perfil para iniciar conversas.');
+      return;
+    }
+    if (!profile.publicado || profile.anonimizadoLgpd || profile.suspensoPreventivo) {
+      showToast('Este perfil está pausado, suspenso ou indisponível no momento.');
+      return;
+    }
+
+    const effectiveRole = actor.role === 'professional' ? 'company_pj' : actor.role;
+    const effectiveContratanteId = effectiveRole === 'family_pf' ? 'pf-demo' : 'pj-demo';
+    const effectiveContratanteNome =
+      effectiveRole === 'family_pf' ? 'Família Oliveira (PF)' : 'ILPI Vila Nova (PJ)';
+
+    if (actor.role === 'professional') {
+      handleSwitchActor('company_pj');
+    }
+
+    const existing = conversations.find(
+      (c) => c.profissionalId === profile.id && c.contratanteId === effectiveContratanteId
+    );
+    if (existing) {
+      setSelectedConversationId(existing.id);
+      setSelectedProfileId(null);
+      setActiveTab('conversas');
+      return;
+    }
+
+    if (effectiveRole === 'family_pf' && pfChatsUsed24h >= 5) {
+      showToast('Limite diário atingido: máximo de 5 novas conversas em 24 horas.');
+      return;
+    }
+
+    const newConvId = `conv-${Date.now()}`;
+    const newConv: Conversation = {
+      id: newConvId,
+      profissionalId: profile.id,
+      contratanteId: effectiveContratanteId,
+      contratanteNome: effectiveContratanteNome,
+      contratanteTipo: effectiveRole,
+      criadaEmIso: new Date().toISOString(),
+      criadaNasUltimas24h: true,
+      mensagens: [],
+    };
+    setConversations((prev) => [newConv, ...prev]);
+    setSelectedConversationId(newConvId);
+    setSelectedProfileId(null);
+    setActiveTab('conversas');
+    showToast(`Conversa segura aberta com ${profile.nomePublico}.`);
+  };
+
+  const handleSendMessage = (
+    conversaId: string,
+    texto: string,
+    propostaPlantao?: StructuredShiftProposal
+  ) => {
+    if (!featureFlags.chatEnabled) {
+      showToast('Envio temporariamente pausado para manutenção.');
+      return;
+    }
+    const nowMs = Date.now();
+    const rate = checkChatRateLimit(rateLimitTimestamps, nowMs, 30);
+    if (!rate.allowed) {
+      showToast('Limite de 30 mensagens por minuto atingido. Aguarde alguns segundos.');
+      return;
+    }
+    const conv = conversations.find((c) => c.id === conversaId);
+    if (!conv) return;
+    const pro = professionals.find((p) => p.id === conv.profissionalId);
+    if (pro && (pro.anonimizadoLgpd || pro.suspensoPreventivo)) {
+      showToast('Envio bloqueado: este perfil está suspenso ou indisponível.');
+      return;
+    }
+    const linkedPro =
+      actor.role === 'professional'
+        ? professionals.find((p) => p.id === actor.linkedProfessionalId) || null
+        : null;
+    const access = canAccessMessageContent(actor, conv, linkedPro);
+    if (!access.allowed) {
+      showToast('Assinatura necessária para enviar ou ler mensagens nesta conversa.');
+      return;
+    }
+    const cleanText = normalizeUnicodeForSecurity(texto).trim();
+    const cleanCheck = sanitizarMensagemChat(cleanText);
+    if (!cleanCheck.ok) {
+      showToast(
+        cleanCheck.motivo || 'Por segurança, remova telefone, e-mail ou link antes de enviar.'
+      );
+      return;
+    }
+    setRateLimitTimestamps((prev) => [...prev.filter((ts) => ts >= nowMs - 60_000), nowMs]);
+    const stamp = nowStamp();
+
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === conversaId
+          ? {
+              ...c,
+              mensagens: [
+                ...c.mensagens,
+                {
+                  id: `msg-${Date.now()}`,
+                  remetente: actor.role === 'professional' ? 'profissional' : 'contratante',
+                  autorNome: actor.nome,
+                  texto: cleanText,
+                  criadoEm: stamp,
+                  ...(propostaPlantao ? { propostaPlantao } : {}),
+                },
+              ],
+            }
+          : c
+      )
+    );
+
+    if (pro && actor.role !== 'professional') {
+      const idempKey = `chat:${conversaId}:${Math.floor(Date.now() / 300000)}`;
+      setOutbox((prev) => {
+        if (prev.some((o) => o.chaveIdempotencia === idempKey)) return prev;
+        return [
+          {
+            id: `out-${Date.now()}`,
+            evento: 'chat_whatsapp',
+            destinatario: `${pro.nomePublico} (WhatsApp verificado)`,
+            chaveIdempotencia: idempKey,
+            status: 'pending',
+            tentativas: 0,
+            criadoEm: stamp,
+            resumoSemConteudo:
+              'Template Utility: novo contato aguardando no chat seguro (cooldown 5 min).',
+          },
+          ...prev,
+        ];
+      });
+    }
+  };
+
+  const handleRespondShiftProposal = (
+    conversaId: string,
+    messageId: string,
+    decision: 'aceita' | 'recusada'
+  ) => {
+    if (!featureFlags.chatEnabled) {
+      showToast('Envio temporariamente pausado para manutenção.');
+      return;
+    }
+    const conv = conversations.find((c) => c.id === conversaId);
+    if (!conv) return;
+    const linkedPro =
+      actor.role === 'professional'
+        ? professionals.find((p) => p.id === actor.linkedProfessionalId) || null
+        : null;
+    const res = resolveShiftProposalResponse({
+      actor,
+      conversation: conv,
+      linkedPro,
+      messageId,
+      decision,
+    });
+    if (!res.ok) {
+      showToast(res.reason);
+      return;
+    }
+    const stamp = nowStamp();
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === conversaId
+          ? {
+              ...c,
+              mensagens: [
+                ...c.mensagens.map((m) =>
+                  m.id === messageId
+                    ? {
+                        ...m,
+                        propostaStatus: res.nextStatus,
+                        propostaRespondidaPor: res.responderName,
+                      }
+                    : m
+                ),
+                {
+                  id: `msg-${Date.now()}`,
+                  remetente: actor.role === 'professional' ? 'profissional' : 'contratante',
+                  autorNome: res.responderName,
+                  texto: res.confirmationText,
+                  criadoEm: stamp,
+                },
+              ],
+            }
+          : c
+      )
+    );
+    appendConsentLog(
+      'proposta_plantao_respondida',
+      res.responderName,
+      `Proposta ${res.nextStatus === 'aceita' ? 'confirmada' : 'recusada'} na conversa ${conversaId} (acerto direto sem taxa).`
+    );
+    const pro = professionals.find((p) => p.id === conv.profissionalId);
+    if (pro && actor.role !== 'professional') {
+      const idempKey = `chat:${conversaId}:${Math.floor(Date.now() / 300000)}`;
+      setOutbox((prev) => {
+        if (prev.some((o) => o.chaveIdempotencia === idempKey)) return prev;
+        return [
+          {
+            id: `out-${Date.now()}`,
+            evento: 'chat_whatsapp',
+            destinatario: `${pro.nomePublico} (WhatsApp verificado)`,
+            chaveIdempotencia: idempKey,
+            status: 'pending',
+            tentativas: 0,
+            criadoEm: stamp,
+            resumoSemConteudo:
+              'Template Utility: resposta de proposta registrada no chat seguro (cooldown 5 min).',
+          },
+          ...prev,
+        ];
+      });
+    }
+    showToast(
+      res.nextStatus === 'aceita'
+        ? 'Disponibilidade confirmada na conversa.'
+        : 'Horário recusado na conversa.'
+    );
+  };
+
+  const handleSubmitReview = (conversaId: string, nota: number, elogio: string) => {
+    const conv = conversations.find((c) => c.id === conversaId);
+    if (!conv) return;
+    const targetPro = professionals.find((p) => p.id === conv.profissionalId) || null;
+    const check = canSubmitReviewOnConversation({
+      actor,
+      conversation: conv,
+      targetPro,
+      nota,
+      elogio,
+    });
+    if (!check.ok) {
+      showToast(check.reason);
+      return;
+    }
+    setConversations((prev) =>
+      prev.map((c) => (c.id === conversaId ? { ...c, avaliacaoFeita: true } : c))
+    );
+    setProfessionals((prev) =>
+      prev.map((p) =>
+        p.id === conv.profissionalId && !p.anonimizadoLgpd
+          ? {
+              ...p,
+              avaliacoes: [
+                ...p.avaliacoes,
+                {
+                  id: `rev-${Date.now()}`,
+                  conversaId,
+                  autorNome: conv.contratanteNome,
+                  autorTipo: conv.contratanteTipo,
+                  nota: check.safeNota,
+                  elogio: check.sanitizedElogio,
+                  dataIso: new Date().toISOString().slice(0, 10),
+                },
+              ],
+            }
+          : p
+      )
+    );
+    showToast('Avaliação publicada. Nota média e Selo recalculados automaticamente.');
+  };
+
+  const handleCreateProfile = (newPro: ProfessionalProfile) => {
+    const duplicateExists = professionals.some(
+      (p) =>
+        (newPro.cpfHash && p.cpfHash === newPro.cpfHash) ||
+        (newPro.whatsappHash && p.whatsappHash === newPro.whatsappHash)
+    );
+    if (duplicateExists) {
+      showToast('CPF ou WhatsApp já vinculado a conta existente ou anonimizada (anti-2º-trial).');
+      return;
+    }
+    setProfessionals((prev) => [newPro, ...prev]);
+    setOutbox((prev) => [
+      {
+        id: `out-${Date.now()}`,
+        evento: 'trial_aviso',
+        destinatario: `${newPro.nomePublico} (Trial 60 dias)`,
+        chaveIdempotencia: `trial:${newPro.id}:welcome`,
+        status: 'pending',
+        tentativas: 0,
+        criadoEm: nowStamp(),
+        resumoSemConteudo: 'Boas-vindas ao trial de 60 dias no CareLink SP.',
+      },
+      ...prev,
+    ]);
+    appendConsentLog(
+      'termo_nao_clt_aceito',
+      newPro.nomePublico,
+      `Cadastro /p/${newPro.slug} com aceite LGPD e trial 60d.`
+    );
+    showToast(`Perfil ${newPro.nomePublico} criado com 60 dias grátis.`);
+  };
+
+  const handleSafeUpdateProfile = (updated: ProfessionalProfile) => {
+    setProfessionals((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    appendConsentLog(
+      'edicao_perfil',
+      updated.nomePublico,
+      `Edição segura em /p/${updated.slug} (nota, Coren e Selo intactos).`
+    );
+    showToast('Alterações salvas com sucesso.');
+  };
+
+  const handleAnonymizeProfile = (proId: string) => {
+    const target = professionals.find((p) => p.id === proId);
+    setProfessionals((prev) =>
+      prev.map((p) => (p.id === proId ? anonymizeProfileLGPD(p) : p))
+    );
+    if (target) {
+      appendConsentLog(
+        'anonimizacao_lgpd',
+        target.slug,
+        'Anonimização LGPD Art. 18 executada; hash anti-2º-trial preservado.'
+      );
+      showToast('Conta anonimizada e retirada da vitrine.');
+    }
+  };
+
+  const handleExportLgpdLogged = (pro: ProfessionalProfile) => {
+    appendConsentLog(
+      'exportacao_lgpd',
+      pro.nomePublico,
+      `Portabilidade JSON gerada para /p/${pro.slug} (sem segredos).`
+    );
+    showToast('Arquivo JSON LGPD exportado.');
+  };
+
+  const handleCancelSubscription = (proId: string) => {
+    const target = professionals.find((p) => p.id === proId);
+    if (!target) return;
+    const res = cancelSubscriptionOneClick(target, target.trialDiasRestantes || 7);
+    if (!res.ok) {
+      showToast(res.reason);
+      return;
+    }
+    setProfessionals((prev) => prev.map((p) => (p.id === proId ? res.updated : p)));
+    appendConsentLog(
+      'assinatura_cancelada',
+      target.nomePublico,
+      `Cancelamento em 1 clique solicitado; saldo de ${res.updated.carenciaDiasRestantes} dia(s) preservado.`
+    );
+    showToast('Recorrência cancelada em 1 clique. Perfil permanece elegível até fim do período pago.');
+  };
+
+  const handleCancelPjSubscription = () => {
+    if (!actor.pjAssinaturaAtiva) {
+      showToast('Empresa PJ já está sem assinatura ativa.');
+      return;
+    }
+    if (actor.pjAssinaturaStatus === 'past_due') {
+      showToast('Recorrência PJ já cancelada e em período de carência.');
+      return;
+    }
+    setActor((prev) => ({
+      ...prev,
+      pjAssinaturaStatus: 'past_due',
+    }));
+    appendConsentLog(
+      'assinatura_pj_cancelada',
+      actor.nome,
+      'Cancelamento em 1 clique da recorrência PJ (R$ 100/mês); acesso preservado até o fim da carência.'
+    );
+    showToast('Recorrência PJ cancelada em 1 clique. Acesso mantido até o fim da carência.');
+  };
+
+  const handleAdvanceBillingCycle = () => {
+    const stamp = nowStamp();
+    const newlyExpired: ProfessionalProfile[] = [];
+    setProfessionals((prev) =>
+      prev.map((p) => {
+        if (p.anonimizadoLgpd || p.assinaturaStatus === 'ativo' || p.assinaturaStatus === 'expirado') {
+          return p;
+        }
+        const evalRes = evaluateSubscriptionGraceLifecycle({
+          assinaturaStatus: p.assinaturaStatus,
+          trialDiasRestantes: p.trialDiasRestantes,
+          carenciaDiasRestantes: p.carenciaDiasRestantes,
+          elapsedDays: 6,
+          anonimizadoLgpd: p.anonimizadoLgpd,
+        });
+        if (evalRes.nextStatus === 'expirado') {
+          newlyExpired.push(p);
+        }
+        return {
+          ...p,
+          assinaturaStatus: evalRes.nextStatus,
+          trialDiasRestantes: evalRes.trialDiasRestantes,
+          carenciaDiasRestantes: evalRes.carenciaDiasRestantes || undefined,
+        };
+      })
+    );
+
+    newlyExpired.forEach((p) => {
+      appendConsentLog(
+        'carencia_expirada',
+        p.nomePublico,
+        `Carência de 5 dias encerrada para /p/${p.slug}; chat bloqueado até regularizar assinatura.`
+      );
+      setOutbox((prev) => [
+        {
+          id: `out-${Date.now()}-${p.id}`,
+          evento: 'trial_aviso',
+          destinatario: `${p.nomePublico} (Assinatura expirada)`,
+          chaveIdempotencia: `grace:expired:${p.id}:${Date.now()}`,
+          status: 'pending',
+          tentativas: 0,
+          criadoEm: stamp,
+          resumoSemConteudo: 'Carência encerrada; regularize a assinatura para retomar respostas no chat.',
+        },
+        ...prev,
+      ]);
+    });
+
+    let pjExpired = false;
+    if (actor.pjAssinaturaStatus === 'past_due') {
+      pjExpired = true;
+      setActor((prev) => ({
+        ...prev,
+        pjAssinaturaAtiva: false,
+        pjAssinaturaStatus: 'expirado',
+      }));
+      appendConsentLog(
+        'carencia_expirada',
+        actor.nome,
+        'Carência PJ de 5 dias encerrada; acesso institucional pausado até renovação.'
+      );
+    }
+
+    showToast(
+      newlyExpired.length > 0 || pjExpired
+        ? `Ciclo avançado (+6d): ${newlyExpired.length} perfil(is) pro e ${pjExpired ? '1 conta PJ' : '0 PJ'} com assinatura expirada.`
+        : 'Ciclo avançado (+6d) para contas em trial ou carência.'
+    );
+  };
+
+  const handleTogglePauseProfile = (proId: string) => {
+    const target = professionals.find((p) => p.id === proId);
+    if (!target || target.anonimizadoLgpd) return;
+    if (target.suspensoPreventivo) {
+      showToast('Perfil suspenso preventivamente pela moderação não pode ser reativado pelo titular.');
+      return;
+    }
+    setProfessionals((prev) =>
+      prev.map((p) => {
+        if (p.id !== proId || p.anonimizadoLgpd || p.suspensoPreventivo) return p;
+        return { ...p, publicado: !p.publicado };
+      })
+    );
+    showToast('Status de publicação atualizado na vitrine.');
+  };
+
+  const handleUpdateSubscription = (proId: string, status: SubscriptionStatus) => {
+    setProfessionals((prev) =>
+      prev.map((p) =>
+        p.id === proId && !p.anonimizadoLgpd
+          ? {
+              ...p,
+              assinaturaStatus: status,
+              carenciaDiasRestantes: status === 'past_due' ? p.carenciaDiasRestantes || 5 : undefined,
+              trialDiasRestantes: status === 'expirado' ? 0 : p.trialDiasRestantes,
+            }
+          : p
+      )
+    );
+    showToast('Estado da assinatura atualizado para simulação.');
+  };
+
+  const handleCompleteCheckout = (target: CheckoutTarget, result: CheckoutResult) => {
+    if (!featureFlags.checkoutEnabled) {
+      showToast('Checkout pausado pelo kill switch FEATURE_CHECKOUT_ENABLED.');
+      return;
+    }
+    const stamp = nowStamp();
+    const existingKeys = new Set(transactions.map((t) => t.chaveIdempotencia));
+    const checkoutCheck = validateCheckoutTarget(target, {
+      idempotencyKey: result.chaveIdempotencia,
+      existingKeys,
+    });
+    if (!checkoutCheck.ok) {
+      if (checkoutCheck.code === 'PLAN_PRICE_MISMATCH') {
+        showToast(checkoutCheck.reason);
+      }
+      return;
+    }
+    if (target.tipo === 'professional' && target.proId) {
+      const targetPro = professionals.find((p) => p.id === target.proId);
+      if (!targetPro || targetPro.anonimizadoLgpd) {
+        showToast('Conta anonimizada não pode reativar assinatura.');
+        return;
+      }
+    }
+
+    const nfse =
+      result.status === 'confirmado'
+        ? buildNfseReceiptPayload({
+            tipo: target.tipo,
+            tomadorNome: target.nome,
+            valorMensal: target.valorMensal,
+            chaveIdempotencia: result.chaveIdempotencia,
+          })
+        : null;
+
+    setTransactions((prev) => [
+      {
+        id: `tx-${Date.now()}`,
+        chaveIdempotencia: result.chaveIdempotencia,
+        alvoTipo: target.tipo,
+        alvoNome: target.nome,
+        valorMensal: target.valorMensal,
+        metodo: result.metodo,
+        status: result.status,
+        criadoEm: stamp,
+        nfseRpsNumero: nfse && nfse.ok ? nfse.rpsNumero : undefined,
+        nfseCompetencia: nfse && nfse.ok ? nfse.competencia : undefined,
+        nfseTomadorDocMascarado: nfse && nfse.ok ? nfse.tomadorDocMascarado : undefined,
+      },
+      ...prev,
+    ]);
+
+    if (result.status === 'recusado') {
+      appendConsentLog(
+        'checkout_falhou',
+        target.nome,
+        `Recusa simulada via ${result.metodo.toUpperCase()} (${result.chaveIdempotencia}). Nenhum acesso liberado.`
+      );
+      showToast('Pagamento recusado. Nenhum recurso foi desbloqueado.');
+      return;
+    }
+
+    if (target.tipo === 'company_pj') {
+      setActor((prev) => ({
+        ...prev,
+        pjAssinaturaAtiva: true,
+        pjAssinaturaStatus: 'ativo',
+      }));
+    } else if (target.proId) {
+      setProfessionals((prev) =>
+        prev.map((p) =>
+          p.id === target.proId && !p.anonimizadoLgpd
+            ? {
+                ...p,
+                assinaturaStatus: 'ativo',
+                carenciaDiasRestantes: undefined,
+                trialDiasRestantes: 0,
+              }
+            : p
+        )
+      );
+    }
+
+    setOutbox((prev) => [
+      {
+        id: `out-${Date.now()}`,
+        evento: 'assinatura_aviso',
+        destinatario: `${target.nome} (${result.metodo.toUpperCase()})`,
+        chaveIdempotencia: result.chaveIdempotencia,
+        status: 'pending',
+        tentativas: 0,
+        criadoEm: stamp,
+        resumoSemConteudo: `Pagamento simulado confirmado via ${result.metodo.toUpperCase()} (R$ ${target.valorMensal}/mês).`,
+      },
+      ...prev,
+    ]);
+    appendConsentLog(
+      'checkout_confirmado',
+      target.nome,
+      `Assinatura ativada via ${result.metodo.toUpperCase()} (R$ ${target.valorMensal}/mês)${
+        nfse && nfse.ok ? ` · ${nfse.rpsNumero}` : ''
+      }.`
+    );
+    showToast(`Assinatura ativada via ${result.metodo.toUpperCase()}.`);
+  };
+
+  const handleApproveCredential = (proId: string) => {
+    const pro = professionals.find((p) => p.id === proId);
+    if (!pro || pro.anonimizadoLgpd) {
+      showToast('Conta anonimizada não pode ter credencial alterada.');
+      return;
+    }
+    setProfessionals((prev) =>
+      prev.map((p) =>
+        p.id === proId && !p.anonimizadoLgpd
+          ? {
+              ...p,
+              statusVerificacao: 'verificado',
+              ultimoMotivoRejeicao: undefined,
+              evidenciaVerificadaEmIso: new Date().toISOString(),
+            }
+          : p
+      )
+    );
+    setOutbox((prev) => [
+      {
+        id: `out-${Date.now()}`,
+        evento: 'credencial_resultado',
+        destinatario: `${pro.nomePublico} (Credencial aprovada)`,
+        chaveIdempotencia: `cred:${pro.id}:aprovado:${Date.now()}`,
+        status: 'pending',
+        tentativas: 0,
+        criadoEm: nowStamp(),
+        resumoSemConteudo: 'Sua credencial foi conferida pela equipe CareLink SP.',
+      },
+      ...prev,
+    ]);
+    appendConsentLog(
+      'credencial_aprovada',
+      pro.nomePublico,
+      `Credencial /p/${pro.slug} aprovada na conferência operacional.`
+    );
+    showToast(`Credencial de ${pro.nomePublico} aprovada.`);
+  };
+
+  const handleRejectCredential = (proId: string, motivo: string) => {
+    const pro = professionals.find((p) => p.id === proId);
+    if (!pro || pro.anonimizadoLgpd) return;
+    const cleanMotivo = normalizeUnicodeForSecurity(motivo).replace(/[\r\n\0]+/g, ' ').trim();
+    setProfessionals((prev) =>
+      prev.map((p) =>
+        p.id === proId && !p.anonimizadoLgpd
+          ? {
+              ...p,
+              statusVerificacao: 'rejeitado',
+              ultimoMotivoRejeicao: cleanMotivo,
+              evidenciaVerificadaEmIso: new Date().toISOString(),
+            }
+          : p
+      )
+    );
+    setOutbox((prev) => [
+      {
+        id: `out-${Date.now()}`,
+        evento: 'credencial_resultado',
+        destinatario: `${pro.nomePublico} (Reenvio solicitado)`,
+        chaveIdempotencia: `cred:${pro.id}:rejeitado:${Date.now()}`,
+        status: 'pending',
+        tentativas: 0,
+        criadoEm: nowStamp(),
+        resumoSemConteudo: `Conferência da credencial solicitou reenvio: ${cleanMotivo}.`,
+      },
+      ...prev,
+    ]);
+    appendConsentLog(
+      'credencial_rejeitada',
+      pro.nomePublico,
+      `Reenvio solicitado para /p/${pro.slug}: ${cleanMotivo}`
+    );
+    showToast(`Reenvio solicitado para ${pro.nomePublico}: ${cleanMotivo}`);
+  };
+
+  const handleResubmitEvidence = (proId: string, fileName: string) => {
+    const pro = professionals.find((p) => p.id === proId);
+    if (!pro || pro.anonimizadoLgpd) return;
+    setProfessionals((prev) =>
+      prev.map((p) =>
+        p.id === proId && !p.anonimizadoLgpd
+          ? {
+              ...p,
+              statusVerificacao: 'pendente',
+              evidenciaNomeArquivo: fileName,
+              ultimoMotivoRejeicao: undefined,
+            }
+          : p
+      )
+    );
+    appendConsentLog(
+      'evidencia_reenviada',
+      pro.nomePublico,
+      `Nova evidência enviada (${fileName}); retornou para fila Coren-SP.`
+    );
+    showToast(`Evidência "${fileName}" reenviada para conferência.`);
+  };
+
+  const handleReplyReview = (proId: string, reviewId: string, replicaTexto: string) => {
+    const targetPro = professionals.find((p) => p.id === proId) || null;
+    const effectiveActor: CurrentActor =
+      actor.role === 'professional'
+        ? actor
+        : { ...actor, role: 'professional', linkedProfessionalId: proId };
+    const guard = canReplyOrContestReview({
+      actor: effectiveActor,
+      targetPro,
+      reviewId,
+      mode: 'reply',
+      texto: replicaTexto,
+    });
+    if (!guard.ok) {
+      showToast(guard.reason);
+      return;
+    }
+    const stamp = nowStamp();
+    setProfessionals((prev) =>
+      prev.map((p) =>
+        p.id === proId && !p.anonimizadoLgpd
+          ? {
+              ...p,
+              avaliacoes: p.avaliacoes.map((rev) =>
+                rev.id === reviewId && !rev.retirada
+                  ? { ...rev, replicaProfissional: guard.sanitizedText, replicaEm: stamp }
+                  : rev
+              ),
+            }
+          : p
+      )
+    );
+    showToast('Réplica publicada na avaliação.');
+  };
+
+  const handleContestReview = (proId: string, reviewId: string, motivo: string) => {
+    const pro = professionals.find((p) => p.id === proId) || null;
+    const effectiveActor: CurrentActor =
+      actor.role === 'professional'
+        ? actor
+        : { ...actor, role: 'professional', linkedProfessionalId: proId };
+    const guard = canReplyOrContestReview({
+      actor: effectiveActor,
+      targetPro: pro,
+      reviewId,
+      mode: 'contest',
+      texto: motivo,
+    });
+    if (!guard.ok || !pro) {
+      if (!guard.ok) showToast(guard.reason);
+      return;
+    }
+    setProfessionals((prev) =>
+      prev.map((p) =>
+        p.id === proId && !p.anonimizadoLgpd
+          ? {
+              ...p,
+              avaliacoes: p.avaliacoes.map((rev) =>
+                rev.id === reviewId && !rev.retirada
+                  ? { ...rev, contestada: true, contestacaoMotivo: guard.sanitizedText }
+                  : rev
+              ),
+            }
+          : p
+      )
+    );
+    appendConsentLog(
+      'avaliacao_contestada',
+      pro.nomePublico,
+      `Contestação da avaliação ${reviewId}: ${guard.sanitizedText}`
+    );
+    showToast('Contestação registrada e encaminhada para análise da moderação.');
+  };
+
+  const handleWithdrawReviewCL17 = (proId: string, reviewId: string, motivo: string) => {
+    const cleanMotivo = normalizeUnicodeForSecurity(motivo).replace(/[\r\n\0]+/g, ' ').trim();
+    if (cleanMotivo.length < 5 || cleanMotivo.length > 300) {
+      showToast('Informe um motivo entre 5 e 300 caracteres para retirar a avaliação.');
+      return;
+    }
+    const pro = professionals.find((p) => p.id === proId);
+    if (!pro || pro.anonimizadoLgpd) return;
+    const stamp = nowStamp();
+    setProfessionals((prev) =>
+      prev.map((p) =>
+        p.id === proId
+          ? resolveReviewContestation({
+              profile: p,
+              reviewId,
+              decision: 'deferir_cl17',
+              motivo: cleanMotivo,
+              dataLabel: stamp,
+            })
+          : p
+      )
+    );
+    appendConsentLog(
+      'avaliacao_retirada_cl17',
+      pro.nomePublico,
+      `Avaliação ${reviewId} retirada pela moderação: ${cleanMotivo}`
+    );
+    showToast(`Avaliação retirada pela moderação. Nota e Selo de ${pro.nomePublico} recalculados.`);
+  };
+
+  const handleDismissReviewContestation = (proId: string, reviewId: string) => {
+    const pro = professionals.find((p) => p.id === proId);
+    if (!pro || pro.anonimizadoLgpd) return;
+    const stamp = nowStamp();
+    setProfessionals((prev) =>
+      prev.map((p) =>
+        p.id === proId
+          ? resolveReviewContestation({
+              profile: p,
+              reviewId,
+              decision: 'indeferir',
+              motivo: 'Contestação indeferida após revisão operacional',
+              dataLabel: stamp,
+            })
+          : p
+      )
+    );
+    appendConsentLog(
+      'avaliacao_contestacao_indeferida',
+      pro.nomePublico,
+      `Contestação da avaliação ${reviewId} indeferida; avaliação mantida integralmente.`
+    );
+    showToast(`Contestação indeferida. Avaliação de ${pro.nomePublico} mantida.`);
+  };
+
+  const handleRunOutboxBatch = () => {
+    if (!featureFlags.whatsappEnabled) return;
+    setOutbox((prev) =>
+      prev.map((item) =>
+        item.status === 'pending'
+          ? {
+              ...item,
+              status: 'sent',
+              tentativas: item.tentativas + 1,
+              proximaTentativaLabel: undefined,
+            }
+          : item
+      )
+    );
+    showToast('Lote app.saida processado com sucesso.');
+  };
+
+  const handleSimulateOutboxFailure = (outboxId: string) => {
+    setOutbox((prev) =>
+      prev.map((item) => (item.id === outboxId ? advanceOutboxFailure(item) : item))
+    );
+    showToast('Falha HTTP 503 simulada com backoff exponencial (máx 3/3).');
+  };
+
+  const handleRequeueOutboxItem = (outboxId: string) => {
+    setOutbox((prev) =>
+      prev.map((item) =>
+        item.id === outboxId
+          ? {
+              ...item,
+              status: 'pending',
+              tentativas: 0,
+              proximaTentativaLabel: 'Reenfileirado',
+              ultimoErro: undefined,
+            }
+          : item
+      )
+    );
+    showToast('Item reenfileirado no Outbox.');
+  };
+
+  const handleReportProfile = (profile: PublicProfessionalCard, motivo: string) => {
+    const check = validateModerationReportInput({
+      actorId: actor.role === 'professional' && actor.linkedProfessionalId ? actor.linkedProfessionalId : actor.id,
+      targetId: profile.id,
+      motivo,
+      reportsLast24hCount: reports.filter((r) => r.status === 'aberta').length,
+      maxPer24h: 10,
+    });
+    if (!check.ok) {
+      showToast(check.reason);
+      return;
+    }
+    const newReport: ModerationReport = {
+      id: `rep-${Date.now()}`,
+      alvoTipo: 'perfil',
+      alvoId: profile.id,
+      alvoNome: `Perfil · ${profile.nomePublico}`,
+      autorNome: actor.nome,
+      motivo: check.sanitizedMotivo,
+      detalhes: `Denúncia enviada a partir de /p/${profile.slug}.`,
+      status: 'aberta',
+      criadoEm: nowStamp(),
+    };
+    const nextReports = [newReport, ...reports];
+    setReports(nextReports);
+    const escalation = evaluateModerationEscalation({
+      reports: nextReports,
+      targetId: profile.id,
+      pfChatsUsed24h,
+    });
+    if (escalation.autoSuspendRecommended) {
+      setProfessionals((prev) =>
+        prev.map((p) =>
+          p.id === profile.id && !p.suspensoPreventivo && !p.anonimizadoLgpd
+            ? {
+                ...p,
+                suspensoPreventivo: true,
+                publicado: false,
+              }
+            : p
+        )
+      );
+      showToast('Denúncia registrada. Conta colocada em revisão preventiva de segurança.');
+      return;
+    }
+    showToast('Denúncia registrada para análise da equipe de confiança e segurança.');
+  };
+
+  const handleReportConversation = (conv: Conversation, motivo: string) => {
+    const currentActorId =
+      actor.role === 'professional' && actor.linkedProfessionalId ? actor.linkedProfessionalId : actor.id;
+    const targetId = actor.role === 'professional' ? conv.contratanteId : conv.profissionalId;
+    const check = validateModerationReportInput({
+      actorId: currentActorId,
+      targetId,
+      motivo,
+      reportsLast24hCount: reports.filter((r) => r.status === 'aberta').length,
+      maxPer24h: 10,
+    });
+    if (!check.ok) {
+      showToast(check.reason);
+      return;
+    }
+    const newReport: ModerationReport = {
+      id: `rep-${Date.now()}`,
+      alvoTipo: 'conversa',
+      alvoId: targetId,
+      alvoNome: `Conversa · ${conv.contratanteNome}`,
+      autorNome: actor.nome,
+      motivo: check.sanitizedMotivo,
+      detalhes: `Conversa ID ${conv.id}.`,
+      status: 'aberta',
+      criadoEm: nowStamp(),
+    };
+    const nextReports = [newReport, ...reports];
+    setReports(nextReports);
+    const escalation = evaluateModerationEscalation({
+      reports: nextReports,
+      targetId,
+      pfChatsUsed24h,
+    });
+    if (escalation.autoSuspendRecommended && actor.role !== 'professional') {
+      setProfessionals((prev) =>
+        prev.map((p) =>
+          p.id === targetId && !p.suspensoPreventivo && !p.anonimizadoLgpd
+            ? {
+                ...p,
+                suspensoPreventivo: true,
+                publicado: false,
+              }
+            : p
+        )
+      );
+      showToast('Relato registrado. Conta colocada em revisão preventiva de segurança.');
+      return;
+    }
+    showToast('Denúncia registrada para análise de confiança e segurança.');
+  };
+
+  const handleResolveReport = (reportId: string) => {
+    setReports((prev) =>
+      prev.map((r) => (r.id === reportId ? { ...r, status: 'resolvida' } : r))
+    );
+    showToast('Denúncia marcada como resolvida.');
+  };
+
+  const handleSuspendFromReport = (reportId: string) => {
+    const rep = reports.find((r) => r.id === reportId);
+    if (!rep || !rep.alvoId) return;
+    if (actor.role === 'professional' && rep.alvoId === actor.linkedProfessionalId) {
+      showToast('Auto-suspensão preventiva não permitida no fluxo de moderação.');
+      return;
+    }
+    const pro = professionals.find((p) => p.id === rep.alvoId);
+    if (!pro || pro.anonimizadoLgpd) {
+      showToast('Perfil já anonimizado ou indisponível para alteração.');
+      return;
+    }
+    setProfessionals((prev) =>
+      prev.map((p) =>
+        p.id === rep.alvoId && !p.anonimizadoLgpd
+          ? { ...p, publicado: false, suspensoPreventivo: true }
+          : p
+      )
+    );
+    setReports((prev) =>
+      prev.map((r) => (r.id === reportId ? { ...r, status: 'resolvida' } : r))
+    );
+    if (pro) {
+      appendConsentLog(
+        'suspensao_preventiva',
+        pro.nomePublico,
+        `Perfil suspenso preventivamente via denúncia ${rep.id} (${rep.motivo}).`
+      );
+      showToast(`${pro.nomePublico} suspenso preventivamente e retirado da vitrine.`);
+    }
+  };
+
+  const handleSubmitSuspensionAppeal = (proId: string, motivo: string) => {
+    const pro = professionals.find((p) => p.id === proId) || null;
+    const effectiveActor: CurrentActor =
+      actor.role === 'professional'
+        ? actor
+        : { ...actor, role: 'professional', linkedProfessionalId: proId };
+    const check = canSubmitSuspensionAppeal({
+      actor: effectiveActor,
+      profile: pro,
+      motivo,
+    });
+    if (!check.ok || !pro) {
+      if (!check.ok) showToast(check.reason);
+      return;
+    }
+    setProfessionals((prev) =>
+      prev.map((p) =>
+        p.id === proId && !p.anonimizadoLgpd
+          ? { ...p, apelacaoPendente: true, apelacaoMotivo: check.sanitizedMotivo }
+          : p
+      )
+    );
+    appendConsentLog(
+      'recurso_enviado',
+      pro.nomePublico,
+      `Recurso de suspensão protocolado para /p/${pro.slug}.`
+    );
+    showToast('Recurso protocolado para análise da moderação.');
+  };
+
+  const handleResolveSuspensionAppeal = (
+    proId: string,
+    decision: 'deferir_reativar' | 'indeferir_manter',
+    blockDocument = false
+  ) => {
+    const pro = professionals.find((p) => p.id === proId);
+    if (!pro || pro.anonimizadoLgpd) return;
+    setProfessionals((prev) =>
+      prev.map((p) =>
+        p.id === proId
+          ? resolveSuspensionAppeal({ profile: p, decision, blockDocument })
+          : p
+      )
+    );
+    appendConsentLog(
+      decision === 'deferir_reativar' ? 'recurso_deferido' : 'recurso_indeferido',
+      pro.nomePublico,
+      decision === 'deferir_reativar'
+        ? `Suspensão removida e /p/${pro.slug} republicado após análise.`
+        : blockDocument
+        ? `Suspensão mantida com bloqueio documental para /p/${pro.slug}.`
+        : `Recurso indeferido; suspensão mantida para /p/${pro.slug}.`
+    );
+    showToast(
+      decision === 'deferir_reativar'
+        ? `${pro.nomePublico} reativado(a) na vitrine.`
+        : blockDocument
+        ? `Suspensão mantida e documento bloqueado para ${pro.nomePublico}.`
+        : `Suspensão mantida para ${pro.nomePublico}.`
+    );
+  };
+
+  const handleToggleFeatureFlag = (key: keyof FeatureFlags) => {
+    const next = !featureFlags[key];
+    setFeatureFlags((prev) => ({ ...prev, [key]: next }));
+    appendConsentLog(
+      'feature_flag_alterada',
+      'Backoffice',
+      `Flag ${key} alterada para ${next ? 'ativo' : 'pausado'}.`
+    );
+  };
+
+  const handlePurgeExpiredEvidence = () => {
+    const res = purgeExpiredEvidenceAttachments(professionals);
+    if (res.purgedIds.length === 0) {
+      showToast('Nenhum anexo vencido (>30d verificado ou >7d rejeitado) para descarte.');
+      return;
+    }
+    setProfessionals(res.updatedProfiles);
+    appendConsentLog(
+      'evidencia_descartada_lgpd',
+      'Backoffice LGPD',
+      `Expurgo automático LGPD descartou ${res.purgedIds.length} anexo(s) do bucket privado evidencias.`
+    );
+    showToast(`${res.purgedIds.length} anexo(s) descartado(s) pela política LGPD de retenção.`);
+  };
+
+  const handleActivateContingencyS1 = () => {
+    setFeatureFlags({
+      whatsappEnabled: false,
+      chatEnabled: false,
+      checkoutEnabled: false,
+    });
+    appendConsentLog(
+      'contingencia_s1_s2_acionada',
+      'Backoffice S1',
+      'Modo contenção S1 acionado: WhatsApp, Chat e Checkout pausados simultaneamente.'
+    );
+    showToast('Contenção S1 ativada: kill switches pausados com registro em auditoria.');
+  };
+
+  const allowDemoReset =
+    !import.meta.env?.PROD && import.meta.env?.VITE_ALLOW_DEMO_RESET !== 'false';
+
+  const handleResetDemoData = () => {
+    if (!allowDemoReset) {
+      showToast('Reset de demonstração desabilitado neste ambiente (ALLOW_DEMO_RESET=false).');
+      return;
+    }
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem('carelink_sp_state_v1');
+    setProfessionals(SEED_PROFESSIONALS);
+    setConversations(SEED_CONVERSATIONS);
+    setOutbox(SEED_OUTBOX);
+    setReports(SEED_REPORTS);
+    setConsentLogs(SEED_CONSENT_LOGS);
+    setTransactions([]);
+    setFeatureFlags(DEFAULT_FLAGS);
+    setRateLimitTimestamps([]);
+    setSelectedProfileId(null);
+    setSelectedConversationId(SEED_CONVERSATIONS[0]?.id || null);
+    showToast('Ambiente de demonstração restaurado para o seed inicial.');
+  };
+
+  const publicNavItems: {
+    id: 'explorar' | 'conversas' | 'perfil' | 'operacao';
+    label: string;
+  }[] = [
+    { id: 'explorar', label: 'Explorar' },
+    { id: 'conversas', label: 'Conversas' },
+    { id: 'perfil', label: 'Perfil' },
+    { id: 'operacao', label: 'Operação' },
+  ];
+
+  const openAdminTool = (tab: 'operacao' | 'simulador') => {
+    setAdminMode(true);
+    setShowNurseLanding(false);
+    setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const exitAdminMode = () => {
+    setAdminMode(false);
+    if (typeof window !== 'undefined' && isAdminUrl()) {
+      window.history.pushState(null, '', '/');
+    }
+    if (activeTab === 'operacao' || activeTab === 'simulador') {
+      setActiveTab('explorar');
+    }
+  };
+
+  const openNurseLanding = () => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', '/sou-enfermeiro');
+    }
+    setShowNurseLanding(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const leaveNurseLanding = (targetTab: AppTab) => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', '/');
+    }
+    setShowNurseLanding(false);
+    setActiveTab(targetTab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNavClick = (tab: AppTab) => {
+    setShowNurseLanding(false);
+    if (tab === 'operacao' || tab === 'simulador') {
+      setAdminMode(true);
+    }
+    setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const routeFallback = (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Carregando módulo"
+      className="space-y-4 py-4"
+    >
+      <div className="h-28 rounded-[28px] carelink-shimmer border border-black/[0.06]" />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="h-44 rounded-[28px] carelink-shimmer border border-black/[0.06]" />
+        <div className="h-44 rounded-[28px] carelink-shimmer border border-black/[0.06]" />
+      </div>
+    </div>
+  );
+
+  if (showNurseLanding) {
+    return (
+      <Suspense fallback={routeFallback}>
+        <NurseLandingView
+          onStartOnboarding={() => leaveNurseLanding('perfil')}
+          onExploreDirectory={() => leaveNurseLanding('explorar')}
+        />
+      </Suspense>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#f7f7f9] editorial-ambient-glow text-[#0d0d12] pb-24 md:pb-0">
+      <header className="sticky top-0 z-40 bg-[#f7f7f9]/85 backdrop-blur-xl border-b border-black/[0.05]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-4 md:gap-8">
+          <button
+            type="button"
+            onClick={() => handleNavClick('explorar')}
+            className="font-display text-lg font-extrabold tracking-[-0.03em] text-[#0d0d12] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] rounded-lg min-h-[44px] flex items-center"
+          >
+            CareLink <span className="text-[#820ad1] ml-1">SP</span>
+          </button>
+
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#5e5e66]" aria-label="Navegação principal">
+            {publicNavItems.map((item) => {
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => handleNavClick(item.id)}
+                  className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] rounded-sm ${
+                    active
+                      ? 'border-[#820ad1] text-[#0d0d12] font-semibold'
+                      : 'border-transparent hover:text-[#0d0d12] hover:border-black/15'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {item.id === 'conversas' && visibleConversationsCount > 0 && (
+                    <span className="font-mono text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-full bg-[#820ad1] text-white leading-none">
+                      {visibleConversationsCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={openNurseLanding}
+              className="py-1 border-b-2 border-transparent hover:text-[#820ad1] hover:border-[#820ad1]/30 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] rounded-sm"
+            >
+              Sou Enfermeiro
+            </button>
+          </nav>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={openNurseLanding}
+              className="md:hidden inline-flex items-center min-h-[40px] px-3.5 py-2 rounded-full bg-white border border-black/[0.08] text-[#0d0d12] text-xs font-semibold hover:bg-[#f7f7f9] active:scale-[0.98] carelink-spring whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1]"
+            >
+              Sou Enfermeiro
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavClick('perfil')}
+              className="hidden md:inline-flex min-h-[40px] items-center px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] focus-visible:ring-offset-2 carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Criar perfil
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {adminMode && (
+        <div
+          role="region"
+          aria-label="Área operacional e simulação"
+          className="bg-[#111116] text-white border-b border-white/10"
+        >
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#c88df5]">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Área Operacional
+              </span>
+              <button
+                type="button"
+                aria-current={activeTab === 'operacao' ? 'page' : undefined}
+                onClick={() => openAdminTool('operacao')}
+                className={`px-3.5 py-1.5 min-h-[34px] rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                  activeTab === 'operacao'
+                    ? 'bg-[#820ad1] text-white font-semibold'
+                    : 'text-[#d4d4dc] hover:bg-white/10'
+                }`}
+              >
+                Operação &amp; QA
+              </button>
+              <button
+                type="button"
+                aria-current={activeTab === 'simulador' ? 'page' : undefined}
+                onClick={() => openAdminTool('simulador')}
+                className={`px-3.5 py-1.5 min-h-[34px] rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                  activeTab === 'simulador'
+                    ? 'bg-[#820ad1] text-white font-semibold'
+                    : 'text-[#d4d4dc] hover:bg-white/10'
+                }`}
+              >
+                Simulador SaaS
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={exitAdminMode}
+              className="text-[#d4d4dc] hover:text-white underline underline-offset-4 cursor-pointer whitespace-nowrap"
+            >
+              Voltar à vitrine
+            </button>
+          </div>
+        </div>
+      )}
+
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-9">
+        {activeTab === 'explorar' && (
+          <DirectoryView
+            professionals={publicDirectoryCards}
+            onSelectProfile={(pro) => setSelectedProfileId(pro.id)}
+            onStartChat={handleStartChat}
+            onOpenNurseLanding={openNurseLanding}
+            onGoToOnboarding={() => handleNavClick('perfil')}
+          />
+        )}
+        <Suspense fallback={routeFallback}>
+          {activeTab === 'conversas' && (
+            <ChatView
+              actor={actor}
+              professionals={professionals}
+              conversations={conversations}
+              selectedConversationId={selectedConversationId}
+              onSelectConversation={setSelectedConversationId}
+              onSendMessage={handleSendMessage}
+              onRespondShiftProposal={handleRespondShiftProposal}
+              onSubmitReview={handleSubmitReview}
+              onReportConversation={handleReportConversation}
+              pfChatsUsed24h={pfChatsUsed24h}
+              chatEnabled={featureFlags.chatEnabled}
+              rateLimitTimestamps={rateLimitTimestamps}
+              onOpenCheckoutPro={(pro) =>
+                setCheckoutTarget({
+                  tipo: 'professional',
+                  nome: pro.nomePublico,
+                  proId: pro.id,
+                  valorMensal: 25,
+                })
+              }
+              onOpenCheckoutPj={() =>
+                setCheckoutTarget({
+                  tipo: 'company_pj',
+                  nome: actor.nome,
+                  valorMensal: 100,
+                })
+              }
+              onRestoreSession={() => {
+                setActor((prev) => ({ ...prev, sessaoAutenticada: true }));
+                showToast('Sessão restaurada.');
+              }}
+            />
+          )}
+          {activeTab === 'simulador' && <SimulatorView />}
+          {activeTab === 'perfil' && (
+            <ProfileOnboardingView
+              actor={actor}
+              onToggleSession={() => {
+                setActor((prev) => ({ ...prev, sessaoAutenticada: !prev.sessaoAutenticada }));
+                showToast(
+                  actor.sessaoAutenticada
+                    ? 'Sessão encerrada.'
+                    : 'Sessão restaurada.'
+                );
+              }}
+              onSwitchActor={handleSwitchActor}
+              onOpenAdminTool={openAdminTool}
+              pfChatsUsed24h={pfChatsUsed24h}
+              onSimulatePjInadimplente={() => {
+                setActor((prev) => ({
+                  ...prev,
+                  pjAssinaturaAtiva: false,
+                  pjAssinaturaStatus: 'expirado',
+                }));
+                showToast('Assinatura PJ colocada em pendência.');
+              }}
+              professionals={professionals}
+              conversations={conversations}
+              transactions={transactions}
+              onCreateProfile={handleCreateProfile}
+              onSafeUpdateProfile={handleSafeUpdateProfile}
+              onResubmitEvidence={handleResubmitEvidence}
+              onReplyReview={handleReplyReview}
+              onContestReview={handleContestReview}
+              onAnonymizeProfile={handleAnonymizeProfile}
+              onExportLgpdLogged={handleExportLgpdLogged}
+              onCancelSubscription={handleCancelSubscription}
+              onCancelPjSubscription={handleCancelPjSubscription}
+              onAdvanceBillingCycle={handleAdvanceBillingCycle}
+              onTogglePauseProfile={handleTogglePauseProfile}
+              onUpdateSubscription={handleUpdateSubscription}
+              onSubmitSuspensionAppeal={handleSubmitSuspensionAppeal}
+              onOpenCheckoutPro={(pro) =>
+                setCheckoutTarget({
+                  tipo: 'professional',
+                  nome: pro.nomePublico,
+                  proId: pro.id,
+                  valorMensal: 25,
+                })
+              }
+              onOpenCheckoutPj={() =>
+                setCheckoutTarget({
+                  tipo: 'company_pj',
+                  nome: actor.nome,
+                  valorMensal: 100,
+                })
+              }
+            />
+          )}
+          {activeTab === 'operacao' && (
+            <OperationsView
+              professionals={professionals}
+              conversations={conversations}
+              pjAssinaturaAtiva={actor.pjAssinaturaAtiva}
+              outbox={outbox}
+              reports={reports}
+              consentLogs={consentLogs}
+              featureFlags={featureFlags}
+              onToggleFeatureFlag={handleToggleFeatureFlag}
+              onApproveCredential={handleApproveCredential}
+              onRejectCredential={handleRejectCredential}
+              onRunOutboxBatch={handleRunOutboxBatch}
+              onSimulateOutboxFailure={handleSimulateOutboxFailure}
+              onRequeueOutboxItem={handleRequeueOutboxItem}
+              onResolveReport={handleResolveReport}
+              onSuspendFromReport={handleSuspendFromReport}
+              onWithdrawReviewCL17={handleWithdrawReviewCL17}
+              onDismissReviewContestation={handleDismissReviewContestation}
+              onResolveSuspensionAppeal={handleResolveSuspensionAppeal}
+              onPurgeExpiredEvidence={handlePurgeExpiredEvidence}
+              onActivateContingencyS1={handleActivateContingencyS1}
+              allowDemoReset={allowDemoReset}
+              onResetDemoData={handleResetDemoData}
+            />
+          )}
+        </Suspense>
+      </main>
+
+      <footer className="border-t border-black/[0.06] bg-white/70 mt-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#5e5e66]">
+          <span>CareLink SP · Enfermagem e cuidados em São Paulo</span>
+          <div className="flex flex-wrap items-center justify-center gap-5">
+            <button
+              type="button"
+              onClick={() => handleNavClick('explorar')}
+              className="font-medium text-[#0d0d12] hover:text-[#820ad1] hover:underline cursor-pointer"
+            >
+              Explorar profissionais
+            </button>
+            <button
+              type="button"
+              onClick={openNurseLanding}
+              className="font-semibold text-[#820ad1] hover:underline cursor-pointer"
+            >
+              Sou Enfermeiro
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavClick('perfil')}
+              className="font-medium text-[#0d0d12] hover:text-[#820ad1] hover:underline cursor-pointer"
+            >
+              Privacidade LGPD
+            </button>
+          </div>
+        </div>
+      </footer>
+
+      {/* Mobile Floating Glass Pill Navigation (3 clean tabs) */}
+      <nav
+        aria-label="Navegação rápida mobile"
+        className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[min(92vw,340px)] rounded-full backdrop-blur-xl bg-white/85 border border-black/5 shadow-[0_8px_32px_rgba(13,13,18,0.10)] px-2 py-1.5"
+      >
+        <div className="grid grid-cols-3 items-center gap-1">
+          {([
+            { id: 'explorar' as const, label: 'Explorar', icon: Compass },
+            { id: 'conversas' as const, label: 'Conversas', icon: MessageSquare },
+            { id: 'perfil' as const, label: 'Perfil', icon: UserRound },
+          ]).map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => handleNavClick(tab.id)}
+                className={`relative min-h-[44px] rounded-full px-2 py-1 flex flex-col items-center justify-center gap-0.5 active:scale-[0.96] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] ${
+                  active
+                    ? 'bg-[#820ad1]/10 text-[#820ad1]'
+                    : 'text-[#5e5e66] hover:text-[#0d0d12]'
+                }`}
+              >
+                <div className="relative">
+                  <Icon className="w-[19px] h-[19px]" strokeWidth={active ? 2.4 : 1.9} />
+                  {tab.id === 'conversas' && visibleConversationsCount > 0 && (
+                    <span
+                      aria-label={`${visibleConversationsCount} conversas`}
+                      className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#820ad1] text-white font-mono text-[9px] font-bold tabular-nums flex items-center justify-center leading-none"
+                    >
+                      {visibleConversationsCount}
+                    </span>
+                  )}
+                </div>
+                <span className={`text-[10px] tracking-tight ${active ? 'font-bold' : 'font-medium'}`}>
+                  {tab.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      <ProfileDrawer
+        profile={selectedPublicProfile}
+        onClose={() => setSelectedProfileId(null)}
+        onStartChat={handleStartChat}
+        onReportProfile={handleReportProfile}
+        remainingPfQuota={actor.role === 'family_pf' ? Math.max(0, 5 - pfChatsUsed24h) : null}
+      />
+
+      <CheckoutModal
+        target={checkoutTarget}
+        checkoutEnabled={featureFlags.checkoutEnabled}
+        onClose={() => setCheckoutTarget(null)}
+        onComplete={handleCompleteCheckout}
+      />
+
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-24 md:bottom-5 left-4 right-4 md:left-auto md:right-5 z-50 bg-[#0d0d12] text-white text-xs font-medium px-4 py-3 rounded-2xl shadow-lg md:max-w-sm"
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,442 @@
+import { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  ChevronUp,
+  Clock,
+  Flag,
+  Lock,
+  MapPin,
+  MessageSquare,
+  Share2,
+  ShieldCheck,
+  Star,
+  X,
+} from 'lucide-react';
+import { AREAS_CATALOG, SPECIALTIES_CATALOG } from '../data/seedData';
+import {
+  CATEGORY_LABELS,
+  computeMetrics,
+  REPORT_REASONS,
+  sanitizarSlugPerfil,
+} from '../lib/carelinkRules';
+import type {
+  AreaOption,
+  PublicProfessionalCard,
+  SpecialtyOption,
+} from '../types/carelink';
+import { Avatar } from './Avatar';
+
+interface ProfileDrawerProps {
+  profile: PublicProfessionalCard | null;
+  onClose: () => void;
+  onStartChat: (profile: PublicProfessionalCard) => void;
+  onReportProfile: (profile: PublicProfessionalCard, motivo: string) => void;
+  remainingPfQuota: number | null;
+}
+
+export function ProfileDrawer({
+  profile,
+  onClose,
+  onStartChat,
+  onReportProfile,
+  remainingPfQuota,
+}: ProfileDrawerProps) {
+  const [expandedSheet, setExpandedSheet] = useState(false);
+  const [showOgPreview, setShowOgPreview] = useState(false);
+  const [copiedSlug, setCopiedSlug] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [motivo, setMotivo] = useState<string>(REPORT_REASONS[0]);
+
+  useEffect(() => {
+    setExpandedSheet(false);
+    setShowOgPreview(false);
+    setCopiedSlug(false);
+    setCopiedInvite(false);
+    setReporting(false);
+  }, [profile?.id]);
+
+  useEffect(() => {
+    if (!profile) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [profile, onClose]);
+
+  if (!profile) return null;
+
+  const areaPrincipal = AREAS_CATALOG.find((a) => a.id === profile.areaPrincipalId);
+  const areasSecundarias = profile.areasSecundariasIds
+    .map((id) => AREAS_CATALOG.find((a) => a.id === id))
+    .filter((area): area is AreaOption => area !== undefined);
+  const specs = profile.especialidadesIds
+    .map((id) => SPECIALTIES_CATALOG.find((s) => s.id === id))
+    .filter((spec): spec is SpecialtyOption => spec !== undefined);
+  const metrics = computeMetrics(profile);
+  const withdrawnCount = profile.avaliacoes.filter((r) => r.retirada).length;
+  const safeSlug = sanitizarSlugPerfil(profile.slug);
+  const canonicalSlug = safeSlug.ok ? safeSlug.slug : 'perfil';
+  const isProfileUnavailable = Boolean(
+    profile.anonimizadoLgpd || profile.suspensoPreventivo || !profile.publicado
+  );
+
+  const shareUrl = `carelinksp.com.br/p/${canonicalSlug}`;
+  const ringStatus = metrics.seloRecomendacao
+    ? 'recommended'
+    : profile.statusVerificacao === 'verificado'
+    ? 'verified'
+    : 'none';
+
+  const handleCopy = () => {
+    navigator.clipboard?.writeText(`https://${shareUrl}`).catch(() => {});
+    setCopiedSlug(true);
+    setTimeout(() => setCopiedSlug(false), 1800);
+  };
+
+  const handleCopyWhatsAppInvite = () => {
+    const ratingSnippet =
+      metrics.totalAvaliacoes > 0
+        ? ` (nota ${metrics.notaMedia.toFixed(1)} · ${metrics.totalAvaliacoes} avaliações)`
+        : '';
+    const text = `Veja o perfil de ${profile.nomePublico} (${CATEGORY_LABELS[profile.categoria]} em ${areaPrincipal?.nome || 'São Paulo'})${ratingSnippet} no CareLink SP: https://${shareUrl}`;
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedInvite(true);
+    setTimeout(() => setCopiedInvite(false), 2000);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center md:items-stretch md:justify-end bg-black/45 backdrop-blur-[2px]"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Perfil de ${profile.nomePublico}`}
+    >
+      <div
+        className={`carelink-sheet-enter w-full md:max-w-xl bg-white rounded-t-[28px] md:rounded-none md:h-full md:max-h-none border-t md:border-t-0 md:border-l border-black/[0.06] flex flex-col justify-between overflow-hidden shadow-[0_-12px_48px_rgba(13,13,18,0.14)] ${
+          expandedSheet ? 'max-h-[94vh]' : 'max-h-[84vh]'
+        }`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Mobile Drag Handle & Snap Control */}
+        <div className="md:hidden pt-2.5 pb-1 px-5 flex items-center justify-between border-b border-black/[0.05] bg-white shrink-0">
+          <span className="w-14" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => setExpandedSheet((v) => !v)}
+            aria-label={expandedSheet ? 'Reduzir altura da ficha' : 'Expandir ficha completa'}
+            className="min-h-[32px] px-4 flex flex-col items-center justify-center gap-1 cursor-pointer"
+          >
+            <span className="w-10 h-1.5 rounded-full bg-[#d4d4dc]" aria-hidden="true" />
+            <span className="text-[10px] font-semibold text-[#5e5e66] flex items-center gap-0.5">
+              <ChevronUp
+                className={`w-3 h-3 transition-transform ${expandedSheet ? 'rotate-180' : ''}`}
+              />
+              {expandedSheet ? 'Compactar' : 'Expandir'}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar perfil"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-end text-[#5e5e66] hover:text-[#0d0d12] cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Scrollable Layer-2 Inspection Body */}
+        <div className="flex-1 overflow-y-auto p-5 sm:p-8 space-y-6">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-4 min-w-0">
+              <Avatar
+                src={profile.avatarUrl}
+                alt={profile.nomePublico}
+                initials={profile.iniciais}
+                size="xl"
+                statusRing={ringStatus}
+              />
+              <div className="space-y-0.5 min-w-0">
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] tracking-[-0.02em] truncate">
+                  {profile.nomePublico}
+                </h2>
+                <p className="text-sm font-medium text-[#3a3a40]">
+                  {CATEGORY_LABELS[profile.categoria]}
+                </p>
+                <p className="text-xs text-[#5e5e66] flex items-center gap-1 pt-0.5">
+                  <MapPin className="w-3.5 h-3.5 text-[#820ad1] shrink-0" />
+                  <span className="truncate">
+                    {areaPrincipal?.nome} · {areaPrincipal?.zonaLabel}
+                  </span>
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fechar perfil"
+              className="hidden md:flex min-w-[44px] min-h-[44px] items-center justify-center rounded-full text-[#5e5e66] hover:bg-[#f7f7f9] hover:text-[#0d0d12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-3 gap-px bg-black/[0.06] border border-black/[0.06] rounded-[20px] overflow-hidden">
+            <div className="bg-[#f7f7f9] p-3.5">
+              <div className="text-[11px] sm:text-xs text-[#5e5e66]">Avaliação</div>
+              <div className="font-mono text-base sm:text-lg font-semibold text-[#0d0d12] tabular-nums flex items-center gap-1 mt-0.5">
+                <Star className="w-4 h-4 fill-amber-500 text-amber-500" />
+                {metrics.totalAvaliacoes > 0 ? metrics.notaMedia.toFixed(2) : '—'}
+              </div>
+            </div>
+            <div className="bg-[#f7f7f9] p-3.5">
+              <div className="text-[11px] sm:text-xs text-[#5e5e66]">Elogios</div>
+              <div className="font-mono text-base sm:text-lg font-semibold text-[#0d0d12] tabular-nums mt-0.5">
+                {metrics.totalAvaliacoes}
+              </div>
+            </div>
+            <div className="bg-[#f7f7f9] p-3.5">
+              <div className="text-[11px] sm:text-xs text-[#5e5e66]">Resposta</div>
+              <div className="font-mono text-base sm:text-lg font-semibold text-[#0d0d12] tabular-nums flex items-center gap-1 mt-0.5">
+                <Clock className="w-3.5 h-3.5 text-[#5e5e66]" />
+                {profile.tempoRespostaMin}m
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-1.5 text-xs sm:text-sm">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[#3a3a40]">
+              {metrics.seloRecomendacao && (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#820ad1]">
+                  <ShieldCheck className="w-4 h-4" />
+                  Selo de Recomendação ativo
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#0d0d12]">
+                <CheckCircle2
+                  className={`w-4 h-4 ${
+                    profile.statusVerificacao === 'verificado'
+                      ? 'text-emerald-700'
+                      : 'text-amber-600'
+                  }`}
+                />
+                {profile.statusVerificacao === 'verificado'
+                  ? profile.categoria === 'cuidador'
+                    ? 'Documento verificado'
+                    : 'Coren-SP verificado'
+                  : 'Credencial em conferência'}
+              </span>
+            </div>
+            <p className="text-xs text-[#5e5e66] flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              Dados pessoais e telefone ficam protegidos até sua conversa direta.
+            </p>
+          </div>
+
+          <div className="space-y-2 pt-3 border-t border-black/[0.05]">
+            <h3 className="font-display text-sm font-bold text-[#0d0d12]">Apresentação</h3>
+            <p className="text-sm text-[#3a3a40] leading-relaxed">{profile.bio}</p>
+            <p className="text-xs text-[#5e5e66] pt-0.5">
+              Disponibilidade:{' '}
+              <span className="text-[#0d0d12] font-medium">{profile.disponibilidadeTexto}</span>
+            </p>
+          </div>
+
+          <div className="space-y-2 pt-3 border-t border-black/[0.05]">
+            <h3 className="font-display text-sm font-bold text-[#0d0d12]">Região de atendimento</h3>
+            <p className="text-sm text-[#3a3a40]">
+              <span className="font-semibold text-[#0d0d12]">Principal:</span> {areaPrincipal?.nome} ({areaPrincipal?.zonaLabel})
+            </p>
+            {areasSecundarias.length > 0 && (
+              <p className="text-xs text-[#5e5e66]">
+                <span className="font-medium text-[#3a3a40]">Também atende:</span>{' '}
+                {areasSecundarias.map((a) => a.nome).join(' · ')}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-2 pt-3 border-t border-black/[0.05]">
+            <h3 className="font-display text-sm font-bold text-[#0d0d12]">Especialidades</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {specs.map((s) => (
+                <div
+                  key={s.id}
+                  className="text-xs text-[#3a3a40] bg-[#f7f7f9] rounded-2xl px-3.5 py-2.5"
+                >
+                  <span className="font-semibold text-[#0d0d12]">{s.label}</span>
+                  {s.exigeCoren && <span className="text-[#820ad1]"> · Coren</span>}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-3 pt-3 border-t border-black/[0.05]">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold text-[#0d0d12]">
+                Avaliações verificadas ({metrics.totalAvaliacoes})
+              </h3>
+              {withdrawnCount > 0 && (
+                <span className="text-[11px] font-mono text-[#5e5e66] tabular-nums">
+                  {withdrawnCount} {withdrawnCount === 1 ? 'retirada' : 'retiradas'}
+                </span>
+              )}
+            </div>
+            {metrics.activeReviews.length === 0 ? (
+              <p className="text-xs text-[#5e5e66]">
+                Ainda não há avaliações registradas após conversas na plataforma.
+              </p>
+            ) : (
+              <div className="divide-y divide-black/[0.05] border border-black/[0.06] rounded-[20px] overflow-hidden">
+                {metrics.activeReviews.map((rev) => (
+                  <div key={rev.id} className="p-4 bg-white space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-[#0d0d12]">{rev.autorNome}</span>
+                      <span className="font-mono text-[#3a3a40] tabular-nums flex items-center gap-1">
+                        <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                        {rev.nota.toFixed(1)} · {rev.dataIso}
+                      </span>
+                    </div>
+                    <p className="text-sm text-[#3a3a40] leading-relaxed">{rev.elogio}</p>
+                    {rev.contestada && (
+                      <p className="text-[11px] text-amber-800 font-medium">
+                        Contestação em análise pela moderação
+                      </p>
+                    )}
+                    {rev.replicaProfissional && (
+                      <div className="bg-[#f7f7f9] rounded-xl px-3.5 py-2.5 text-xs text-[#3a3a40] space-y-0.5">
+                        <p className="font-semibold text-[#0d0d12]">
+                          Resposta de {profile.nomePublico}
+                          {rev.replicaEm && (
+                            <span className="font-mono font-normal text-[#5e5e66] ml-2">
+                              {rev.replicaEm}
+                            </span>
+                          )}
+                        </p>
+                        <p className="leading-relaxed">{rev.replicaProfissional}</p>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-3 pt-3 border-t border-black/[0.05]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setShowOgPreview((v) => !v)}
+                className="min-h-[40px] text-xs font-semibold text-[#820ad1] hover:underline flex items-center gap-1.5 cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                {showOgPreview ? 'Ocultar cartão WhatsApp' : 'Compartilhar no WhatsApp'}
+              </button>
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="min-h-[40px] text-xs font-medium text-[#5e5e66] hover:text-[#0d0d12] cursor-pointer"
+              >
+                {copiedSlug ? '✓ Link copiado' : 'Copiar link público'}
+              </button>
+            </div>
+
+            {showOgPreview && (
+              <div className="bg-[#f6eefc] border border-[#d9b8f1] rounded-2xl p-4 space-y-2.5">
+                <p className="text-[11px] font-mono text-[#4e0580]">{shareUrl}</p>
+                <p className="text-sm font-bold text-[#0d0d12]">
+                  {profile.nomePublico} — {CATEGORY_LABELS[profile.categoria]} em {areaPrincipal?.nome}
+                </p>
+                <p className="text-xs text-[#3a3a40] leading-relaxed">
+                  {metrics.totalAvaliacoes > 0
+                    ? `Nota ${metrics.notaMedia.toFixed(1)} (${metrics.totalAvaliacoes} elogios) · `
+                    : ''}
+                  Cartão público protegido sem exposição de telefone ou CPF.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleCopyWhatsAppInvite}
+                  className="min-h-[40px] px-4 py-1.5 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] transition-colors cursor-pointer"
+                >
+                  {copiedInvite ? '✓ Mensagem copiada para WhatsApp' : 'Copiar convite para WhatsApp'}
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="pt-3 border-t border-black/[0.05]">
+            {!reporting ? (
+              <button
+                type="button"
+                onClick={() => setReporting(true)}
+                className="min-h-[44px] text-xs text-[#5e5e66] hover:text-red-700 flex items-center gap-1.5 cursor-pointer"
+              >
+                <Flag className="w-3.5 h-3.5" />
+                Reportar inconsistência
+              </button>
+            ) : (
+              <div className="bg-[#f7f7f9] border border-black/[0.06] rounded-2xl p-4 space-y-3">
+                <label className="block text-xs font-semibold text-[#0d0d12]">
+                  Motivo do relato
+                </label>
+                <select
+                  value={motivo}
+                  onChange={(e) => setMotivo(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 text-xs bg-white border border-black/[0.08] rounded-xl"
+                >
+                  {REPORT_REASONS.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onReportProfile(profile, motivo);
+                      setReporting(false);
+                    }}
+                    className="min-h-[40px] px-4 py-1.5 rounded-full bg-red-700 text-white text-xs font-semibold hover:bg-red-800 cursor-pointer"
+                  >
+                    Enviar relato
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReporting(false)}
+                    className="min-h-[40px] px-4 py-1.5 rounded-full bg-white border border-black/[0.08] text-xs text-[#3a3a40] cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Sticky Frosted Thumb-Zone Action Footer */}
+        <div className="p-4 sm:p-6 border-t border-black/[0.06] backdrop-blur-xl bg-white/90 pb-safe flex items-center justify-between gap-3 shrink-0">
+          <div className="text-xs text-[#5e5e66] min-w-0">
+            {remainingPfQuota !== null ? (
+              <span className="tabular-nums">
+                Cota família: <strong className="text-[#0d0d12]">{remainingPfQuota}/5</strong> hoje
+              </span>
+            ) : (
+              <span>Chat direto · sem taxa por turno</span>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={isProfileUnavailable}
+            onClick={() => !isProfileUnavailable && onStartChat(profile)}
+            className="min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#820ad1] text-white text-sm font-bold hover:bg-[#6807aa] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <MessageSquare className="w-4 h-4" />
+            {isProfileUnavailable ? 'Indisponível' : 'Iniciar conversa segura'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

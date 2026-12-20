@@ -1,0 +1,1982 @@
+import { AREAS_CATALOG, REQUIREMENTS_LIST, SPECIALTIES_CATALOG } from '../data/seedData';
+import {
+  advanceOutboxFailure,
+  anonymizeProfileLGPD,
+  aplicarEdicaoSeguraPerfil,
+  buildLgpdExportPayload,
+  buildNfseReceiptPayload,
+  buildSafeAuditCsvExport,
+  buildStructuredShiftProposal,
+  canAccessMessageContent,
+  canReplyOrContestReview,
+  canSubmitReviewOnConversation,
+  canSubmitSuspensionAppeal,
+  cancelSubscriptionOneClick,
+  checkChatRateLimit,
+  classifyAvailabilityShift,
+  computeDeterministicIdentityHash,
+  computeMetrics,
+  computeProfileCompletionScore,
+  computeRevenueSimulation,
+  detectOutboxCycleAnomaly,
+  evaluateAdminOperationAccess,
+  evaluateContingencyReadiness,
+  evaluateEvidenceRetentionPolicy,
+  evaluateModerationEscalation,
+  evaluateSubscriptionGraceLifecycle,
+  EVIDENCE_RETENTION_DAYS,
+  formatPublicDisplayName,
+  gerarSlugUnico,
+  GRACE_PERIOD_MAX_DAYS,
+  isSpecialtyAllowedForCategory,
+  maskDocumentLGPD,
+  matchesDirectoryShiftFilter,
+  normalizeDirectorySearchTerm,
+  parseDirectoryQuery,
+  purgeExpiredEvidenceAttachments,
+  recomputeBadgeAndRankScore,
+  resolveReviewContestation,
+  resolveShiftProposalResponse,
+  resolveSuspensionAppeal,
+  retirarAvaliacaoAuditada,
+  sanitizeCsvCell,
+  sanitizarMensagemChat,
+  sanitizarSlugPerfil,
+  sortProfessionalsFairly,
+  toPublicDirectoryCard,
+  validarArquivoEvidencia,
+  validarCNPJ,
+  validarCPF,
+  validarCredencialOnboarding,
+  validarDisponibilidadeTexto,
+  validarNomeExibicao,
+  validarNumeroCorenSP,
+  validarWhatsAppE164,
+  validateCheckoutTarget,
+  validateLgpdExportIntegrity,
+  validateModerationReportInput,
+  validateTrialAndDocumentUniqueness,
+  verificarIntegridadeEstadoLocal,
+} from './carelinkRules';
+import type {
+  Conversation,
+  CurrentActor,
+  OutboxNotification,
+  ProfessionalProfile,
+} from '../types/carelink';
+
+export interface QaTestCase {
+  id: string;
+  agente:
+    | 'Arquiteto & Decompositor'
+    | 'Implementador'
+    | 'Validador Segurança & LGPD'
+    | 'QA Crítico';
+  regra: string;
+  nome: string;
+  esperado: string;
+  obtido: string;
+  passou: boolean;
+}
+
+export interface SwarmAgentSpec {
+  id: string;
+  nome: string;
+  nivel: string;
+  responsabilidade: string;
+  entregas: string;
+}
+
+export const SWARM_HIERARCHY: SwarmAgentSpec[] = [
+  {
+    id: 'arquiteto',
+    nome: '1. Arquiteto & Decompositor',
+    nivel: 'Planejamento',
+    responsabilidade: 'Mapeia dependências técnicas, contratos de dados e critérios de aceite antes do código.',
+    entregas: 'Contratos REQ-01..11, FeatureFlags, Backoff Outbox, CL-17 e query string SSR.',
+  },
+  {
+    id: 'implementador',
+    nome: '2. Implementador (Frontend/UX)',
+    nivel: 'Execução',
+    responsabilidade: 'Constrói entregas mantendo tokens #820AD1 / #F5F5F7, mobile-first e estados completos.',
+    entregas: 'Deep-link URL, paginação, edição completa A2, reenvio Coren, réplica e KPIs Ops.',
+  },
+  {
+    id: 'seguranca',
+    nome: '3. Validador Segurança & LGPD',
+    nivel: 'Auditoria',
+    responsabilidade: 'Audita RBAC, XSS/Unicode, rate limit, upload MIME, kill switches e LGPD Art. 18.',
+    entregas: 'Projeção A8, rate limit 30/min, CSV CWE-1236, suspensão preventiva e anonimização.',
+  },
+  {
+    id: 'corretor',
+    nome: '4. Corretor (Auto-Fix)',
+    nivel: 'Loop Recursivo',
+    responsabilidade: 'Corrige regressões, avisos de lint ou falhas de tipagem em ciclo contínuo.',
+    entregas: 'Zero erros/warnings TS, retry A10 corrigido e blindagem de contas anonimizadas.',
+  },
+  {
+    id: 'qa',
+    nome: '5. QA Crítico',
+    nivel: 'Testes Limite',
+    responsabilidade: 'Executa bateria determinística cobrindo todos os requisitos REQ-01..11.',
+    entregas: 'Suíte executável ao vivo com 50 asserções determinísticas (FAIL=0).',
+  },
+  {
+    id: 'gatekeeper',
+    nome: '6. Aprovador Final (Gatekeeper)',
+    nivel: 'Gate de Produção',
+    responsabilidade: 'Aprova apenas com build limpo, lint zerado, 100% QA e aderência visual.',
+    entregas: 'Parecer Executivo de Produção pronto para plugar credenciais externas.',
+  },
+];
+
+function makeBasePro(overrides: Partial<ProfessionalProfile>): ProfessionalProfile {
+  return {
+    id: 'qa-pro',
+    slug: 'qa-pro-moema',
+    nomeCompleto: 'Ana Silva QA',
+    nomePublico: 'Ana Q.',
+    iniciais: 'AQ',
+    categoria: 'tecnico',
+    areaPrincipalId: 'sp-zs-moema',
+    areasSecundariasIds: [],
+    especialidadesIds: ['ilpi_demencias'],
+    bio: 'Perfil sintético QA.',
+    corenNumero: 'SP-9991112',
+    evidenciaNomeArquivo: 'privado-coren.pdf',
+    statusVerificacao: 'verificado',
+    assinaturaStatus: 'ativo',
+    publicado: true,
+    disponibilidadeTexto: 'Diurno e noturno',
+    tempoRespostaMin: 10,
+    avaliacoes: [],
+    ...overrides,
+  };
+}
+
+export function runQaSuite(): QaTestCase[] {
+  const results: QaTestCase[] = [];
+  const push = (
+    id: string,
+    agente: QaTestCase['agente'],
+    regra: string,
+    nome: string,
+    esperado: string,
+    obtido: string,
+    passou: boolean
+  ) => results.push({ id, agente, regra, nome, esperado, obtido, passou });
+
+  // REQ-01: Identity, CPF, CNPJ, E.164
+  push('QA-01', 'Implementador', 'REQ-01', 'CPF válido aceito', 'true', String(validarCPF('52998224725')), validarCPF('52998224725'));
+  push('QA-02', 'QA Crítico', 'REQ-01', 'CPF repetido (111...) recusado', 'false', String(validarCPF('11111111111')), !validarCPF('11111111111'));
+  push('QA-03', 'QA Crítico', 'REQ-01', 'CPF adulterado recusado', 'false', String(validarCPF('52998224726')), !validarCPF('52998224726'));
+  push('QA-04', 'Implementador', 'REQ-01', 'CNPJ válido aceito', 'true', String(validarCNPJ('11222333000181')), validarCNPJ('11222333000181'));
+  push('QA-05', 'QA Crítico', 'REQ-01', 'CNPJ adulterado recusado', 'false', String(validarCNPJ('11222333000182')), !validarCNPJ('11222333000182'));
+  push('QA-06', 'QA Crítico', 'REQ-01', 'CNPJ repetido (000...) recusado', 'false', String(validarCNPJ('00000000000000')), !validarCNPJ('00000000000000'));
+  push('QA-07', 'Implementador', 'REQ-01', 'WhatsApp E.164 móvel válido', 'true', String(validarWhatsAppE164('+5511987654321')), validarWhatsAppE164('+5511987654321'));
+  push('QA-08', 'QA Crítico', 'REQ-01', 'Telefone fixo sem 9º dígito recusado', 'false', String(validarWhatsAppE164('+551133334444')), !validarWhatsAppE164('+551133334444'));
+  push('QA-09', 'Validador Segurança & LGPD', 'REQ-01', 'Nome com telefone bloqueado', 'false', String(validarNomeExibicao('Mariana 11988887777').ok), !validarNomeExibicao('Mariana 11988887777').ok);
+  push('QA-10', 'Validador Segurança & LGPD', 'REQ-01', 'Nome com @perfil bloqueado', 'false', String(validarNomeExibicao('Ana @enfermeira').ok), !validarNomeExibicao('Ana @enfermeira').ok);
+
+  // REQ-02: Slugs & RN-09
+  const slugDup = gerarSlugUnico('Mariana Souza', 'sp-zs-moema', AREAS_CATALOG, ['mariana-s-moema', 'mariana-s-moema-2']);
+  push('QA-11', 'Implementador', 'REQ-02', 'Slug homônimo gera sufixo -3', 'mariana-s-moema-3', slugDup, slugDup === 'mariana-s-moema-3');
+  const utiSpec = SPECIALTIES_CATALOG.find((s) => s.id === 'uti_adulto');
+  const medSpec = SPECIALTIES_CATALOG.find((s) => s.id === 'medicacao_acesso');
+  const ilpiSpec = SPECIALTIES_CATALOG.find((s) => s.id === 'ilpi_demencias');
+  const rn09CuidadorOk =
+    utiSpec !== undefined && medSpec !== undefined && ilpiSpec !== undefined
+      ? !isSpecialtyAllowedForCategory(utiSpec, 'cuidador') &&
+        !isSpecialtyAllowedForCategory(medSpec, 'cuidador') &&
+        isSpecialtyAllowedForCategory(ilpiSpec, 'cuidador')
+      : false;
+  push('QA-12', 'Validador Segurança & LGPD', 'RN-09', 'Cuidador bloqueado em UTI/medicação e livre em ILPI', 'true', String(rn09CuidadorOk), rn09CuidadorOk);
+  const rn09EnfermeiroOk =
+    utiSpec !== undefined ? isSpecialtyAllowedForCategory(utiSpec, 'enfermeiro') : false;
+  push('QA-13', 'Implementador', 'RN-09', 'Enfermeiro permitido em UTI adulto', 'true', String(rn09EnfermeiroOk), rn09EnfermeiroOk);
+
+  // REQ-03: Ranking, sorting & query parser
+  const proOneReview = makeBasePro({
+    id: 'one',
+    tempoRespostaMin: 8,
+    avaliacoes: [{ id: 'r1', conversaId: 'c1', autorNome: 'A', autorTipo: 'company_pj', nota: 5, elogio: 'ok', dataIso: '2026-12-01' }],
+  });
+  const proSelo = makeBasePro({
+    id: 'selo',
+    tempoRespostaMin: 25,
+    avaliacoes: [
+      { id: 'r2', conversaId: 'c2', autorNome: 'A', autorTipo: 'company_pj', nota: 4.8, elogio: 'ok', dataIso: '2026-12-01' },
+      { id: 'r3', conversaId: 'c3', autorNome: 'B', autorTipo: 'company_pj', nota: 4.9, elogio: 'ok', dataIso: '2026-12-02' },
+      { id: 'r4', conversaId: 'c4', autorNome: 'C', autorTipo: 'family_pf', nota: 4.8, elogio: 'ok', dataIso: '2026-12-03' },
+    ],
+  });
+  const ranked = sortProfessionalsFairly([proOneReview, proSelo], 'ranking');
+  const byResponse = sortProfessionalsFairly([proSelo, proOneReview], 'resposta');
+  const byReviews = sortProfessionalsFairly([proOneReview, proSelo], 'avaliacoes');
+  push('QA-14', 'Implementador', 'REQ-03', 'Ranking justo: Selo + 3 relatos vence 1 relato 5,0', 'selo', ranked[0].id, ranked[0].id === 'selo');
+  push('QA-15', 'Implementador', 'REQ-03', 'Ordenação por resposta mais rápida', 'one', byResponse[0].id, byResponse[0].id === 'one');
+  push('QA-16', 'Implementador', 'REQ-03', 'Ordenação por mais avaliações', 'selo', byReviews[0].id, byReviews[0].id === 'selo');
+  const parsedOk = parseDirectoryQuery('?zona=zona_sul&area=sp-zs-moema&cat=tecnico&selo=1&ord=resposta');
+  push('QA-17', 'Arquiteto & Decompositor', 'REQ-03', 'Query string válida interpretada', 'zona_sul/true/resposta', `${parsedOk.zona}/${parsedOk.apenasSelo}/${parsedOk.ordenacao}`, parsedOk.zona === 'zona_sul' && parsedOk.apenasSelo && parsedOk.ordenacao === 'resposta');
+  const parsedBad = parseDirectoryQuery('?zona=invalida&cat=hacker&ord=drop');
+  push('QA-18', 'Validador Segurança & LGPD', 'REQ-03', 'Query string inválida cai com segurança no padrão', 'todas/todas/ranking', `${parsedBad.zona}/${parsedBad.categoria}/${parsedBad.ordenacao}`, parsedBad.zona === 'todas' && parsedBad.categoria === 'todas' && parsedBad.ordenacao === 'ranking');
+
+  // REQ-04: Sanitizer & Rate Limit
+  push('QA-19', 'QA Crítico', 'REQ-04', 'Data, horário e R$ passam sem falso positivo', 'true', String(sanitizarMensagemChat('Plantão dia 20/12 das 07:00 às 19:00, R$ 300,00.').ok), sanitizarMensagemChat('Plantão dia 20/12 das 07:00 às 19:00, R$ 300,00.').ok);
+  push('QA-20', 'Validador Segurança & LGPD', 'REQ-04', 'Telefone formatado bloqueado', 'false', String(sanitizarMensagemChat('(11) 9 8888-7777').ok), !sanitizarMensagemChat('(11) 9 8888-7777').ok);
+  push('QA-21', 'Validador Segurança & LGPD', 'A6', 'Telefone full-width + zero-width bloqueado', 'false', String(sanitizarMensagemChat('Liga \u200B１１\u200B９８８８８\u200B７７７７').ok), !sanitizarMensagemChat('Liga \u200B１１\u200B９８８８８\u200B７７７７').ok);
+  push('QA-22', 'Validador Segurança & LGPD', 'A6', 'Telefone separado por pontos bloqueado', 'false', String(sanitizarMensagemChat('Meu contato 11.98888.7777').ok), !sanitizarMensagemChat('Meu contato 11.98888.7777').ok);
+  push('QA-23', 'Validador Segurança & LGPD', 'REQ-04', '5+ números por extenso bloqueados', 'false', String(sanitizarMensagemChat('nove oito sete seis cinco quatro').ok), !sanitizarMensagemChat('nove oito sete seis cinco quatro').ok);
+  push('QA-24', 'Validador Segurança & LGPD', 'A6', 'E-mail (arroba) bloqueado', 'false', String(sanitizarMensagemChat('ana(arroba)gmail.com').ok), !sanitizarMensagemChat('ana(arroba)gmail.com').ok);
+  push('QA-25', 'Validador Segurança & LGPD', 'REQ-04', 'Link wa.me bloqueado', 'false', String(sanitizarMensagemChat('wa.me/5511999998888').ok), !sanitizarMensagemChat('wa.me/5511999998888').ok);
+  push('QA-26', 'Validador Segurança & LGPD', 'REQ-04', 'Frases de evasão e pix pessoal bloqueadas', 'true', String(!sanitizarMensagemChat('Fecha por fora da plataforma').ok && !sanitizarMensagemChat('meu pix pessoal').ok), !sanitizarMensagemChat('Fecha por fora da plataforma').ok && !sanitizarMensagemChat('meu pix pessoal').ok);
+  push('QA-27', 'QA Crítico', 'REQ-04', 'Mensagem >1.000 chars bloqueada', 'false', String(sanitizarMensagemChat('a'.repeat(1001)).ok), !sanitizarMensagemChat('a'.repeat(1001)).ok);
+  push('QA-28', 'QA Crítico', 'REQ-04', 'Mensagem vazia/espaços bloqueada', 'false', String(sanitizarMensagemChat('   ').ok), !sanitizarMensagemChat('   ').ok);
+  const now = 1_700_000_000_000;
+  const thirtyMsgs = Array.from({ length: 30 }, (_, i) => now - i * 1000);
+  const twentyNineMsgs = Array.from({ length: 29 }, (_, i) => now - i * 1000);
+  const expiredMsgs = Array.from({ length: 35 }, (_, i) => now - 70_000 - i * 100);
+  push('QA-29', 'QA Crítico', 'REQ-04', 'Rate limit permite até 30 msgs/min', 'true', String(checkChatRateLimit(twentyNineMsgs, now).allowed), checkChatRateLimit(twentyNineMsgs, now).allowed);
+  push('QA-30', 'Validador Segurança & LGPD', 'REQ-04', 'Rate limit bloqueia 31ª msg/min', 'false', String(checkChatRateLimit(thirtyMsgs, now).allowed), !checkChatRateLimit(thirtyMsgs, now).allowed);
+  push('QA-31', 'QA Crítico', 'REQ-04', 'Rate limit libera após janela de 60s', 'true', String(checkChatRateLimit(expiredMsgs, now).allowed), checkChatRateLimit(expiredMsgs, now).allowed);
+
+  // REQ-05: Outbox exponential backoff (1->2->3->failed)
+  const baseOutbox: OutboxNotification = {
+    id: 'o-qa',
+    evento: 'chat_whatsapp',
+    destinatario: 'Ana Q.',
+    chaveIdempotencia: 'k-qa',
+    status: 'pending',
+    tentativas: 0,
+    criadoEm: '19/12 08:00',
+    resumoSemConteudo: 'Template',
+  };
+  const f1 = advanceOutboxFailure(baseOutbox);
+  const f2 = advanceOutboxFailure(f1);
+  const f3 = advanceOutboxFailure(f2);
+  push('QA-32', 'Implementador', 'REQ-05', 'Outbox falha 1 agenda backoff +2 min', 'pending/+2 min', `${f1.status}/${f1.proximaTentativaLabel}`, f1.status === 'pending' && f1.proximaTentativaLabel === '+2 min');
+  push('QA-33', 'Implementador', 'REQ-05', 'Outbox falha 2 agenda backoff +4 min', 'pending/+4 min', `${f2.status}/${f2.proximaTentativaLabel}`, f2.status === 'pending' && f2.proximaTentativaLabel === '+4 min');
+  push('QA-34', 'QA Crítico', 'REQ-05', 'Outbox falha 3 marca failed sem loop', 'failed/3', `${f3.status}/${f3.tentativas}`, f3.status === 'failed' && f3.tentativas === 3);
+
+  // REQ-06: Reviews & CL-17 withdrawal
+  const withdrawn = retirarAvaliacaoAuditada(proSelo, 'r4', 'Relato duplicado', '19/12 09:00');
+  const wm = computeMetrics(withdrawn);
+  push('QA-35', 'QA Crítico', 'CL-17 + RN-08', 'Retirada auditada revoga Selo abaixo de 3 elogios', '2/false', `${wm.totalAvaliacoes}/${wm.seloRecomendacao}`, wm.totalAvaliacoes === 2 && !wm.seloRecomendacao);
+  const lowAvgPro = makeBasePro({
+    avaliacoes: [
+      { id: 'l1', conversaId: 'c1', autorNome: 'A', autorTipo: 'company_pj', nota: 4.5, elogio: 'ok', dataIso: '2026-12-01' },
+      { id: 'l2', conversaId: 'c2', autorNome: 'B', autorTipo: 'company_pj', nota: 4.6, elogio: 'ok', dataIso: '2026-12-02' },
+      { id: 'l3', conversaId: 'c3', autorNome: 'C', autorTipo: 'family_pf', nota: 4.6, elogio: 'ok', dataIso: '2026-12-03' },
+    ],
+  });
+  push('QA-36', 'QA Crítico', 'RN-08', '3 relatos com média < 4,70 não recebem Selo', 'false', String(computeMetrics(lowAvgPro).seloRecomendacao), !computeMetrics(lowAvgPro).seloRecomendacao);
+  const unverifiedPro = makeBasePro({ statusVerificacao: 'pendente', avaliacoes: proSelo.avaliacoes });
+  push('QA-37', 'Validador Segurança & LGPD', 'RN-08', 'Nota 4,83 sem credencial verificada não recebe Selo', 'false', String(computeMetrics(unverifiedPro).seloRecomendacao), !computeMetrics(unverifiedPro).seloRecomendacao);
+
+  // REQ-07: Evidence upload validation
+  push('QA-38', 'Implementador', 'REQ-07', 'Upload PDF válido (1 MB) aceito', 'true', String(validarArquivoEvidencia({ name: 'coren.pdf', type: 'application/pdf', size: 1024 * 1024 }).ok), validarArquivoEvidencia({ name: 'coren.pdf', type: 'application/pdf', size: 1024 * 1024 }).ok);
+  push('QA-39', 'Validador Segurança & LGPD', 'REQ-07', 'Upload executável (.exe) recusado', 'false', String(validarArquivoEvidencia({ name: 'virus.exe', type: 'application/octet-stream', size: 1024 }).ok), !validarArquivoEvidencia({ name: 'virus.exe', type: 'application/octet-stream', size: 1024 }).ok);
+  push('QA-40', 'QA Crítico', 'REQ-07', 'Upload maior que 5 MB recusado', 'false', String(validarArquivoEvidencia({ name: 'foto.png', type: 'image/png', size: 6 * 1024 * 1024 }).ok), !validarArquivoEvidencia({ name: 'foto.png', type: 'image/png', size: 6 * 1024 * 1024 }).ok);
+
+  // A2, A3, A5, A8, LGPD & CSV
+  const sampleConv: Conversation = {
+    id: 'c-qa',
+    profissionalId: 'pro-5',
+    contratanteId: 'pj-1',
+    contratanteNome: 'ILPI',
+    contratanteTipo: 'company_pj',
+    criadaEmIso: '2026-12-19',
+    criadaNasUltimas24h: true,
+    mensagens: [],
+  };
+  const expiredProActor: CurrentActor = { id: 'pro-5', role: 'professional', nome: 'Camila R.', pjAssinaturaAtiva: false, linkedProfessionalId: 'pro-5', sessaoAutenticada: true };
+  const intruderActor: CurrentActor = { id: 'pj-other', role: 'company_pj', nome: 'Outra PJ', pjAssinaturaAtiva: true, linkedProfessionalId: '', sessaoAutenticada: true };
+  const loggedOutActor: CurrentActor = { ...intruderActor, id: 'pj-1', sessaoAutenticada: false };
+  push('QA-41', 'Validador Segurança & LGPD', 'A3 + A5', 'Paywall expirado e terceiro bloqueados', 'true', String(!canAccessMessageContent(expiredProActor, sampleConv, makeBasePro({ id: 'pro-5', assinaturaStatus: 'expirado' })).allowed && !canAccessMessageContent(intruderActor, sampleConv, null).allowed), !canAccessMessageContent(expiredProActor, sampleConv, makeBasePro({ id: 'pro-5', assinaturaStatus: 'expirado' })).allowed && !canAccessMessageContent(intruderActor, sampleConv, null).allowed);
+  push('QA-42', 'Validador Segurança & LGPD', 'REQ-01', 'Sessão encerrada bloqueada no chat', 'UNAUTHENTICATED', String(canAccessMessageContent(loggedOutActor, sampleConv, null).reason), canAccessMessageContent(loggedOutActor, sampleConv, null).reason === 'UNAUTHENTICATED');
+
+  const rawPro = makeBasePro({});
+  const publicCard = toPublicDirectoryCard(rawPro) as Record<string, unknown>;
+  push('QA-43', 'Arquiteto & Decompositor', 'A8', 'Projeção pública remove Coren, nome completo e anexo', 'true', String(!('corenNumero' in publicCard) && !('nomeCompleto' in publicCard) && !('evidenciaNomeArquivo' in publicCard)), !('corenNumero' in publicCard) && !('nomeCompleto' in publicCard) && !('evidenciaNomeArquivo' in publicCard));
+
+  const cuidadorPro = makeBasePro({ categoria: 'cuidador', corenNumero: undefined });
+  push('QA-44', 'Validador Segurança & LGPD', 'A2 + RN-09', 'Edição segura impede cuidador adicionar UTI adulto', 'false', String(aplicarEdicaoSeguraPerfil(cuidadorPro, { bio: 'Experiência.', disponibilidadeTexto: 'Diurno', areasSecundariasIds: [], especialidadesIds: ['uti_adulto'] }, SPECIALTIES_CATALOG).ok), !aplicarEdicaoSeguraPerfil(cuidadorPro, { bio: 'Experiência.', disponibilidadeTexto: 'Diurno', areasSecundariasIds: [], especialidadesIds: ['uti_adulto'] }, SPECIALTIES_CATALOG).ok);
+  push('QA-45', 'Validador Segurança & LGPD', 'A2 + REQ-04', 'Edição segura bloqueia telefone na bio', 'false', String(aplicarEdicaoSeguraPerfil(rawPro, { bio: 'Me chama no 11988887777', disponibilidadeTexto: 'Diurno', areasSecundariasIds: [], especialidadesIds: ['ilpi_demencias'] }, SPECIALTIES_CATALOG).ok), !aplicarEdicaoSeguraPerfil(rawPro, { bio: 'Me chama no 11988887777', disponibilidadeTexto: 'Diurno', areasSecundariasIds: [], especialidadesIds: ['ilpi_demencias'] }, SPECIALTIES_CATALOG).ok);
+  push('QA-46', 'QA Crítico', 'REQ-02', 'Edição segura bloqueia 5ª área secundária', 'false', String(aplicarEdicaoSeguraPerfil(rawPro, { bio: 'Técnica SP.', disponibilidadeTexto: 'Diurno', areasSecundariasIds: ['sp-zs-brooklin', 'sp-zs-itaim', 'sp-zs-saude', 'sp-zs-vila-mariana', 'sp-zs-santo-amaro'], especialidadesIds: ['ilpi_demencias'] }, SPECIALTIES_CATALOG).ok), !aplicarEdicaoSeguraPerfil(rawPro, { bio: 'Técnica SP.', disponibilidadeTexto: 'Diurno', areasSecundariasIds: ['sp-zs-brooklin', 'sp-zs-itaim', 'sp-zs-saude', 'sp-zs-vila-mariana', 'sp-zs-santo-amaro'], especialidadesIds: ['ilpi_demencias'] }, SPECIALTIES_CATALOG).ok);
+  push('QA-47', 'QA Crítico', 'REQ-02', 'Edição segura dedup área principal das secundárias', 'true', String((aplicarEdicaoSeguraPerfil(rawPro, { bio: 'Técnica SP.', disponibilidadeTexto: 'Diurno', areasSecundariasIds: ['sp-zs-moema', 'sp-zs-brooklin'], especialidadesIds: ['ilpi_demencias'] }, SPECIALTIES_CATALOG) as { ok: true; updated: ProfessionalProfile }).updated.areasSecundariasIds.length === 1), (() => { const r = aplicarEdicaoSeguraPerfil(rawPro, { bio: 'Técnica SP.', disponibilidadeTexto: 'Diurno', areasSecundariasIds: ['sp-zs-moema', 'sp-zs-brooklin'], especialidadesIds: ['ilpi_demencias'] }, SPECIALTIES_CATALOG); return r.ok && r.updated.areasSecundariasIds.length === 1; })());
+
+  const anonymized = anonymizeProfileLGPD(rawPro);
+  const expPayload = buildLgpdExportPayload(anonymized, []);
+  push('QA-48', 'Validador Segurança & LGPD', 'LGPD Art.18', 'Anonimização remove PII/avatar/anexo e mantém hash', 'true', String(anonymized.publicado === false && anonymized.corenNumero === undefined && anonymized.avatarUrl === undefined && expPayload.titular.hashAntiReusoTrial === 'preservado_em_cofre_sha256'), anonymized.publicado === false && anonymized.corenNumero === undefined && anonymized.avatarUrl === undefined && expPayload.titular.hashAntiReusoTrial === 'preservado_em_cofre_sha256');
+  push('QA-49', 'Validador Segurança & LGPD', 'REQ-10', 'Máscara LGPD oculta raiz do CPF e CNPJ', 'true', String(maskDocumentLGPD('52998224725') === '***.***.***-25' && maskDocumentLGPD('11222333000181') === '**.***.***/0001-**'), maskDocumentLGPD('52998224725') === '***.***.***-25' && maskDocumentLGPD('11222333000181') === '**.***.***/0001-**');
+  push('QA-50', 'QA Crítico', 'CWE-1236', 'CSV neutraliza =, +, -, @ e escapa aspas', 'true', String(sanitizeCsvCell('=CMD').startsWith('"\'=') && sanitizeCsvCell('+SUM').startsWith('"\'+') && sanitizeCsvCell('-1').startsWith('"\'-') && sanitizeCsvCell('@x"y').includes('""')), sanitizeCsvCell('=CMD').startsWith('"\'=') && sanitizeCsvCell('+SUM').startsWith('"\'+') && sanitizeCsvCell('-1').startsWith('"\'-') && sanitizeCsvCell('@x"y').includes('""'));
+
+  // ONDA 02 regression checks (edge cases uncovered in audit)
+  const spoofPdf = validarArquivoEvidencia({ name: 'fake.pdf', type: 'application/x-msdownload', size: 1024 });
+  const spoofExe = validarArquivoEvidencia({ name: 'virus.exe', type: 'application/pdf', size: 1024 });
+  push('QA-51', 'Validador Segurança & LGPD', 'REQ-07', 'Bloqueia extensão/MIME divergentes (fake.pdf e virus.exe)', 'false/false', `${spoofPdf.ok}/${spoofExe.ok}`, !spoofPdf.ok && !spoofExe.ok);
+  const fwWhats = validarWhatsAppE164('＋５５１１９\u200B８７６５４３２１');
+  push('QA-52', 'Validador Segurança & LGPD', 'REQ-01', 'WhatsApp E.164 normaliza dígitos full-width e zero-width', 'true', String(fwWhats), fwWhats);
+  const editAnon = aplicarEdicaoSeguraPerfil(anonymized, { bio: 'Tentativa.', disponibilidadeTexto: 'Diurno', areasSecundariasIds: [], especialidadesIds: ['ilpi_demencias'] }, SPECIALTIES_CATALOG, AREAS_CATALOG);
+  push('QA-53', 'Validador Segurança & LGPD', 'LGPD Art.18', 'Perfil anonimizado recusa edição posterior A2', 'false', String(editAnon.ok), !editAnon.ok);
+  const editBadArea = aplicarEdicaoSeguraPerfil(rawPro, { bio: 'Técnica SP.', disponibilidadeTexto: 'Diurno', areasSecundariasIds: ['bairro-inexistente'], especialidadesIds: ['ilpi_demencias'] }, SPECIALTIES_CATALOG, AREAS_CATALOG);
+  push('QA-54', 'Arquiteto & Decompositor', 'REQ-02', 'Edição segura rejeita ID de área fora do catálogo oficial', 'false', String(editBadArea.ok), !editBadArea.ok);
+
+  // Ciclo 01 complex hardening regression checks (R-01..R-05)
+  const homoglyphEmail = sanitizarMensagemChat('mаriаnа@gmаil.com');
+  push('QA-55', 'Validador Segurança & LGPD', 'R-01 / A6', 'Normaliza homóglifos cirílicos em e-mail ofuscado', 'false', String(homoglyphEmail.ok), !homoglyphEmail.ok);
+  const pixUuid = sanitizarMensagemChat('Meu pix: 550e8400-e29b-41d4-a716-446655440000');
+  const cpfInChat = sanitizarMensagemChat('Meu CPF é 529.982.247-25');
+  push('QA-56', 'Validador Segurança & LGPD', 'R-03 / LGPD', 'Bloqueia chave PIX aleatória (UUID) e CPF válido no chat', 'false/false', `${pixUuid.ok}/${cpfInChat.ok}`, !pixUuid.ok && !cpfInChat.ok);
+  const spacedEmail = sanitizarMensagemChat('fala em maria @ outlook . com');
+  const spacedPhone = sanitizarMensagemChat('meu cel 9 a 8 b 7 c 6 d 5 e 4 f 3 g 2 h 1');
+  push('QA-57', 'Validador Segurança & LGPD', 'R-02 / A6', 'Bloqueia e-mail espaçado e telefone intercalado com letras', 'false/false', `${spacedEmail.ok}/${spacedPhone.ok}`, !spacedEmail.ok && !spacedPhone.ok);
+  const safeQuery = parseDirectoryQuery('?zona=zona_sul&area=<script>bad</script>&esp=' + 'x'.repeat(80));
+  push('QA-58', 'Validador Segurança & LGPD', 'R-04 / REQ-03', 'Query string maliciosa/longa cai em todas com segurança', 'todas/todas', `${safeQuery.areaId}/${safeQuery.especialidadeId}`, safeQuery.areaId === 'todas' && safeQuery.especialidadeId === 'todas');
+  const cleanPubName = formatPublicDisplayName('Mariana 999888777 @insta Souza');
+  push('QA-59', 'Validador Segurança & LGPD', 'R-05 / A8', 'Nome público remove dígitos e @ antes de formatar', 'Mariana S.', cleanPubName, cleanPubName === 'Mariana S.');
+
+  // Ciclo 02 regression checks (R-16..R-17)
+  const paddedCsv = sanitizeCsvCell('  \u200B=SUM(A1:A2)');
+  const tabCsv = sanitizeCsvCell('\t+1234');
+  push('QA-60', 'Validador Segurança & LGPD', 'R-16 / CWE-1236', 'CSV neutraliza =/+ após espaços, tab ou zero-width', 'true', String(paddedCsv.startsWith('"\'') && tabCsv.startsWith('"\'\t+')), paddedCsv.startsWith('"\'') && tabCsv.startsWith('"\'\t+'));
+  const spacedWa = sanitizarMensagemChat('entra em wa . me / 5511999998888');
+  const spacedTg = sanitizarMensagemChat('chama em t . me / enfermeira');
+  push('QA-61', 'Validador Segurança & LGPD', 'R-17 / A6', 'Bloqueia links curtos espaçados (wa . me e t . me)', 'false/false', `${spacedWa.ok}/${spacedTg.ok}`, !spacedWa.ok && !spacedTg.ok);
+  const instaPhrase = sanitizarMensagemChat('Meu instagram é privado, chama no insta');
+  const bitlySpaced = sanitizarMensagemChat('veja em bit . ly / contato');
+  push('QA-62', 'Validador Segurança & LGPD', 'R-17 / A6', 'Bloqueia meu instagram / chama no insta e bit . ly', 'false/false', `${instaPhrase.ok}/${bitlySpaced.ok}`, !instaPhrase.ok && !bitlySpaced.ok);
+  const clinicalOk = sanitizarMensagemChat('Paciente em uso de sonda GTT, plantão 12x36 dias 20/12 e 22/12 das 07:00 às 19:00 por R$ 350,00.');
+  push('QA-63', 'QA Crítico', 'R-17 / REQ-04', 'Texto clínico com 12x36, GTT, datas, horários e R$ passa limpo', 'true', String(clinicalOk.ok), clinicalOk.ok);
+  const zeroWidthPhone = sanitizarMensagemChat('tel: 1\u200B1\u200B9\u200B8\u200B7\u200B6\u200B5\u200B4\u200B3\u200B2\u200B1');
+  push('QA-64', 'Validador Segurança & LGPD', 'R-17 / A6', 'Telefone segmentado por zero-width U+200B é bloqueado', 'false', String(zeroWidthPhone.ok), !zeroWidthPhone.ok);
+  const cleanBackupPayload = buildLgpdExportPayload(rawPro, []);
+  const backupJsonText = JSON.stringify(cleanBackupPayload);
+  push('QA-65', 'Validador Segurança & LGPD', 'R-29 / LGPD', 'Payload LGPD nunca vaza número literal do Coren ou arquivo privado', 'true', String(!backupJsonText.includes('SP-9991112') && !backupJsonText.includes('privado-coren.pdf')), !backupJsonText.includes('SP-9991112') && !backupJsonText.includes('privado-coren.pdf'));
+
+  // Ciclo 03 regression checks (R-31..R-33)
+  const corenValid = validarNumeroCorenSP('coren-sp 1094821-te', 'tecnico');
+  const corenMismatch = validarNumeroCorenSP('SP-1094821-AE', 'enfermeiro');
+  const corenRepeat = validarNumeroCorenSP('SP-1111111', 'enfermeiro');
+  push('QA-66', 'Implementador', 'R-31 / Coren-SP', 'Normaliza SP-1094821 válido e bloqueia sufixo divergente/repetido', 'true', String(corenValid.ok && corenValid.normalized === 'SP-1094821' && !corenMismatch.ok && !corenRepeat.ok), corenValid.ok && corenValid.normalized === 'SP-1094821' && !corenMismatch.ok && !corenRepeat.ok);
+
+  const corenCuidador = validarNumeroCorenSP('', 'cuidador');
+  push('QA-67', 'Implementador', 'R-31 / Coren-SP', 'Cuidador é isento de número Coren na validação estrutural', 'true', String(corenCuidador.ok && corenCuidador.normalized === undefined), corenCuidador.ok && corenCuidador.normalized === undefined);
+
+  const pjActiveActor: CurrentActor = { id: 'pj-1', role: 'company_pj', nome: 'ILPI', pjAssinaturaAtiva: true, linkedProfessionalId: '', sessaoAutenticada: true };
+  const pjInactiveActor: CurrentActor = { ...pjActiveActor, pjAssinaturaAtiva: false };
+  const emptyConv: Conversation = { ...sampleConv, mensagens: [] };
+  const dialogConv: Conversation = {
+    ...sampleConv,
+    mensagens: [{ id: 'm1', remetente: 'contratante', autorNome: 'ILPI', texto: 'Olá, disponibilidade?', criadoEm: '19/12 10:00' }],
+  };
+  const revNoDialog = canSubmitReviewOnConversation({ actor: pjActiveActor, conversation: emptyConv, targetPro: rawPro, nota: 5, elogio: 'Excelente atendimento!' });
+  const revNoSub = canSubmitReviewOnConversation({ actor: pjInactiveActor, conversation: dialogConv, targetPro: rawPro, nota: 5, elogio: 'Excelente atendimento!' });
+  push('QA-68', 'Validador Segurança & LGPD', 'R-32 / REQ-06', 'Bloqueia avaliação sem diálogo prévio e PJ inadimplente', 'DIALOGUE_REQUIRED/PJ_INACTIVE_PAYWALL', `${revNoDialog.ok ? 'ok' : revNoDialog.code}/${revNoSub.ok ? 'ok' : revNoSub.code}`, !revNoDialog.ok && revNoDialog.code === 'DIALOGUE_REQUIRED' && !revNoSub.ok && revNoSub.code === 'PJ_INACTIVE_PAYWALL');
+
+  const revValid = canSubmitReviewOnConversation({ actor: pjActiveActor, conversation: dialogConv, targetPro: rawPro, nota: 4.8, elogio: 'Ótima técnica de enfermagem.' });
+  const revEvasion = canSubmitReviewOnConversation({ actor: pjActiveActor, conversation: dialogConv, targetPro: rawPro, nota: 5, elogio: 'Ótima, chama no 11 98888-7777' });
+  push('QA-69', 'QA Crítico', 'R-32 / REQ-06', 'Aceita avaliação elegível válida e bloqueia contato no elogio', 'true/EVASION_BLOCKED', `${revValid.ok}/${revEvasion.ok ? 'ok' : revEvasion.code}`, revValid.ok && !revEvasion.ok && revEvasion.code === 'EVASION_BLOCKED');
+
+  const hybridPhone = sanitizarMensagemChat('anota: nove 8 sete 6 cinco 4 3 2');
+  const dotEmail = sanitizarMensagemChat('ana[arroba]gmail[dot]com');
+  push('QA-70', 'Validador Segurança & LGPD', 'R-33 / A6', 'Bloqueia sequência híbrida palavra+dígito e e-mail com [dot]', 'false/false', `${hybridPhone.ok}/${dotEmail.ok}`, !hybridPhone.ok && !dotEmail.ok);
+
+  const spacedDotEmail = sanitizarMensagemChat('maria arroba outlook dot com');
+  push('QA-71', 'Validador Segurança & LGPD', 'R-33 / A6', 'Bloqueia e-mail com arroba + dot separados por espaço', 'false', String(spacedDotEmail.ok), !spacedDotEmail.ok);
+
+  const safeProMsg = sanitizarMensagemChat('Tenho 2 plantões livres em 24/12 das 08:00 às 20:00 no Brooklin por R$ 400,00.');
+  push('QA-72', 'QA Crítico', 'R-33 / REQ-04', 'Agenda com 24/12, 08:00-20:00 e R$ 400,00 continua sem falso positivo', 'true', String(safeProMsg.ok), safeProMsg.ok);
+
+  // Ciclo 04 regression checks (R-46..R-49)
+  const corenTecMismatch = validarNumeroCorenSP('SP-123456-AE', 'tecnico');
+  const corenZeros = validarNumeroCorenSP('000000', 'enfermeiro');
+  const corenPlainValid = validarNumeroCorenSP('SP-234567', 'enfermeiro');
+  push(
+    'QA-73',
+    'Implementador',
+    'R-46 / Coren-SP',
+    'Onboarding rejeita sufixo divergente/zerado e normaliza SP-234567 válido',
+    'false/false/true',
+    `${corenTecMismatch.ok}/${corenZeros.ok}/${corenPlainValid.ok}`,
+    !corenTecMismatch.ok && !corenZeros.ok && corenPlainValid.ok
+  );
+
+  const instaHandle = sanitizarMensagemChat('insta: ana.enfermagem');
+  const tgHandle = sanitizarMensagemChat('telegram: anacare_sp');
+  push(
+    'QA-74',
+    'Validador Segurança & LGPD',
+    'R-48 / A6',
+    'Bloqueia redes sociais com dois-pontos (insta: / telegram:) na evasão',
+    'false/false',
+    `${instaHandle.ok}/${tgHandle.ok}`,
+    !instaHandle.ok && !tgHandle.ok
+  );
+
+  const dispShort = validarDisponibilidadeTexto('oi');
+  const dispPhone = validarDisponibilidadeTexto('Seg a Sex · chama 11 98765-4321');
+  const dispClean = validarDisponibilidadeTexto('Seg a Sex 07h às 19h · Moema e Vila Mariana');
+  push(
+    'QA-75',
+    'Validador Segurança & LGPD',
+    'R-48 / REQ-02',
+    'Disponibilidade valida limites 3..160 chars e barra evasão',
+    'false/false/true',
+    `${dispShort.ok}/${dispPhone.ok}/${dispClean.ok}`,
+    !dispShort.ok && !dispPhone.ok && dispClean.ok
+  );
+
+  const badDispPatch = aplicarEdicaoSeguraPerfil(
+    rawPro,
+    {
+      bio: 'Enfermeira intensivista com vivência em domicílio.',
+      disponibilidadeTexto: 'Falar no zap: anacare99',
+      areasSecundariasIds: [],
+      especialidadesIds: ['pos_operatorio'],
+    },
+    SPECIALTIES_CATALOG,
+    AREAS_CATALOG
+  );
+  const okDispPatch = aplicarEdicaoSeguraPerfil(
+    rawPro,
+    {
+      bio: 'Enfermeira intensivista com vivência em domicílio.',
+      disponibilidadeTexto: 'Plantões 12x36 noturnos na Zona Sul',
+      areasSecundariasIds: [],
+      especialidadesIds: ['pos_operatorio'],
+    },
+    SPECIALTIES_CATALOG,
+    AREAS_CATALOG
+  );
+  push(
+    'QA-76',
+    'Implementador',
+    'R-48 / A2',
+    'Edição segura de perfil rejeita evasão na disponibilidade e aceita texto limpo',
+    'false/true',
+    `${badDispPatch.ok}/${okDispPatch.ok}`,
+    !badDispPatch.ok && okDispPatch.ok
+  );
+
+  const exact470 = recomputeBadgeAndRankScore({
+    statusVerificacao: 'verificado',
+    tempoRespostaMin: 15,
+    avaliacoes: [
+      { id: 'r1', conversaId: 'c1', autorNome: 'A', autorTipo: 'company_pj', nota: 5, elogio: 'Ótima', dataIso: '2026-12-01' },
+      { id: 'r2', conversaId: 'c2', autorNome: 'B', autorTipo: 'company_pj', nota: 4.6, elogio: 'Boa', dataIso: '2026-12-02' },
+      { id: 'r3', conversaId: 'c3', autorNome: 'C', autorTipo: 'family_pf', nota: 4.5, elogio: 'Pontual', dataIso: '2026-12-03' },
+    ],
+  });
+  const below470 = recomputeBadgeAndRankScore({
+    statusVerificacao: 'verificado',
+    tempoRespostaMin: 15,
+    avaliacoes: [
+      { id: 'r1', conversaId: 'c1', autorNome: 'A', autorTipo: 'company_pj', nota: 5, elogio: 'Ótima', dataIso: '2026-12-01' },
+      { id: 'r2', conversaId: 'c2', autorNome: 'B', autorTipo: 'company_pj', nota: 4.5, elogio: 'Boa', dataIso: '2026-12-02' },
+      { id: 'r3', conversaId: 'c3', autorNome: 'C', autorTipo: 'family_pf', nota: 4.5, elogio: 'Pontual', dataIso: '2026-12-03' },
+    ],
+  });
+  push(
+    'QA-77',
+    'QA Crítico',
+    'R-49 / RN-08',
+    'Cálculo em basis points garante corte exato >= 4.70 no Selo de Recomendação',
+    '470:true/467:false',
+    `${exact470.notaMediaBps}:${exact470.seloRecomendacao}/${below470.notaMediaBps}:${below470.seloRecomendacao}`,
+    exact470.notaMediaBps === 470 && exact470.seloRecomendacao && below470.notaMediaBps === 467 && !below470.seloRecomendacao
+  );
+
+  const cl17Adjusted = recomputeBadgeAndRankScore({
+    statusVerificacao: 'verificado',
+    tempoRespostaMin: 10,
+    avaliacoes: [
+      { id: 'r1', conversaId: 'c1', autorNome: 'A', autorTipo: 'company_pj', nota: 5, elogio: 'Ótima', dataIso: '2026-12-01' },
+      { id: 'r2', conversaId: 'c2', autorNome: 'B', autorTipo: 'company_pj', nota: 5, elogio: 'Excelente', dataIso: '2026-12-02' },
+      { id: 'r3', conversaId: 'c3', autorNome: 'C', autorTipo: 'family_pf', nota: 5, elogio: 'Top', dataIso: '2026-12-03' },
+      { id: 'r4', conversaId: 'c4', autorNome: 'D', autorTipo: 'family_pf', nota: 1, elogio: 'Retirada', dataIso: '2026-12-04', retirada: true },
+    ],
+  });
+  push(
+    'QA-78',
+    'QA Crítico',
+    'R-49 / CL-17',
+    'recomputeBadgeAndRankScore ignora avaliações retiradas (CL-17) e preserva rankScore superior',
+    '3/500/true',
+    `${cl17Adjusted.totalAvaliacoes}/${cl17Adjusted.notaMediaBps}/${cl17Adjusted.rankScore > below470.rankScore}`,
+    cl17Adjusted.totalAvaliacoes === 3 && cl17Adjusted.notaMediaBps === 500 && cl17Adjusted.rankScore > below470.rankScore
+  );
+
+  // Ciclo 05 regression checks (R-61..R-64)
+  const tamperedPj = validateCheckoutTarget({ tipo: 'company_pj', valorMensal: 1 });
+  const dupCheckout = validateCheckoutTarget(
+    { tipo: 'company_pj', valorMensal: 100 },
+    { idempotencyKey: 'idem-pj-used', existingKeys: new Set(['idem-pj-used']) }
+  );
+  const validProCheckout = validateCheckoutTarget({ tipo: 'professional', valorMensal: 25, proId: 'pro-1' });
+  push(
+    'QA-79',
+    'Validador Segurança & LGPD',
+    'R-61 / A10',
+    'Checkout bloqueia adulteração de preço, chave duplicada e autoriza R$ 25 válido',
+    'PLAN_PRICE_MISMATCH/DUPLICATE_IDEMPOTENCY_KEY/true',
+    `${!tamperedPj.ok ? tamperedPj.code : 'ok'}/${!dupCheckout.ok ? dupCheckout.code : 'ok'}/${validProCheckout.ok}`,
+    !tamperedPj.ok && tamperedPj.code === 'PLAN_PRICE_MISMATCH' && !dupCheckout.ok && dupCheckout.code === 'DUPLICATE_IDEMPOTENCY_KEY' && validProCheckout.ok
+  );
+
+  const missingProId = validateCheckoutTarget({ tipo: 'professional', valorMensal: 25 });
+  push(
+    'QA-80',
+    'Implementador',
+    'R-61 / RN-08',
+    'Checkout profissional exige vínculo proId válido antes de confirmar R$ 25',
+    'MISSING_PROFESSIONAL_ID',
+    !missingProId.ok ? missingProId.code : 'ok',
+    !missingProId.ok && missingProId.code === 'MISSING_PROFESSIONAL_ID'
+  );
+
+  const anomalyOutbox = detectOutboxCycleAnomaly([
+    { id: 'o1', evento: 'chat_whatsapp', destinatario: 'A', chaveIdempotencia: 'k1', status: 'pending', tentativas: 3, criadoEm: '19/12', resumoSemConteudo: 'Nova mensagem' },
+    { id: 'o2', evento: 'chat_whatsapp', destinatario: 'B', chaveIdempotencia: 'k2', status: 'failed', tentativas: 3, criadoEm: '19/12', resumoSemConteudo: 'Nova mensagem' },
+    { id: 'o3', evento: 'chat_whatsapp', destinatario: 'C', chaveIdempotencia: 'k3', status: 'failed', tentativas: 3, criadoEm: '19/12', resumoSemConteudo: 'Nova mensagem' },
+    { id: 'o4', evento: 'chat_whatsapp', destinatario: 'D', chaveIdempotencia: 'k4', status: 'sent', tentativas: 1, criadoEm: '19/12', resumoSemConteudo: 'Nova mensagem' },
+  ]);
+  const cleanOutbox = detectOutboxCycleAnomaly([
+    { id: 'o5', evento: 'chat_whatsapp', destinatario: 'E', chaveIdempotencia: 'k5', status: 'sent', tentativas: 1, criadoEm: '19/12', resumoSemConteudo: 'Nova mensagem' },
+  ]);
+  push(
+    'QA-81',
+    'QA Crítico',
+    'R-63 / REQ-05',
+    'Detector de SLA Outbox identifica risco de loop e alta taxa DLQ sem vazar PII',
+    'false/true',
+    `${anomalyOutbox.healthy}/${cleanOutbox.healthy}`,
+    !anomalyOutbox.healthy && anomalyOutbox.anomalies.some((a) => a.startsWith('LOOP_RISK:')) && cleanOutbox.healthy
+  );
+
+  const badSlugTrav = sanitizarSlugPerfil('../etc/passwd');
+  const reservedSlug = sanitizarSlugPerfil('webhooks');
+  const okSlug = sanitizarSlugPerfil(' Mariana-S-Moema ');
+  push(
+    'QA-82',
+    'Validador Segurança & LGPD',
+    'R-64 / SSR',
+    'Sanitizador de slug bloqueia path traversal/reservados e normaliza slug público',
+    'false/RESERVED_SLUG/mariana-s-moema',
+    `${badSlugTrav.ok}/${!reservedSlug.ok ? reservedSlug.reason : 'ok'}/${okSlug.ok ? okSlug.slug : 'err'}`,
+    !badSlugTrav.ok && !reservedSlug.ok && reservedSlug.reason === 'RESERVED_SLUG' && okSlug.ok && okSlug.slug === 'mariana-s-moema'
+  );
+
+  const divSlashLink = sanitizarMensagemChat('chama em wa.me\u22155511988887777');
+  const underscorePhone = sanitizarMensagemChat('meu num 11_98765_4321');
+  push(
+    'QA-83',
+    'Validador Segurança & LGPD',
+    'R-64 / A6',
+    'Bloqueia barra de divisão unicode (wa.me∕) e telefone com underscores (11_98765_4321)',
+    'false/false',
+    `${divSlashLink.ok}/${underscorePhone.ok}`,
+    !divSlashLink.ok && !underscorePhone.ok
+  );
+
+  const corruptRetryReport = detectOutboxCycleAnomaly([
+    { id: 'o9', evento: 'trial_aviso', destinatario: 'F', chaveIdempotencia: 'k9', status: 'pending', tentativas: 12, criadoEm: '19/12', resumoSemConteudo: 'Aviso trial' },
+  ]);
+  push(
+    'QA-84',
+    'QA Crítico',
+    'R-63 / Outbox',
+    'Detector de anomalias Outbox sinaliza contagem de tentativas corrompida',
+    'false',
+    String(corruptRetryReport.healthy),
+    !corruptRetryReport.healthy && corruptRetryReport.anomalies.includes('CORRUPT_RETRY_COUNT:o9')
+  );
+
+  // Ciclo 06 regression checks (R-76..R-79)
+  const sanitizedSearch = normalizeDirectorySearchTerm('  Moema**(uti)[sul]\r\n\0   adulto  ');
+  const overlongSearch = normalizeDirectorySearchTerm('a'.repeat(120));
+  push(
+    'QA-85',
+    'Validador Segurança & LGPD',
+    'R-76a / Busca',
+    'normalizeDirectorySearchTerm remove metacharacters regex/CRLF e limita em 80 chars',
+    'moema uti sul adulto / 80',
+    `${sanitizedSearch} / ${overlongSearch.length}`,
+    sanitizedSearch === 'moema uti sul adulto' && overlongSearch.length === 80
+  );
+
+  const completeScore = computeProfileCompletionScore({
+    bio: 'Enfermeira intensivista com 10 anos em home care na Zona Sul de SP.',
+    disponibilidadeTexto: 'Seg a Sex, diurno e noturno',
+    especialidadesIds: ['uti_adulto'],
+    areaPrincipalId: 'sp-moema',
+    statusVerificacao: 'verificado',
+    anonimizadoLgpd: false,
+  });
+  const incompleteScore = computeProfileCompletionScore({
+    bio: 'Curta',
+    disponibilidadeTexto: '',
+    especialidadesIds: [],
+    areaPrincipalId: '',
+    statusVerificacao: 'pendente',
+    anonimizadoLgpd: false,
+  });
+  push(
+    'QA-86',
+    'Implementador',
+    'R-76b / Onboarding',
+    'computeProfileCompletionScore calcula 100% no perfil completo e lista pendências no incompleto',
+    '100/0/5',
+    `${completeScore.percent}/${incompleteScore.percent}/${incompleteScore.missingSteps.length}`,
+    completeScore.percent === 100 && incompleteScore.percent === 0 && incompleteScore.missingSteps.length === 5
+  );
+
+  const anonScore = computeProfileCompletionScore({
+    bio: 'Bio removida',
+    disponibilidadeTexto: 'Indisponível',
+    especialidadesIds: ['ilpi_demencias'],
+    areaPrincipalId: 'sp-moema',
+    statusVerificacao: 'verificado',
+    anonimizadoLgpd: true,
+  });
+  push(
+    'QA-87',
+    'Validador Segurança & LGPD',
+    'R-76b / LGPD',
+    'computeProfileCompletionScore zera prontidão para titular anonimizado pela LGPD',
+    '0',
+    String(anonScore.percent),
+    anonScore.percent === 0
+  );
+
+  const integrityAnonLeak = verificarIntegridadeEstadoLocal({
+    professionals: [
+      {
+        id: 'pro-leak',
+        slug: 'titular-anon',
+        nomePublico: 'Titular A.',
+        categoria: 'enfermeiro',
+        publicado: true,
+        anonimizadoLgpd: true,
+        suspensoPreventivo: false,
+        corenNumero: 'SP-9999999',
+        evidenciaNomeArquivo: 'doc.pdf',
+      },
+      {
+        id: 'pro-susp',
+        slug: 'suspenso-p',
+        nomePublico: 'Suspenso P.',
+        categoria: 'tecnico',
+        publicado: true,
+        anonimizadoLgpd: false,
+        suspensoPreventivo: true,
+      },
+    ],
+  });
+  const anonItem = integrityAnonLeak.validProfessionals?.[0];
+  const suspItem = integrityAnonLeak.validProfessionals?.[1];
+  push(
+    'QA-88',
+    'Validador Segurança & LGPD',
+    'R-79 / A8 + LGPD',
+    'verificarIntegridadeEstadoLocal limpa Coren/evidência vazados em conta anonimizada e despublica suspensos',
+    'false/undefined/false',
+    `${anonItem?.publicado}/${String(anonItem?.corenNumero)}/${suspItem?.publicado}`,
+    anonItem?.publicado === false && anonItem.corenNumero === undefined && suspItem?.publicado === false
+  );
+
+  const integrityFlags = verificarIntegridadeEstadoLocal({
+    featureFlags: { whatsappEnabled: 'off', chatEnabled: 0, checkoutEnabled: false },
+  });
+  push(
+    'QA-89',
+    'QA Crítico',
+    'R-79 / Kill Switches',
+    'verificarIntegridadeEstadoLocal restaura kill-switches booleanos padrão quando corrompidos no storage',
+    'true/true/false',
+    `${integrityFlags.safeFlags.whatsappEnabled}/${integrityFlags.safeFlags.chatEnabled}/${integrityFlags.safeFlags.checkoutEnabled}`,
+    integrityFlags.safeFlags.whatsappEnabled === true &&
+      integrityFlags.safeFlags.chatEnabled === true &&
+      integrityFlags.safeFlags.checkoutEnabled === false
+  );
+
+  const integrityMalformed = verificarIntegridadeEstadoLocal({
+    professionals: [
+      null,
+      { id: '', slug: 'sem-id' },
+      { id: 'pro-ok', slug: 'pro-ok-moema', publicado: true },
+    ],
+  });
+  push(
+    'QA-90',
+    'QA Crítico',
+    'R-79 / Resiliência',
+    'verificarIntegridadeEstadoLocal descarta registros malformados sem id/slug ao reidratar estado local',
+    '1/pro-ok',
+    `${integrityMalformed.validProfessionals?.length ?? 0}/${integrityMalformed.validProfessionals?.[0]?.id ?? 'none'}`,
+    integrityMalformed.validProfessionals?.length === 1 && integrityMalformed.validProfessionals[0].id === 'pro-ok'
+  );
+
+  // Ciclo 07 regression checks (R-91..R-93)
+  const simGoal = computeRevenueSimulation({ empresasPj: 200, profissionaisPagantes: 3200, margemPct: 55 });
+  const simClamped = computeRevenueSimulation({ empresasPj: Number.NaN, profissionaisPagantes: 999999, margemPct: 10 });
+  push(
+    'QA-91',
+    'Implementador',
+    'R-91 / Simulador',
+    'computeRevenueSimulation calcula MRR R$100k na meta e aplica clamp em NaN/extremos',
+    '100000/100/200/20000/40',
+    `${simGoal.mrr}/${simGoal.progressoMetaPct}/${simClamped.empresasPj}/${simClamped.profissionaisPagantes}/${simClamped.margemPct}`,
+    simGoal.mrr === 100000 &&
+      simGoal.progressoMetaPct === 100 &&
+      simClamped.empresasPj === 200 &&
+      simClamped.profissionaisPagantes === 20000 &&
+      simClamped.margemPct === 40
+  );
+
+  const breakEven = computeRevenueSimulation({
+    empresasPj: 20,
+    profissionaisPagantes: 200,
+    margemPct: 50,
+    monthlyInfraCostBrl: 200,
+  });
+  push(
+    'QA-92',
+    'QA Crítico',
+    'R-91 / Infra',
+    'computeRevenueSimulation calcula break-even mensal da infra Cloud em assinantes de R$ 25',
+    '8',
+    String(breakEven.breakEvenInfraPros),
+    breakEven.breakEvenInfraPros === 8
+  );
+
+  const csvOut = buildSafeAuditCsvExport([
+    {
+      id: 'log-1',
+      evento: 'termo_nao_clt_aceito',
+      titular: '=CMD|\' /C calc\'!A0',
+      versaoTermo: 'lgpd-2026.1',
+      detalhe: 'Linha 1\r\nLinha 2',
+      criadoEm: '19/12 10:00',
+    },
+  ]);
+  push(
+    'QA-93',
+    'Validador Segurança & LGPD',
+    'R-92 / CSV',
+    'buildSafeAuditCsvExport neutraliza fórmula Excel (=CMD) e remove CRLF',
+    'true',
+    String(csvOut.includes("'=CMD") && csvOut.includes('Linha 1 Linha 2')),
+    csvOut.includes("'=CMD") && csvOut.includes('Linha 1 Linha 2') && !csvOut.includes('\r')
+  );
+
+  const csvHeader = csvOut.split('\n')[0] ?? '';
+  push(
+    'QA-94',
+    'Validador Segurança & LGPD',
+    'R-92 / Allowlist',
+    'buildSafeAuditCsvExport mantém exatamente as 6 colunas permitidas sem vazar chaves extras',
+    '6',
+    String(csvHeader.split(',').length),
+    csvHeader.split(',').length === 6
+  );
+
+  const selfRep = validateModerationReportInput({
+    actorId: 'pro-1',
+    targetId: 'pro-1',
+    motivo: 'Tentativa de auto denúncia longa',
+  });
+  const quotaRep = validateModerationReportInput({
+    actorId: 'fam-1',
+    targetId: 'pro-2',
+    motivo: 'Conduta inadequada durante chat',
+    reportsLast24hCount: 10,
+  });
+  push(
+    'QA-95',
+    'Validador Segurança & LGPD',
+    'R-93 / Anti-Spam',
+    'validateModerationReportInput bloqueia auto-denúncia e cota diária excedida (>=10)',
+    'SELF_REPORT_FORBIDDEN/REPORT_QUOTA_EXCEEDED',
+    `${!selfRep.ok ? selfRep.code : 'ok'}/${!quotaRep.ok ? quotaRep.code : 'ok'}`,
+    !selfRep.ok && selfRep.code === 'SELF_REPORT_FORBIDDEN' && !quotaRep.ok && quotaRep.code === 'REPORT_QUOTA_EXCEEDED'
+  );
+
+  const shortRep = validateModerationReportInput({
+    actorId: 'fam-1',
+    targetId: 'pro-2',
+    motivo: 'curto',
+  });
+  const validRep = validateModerationReportInput({
+    actorId: 'fam-1',
+    targetId: 'pro-2',
+    motivo: 'Tentativa de cobrança\r\nindevida fora da plataforma',
+    reportsLast24hCount: 2,
+  });
+  push(
+    'QA-96',
+    'QA Crítico',
+    'R-93 / Sanitização',
+    'validateModerationReportInput rejeita motivo <10 chars e remove CRLF em relatos válidos',
+    'INVALID_REPORT_REASON/true',
+    `${!shortRep.ok ? shortRep.code : 'ok'}/${validRep.ok}`,
+    !shortRep.ok && shortRep.code === 'INVALID_REPORT_REASON' && validRep.ok && !validRep.sanitizedMotivo.includes('\n')
+  );
+
+  // Ciclo 08 regression checks (R-97..R-99: REQ-06 + REQ-09 hardening)
+  const tieLow = makeBasePro({
+    id: 'tie-low',
+    avaliacoes: [
+      { id: 'tl1', conversaId: 'c1', autorNome: 'A', autorTipo: 'company_pj', nota: 4.8, elogio: 'Boa', dataIso: '2026-12-01' },
+      { id: 'tl2', conversaId: 'c2', autorNome: 'B', autorTipo: 'company_pj', nota: 4.8, elogio: 'Boa', dataIso: '2026-12-02' },
+      { id: 'tl3', conversaId: 'c3', autorNome: 'C', autorTipo: 'family_pf', nota: 4.8, elogio: 'Boa', dataIso: '2026-12-03' },
+    ],
+  });
+  const tieHigh = makeBasePro({
+    id: 'tie-high',
+    avaliacoes: [
+      { id: 'th1', conversaId: 'c4', autorNome: 'A', autorTipo: 'company_pj', nota: 5.0, elogio: 'Ótima', dataIso: '2026-12-01' },
+      { id: 'th2', conversaId: 'c5', autorNome: 'B', autorTipo: 'company_pj', nota: 5.0, elogio: 'Ótima', dataIso: '2026-12-02' },
+      { id: 'th3', conversaId: 'c6', autorNome: 'C', autorTipo: 'family_pf', nota: 5.0, elogio: 'Ótima', dataIso: '2026-12-03' },
+    ],
+  });
+  const tieSorted = sortProfessionalsFairly([tieLow, tieHigh], 'ranking');
+  push(
+    'QA-97',
+    'QA Crítico',
+    'REQ-03 / Desempate',
+    'sortProfessionalsFairly prioriza maior nota média entre perfis com Selo ativo',
+    'tie-high',
+    tieSorted[0].id,
+    tieSorted[0].id === 'tie-high'
+  );
+
+  const ownerActor: CurrentActor = {
+    id: 'pro-owner',
+    role: 'professional',
+    nome: 'Owner P.',
+    pjAssinaturaAtiva: false,
+    linkedProfessionalId: 'pro-owner',
+    sessaoAutenticada: true,
+  };
+  const ownerPro = makeBasePro({
+    id: 'pro-owner',
+    avaliacoes: [
+      {
+        id: 'rev-1',
+        conversaId: 'c1',
+        autorNome: 'ILPI',
+        autorTipo: 'company_pj',
+        nota: 4.9,
+        elogio: 'Pontual no plantão.',
+        dataIso: '2026-12-10',
+        replicaProfissional: 'Obrigado pelo retorno!',
+      },
+      {
+        id: 'rev-2',
+        conversaId: 'c2',
+        autorNome: 'Família',
+        autorTipo: 'family_pf',
+        nota: 3.0,
+        elogio: 'Chegou 15 min depois.',
+        dataIso: '2026-12-11',
+        contestada: true,
+        contestacaoMotivo: 'Plantão iniciou no horário combinado no chat.',
+      },
+    ],
+  });
+  const dupReplyGuard = canReplyOrContestReview({
+    actor: ownerActor,
+    targetPro: ownerPro,
+    reviewId: 'rev-1',
+    mode: 'reply',
+    texto: 'Segunda réplica indevida',
+  });
+  const evasionReplyGuard = canReplyOrContestReview({
+    actor: ownerActor,
+    targetPro: ownerPro,
+    reviewId: 'rev-2',
+    mode: 'reply',
+    texto: 'Me chama no 11 98888-7777',
+  });
+  push(
+    'QA-98',
+    'Validador Segurança & LGPD',
+    'R-97 / REQ-06',
+    'canReplyOrContestReview impõe réplica única e bloqueia contato na resposta',
+    'REPLY_ALREADY_SUBMITTED/EVASION_BLOCKED',
+    `${!dupReplyGuard.ok ? dupReplyGuard.code : 'ok'}/${!evasionReplyGuard.ok ? evasionReplyGuard.code : 'ok'}`,
+    !dupReplyGuard.ok &&
+      dupReplyGuard.code === 'REPLY_ALREADY_SUBMITTED' &&
+      !evasionReplyGuard.ok &&
+      evasionReplyGuard.code === 'EVASION_BLOCKED'
+  );
+
+  const dupContestGuard = canReplyOrContestReview({
+    actor: ownerActor,
+    targetPro: ownerPro,
+    reviewId: 'rev-2',
+    mode: 'contest',
+    texto: 'Tentativa duplicada de contestação.',
+  });
+  const foreignActorGuard = canReplyOrContestReview({
+    actor: { ...ownerActor, linkedProfessionalId: 'pro-other' },
+    targetPro: ownerPro,
+    reviewId: 'rev-2',
+    mode: 'reply',
+    texto: 'Tentativa de terceiro.',
+  });
+  push(
+    'QA-99',
+    'Validador Segurança & LGPD',
+    'R-97 / REQ-06',
+    'canReplyOrContestReview bloqueia dupla contestação e ator sem titularidade',
+    'CONTEST_ALREADY_OPEN/NOT_REVIEW_OWNER',
+    `${!dupContestGuard.ok ? dupContestGuard.code : 'ok'}/${!foreignActorGuard.ok ? foreignActorGuard.code : 'ok'}`,
+    !dupContestGuard.ok &&
+      dupContestGuard.code === 'CONTEST_ALREADY_OPEN' &&
+      !foreignActorGuard.ok &&
+      foreignActorGuard.code === 'NOT_REVIEW_OWNER'
+  );
+
+  const dismissed = resolveReviewContestation({
+    profile: ownerPro,
+    reviewId: 'rev-2',
+    decision: 'indeferir',
+    motivo: 'Contestação indeferida',
+    dataLabel: '19/12 15:00',
+  });
+  const deferred = resolveReviewContestation({
+    profile: ownerPro,
+    reviewId: 'rev-2',
+    decision: 'deferir_cl17',
+    motivo: 'Comprovado horário no log de chat',
+    dataLabel: '19/12 15:05',
+  });
+  const dismissedRev = dismissed.avaliacoes.find((r) => r.id === 'rev-2');
+  const deferredRev = deferred.avaliacoes.find((r) => r.id === 'rev-2');
+  push(
+    'QA-100',
+    'Implementador',
+    'R-98 / REQ-06',
+    'resolveReviewContestation encerra contestação indeferida mantendo nota ou retira via CL-17',
+    'false:undefined/false:true',
+    `${dismissedRev?.contestada}:${dismissedRev?.retirada}/${deferredRev?.contestada}:${deferredRev?.retirada}`,
+    dismissedRev?.contestada === false &&
+      dismissedRev?.retirada === undefined &&
+      deferredRev?.contestada === false &&
+      deferredRev?.retirada === true
+  );
+
+  const alreadyReviewedConv: Conversation = { ...dialogConv, avaliacaoFeita: true };
+  const dupRevCheck = canSubmitReviewOnConversation({
+    actor: pjActiveActor,
+    conversation: alreadyReviewedConv,
+    targetPro: rawPro,
+    nota: 5,
+    elogio: 'Tentativa duplicada.',
+  });
+  push(
+    'QA-101',
+    'QA Crítico',
+    'A9 / REQ-06',
+    'canSubmitReviewOnConversation bloqueia segunda avaliação na mesma conversa',
+    'ALREADY_REVIEWED',
+    !dupRevCheck.ok ? dupRevCheck.code : 'ok',
+    !dupRevCheck.ok && dupRevCheck.code === 'ALREADY_REVIEWED'
+  );
+
+  const escalationHigh = evaluateModerationEscalation({
+    targetId: 'pro-suspect',
+    pfChatsUsed24h: 4,
+    reports: [
+      { id: 'r1', alvoTipo: 'perfil', alvoId: 'pro-suspect', alvoNome: 'X', autorNome: 'A', motivo: 'Evasão recorrente', detalhes: '', status: 'aberta', criadoEm: '19/12' },
+      { id: 'r2', alvoTipo: 'conversa', alvoId: 'pro-suspect', alvoNome: 'X', autorNome: 'B', motivo: 'PJ disfarçada de PF', detalhes: '', status: 'aberta', criadoEm: '19/12' },
+      { id: 'r3', alvoTipo: 'perfil', alvoId: 'pro-suspect', alvoNome: 'X', autorNome: 'C', motivo: 'Conduta inadequada', detalhes: '', status: 'aberta', criadoEm: '19/12' },
+      { id: 'r4', alvoTipo: 'perfil', alvoId: 'pro-suspect', alvoNome: 'X', autorNome: 'D', motivo: 'Já resolvida', detalhes: '', status: 'resolvida', criadoEm: '18/12' },
+    ],
+  });
+  push(
+    'QA-102',
+    'Validador Segurança & LGPD',
+    'R-99 / REQ-09',
+    'evaluateModerationEscalation dispara limiar preventivo >=3 denúncias abertas e detecta risco PJ/PF',
+    '3/true/true',
+    `${escalationHigh.openReportsForTarget}/${escalationHigh.autoSuspendRecommended}/${escalationHigh.pjDisguisedRisk}`,
+    escalationHigh.openReportsForTarget === 3 &&
+      escalationHigh.autoSuspendRecommended &&
+      escalationHigh.pjDisguisedRisk
+  );
+
+  const escalationLow = evaluateModerationEscalation({
+    targetId: 'pro-clean',
+    pfChatsUsed24h: 1,
+    reports: [
+      { id: 'r5', alvoTipo: 'perfil', alvoId: 'pro-clean', alvoNome: 'Y', autorNome: 'A', motivo: 'Dúvida simples', detalhes: '', status: 'aberta', criadoEm: '19/12' },
+    ],
+  });
+  push(
+    'QA-103',
+    'QA Crítico',
+    'R-99 / REQ-09',
+    'evaluateModerationEscalation não recomenda auto-suspensão com apenas 1 denúncia aberta',
+    '1/false/false',
+    `${escalationLow.openReportsForTarget}/${escalationLow.autoSuspendRecommended}/${escalationLow.pjDisguisedRisk}`,
+    escalationLow.openReportsForTarget === 1 &&
+      !escalationLow.autoSuspendRecommended &&
+      !escalationLow.pjDisguisedRisk
+  );
+
+  const validReplyOk = canReplyOrContestReview({
+    actor: ownerActor,
+    targetPro: ownerPro,
+    reviewId: 'rev-2',
+    mode: 'reply',
+    texto: 'Agradecemos o feedback, ajustamos a rota no bairro.',
+  });
+  push(
+    'QA-104',
+    'Implementador',
+    'R-97 / REQ-06',
+    'canReplyOrContestReview aceita primeira réplica limpa e sem contatos externos',
+    'true',
+    String(validReplyOk.ok),
+    validReplyOk.ok
+  );
+
+  // Ciclo 09 regression checks (R-105..R-108: REQ-07 + REQ-09 + Anti-2o-trial)
+  const usedCpfHash = computeDeterministicIdentityHash('cpf', '52998224725');
+  const usedWppHash = computeDeterministicIdentityHash('whatsapp', '+5511991234567');
+  const anonUsedPro = anonymizeProfileLGPD(
+    makeBasePro({ id: 'anon-used', cpfHash: usedCpfHash, whatsappHash: usedWppHash })
+  );
+  const dupCpfCheck = validateTrialAndDocumentUniqueness({
+    cpf: '529.982.247-25',
+    whatsapp: '+55 (11) 98888-0001',
+    existingProfiles: [anonUsedPro],
+  });
+  const blockedCpfCheck = validateTrialAndDocumentUniqueness({
+    cpf: '529.982.247-25',
+    whatsapp: '+55 (11) 98888-0001',
+    existingProfiles: [{ ...anonUsedPro, bloqueadoPorModeracao: true }],
+  });
+  push(
+    'QA-105',
+    'Validador Segurança & LGPD',
+    'R-106 / REQ-10',
+    'Anti-2º-trial bloqueia CPF de conta anonimizada e bloqueia documento banido pela moderação',
+    'DUPLICATE_TRIAL_DOCUMENT/DOCUMENT_BLOCKED_MODERATION',
+    `${!dupCpfCheck.ok ? dupCpfCheck.code : 'ok'}/${!blockedCpfCheck.ok ? blockedCpfCheck.code : 'ok'}`,
+    !dupCpfCheck.ok &&
+      dupCpfCheck.code === 'DUPLICATE_TRIAL_DOCUMENT' &&
+      !blockedCpfCheck.ok &&
+      blockedCpfCheck.code === 'DOCUMENT_BLOCKED_MODERATION'
+  );
+
+  const dupWppCheck = validateTrialAndDocumentUniqueness({
+    cpf: '39053344705',
+    whatsapp: '+55 (11) 99123-4567',
+    existingProfiles: [anonUsedPro],
+  });
+  push(
+    'QA-106',
+    'Validador Segurança & LGPD',
+    'R-106 / REQ-01',
+    'validateTrialAndDocumentUniqueness detecta WhatsApp duplicado independente da máscara',
+    'DUPLICATE_TRIAL_DOCUMENT',
+    !dupWppCheck.ok ? dupWppCheck.code : 'ok',
+    !dupWppCheck.ok && dupWppCheck.code === 'DUPLICATE_TRIAL_DOCUMENT'
+  );
+
+  const cuidadorNoFile = validarCredencialOnboarding({
+    categoria: 'cuidador',
+    corenNumero: '',
+    cuidadorDocTipo: 'certificado_curso',
+    evidenceFile: null,
+  });
+  const cuidadorOk = validarCredencialOnboarding({
+    categoria: 'cuidador',
+    corenNumero: '',
+    cuidadorDocTipo: 'certificado_curso',
+    evidenceFile: { name: 'curso.pdf', type: 'application/pdf', size: 250_000 },
+  });
+  push(
+    'QA-107',
+    'Implementador',
+    'R-107 / REQ-07',
+    'Critério Cuidador exige comprovante válido e aprova certificado em PDF',
+    'EVIDENCE_REQUIRED/true',
+    `${!cuidadorNoFile.ok ? cuidadorNoFile.code : 'ok'}/${cuidadorOk.ok}`,
+    !cuidadorNoFile.ok && cuidadorNoFile.code === 'EVIDENCE_REQUIRED' && cuidadorOk.ok
+  );
+
+  const nurseBadSuffix = validarCredencialOnboarding({
+    categoria: 'tecnico',
+    corenNumero: 'SP-1094821-AE',
+  });
+  push(
+    'QA-108',
+    'QA Crítico',
+    'R-107 / REQ-07',
+    'validarCredencialOnboarding bloqueia sufixo incompatível com categoria técnico',
+    'SUFIXO_CATEGORIA_DIVERGENTE',
+    !nurseBadSuffix.ok ? nurseBadSuffix.code : 'ok',
+    !nurseBadSuffix.ok && nurseBadSuffix.code === 'SUFIXO_CATEGORIA_DIVERGENTE'
+  );
+
+  const suspendedPro = makeBasePro({
+    id: 'pro-susp-appeal',
+    suspensoPreventivo: true,
+    publicado: false,
+  });
+  const appealEvasion = canSubmitSuspensionAppeal({
+    actor: { ...ownerActor, linkedProfessionalId: 'pro-susp-appeal' },
+    profile: suspendedPro,
+    motivo: 'Por favor me chama no 11 98888-7777 para explicar.',
+  });
+  const appealDup = canSubmitSuspensionAppeal({
+    actor: { ...ownerActor, linkedProfessionalId: 'pro-susp-appeal' },
+    profile: { ...suspendedPro, apelacaoPendente: true },
+    motivo: 'Justificativa formal completa sem contatos externos.',
+  });
+  const appealOk = canSubmitSuspensionAppeal({
+    actor: { ...ownerActor, linkedProfessionalId: 'pro-susp-appeal' },
+    profile: suspendedPro,
+    motivo: 'O contratante confundiu o horário do plantão registrado no chat.',
+  });
+  push(
+    'QA-109',
+    'Validador Segurança & LGPD',
+    'R-108 / REQ-09',
+    'canSubmitSuspensionAppeal bloqueia evasão/duplicidade e aceita recurso limpo do titular',
+    'EVASION_BLOCKED/APPEAL_ALREADY_PENDING/true',
+    `${!appealEvasion.ok ? appealEvasion.code : 'ok'}/${!appealDup.ok ? appealDup.code : 'ok'}/${appealOk.ok}`,
+    !appealEvasion.ok &&
+      appealEvasion.code === 'EVASION_BLOCKED' &&
+      !appealDup.ok &&
+      appealDup.code === 'APPEAL_ALREADY_PENDING' &&
+      appealOk.ok
+  );
+
+  const reactivatedPro = resolveSuspensionAppeal({
+    profile: { ...suspendedPro, apelacaoPendente: true, apelacaoMotivo: 'Erro de sistema' },
+    decision: 'deferir_reativar',
+  });
+  const bannedPro = resolveSuspensionAppeal({
+    profile: { ...suspendedPro, apelacaoPendente: true },
+    decision: 'indeferir_manter',
+    blockDocument: true,
+  });
+  push(
+    'QA-110',
+    'Implementador',
+    'R-108 / REQ-09',
+    'resolveSuspensionAppeal reativa vitrine ao deferir e trava documento ao indeferir',
+    'true:false/false:true',
+    `${reactivatedPro.publicado}:${Boolean(reactivatedPro.suspensoPreventivo)}/${bannedPro.publicado}:${Boolean(bannedPro.bloqueadoPorModeracao)}`,
+    reactivatedPro.publicado &&
+      !reactivatedPro.suspensoPreventivo &&
+      !bannedPro.publicado &&
+      Boolean(bannedPro.bloqueadoPorModeracao)
+  );
+
+  const hardenedPublic = toPublicDirectoryCard({
+    ...suspendedPro,
+    cpfHash: usedCpfHash,
+    whatsappHash: usedWppHash,
+    apelacaoMotivo: 'Recurso privado',
+    bloqueadoPorModeracao: true,
+  }) as Record<string, unknown>;
+  push(
+    'QA-111',
+    'Validador Segurança & LGPD',
+    'A8 / Privacidade',
+    'Projeção pública remove hashes de documento, motivo de recurso e flag de bloqueio',
+    'true',
+    String(
+      !('cpfHash' in hardenedPublic) &&
+        !('whatsappHash' in hardenedPublic) &&
+        !('apelacaoMotivo' in hardenedPublic) &&
+        !('bloqueadoPorModeracao' in hardenedPublic)
+    ),
+    !('cpfHash' in hardenedPublic) &&
+      !('whatsappHash' in hardenedPublic) &&
+      !('apelacaoMotivo' in hardenedPublic) &&
+      !('bloqueadoPorModeracao' in hardenedPublic)
+  );
+
+  push(
+    'QA-112',
+    'Validador Segurança & LGPD',
+    'R-105 / LGPD Art.18',
+    'anonymizeProfileLGPD preserva cpfHash e whatsappHash anti-2º-trial após remoção de PII',
+    'true',
+    String(
+      anonUsedPro.cpfHash === usedCpfHash &&
+        anonUsedPro.whatsappHash === usedWppHash &&
+        anonUsedPro.corenNumero === undefined
+    ),
+    anonUsedPro.cpfHash === usedCpfHash &&
+      anonUsedPro.whatsappHash === usedWppHash &&
+      anonUsedPro.corenNumero === undefined
+  );
+
+  // Ciclo 10 regression checks (R-109..R-111: REQ-08 Billing, Grace Period, 1-Click Cancel & NFSe)
+  const trialToGrace = evaluateSubscriptionGraceLifecycle({
+    assinaturaStatus: 'trial',
+    trialDiasRestantes: 2,
+    elapsedDays: 4,
+  });
+  push(
+    'QA-113',
+    'Implementador',
+    'R-109 / REQ-08',
+    'evaluateSubscriptionGraceLifecycle transiciona trial vencido para past_due com carência exata de 3d',
+    'past_due:3:false',
+    `${trialToGrace.nextStatus}:${trialToGrace.carenciaDiasRestantes}:${trialToGrace.paywallTriggered}`,
+    GRACE_PERIOD_MAX_DAYS === 5 &&
+      trialToGrace.nextStatus === 'past_due' &&
+      trialToGrace.carenciaDiasRestantes === 3 &&
+      !trialToGrace.paywallTriggered
+  );
+
+  const graceToExpired = evaluateSubscriptionGraceLifecycle({
+    assinaturaStatus: 'past_due',
+    carenciaDiasRestantes: 3,
+    elapsedDays: 5,
+  });
+  const anonNeverRevives = evaluateSubscriptionGraceLifecycle({
+    assinaturaStatus: 'trial',
+    trialDiasRestantes: 30,
+    elapsedDays: 0,
+    anonimizadoLgpd: true,
+  });
+  push(
+    'QA-114',
+    'QA Crítico',
+    'R-109 / REQ-08',
+    'evaluateSubscriptionGraceLifecycle ativa paywall expirado após carência e mantém anonimizado bloqueado',
+    'expirado:true/expirado:true',
+    `${graceToExpired.nextStatus}:${graceToExpired.paywallTriggered}/${anonNeverRevives.nextStatus}:${anonNeverRevives.paywallTriggered}`,
+    graceToExpired.nextStatus === 'expirado' &&
+      graceToExpired.paywallTriggered &&
+      anonNeverRevives.nextStatus === 'expirado' &&
+      anonNeverRevives.paywallTriggered
+  );
+
+  const activeCancel = cancelSubscriptionOneClick(
+    makeBasePro({ id: 'pro-active-c', assinaturaStatus: 'ativo' }),
+    7
+  );
+  const expiredCancel = cancelSubscriptionOneClick(
+    makeBasePro({ id: 'pro-exp-c', assinaturaStatus: 'expirado' }),
+    7
+  );
+  push(
+    'QA-115',
+    'Implementador',
+    'R-110 / REQ-08',
+    'cancelSubscriptionOneClick preserva 7d de saldo em past_due e recusa conta já expirada',
+    'past_due:7/ALREADY_EXPIRED',
+    `${activeCancel.ok ? `${activeCancel.updated.assinaturaStatus}:${activeCancel.updated.carenciaDiasRestantes}` : 'err'}/${!expiredCancel.ok ? expiredCancel.code : 'ok'}`,
+    activeCancel.ok &&
+      activeCancel.updated.assinaturaStatus === 'past_due' &&
+      activeCancel.updated.carenciaDiasRestantes === 7 &&
+      !expiredCancel.ok &&
+      expiredCancel.code === 'ALREADY_EXPIRED'
+  );
+
+  const pjNfse = buildNfseReceiptPayload({
+    tipo: 'company_pj',
+    tomadorNome: 'ILPI Vila Nova',
+    valorMensal: 100,
+    chaveIdempotencia: 'idem-pj-99887766',
+    tomadorDocRaw: '11222333000181',
+    competenciaIso: '2026-12',
+  });
+  push(
+    'QA-116',
+    'Arquiteto & Decompositor',
+    'R-111 / REQ-08',
+    'buildNfseReceiptPayload emite espelho NFSe LC 116 01.05 com ISS 2% e CNPJ mascarado LGPD',
+    '01.05:2:true',
+    pjNfse.ok
+      ? `${pjNfse.codigoServicoLC116}:${pjNfse.valorIssBrl}:${pjNfse.exigivelNfsePj && pjNfse.tomadorDocMascarado.includes('*')}`
+      : pjNfse.code,
+    pjNfse.ok &&
+      pjNfse.codigoServicoLC116 === '01.05' &&
+      pjNfse.valorIssBrl === 2 &&
+      pjNfse.exigivelNfsePj &&
+      pjNfse.tomadorDocMascarado.includes('*')
+  );
+
+  const badDocNfse = buildNfseReceiptPayload({
+    tipo: 'company_pj',
+    tomadorNome: 'ILPI Fake',
+    valorMensal: 100,
+    chaveIdempotencia: 'idem-bad-1',
+    tomadorDocRaw: '11111111111111',
+  });
+  const tamperedPriceNfse = buildNfseReceiptPayload({
+    tipo: 'professional',
+    tomadorNome: 'Ana',
+    valorMensal: 1,
+    chaveIdempotencia: 'idem-bad-2',
+  });
+  push(
+    'QA-117',
+    'Validador Segurança & LGPD',
+    'R-111 / REQ-08',
+    'buildNfseReceiptPayload bloqueia CNPJ inválido e adulteração de valor oficial',
+    'INVALID_FISCAL_DOC/PLAN_PRICE_MISMATCH',
+    `${!badDocNfse.ok ? badDocNfse.code : 'ok'}/${!tamperedPriceNfse.ok ? tamperedPriceNfse.code : 'ok'}`,
+    !badDocNfse.ok &&
+      badDocNfse.code === 'INVALID_FISCAL_DOC' &&
+      !tamperedPriceNfse.ok &&
+      tamperedPriceNfse.code === 'PLAN_PRICE_MISMATCH'
+  );
+
+  const gracePublicCard = toPublicDirectoryCard({
+    ...makeBasePro({ id: 'pro-grace-pub', assinaturaStatus: 'past_due' }),
+    carenciaDiasRestantes: 4,
+  }) as Record<string, unknown>;
+  push(
+    'QA-118',
+    'Validador Segurança & LGPD',
+    'A8 / Privacidade',
+    'toPublicDirectoryCard oculta carenciaDiasRestantes da vitrine pública',
+    'false',
+    String('carenciaDiasRestantes' in gracePublicCard),
+    !('carenciaDiasRestantes' in gracePublicCard)
+  );
+
+  const anonBillingCleared = anonymizeProfileLGPD(
+    makeBasePro({
+      id: 'pro-anon-billing',
+      assinaturaStatus: 'trial',
+      trialDiasRestantes: 45,
+      carenciaDiasRestantes: 3,
+    })
+  );
+  push(
+    'QA-119',
+    'Validador Segurança & LGPD',
+    'R-109 / LGPD Art.18',
+    'anonymizeProfileLGPD zera saldo de trial e remove carenciaDiasRestantes',
+    'expirado:0:undefined',
+    `${anonBillingCleared.assinaturaStatus}:${anonBillingCleared.trialDiasRestantes}:${String(anonBillingCleared.carenciaDiasRestantes)}`,
+    anonBillingCleared.assinaturaStatus === 'expirado' &&
+      anonBillingCleared.trialDiasRestantes === 0 &&
+      anonBillingCleared.carenciaDiasRestantes === undefined
+  );
+
+  const req08Item = REQUIREMENTS_LIST.find((r) => r.codigo === 'REQ-08');
+  const postGracePro = makeBasePro({
+    id: 'pro-post-grace',
+    assinaturaStatus: graceToExpired.nextStatus,
+  });
+  const postGraceChat = canAccessMessageContent(
+    { ...ownerActor, linkedProfessionalId: 'pro-post-grace' },
+    { ...dialogConv, profissionalId: 'pro-post-grace' },
+    postGracePro
+  );
+  push(
+    'QA-120',
+    'QA Crítico',
+    'REQ-08 / Paywall',
+    'REQ-08 promovido a detalhado e paywall bloqueia resposta após encerramento da carência',
+    'detalhado/PAYWALL_PRO',
+    `${req08Item?.status ?? 'missing'}/${postGraceChat.reason ?? 'allowed'}`,
+    req08Item?.status === 'detalhado' && !postGraceChat.allowed && postGraceChat.reason === 'PAYWALL_PRO'
+  );
+
+  // Ciclo 11 regression checks (R-112..R-114: REQ-10 Retenção/LGPD + REQ-11 Admin RBAC/Contingência)
+  const verifiedOldPolicy = evaluateEvidenceRetentionPolicy({
+    profile: {
+      evidenciaNomeArquivo: 'coren-antigo.pdf',
+      evidenciaVerificadaEmIso: '2026-10-01T00:00:00.000Z',
+      statusVerificacao: 'verificado',
+    },
+    nowIso: '2026-12-19T00:00:00.000Z',
+  });
+  const pendingPolicy = evaluateEvidenceRetentionPolicy({
+    profile: {
+      evidenciaNomeArquivo: 'coren-pendente.pdf',
+      evidenciaVerificadaEmIso: '2026-10-01T00:00:00.000Z',
+      statusVerificacao: 'pendente',
+    },
+    nowIso: '2026-12-19T00:00:00.000Z',
+  });
+  push(
+    'QA-121',
+    'Validador Segurança & LGPD',
+    'R-112 / REQ-10',
+    'evaluateEvidenceRetentionPolicy marca anexo verificado >30d para descarte e retém pendentes',
+    'VERIFIED_TTL_EXPIRED/RETAINED',
+    `${verifiedOldPolicy.reason}/${pendingPolicy.reason}`,
+    EVIDENCE_RETENTION_DAYS.verificado === 30 &&
+      verifiedOldPolicy.shouldPurge &&
+      verifiedOldPolicy.reason === 'VERIFIED_TTL_EXPIRED' &&
+      !pendingPolicy.shouldPurge &&
+      pendingPolicy.reason === 'RETAINED'
+  );
+
+  const rejectedExpiredPolicy = evaluateEvidenceRetentionPolicy({
+    profile: {
+      evidenciaNomeArquivo: 'recusado.jpg',
+      evidenciaVerificadaEmIso: '2026-12-01T00:00:00.000Z',
+      statusVerificacao: 'rejeitado',
+    },
+    nowIso: '2026-12-19T00:00:00.000Z',
+  });
+  const purgeBatch = purgeExpiredEvidenceAttachments(
+    [
+      makeBasePro({
+        id: 'pro-purge-1',
+        statusVerificacao: 'verificado',
+        evidenciaNomeArquivo: 'old.pdf',
+        evidenciaVerificadaEmIso: '2026-10-01T00:00:00.000Z',
+      }),
+      makeBasePro({
+        id: 'pro-keep-1',
+        statusVerificacao: 'verificado',
+        evidenciaNomeArquivo: 'recent.pdf',
+        evidenciaVerificadaEmIso: '2026-12-15T00:00:00.000Z',
+      }),
+    ],
+    '2026-12-19T00:00:00.000Z'
+  );
+  push(
+    'QA-122',
+    'Implementador',
+    'R-112b / REQ-10',
+    'purgeExpiredEvidenceAttachments descarta anexos vencidos (7d/30d) e preserva anexos dentro do prazo',
+    'REJECTED_TTL_EXPIRED/pro-purge-1',
+    `${rejectedExpiredPolicy.reason}/${purgeBatch.purgedIds.join(',')}`,
+    rejectedExpiredPolicy.shouldPurge &&
+      rejectedExpiredPolicy.reason === 'REJECTED_TTL_EXPIRED' &&
+      purgeBatch.purgedIds.length === 1 &&
+      purgeBatch.purgedIds[0] === 'pro-purge-1' &&
+      purgeBatch.updatedProfiles[0].evidenciaNomeArquivo === undefined &&
+      purgeBatch.updatedProfiles[0].evidenciaDescartadaLgpd === true &&
+      purgeBatch.updatedProfiles[1].evidenciaNomeArquivo === 'recent.pdf'
+  );
+
+  const cleanExport = buildLgpdExportPayload(makeBasePro({ id: 'pro-exp-ok' }), []);
+  const cleanExportCheck = validateLgpdExportIntegrity(cleanExport);
+  const leakyExportCheck = validateLgpdExportIntegrity({
+    ...cleanExport,
+    cpf: '52998224725',
+  });
+  push(
+    'QA-123',
+    'Validador Segurança & LGPD',
+    'R-113 / REQ-10',
+    'validateLgpdExportIntegrity aprova portabilidade limpa e detecta vazamento de CPF/segredos',
+    'true/false',
+    `${cleanExportCheck.ok}/${leakyExportCheck.ok}`,
+    cleanExportCheck.ok && !leakyExportCheck.ok && leakyExportCheck.violations.includes('FORBIDDEN_KEY_CPF')
+  );
+
+  const retentionPublicCard = toPublicDirectoryCard({
+    ...makeBasePro({ id: 'pro-ret-pub' }),
+    evidenciaVerificadaEmIso: '2026-10-10T00:00:00.000Z',
+    evidenciaDescartadaLgpd: true,
+  }) as Record<string, unknown>;
+  push(
+    'QA-124',
+    'Validador Segurança & LGPD',
+    'A8 / REQ-10',
+    'toPublicDirectoryCard oculta metadados de retenção/descarte de evidências da vitrine pública',
+    'false',
+    String('evidenciaVerificadaEmIso' in retentionPublicCard || 'evidenciaDescartadaLgpd' in retentionPublicCard),
+    !('evidenciaVerificadaEmIso' in retentionPublicCard) && !('evidenciaDescartadaLgpd' in retentionPublicCard)
+  );
+
+  const rbacUnauth = evaluateAdminOperationAccess({
+    authenticatedUserId: null,
+    isAdmin: false,
+    action: 'flag_toggle',
+  });
+  const rbacNonAdmin = evaluateAdminOperationAccess({
+    authenticatedUserId: 'pro-1',
+    isAdmin: false,
+    action: 'coren_review',
+  });
+  const rbacAdmin = evaluateAdminOperationAccess({
+    authenticatedUserId: 'admin-ops-1',
+    isAdmin: true,
+    action: 'evidence_purge',
+  });
+  push(
+    'QA-125',
+    'Validador Segurança & LGPD',
+    'R-114a / REQ-11',
+    'evaluateAdminOperationAccess bloqueia anônimo (401) e não-admin (403) e libera papel admin isolado',
+    '401/403/true',
+    `${!rbacUnauth.allowed ? rbacUnauth.httpStatus : 'ok'}/${!rbacNonAdmin.allowed ? rbacNonAdmin.httpStatus : 'ok'}/${rbacAdmin.allowed}`,
+    !rbacUnauth.allowed &&
+      rbacUnauth.httpStatus === 401 &&
+      !rbacNonAdmin.allowed &&
+      rbacNonAdmin.httpStatus === 403 &&
+      rbacAdmin.allowed
+  );
+
+  const prodReady = evaluateContingencyReadiness({
+    featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+    pitrEnabled: true,
+    backupBucketMirrorOk: true,
+    rpoMinutes: 10,
+    rtoMinutes: 45,
+    outboxDeadLetters: 0,
+  });
+  const s1Active = evaluateContingencyReadiness({
+    featureFlags: { whatsappEnabled: false, chatEnabled: false, checkoutEnabled: false },
+    pitrEnabled: true,
+    backupBucketMirrorOk: true,
+    rpoMinutes: 10,
+    rtoMinutes: 45,
+    outboxDeadLetters: 0,
+  });
+  push(
+    'QA-126',
+    'Arquiteto & Decompositor',
+    'R-114b / REQ-11',
+    'evaluateContingencyReadiness classifica operação normal (RPO<=15m/RTO<=60m) vs contenção S1',
+    'true:normal/s1_containment:3',
+    `${prodReady.readyForProd}:${prodReady.severityLevel}/${s1Active.severityLevel}:${s1Active.pausedFlags.length}`,
+    prodReady.readyForProd &&
+      prodReady.severityLevel === 'normal' &&
+      s1Active.severityLevel === 's1_containment' &&
+      s1Active.pausedFlags.length === 3
+  );
+
+  const rpoFail = evaluateContingencyReadiness({
+    featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+    pitrEnabled: false,
+    backupBucketMirrorOk: false,
+    rpoMinutes: 30,
+    rtoMinutes: 120,
+  });
+  push(
+    'QA-127',
+    'QA Crítico',
+    'R-114b / A16',
+    'evaluateContingencyReadiness acusa ausência de PITR, backup do bucket e estouro de RPO/RTO',
+    'false:4',
+    `${rpoFail.readyForProd}:${rpoFail.gaps.length}`,
+    !rpoFail.readyForProd && rpoFail.gaps.length === 4
+  );
+
+  const allDetailedCount = REQUIREMENTS_LIST.filter((r) => r.status === 'detalhado').length;
+  push(
+    'QA-128',
+    'Arquiteto & Decompositor',
+    'REQ-01..REQ-11',
+    'Todos os 11 requisitos do caderno promovidos a detalhado com cobertura determinística',
+    '11/11',
+    `${allDetailedCount}/${REQUIREMENTS_LIST.length}`,
+    allDetailedCount === 11 && REQUIREMENTS_LIST.length === 11
+  );
+
+  const shiftTags = classifyAvailabilityShift('Diurno 12x36 e feriados');
+  push(
+    'QA-129',
+    'Implementador',
+    'REQ-03',
+    'classifyAvailabilityShift e matchesDirectoryShiftFilter identificam diurno, 12x36 e fins de semana',
+    'true/true/false',
+    `${shiftTags.includes('12x36')}/${matchesDirectoryShiftFilter('Noturno e feriados', 'noturno')}/${matchesDirectoryShiftFilter('Noturno e feriados', 'diurno')}`,
+    shiftTags.includes('diurno') &&
+      shiftTags.includes('12x36') &&
+      shiftTags.includes('fim_de_semana') &&
+      matchesDirectoryShiftFilter('Noturno e feriados', 'noturno') &&
+      !matchesDirectoryShiftFilter('Noturno e feriados', 'diurno')
+  );
+
+  const turnoValid = parseDirectoryQuery('?zona=abc&turno=noturno');
+  const turnoInvalid = parseDirectoryQuery('?turno=madrugada_hack');
+  push(
+    'QA-130',
+    'Validador Segurança & LGPD',
+    'REQ-03',
+    'parseDirectoryQuery aceita ?turno=noturno e derruba valor desconhecido para todos',
+    'noturno/todos',
+    `${turnoValid.turno}/${turnoInvalid.turno}`,
+    turnoValid.turno === 'noturno' && turnoInvalid.turno === 'todos'
+  );
+
+  const validProposal = buildStructuredShiftProposal({
+    areaId: 'sp-zs-moema',
+    janela: 'noturno_12h',
+    dataIso: '2026-12-24',
+    valorCombinadoBrl: 320,
+    observacoes: 'Paciente com mobilidade reduzida, passagem de rotina às 19h.',
+    areasCatalog: AREAS_CATALOG,
+    todayIso: '2026-12-19',
+  });
+  push(
+    'QA-131',
+    'Implementador',
+    'REQ-04 + REQ-08',
+    'buildStructuredShiftProposal gera proposta válida com bairro oficial, data futura e acerto sem taxa',
+    'true/Moema/320',
+    validProposal.ok
+      ? `${validProposal.ok}/${validProposal.proposta.areaNome}/${validProposal.proposta.valorReferenciaBrl}`
+      : validProposal.code,
+    validProposal.ok &&
+      validProposal.proposta.areaNome === 'Moema' &&
+      validProposal.proposta.valorReferenciaBrl === 320 &&
+      validProposal.formattedText.includes('R$ 320')
+  );
+
+  const badAreaProp = buildStructuredShiftProposal({
+    areaId: 'bairro-inventado',
+    janela: 'diurno_12h',
+    dataIso: '2026-12-24',
+    valorCombinadoBrl: 300,
+    areasCatalog: AREAS_CATALOG,
+    todayIso: '2026-12-19',
+  });
+  const badDateProp = buildStructuredShiftProposal({
+    areaId: 'sp-zs-moema',
+    janela: 'diurno_12h',
+    dataIso: '2026-02-30',
+    valorCombinadoBrl: 300,
+    areasCatalog: AREAS_CATALOG,
+    todayIso: '2026-12-19',
+  });
+  const badValueProp = buildStructuredShiftProposal({
+    areaId: 'sp-zs-moema',
+    janela: 'diurno_12h',
+    dataIso: '2026-12-24',
+    valorCombinadoBrl: 30,
+    areasCatalog: AREAS_CATALOG,
+    todayIso: '2026-12-19',
+  });
+  push(
+    'QA-132',
+    'QA Crítico',
+    'REQ-04',
+    'buildStructuredShiftProposal rejeita bairro fora do catálogo, data calendário inválida e valor < R$ 50',
+    'INVALID_AREA/INVALID_SHIFT_DATE/INVALID_SHIFT_VALUE',
+    `${!badAreaProp.ok ? badAreaProp.code : 'ok'}/${!badDateProp.ok ? badDateProp.code : 'ok'}/${!badValueProp.ok ? badValueProp.code : 'ok'}`,
+    !badAreaProp.ok &&
+      badAreaProp.code === 'INVALID_AREA' &&
+      !badDateProp.ok &&
+      badDateProp.code === 'INVALID_SHIFT_DATE' &&
+      !badValueProp.ok &&
+      badValueProp.code === 'INVALID_SHIFT_VALUE'
+  );
+
+  const evasionProposal = buildStructuredShiftProposal({
+    areaId: 'sp-zs-moema',
+    janela: 'diurno_12h',
+    dataIso: '2026-12-24',
+    valorCombinadoBrl: 300,
+    observacoes: 'Chama no \u200B11\u200B988887777 antes do plantão',
+    areasCatalog: AREAS_CATALOG,
+    todayIso: '2026-12-19',
+  });
+  push(
+    'QA-133',
+    'Validador Segurança & LGPD',
+    'A4 + REQ-04',
+    'buildStructuredShiftProposal bloqueia evasão de contato com zero-width nas observações',
+    'EVASION_BLOCKED',
+    !evasionProposal.ok ? evasionProposal.code : 'ok',
+    !evasionProposal.ok && evasionProposal.code === 'EVASION_BLOCKED'
+  );
+
+  const compareCard = toPublicDirectoryCard(
+    makeBasePro({
+      id: 'pro-cmp-1',
+      cpfHash: 'cpf_hash_priv',
+      whatsappHash: 'wa_hash_priv',
+      disponibilidadeTexto: 'Diurno 12x36',
+    })
+  ) as Record<string, unknown>;
+  push(
+    'QA-134',
+    'Validador Segurança & LGPD',
+    'A8 + REQ-03',
+    'Comparador público preserva disponibilidade e oculta CPF/WhatsApp/Coren',
+    'Diurno 12x36/false',
+    `${String(compareCard.disponibilidadeTexto)}/${String('cpfHash' in compareCard || 'corenNumero' in compareCard)}`,
+    compareCard.disponibilidadeTexto === 'Diurno 12x36' &&
+      !('cpfHash' in compareCard) &&
+      !('whatsappHash' in compareCard) &&
+      !('corenNumero' in compareCard)
+  );
+
+  // Fatia 11 regression checks (REQ-04 Fechamento de Proposta + REQ-02 Disponibilidade/Edição Segura)
+  const proposalForResp = buildStructuredShiftProposal({
+    areaId: 'sp-zs-moema',
+    janela: 'diurno_12h',
+    dataIso: '2026-12-26',
+    valorCombinadoBrl: 340,
+    areasCatalog: AREAS_CATALOG,
+    todayIso: '2026-12-19',
+  });
+  const propMsgId = 'msg-prop-1';
+  const convWithProp = {
+    id: 'conv-prop-1',
+    profissionalId: 'pro-owner',
+    contratanteId: 'pj-demo',
+    contratanteNome: 'ILPI Vila Nova (PJ)',
+    contratanteTipo: 'company_pj' as const,
+    criadaEmIso: '2026-12-19T10:00:00.000Z',
+    criadaNasUltimas24h: true,
+    mensagens: [
+      {
+        id: propMsgId,
+        remetente: 'contratante' as const,
+        autorNome: 'ILPI Vila Nova (PJ)',
+        texto: proposalForResp.ok ? proposalForResp.formattedText : '',
+        criadoEm: '2026-12-19 10:00',
+        propostaPlantao: proposalForResp.ok ? proposalForResp.proposta : undefined,
+      },
+    ],
+  };
+  const ownerProProfile = makeBasePro({ id: 'pro-owner', assinaturaStatus: 'ativo' });
+  const contractorPjActor = {
+    id: 'pj-demo',
+    role: 'company_pj' as const,
+    nome: 'ILPI Vila Nova (PJ)',
+    pjAssinaturaAtiva: true,
+    linkedProfessionalId: '',
+    sessaoAutenticada: true,
+  };
+  const acceptByPro = resolveShiftProposalResponse({
+    actor: ownerActor,
+    conversation: convWithProp,
+    linkedPro: ownerProProfile,
+    messageId: propMsgId,
+    decision: 'aceita',
+  });
+  push(
+    'QA-135',
+    'Implementador',
+    'REQ-04 / Proposta',
+    'resolveShiftProposalResponse confirma disponibilidade pelo destinatário com texto sem evasão A4',
+    'true:aceita',
+    acceptByPro.ok ? `true:${acceptByPro.nextStatus}` : acceptByPro.code,
+    acceptByPro.ok &&
+      acceptByPro.nextStatus === 'aceita' &&
+      acceptByPro.confirmationText.includes('R$ 340')
+  );
+
+  const selfResp = resolveShiftProposalResponse({
+    actor: contractorPjActor,
+    conversation: convWithProp,
+    linkedPro: null,
+    messageId: propMsgId,
+    decision: 'aceita',
+  });
+  push(
+    'QA-136',
+    'QA Crítico',
+    'REQ-04 / Integridade',
+    'resolveShiftProposalResponse impede que o próprio remetente aceite a proposta enviada',
+    'SELF_RESPONSE_FORBIDDEN',
+    !selfResp.ok ? selfResp.code : 'ok',
+    !selfResp.ok && selfResp.code === 'SELF_RESPONSE_FORBIDDEN'
+  );
+
+  const convAlreadyAccepted = {
+    ...convWithProp,
+    mensagens: convWithProp.mensagens.map((m) =>
+      m.id === propMsgId ? { ...m, propostaStatus: 'aceita' as const } : m
+    ),
+  };
+  const doubleResp = resolveShiftProposalResponse({
+    actor: ownerActor,
+    conversation: convAlreadyAccepted,
+    linkedPro: ownerProProfile,
+    messageId: propMsgId,
+    decision: 'recusada',
+  });
+  const evasionNoteResp = resolveShiftProposalResponse({
+    actor: ownerActor,
+    conversation: convWithProp,
+    linkedPro: ownerProProfile,
+    messageId: propMsgId,
+    decision: 'aceita',
+    observacao: 'Me liga no 11 97777-6666',
+  });
+  push(
+    'QA-137',
+    'Validador Segurança & LGPD',
+    'A4 + REQ-04',
+    'resolveShiftProposalResponse bloqueia dupla resolução e evasão de contato na observação',
+    'PROPOSAL_ALREADY_RESOLVED/EVASION_BLOCKED',
+    `${!doubleResp.ok ? doubleResp.code : 'ok'}/${!evasionNoteResp.ok ? evasionNoteResp.code : 'ok'}`,
+    !doubleResp.ok &&
+      doubleResp.code === 'PROPOSAL_ALREADY_RESOLVED' &&
+      !evasionNoteResp.ok &&
+      evasionNoteResp.code === 'EVASION_BLOCKED'
+  );
+
+  const paywallResp = resolveShiftProposalResponse({
+    actor: ownerActor,
+    conversation: convWithProp,
+    linkedPro: makeBasePro({ id: 'pro-owner', assinaturaStatus: 'expirado' }),
+    messageId: propMsgId,
+    decision: 'aceita',
+  });
+  const outsiderResp = resolveShiftProposalResponse({
+    actor: { ...ownerActor, id: 'pro-other', linkedProfessionalId: 'pro-other' },
+    conversation: convWithProp,
+    linkedPro: makeBasePro({ id: 'pro-other', assinaturaStatus: 'ativo' }),
+    messageId: propMsgId,
+    decision: 'aceita',
+  });
+  push(
+    'QA-138',
+    'Validador Segurança & LGPD',
+    'A3 + A5 / REQ-04',
+    'resolveShiftProposalResponse bloqueia conta expirada (PAYWALL_PRO) e terceiro não-participante',
+    'PAYWALL_PRO/NOT_PARTICIPANT',
+    `${!paywallResp.ok ? paywallResp.code : 'ok'}/${!outsiderResp.ok ? outsiderResp.code : 'ok'}`,
+    !paywallResp.ok &&
+      paywallResp.code === 'PAYWALL_PRO' &&
+      !outsiderResp.ok &&
+      outsiderResp.code === 'NOT_PARTICIPANT'
+  );
+
+  const presetShift = 'Noturno e pernoite 12x36';
+  const validPreset = validarDisponibilidadeTexto(presetShift);
+  const presetTags = classifyAvailabilityShift(presetShift);
+  push(
+    'QA-139',
+    'Implementador',
+    'REQ-01 + REQ-03',
+    'Preset de disponibilidade no Onboarding valida A4 e ativa filtros noturno e 12x36 na vitrine',
+    'true/true/true',
+    `${validPreset.ok}/${presetTags.includes('noturno')}/${presetTags.includes('12x36')}`,
+    validPreset.ok && presetTags.includes('noturno') && presetTags.includes('12x36')
+  );
+
+  const cuidadorEditPro = makeBasePro({
+    id: 'pro-cuid-edit',
+    categoria: 'cuidador',
+    slug: 'cuidador-edit-sp',
+    especialidadesIds: ['acompanhamento_hospitalar'],
+  });
+  const blockedCuidadorEdit = aplicarEdicaoSeguraPerfil(
+    cuidadorEditPro,
+    {
+      bio: 'Atuação dedicada em São Paulo com foco em rotina segura.',
+      disponibilidadeTexto: 'Diurno 12x36',
+      areasSecundariasIds: ['sp-zs-brooklin'],
+      especialidadesIds: ['administracao_med_ev'],
+    },
+    SPECIALTIES_CATALOG,
+    AREAS_CATALOG
+  );
+  const validCuidadorEdit = aplicarEdicaoSeguraPerfil(
+    cuidadorEditPro,
+    {
+      bio: 'Experiência comprovada em rotina assistida na Zona Sul.',
+      disponibilidadeTexto: 'Diurno 12x36 e fins de semana',
+      areasSecundariasIds: ['sp-zs-brooklin'],
+      especialidadesIds: ['ilpi_demencias'],
+    },
+    SPECIALTIES_CATALOG,
+    AREAS_CATALOG
+  );
+  push(
+    'QA-140',
+    'QA Crítico',
+    'REQ-02 / RN-09',
+    'aplicarEdicaoSeguraPerfil trava especialidade privativa de Coren para cuidador e preserva slug imutável',
+    'false/true',
+    `${blockedCuidadorEdit.ok}/${validCuidadorEdit.ok && validCuidadorEdit.updated.slug === 'cuidador-edit-sp'}`,
+    !blockedCuidadorEdit.ok &&
+      validCuidadorEdit.ok &&
+      validCuidadorEdit.updated.slug === 'cuidador-edit-sp'
+  );
+
+  // Fatia 12 checks: auto-escalonamento S2 de denúncias (REQ-09) & ciclo proposta -> avaliação (REQ-06)
+  const threeReports = [1, 2, 3].map((idx) => ({
+    id: `rep-esc-${idx}`,
+    alvoTipo: 'perfil' as const,
+    alvoId: 'pro-esc-target',
+    alvoNome: 'Perfil · Alvo Teste',
+    autorNome: `Família ${idx}`,
+    motivo: idx === 3 ? 'Suspeita de PJ disfarçada de PF no chat' : 'Tentativa de evasão de chat',
+    detalhes: 'Relato sintético',
+    status: 'aberta' as const,
+    criadoEm: '2026-12-19 10:00',
+  }));
+  const escalated = evaluateModerationEscalation({
+    reports: threeReports,
+    targetId: 'pro-esc-target',
+    pfChatsUsed24h: 4,
+  });
+  push(
+    'QA-141',
+    'Validador Segurança & LGPD',
+    'REQ-09 / Escalonamento S2',
+    'evaluateModerationEscalation recomenda suspensão automática com >=3 denúncias e detecta risco PJ disfarçada',
+    '3/true/true',
+    `${escalated.openReportsForTarget}/${escalated.autoSuspendRecommended}/${escalated.pjDisguisedRisk}`,
+    escalated.openReportsForTarget === 3 &&
+      escalated.autoSuspendRecommended &&
+      escalated.pjDisguisedRisk
+  );
+
+  const proBeforeThird = makeBasePro({
+    id: 'pro-selo-cycle',
+    statusVerificacao: 'verificado',
+    avaliacoes: [
+      {
+        id: 'r1',
+        conversaId: 'c-1',
+        autorNome: 'Família 1',
+        autorTipo: 'family_pf',
+        nota: 4.8,
+        elogio: 'Pontual.',
+        dataIso: '2026-12-17',
+      },
+      {
+        id: 'r2',
+        conversaId: 'c-2',
+        autorNome: 'Família 2',
+        autorTipo: 'family_pf',
+        nota: 4.6,
+        elogio: 'Atenciosa.',
+        dataIso: '2026-12-18',
+      },
+    ],
+  });
+  const mBefore = recomputeBadgeAndRankScore(proBeforeThird);
+  const mAfter = recomputeBadgeAndRankScore({
+    ...proBeforeThird,
+    avaliacoes: [
+      ...proBeforeThird.avaliacoes,
+      {
+        id: 'r3',
+        conversaId: 'c-3',
+        autorNome: 'ILPI SP',
+        autorTipo: 'company_pj',
+        nota: 5.0,
+        elogio: 'Cumpriu plantão confirmado com excelência.',
+        dataIso: '2026-12-19',
+      },
+    ],
+  });
+  push(
+    'QA-142',
+    'QA Crítico',
+    'REQ-06 / CL-17 Selo',
+    'Terceira avaliação validada eleva média >= 4.70 e ativa Selo de Recomendação automaticamente',
+    'false->true (480 bps)',
+    `${mBefore.seloRecomendacao}->${mAfter.seloRecomendacao} (${mAfter.notaMediaBps} bps)`,
+    !mBefore.seloRecomendacao && mAfter.seloRecomendacao && mAfter.notaMediaBps === 480
+  );
+
+  return results;
+}

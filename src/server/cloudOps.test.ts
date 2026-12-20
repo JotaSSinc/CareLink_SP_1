@@ -1,0 +1,3513 @@
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import {
+  buildAuditTelemetryEnvelope,
+  buildLgpdDeletionHash,
+  buildNonceCspHeader,
+  computeOutboxBackoffMs,
+  deriveScopedBucketKey,
+  evaluateSlidingWindowRateLimit,
+  generateCspNonce,
+  isAllowedCorsOrigin,
+  isDemoResetAllowed,
+  redactPiiForLog,
+  sanitizeEvidenceObjectPath,
+  sanitizeRedirectReturnPath,
+  signEphemeralCursor,
+  stripPrototypePollutionKeys,
+  validateEvidenceMagicBytes,
+  validateSignedDownloadUrl,
+  verifyContentLengthAndJson,
+  verifyEphemeralCursor,
+  verifyHmacSignature,
+  verifyHmacSignatureWithRotation,
+  verifyMetaWebhookPostSignature,
+  verifyTurnstileToken,
+} from './security';
+import {
+  applyPaymentRefundChargeback,
+  authorizeOutboxCron,
+  buildNfseEmitPayload,
+  deduplicateProviderEventBatch,
+  evaluateCircuitBreakerTransition,
+  handleWhatsAppWebhookChallenge,
+  parseMetaStatusEvents,
+  planTrialExpiringNotifications,
+  processPaymentWebhook,
+  reconcileOutboxDeliveryReceipt,
+  requeueDeadLetterOutboxRow,
+  resolveCredentialReviewTransition,
+  resolveSubscriptionGraceWindow,
+  resolveSubscriptionTransition,
+  runOutboxWorkerBatch,
+  type OutboxRow,
+  type WebhookEventStore,
+} from './webhooks';
+import {
+  buildEdgeSecurityHeaders,
+  buildSsrOgMetaForSlug,
+  handleAdminContingencyRequest,
+  handleAdminOperationSummaryRequest,
+  handleChatProposalRequest,
+  handleChatProposalResponseRequest,
+  handleChatSendRequest,
+  handleCheckoutCreateRequest,
+  handleCorsPreflightRequest,
+  handleEdgeAssetCachePolicy,
+  handleEvidenceRetentionPurgeRequest,
+  handleEvidenceSignedDownloadRequest,
+  handleEvidenceUploadIntent,
+  handleHealthzRequest,
+  handleLgpdPrivacyRequest,
+  handleModerationReportRequest,
+  handleModerationWithdrawalRequest,
+  handleOnboardingCredentialRequest,
+  handleProfileSafeUpdateRequest,
+  handlePublicProfileSsrRequest,
+  handleReviewReplyOrContestRequest,
+  handleScheduledOutboxTick,
+  handleSubmitReviewRequest,
+  handleSubscriptionLifecycleRequest,
+  handleSuspensionAppealRequest,
+  handleVitrineSearchRequest,
+  handleWebhookDispatchRouter,
+  mapEdicao3ZoneToLegacy,
+  mapLegacyZoneToEdicao3,
+} from './workerAdapter';
+import { dispatchWorkerHttpRequest, type WorkerRouterContext } from './workerRouter';
+import { computeDeterministicIdentityHash } from '../lib/carelinkRules';
+import {
+  AREAS_CATALOG,
+  SEED_CONVERSATIONS,
+  SEED_OUTBOX,
+  SEED_PROFESSIONALS,
+  SPECIALTIES_CATALOG,
+} from '../data/seedData';
+
+async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
+  const cases: { name: string; fn: () => void | Promise<void> }[] = [
+    {
+      name: 'HMAC valid signature accepted',
+      fn: () => {
+        const secret = 'test-hmac-secret-carelink-sp';
+        const body = JSON.stringify({ eventId: 'evt-1', status: 'confirmado' });
+        const sig = `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
+        assert.equal(verifyHmacSignature(body, sig, secret), true);
+      },
+    },
+    {
+      name: 'HMAC tampered body rejected',
+      fn: () => {
+        const secret = 'test-hmac-secret-carelink-sp';
+        const body = JSON.stringify({ eventId: 'evt-1', amount: 100 });
+        const tampered = JSON.stringify({ eventId: 'evt-1', amount: 1 });
+        const sig = `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
+        assert.equal(verifyHmacSignature(tampered, sig, secret), false);
+      },
+    },
+    {
+      name: 'HMAC malformed or missing header rejected',
+      fn: () => {
+        assert.equal(verifyHmacSignature('{}', 'not-hex', 'secret'), false);
+        assert.equal(verifyHmacSignature('{}', undefined, 'secret'), false);
+        assert.equal(verifyHmacSignature('{}', 'a'.repeat(64), undefined), false);
+      },
+    },
+    {
+      name: 'Magic bytes accepts real PDF header',
+      fn: () => {
+        const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
+        const res = validateEvidenceMagicBytes(pdf, 'application/pdf');
+        assert.equal(res.ok, true);
+      },
+    },
+    {
+      name: 'Magic bytes rejects spoofed PDF containing HTML/script',
+      fn: () => {
+        const fakePdf = new TextEncoder().encode('<script>alert(1)</script>');
+        const res = validateEvidenceMagicBytes(fakePdf, 'application/pdf');
+        assert.equal(res.ok, false);
+        if (!res.ok) assert.equal(res.reason, 'MAGIC_BYTES_MISMATCH');
+      },
+    },
+    {
+      name: 'Magic bytes rejects empty and oversized >5MB payloads',
+      fn: () => {
+        assert.equal(validateEvidenceMagicBytes(new Uint8Array([]), 'image/png').ok, false);
+        const huge = new Uint8Array(5 * 1024 * 1024 + 1);
+        huge.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        assert.equal(validateEvidenceMagicBytes(huge, 'image/png').ok, false);
+      },
+    },
+    {
+      name: 'LGPD deletion hash is salted, deterministic and irreversible',
+      fn: () => {
+        const h1 = buildLgpdDeletionHash('529.982.247-25', 'carelink-salt-001122');
+        const h2 = buildLgpdDeletionHash('52998224725', 'carelink-salt-001122');
+        const h3 = buildLgpdDeletionHash('52998224725', 'different-salt-998877');
+        assert.equal(h1, h2);
+        assert.notEqual(h1, h3);
+        assert.equal(h1.length, 64);
+      },
+    },
+    {
+      name: 'Outbox backoff doubles and enters DLQ at maxRetries',
+      fn: () => {
+        const b1 = computeOutboxBackoffMs(1, 120_000, 3, 0);
+        const b2 = computeOutboxBackoffMs(2, 120_000, 3, 0);
+        const b3 = computeOutboxBackoffMs(3, 120_000, 3, 0);
+        assert.equal(b1.deadLetter, false);
+        assert.equal(b1.delayMs, 120_000);
+        assert.equal(b2.delayMs, 240_000);
+        assert.equal(b3.deadLetter, true);
+      },
+    },
+    {
+      name: 'Demo reset strictly blocked in production',
+      fn: () => {
+        assert.equal(isDemoResetAllowed({ NODE_ENV: 'production', ALLOW_DEMO_RESET: 'true' }), false);
+        assert.equal(isDemoResetAllowed({ NODE_ENV: 'staging', ALLOW_DEMO_RESET: 'false' }), false);
+        assert.equal(isDemoResetAllowed({ NODE_ENV: 'staging', ALLOW_DEMO_RESET: 'true' }), true);
+      },
+    },
+    {
+      name: 'CORS allowlist rejects wildcard and unknown origins',
+      fn: () => {
+        const csv = 'https://app.carelinksp.com.br,*';
+        assert.equal(isAllowedCorsOrigin('https://app.carelinksp.com.br', csv), true);
+        assert.equal(isAllowedCorsOrigin('https://evil.example', csv), false);
+      },
+    },
+    {
+      name: 'Payment webhook dedupes event_id and queues NFSe once',
+      fn: () => {
+        const seen = new Set<string>();
+        const store: WebhookEventStore = {
+          hasProcessed: (p, id) => seen.has(`${p}:${id}`),
+          markProcessed: (p, id) => {
+            seen.add(`${p}:${id}`);
+          },
+        };
+        const secret = 'pay-secret-123456';
+        const payload = {
+          eventId: 'evt-pay-99',
+          idempotencyKey: 'idem-99',
+          status: 'confirmado' as const,
+          valorMensalCentavos: 10000,
+          metodo: 'pix' as const,
+        };
+        const raw = JSON.stringify(payload);
+        const sig = `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`;
+
+        const first = processPaymentWebhook({
+          rawBody: raw,
+          signatureHeader: sig,
+          hmacSecret: secret,
+          checkoutEnabled: true,
+          payload,
+          store,
+        });
+        const dup = processPaymentWebhook({
+          rawBody: raw,
+          signatureHeader: sig,
+          hmacSecret: secret,
+          checkoutEnabled: true,
+          payload,
+          store,
+        });
+        assert.equal(first.code, 'PROCESSED_CONFIRMED');
+        assert.equal(first.queueNfse, true);
+        assert.equal(dup.code, 'DUPLICATE_EVENT');
+        assert.equal(dup.queueNfse, false);
+      },
+    },
+    {
+      name: 'Meta WhatsApp webhook challenge validates token in constant time',
+      fn: () => {
+        const ok = handleWhatsAppWebhookChallenge({
+          mode: 'subscribe',
+          verifyToken: 'meta-verify-ok',
+          challenge: '123456',
+          expectedVerifyToken: 'meta-verify-ok',
+        });
+        const bad = handleWhatsAppWebhookChallenge({
+          mode: 'subscribe',
+          verifyToken: 'wrong',
+          challenge: '123456',
+          expectedVerifyToken: 'meta-verify-ok',
+        });
+        assert.equal(ok.httpStatus, 200);
+        assert.equal(ok.body, '123456');
+        assert.equal(bad.httpStatus, 403);
+      },
+    },
+    {
+      name: 'Outbox worker pauses under kill switch and dead-letters at 3/3 HTTP 503',
+      fn: () => {
+        const rows: OutboxRow[] = [
+          { id: 'o1', status: 'pending', tentativas: 2, maxTentativas: 3, nextRetryAtMs: 0 },
+        ];
+        const paused = runOutboxWorkerBatch({
+          whatsappEnabled: false,
+          rows,
+          nowMs: 1000,
+          baseBackoffMs: 120_000,
+          dispatch: () => ({ ok: false, httpStatus: 503 }),
+        });
+        assert.equal(paused.paused, true);
+
+        const ran = runOutboxWorkerBatch({
+          whatsappEnabled: true,
+          rows,
+          nowMs: 1000,
+          baseBackoffMs: 120_000,
+          dispatch: () => ({ ok: false, httpStatus: 503, errorText: 'HTTP 503' }),
+        });
+        assert.equal(ran.updated[0].status, 'failed');
+        assert.deepEqual(ran.alertDeadLetters, ['o1']);
+      },
+    },
+    {
+      name: 'Payment webhook rejects replayed stale timestamp (>300s)',
+      fn: () => {
+        const seen = new Set<string>();
+        const store: WebhookEventStore = {
+          hasProcessed: (p, id) => seen.has(`${p}:${id}`),
+          markProcessed: (p, id) => {
+            seen.add(`${p}:${id}`);
+          },
+        };
+        const secret = 'pay-secret-replay';
+        const payload = {
+          eventId: 'evt-old',
+          idempotencyKey: 'idem-old',
+          status: 'confirmado' as const,
+          valorMensalCentavos: 2500,
+          metodo: 'cartao' as const,
+        };
+        const raw = JSON.stringify(payload);
+        const sig = `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`;
+        const stale = processPaymentWebhook({
+          rawBody: raw,
+          signatureHeader: sig,
+          hmacSecret: secret,
+          checkoutEnabled: true,
+          payload,
+          store,
+          webhookTimestampSec: 1_700_000_000,
+          nowSec: 1_700_000_400,
+          maxSkewSeconds: 300,
+        });
+        assert.equal(stale.httpStatus, 401);
+        assert.equal(stale.code, 'REPLAY_DETECTED');
+        assert.equal(stale.queueNfse, false);
+      },
+    },
+    {
+      name: 'Outbox cron endpoint requires exact Bearer OUTBOX_CRON_SECRET',
+      fn: () => {
+        assert.equal(authorizeOutboxCron('Bearer cron-secret-ok', 'cron-secret-ok'), true);
+        assert.equal(authorizeOutboxCron('Bearer wrong', 'cron-secret-ok'), false);
+        assert.equal(authorizeOutboxCron('Basic cron-secret-ok', 'cron-secret-ok'), false);
+        assert.equal(authorizeOutboxCron(undefined, 'cron-secret-ok'), false);
+        assert.equal(authorizeOutboxCron('Bearer x', undefined), false);
+      },
+    },
+    {
+      name: 'Payment webhook returns 503 CHECKOUT_PAUSED when kill switch disabled',
+      fn: () => {
+        const store: WebhookEventStore = {
+          hasProcessed: () => false,
+          markProcessed: () => {},
+        };
+        const secret = 'pay-secret-ks';
+        const payload = {
+          eventId: 'evt-ks',
+          idempotencyKey: 'idem-ks',
+          status: 'confirmado' as const,
+          valorMensalCentavos: 10000,
+          metodo: 'pix' as const,
+        };
+        const raw = JSON.stringify(payload);
+        const sig = `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`;
+        const paused = processPaymentWebhook({
+          rawBody: raw,
+          signatureHeader: sig,
+          hmacSecret: secret,
+          checkoutEnabled: false,
+          payload,
+          store,
+        });
+        assert.equal(paused.httpStatus, 503);
+        assert.equal(paused.code, 'CHECKOUT_PAUSED');
+        assert.equal(paused.queueNfse, false);
+      },
+    },
+    {
+      name: 'Zone macro compatibility maps grande_abc <-> abc symmetrically',
+      fn: () => {
+        assert.equal(mapLegacyZoneToEdicao3('grande_abc'), 'abc');
+        assert.equal(mapLegacyZoneToEdicao3('zona_sul'), 'zona_sul');
+        assert.equal(mapEdicao3ZoneToLegacy('abc'), 'grande_abc');
+        assert.equal(mapEdicao3ZoneToLegacy('centro'), 'centro');
+      },
+    },
+    {
+      name: 'Worker BFF /api/chat/enviar blocks unauth, paused flag and contact evasion',
+      fn: () => {
+        const unauth = handleChatSendRequest({
+          authenticatedUserId: null,
+          chatEnabled: true,
+          profissionalId: 'p1',
+          conteudo: 'Olá, bom dia',
+          submitToRpc: () => ({ ok: true, conversaId: 'c1' }),
+        });
+        assert.equal(unauth.httpStatus, 401);
+
+        const paused = handleChatSendRequest({
+          authenticatedUserId: 'u1',
+          chatEnabled: false,
+          profissionalId: 'p1',
+          conteudo: 'Olá, bom dia',
+          submitToRpc: () => ({ ok: true, conversaId: 'c1' }),
+        });
+        assert.equal(paused.httpStatus, 503);
+
+        const evasion = handleChatSendRequest({
+          authenticatedUserId: 'u1',
+          chatEnabled: true,
+          profissionalId: 'p1',
+          conteudo: 'Me chama no 11 98888-7777',
+          submitToRpc: () => ({ ok: true, conversaId: 'c1' }),
+        });
+        assert.equal(evasion.httpStatus, 422);
+        assert.equal(evasion.code, 'CONTENT_BLOCKED');
+
+        const ok = handleChatSendRequest({
+          authenticatedUserId: 'u1',
+          chatEnabled: true,
+          profissionalId: 'p1',
+          conteudo: 'Preciso de plantão noturno em Moema.',
+          submitToRpc: () => ({ ok: true, conversaId: 'conv-42' }),
+        });
+        assert.equal(ok.httpStatus, 200);
+        assert.equal(ok.conversaId, 'conv-42');
+      },
+    },
+    {
+      name: 'Worker Cron outbox rejects missing Bearer and respects WhatsApp kill switch',
+      fn: () => {
+        const rows: OutboxRow[] = [
+          { id: 'o-cron-1', status: 'pending', tentativas: 0, maxTentativas: 3, nextRetryAtMs: 0 },
+        ];
+        const denied = handleScheduledOutboxTick({
+          authorizationHeader: 'Bearer wrong',
+          expectedCronSecret: 'cron-ed3-secret',
+          whatsappEnabled: true,
+          rows,
+          nowMs: 1000,
+          dispatch: () => ({ ok: true, httpStatus: 200 }),
+        });
+        assert.equal(denied.httpStatus, 401);
+        assert.equal(denied.authorized, false);
+
+        const paused = handleScheduledOutboxTick({
+          authorizationHeader: 'Bearer cron-ed3-secret',
+          expectedCronSecret: 'cron-ed3-secret',
+          whatsappEnabled: false,
+          rows,
+          nowMs: 1000,
+          dispatch: () => ({ ok: true, httpStatus: 200 }),
+        });
+        assert.equal(paused.httpStatus, 202);
+        assert.equal(paused.paused, true);
+
+        const sent = handleScheduledOutboxTick({
+          authorizationHeader: 'Bearer cron-ed3-secret',
+          expectedCronSecret: 'cron-ed3-secret',
+          whatsappEnabled: true,
+          rows,
+          nowMs: 1000,
+          dispatch: () => ({ ok: true, httpStatus: 200 }),
+        });
+        assert.equal(sent.httpStatus, 200);
+        assert.equal(sent.updated[0].status, 'sent');
+      },
+    },
+    {
+      name: 'SSR Open Graph generator escapes HTML and produces clean /p/:slug canonical URL',
+      fn: () => {
+        const og = buildSsrOgMetaForSlug('https://app.carelinksp.com.br/', {
+          slug: 'Ana-S_Moema!',
+          nomeExibicao: 'Ana <script>alert(1)</script> S.',
+          categoria: 'enfermeiro',
+          areaNome: 'Moema',
+          seloRecomendacao: true,
+          corenVerificado: true,
+          notaMedia: 4.9,
+          totalAvaliacoes: 5,
+        });
+        assert.equal(og.canonicalUrl, 'https://app.carelinksp.com.br/p/ana-smoema');
+        assert.equal(og.metaHtml.includes('<script>'), false);
+        assert.equal(og.metaHtml.includes('&lt;script&gt;'), true);
+        assert.equal(og.metaHtml.includes('Coren verificado'), true);
+      },
+    },
+    {
+      name: 'R-06: Evidence object path rejects traversal, backslashes, null bytes and .exe',
+      fn: () => {
+        assert.equal(sanitizeEvidenceObjectPath('12345678-abcd/coren-frente.pdf').ok, true);
+        assert.equal(sanitizeEvidenceObjectPath('../secret/coren.pdf').ok, false);
+        assert.equal(sanitizeEvidenceObjectPath('/etc/passwd.pdf').ok, false);
+        assert.equal(sanitizeEvidenceObjectPath('12345678-abcd\\coren.png').ok, false);
+        assert.equal(sanitizeEvidenceObjectPath('12345678-abcd/virus.exe').ok, false);
+        assert.equal(sanitizeEvidenceObjectPath('12345678-abcd/a\0b.pdf').ok, false);
+      },
+    },
+    {
+      name: 'R-07: Meta WhatsApp POST X-Hub-Signature-256 validates authentic payload only',
+      fn: () => {
+        const appSecret = 'meta-app-secret-prod';
+        const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [] });
+        const validSig = `sha256=${createHmac('sha256', appSecret).update(raw).digest('hex')}`;
+        assert.equal(verifyMetaWebhookPostSignature(raw, validSig, appSecret), true);
+        assert.equal(verifyMetaWebhookPostSignature(raw + ' ', validSig, appSecret), false);
+      },
+    },
+    {
+      name: 'R-08: Payment webhook returns 409 IDEMPOTENCY_CONFLICT when same eventId has different payload',
+      fn: () => {
+        const hashes = new Map<string, string>();
+        const store: WebhookEventStore = {
+          hasProcessed: (p, id) => hashes.has(`${p}:${id}`),
+          markProcessed: (p, id, hash) => {
+            hashes.set(`${p}:${id}`, hash ?? '');
+          },
+          getPayloadHash: (p, id) => hashes.get(`${p}:${id}`),
+        };
+        const secret = 'pay-secret-conflict';
+        const p1 = {
+          eventId: 'evt-conflict-1',
+          idempotencyKey: 'idem-c1',
+          status: 'confirmado' as const,
+          valorMensalCentavos: 10000,
+          metodo: 'pix' as const,
+        };
+        const r1 = JSON.stringify(p1);
+        const s1 = `sha256=${createHmac('sha256', secret).update(r1).digest('hex')}`;
+        const first = processPaymentWebhook({
+          rawBody: r1,
+          signatureHeader: s1,
+          hmacSecret: secret,
+          checkoutEnabled: true,
+          payload: p1,
+          store,
+        });
+        assert.equal(first.httpStatus, 200);
+
+        const p2 = { ...p1, valorMensalCentavos: 1 };
+        const r2 = JSON.stringify(p2);
+        const s2 = `sha256=${createHmac('sha256', secret).update(r2).digest('hex')}`;
+        const conflict = processPaymentWebhook({
+          rawBody: r2,
+          signatureHeader: s2,
+          hmacSecret: secret,
+          checkoutEnabled: true,
+          payload: p2,
+          store,
+        });
+        assert.equal(conflict.httpStatus, 409);
+        assert.equal(conflict.code, 'IDEMPOTENCY_CONFLICT');
+        assert.equal(conflict.queueNfse, false);
+      },
+    },
+    {
+      name: 'R-09: Worker BFF /api/chat/enviar enforces 30 msg/min server-side rate limit (429)',
+      fn: () => {
+        const now = 1_700_000_000_000;
+        const burst = Array.from({ length: 30 }, (_, i) => now - i * 1000);
+        const blocked = handleChatSendRequest({
+          authenticatedUserId: 'u1',
+          chatEnabled: true,
+          profissionalId: 'p1',
+          conteudo: 'Mensagem legítima',
+          recentTimestampsMs: burst,
+          nowMs: now,
+          submitToRpc: () => ({ ok: true, conversaId: 'c1' }),
+        });
+        assert.equal(blocked.httpStatus, 429);
+        assert.equal(blocked.code, 'RATE_LIMITED');
+      },
+    },
+    {
+      name: 'R-10: SSR Open Graph sanitizes dangerous javascript: origins and CRLF characters',
+      fn: () => {
+        const og = buildSsrOgMetaForSlug('javascript:alert(1)\r\nX-Injected: true', {
+          slug: 'mariana-s',
+          nomeExibicao: 'Mariana\r\nS.',
+          categoria: 'tecnico',
+          areaNome: 'Moema',
+          seloRecomendacao: false,
+          corenVerificado: false,
+          notaMedia: 0,
+          totalAvaliacoes: 0,
+        });
+        assert.equal(og.canonicalUrl, 'https://app.carelinksp.com.br/p/mariana-s');
+        assert.equal(og.metaHtml.includes('\r'), false);
+        assert.equal(og.metaHtml.includes('javascript:'), false);
+      },
+    },
+    {
+      name: 'R-18: Rejects active PDF (/JavaScript /OpenAction) and validates PNG IHDR + JPEG SOI',
+      fn: () => {
+        const maliciousPdf = new TextEncoder().encode('%PDF-1.7\n1 0 obj << /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>');
+        const badPdf = validateEvidenceMagicBytes(maliciousPdf, 'application/pdf');
+        assert.equal(badPdf.ok, false);
+        if (!badPdf.ok) assert.equal(badPdf.reason, 'ACTIVE_PDF_CONTENT_REJECTED');
+
+        const validPng = new Uint8Array(24);
+        validPng.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+        validPng.set([0x49, 0x48, 0x44, 0x52], 12); // IHDR
+        assert.equal(validateEvidenceMagicBytes(validPng, 'image/png').ok, true);
+
+        const validJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+        assert.equal(validateEvidenceMagicBytes(validJpeg, 'image/jpeg').ok, true);
+      },
+    },
+    {
+      name: 'R-19: Turnstile verifier rejects stale/mismatched hostname and passes valid challenge',
+      fn: () => {
+        const now = Date.parse('2026-12-19T12:00:00Z');
+        const ok = verifyTurnstileToken({
+          token: 'turnstile-valid-token-12345',
+          expectedHostname: 'carelinksp.com.br',
+          expectedAction: 'onboarding',
+          nowMs: now,
+          siteverifyResponse: {
+            success: true,
+            hostname: 'carelinksp.com.br',
+            action: 'onboarding',
+            challenge_ts: '2026-12-19T11:58:00Z',
+          },
+        });
+        assert.equal(ok.ok, true);
+
+        const wrongHost = verifyTurnstileToken({
+          token: 'turnstile-valid-token-12345',
+          expectedHostname: 'carelinksp.com.br',
+          nowMs: now,
+          siteverifyResponse: {
+            success: true,
+            hostname: 'phishing.example',
+            challenge_ts: '2026-12-19T11:58:00Z',
+          },
+        });
+        assert.equal(wrongHost.ok, false);
+        if (!wrongHost.ok) assert.equal(wrongHost.reason, 'HOSTNAME_MISMATCH');
+
+        const stale = verifyTurnstileToken({
+          token: 'turnstile-valid-token-12345',
+          expectedHostname: 'carelinksp.com.br',
+          nowMs: now,
+          maxAgeSeconds: 300,
+          siteverifyResponse: {
+            success: true,
+            hostname: 'carelinksp.com.br',
+            challenge_ts: '2026-12-19T11:50:00Z',
+          },
+        });
+        assert.equal(stale.ok, false);
+        if (!stale.ok) assert.equal(stale.reason, 'CHALLENGE_EXPIRED');
+      },
+    },
+    {
+      name: 'R-20: Worker edge security headers & CORS preflight enforce strict origin and CSP',
+      fn: () => {
+        const allowed = handleCorsPreflightRequest({
+          origin: 'https://app.carelinksp.com.br',
+          allowedOriginsCsv: 'https://app.carelinksp.com.br,*',
+        });
+        assert.equal(allowed.httpStatus, 204);
+        assert.equal(allowed.headers['Access-Control-Allow-Origin'], 'https://app.carelinksp.com.br');
+        assert.equal(allowed.headers['X-Frame-Options'], 'DENY');
+
+        const blocked = handleCorsPreflightRequest({
+          origin: 'https://evil.attacker',
+          allowedOriginsCsv: 'https://app.carelinksp.com.br,*',
+        });
+        assert.equal(blocked.httpStatus, 403);
+        assert.equal(blocked.headers['Access-Control-Allow-Origin'], undefined);
+
+        const htmlHeaders = buildEdgeSecurityHeaders();
+        assert.equal(htmlHeaders['Content-Security-Policy'].includes("object-src 'none'"), true);
+      },
+    },
+    {
+      name: 'R-21a: Payment webhook estornado revokes entitlement without queueing NFSe',
+      fn: () => {
+        const seen = new Set<string>();
+        const store: WebhookEventStore = {
+          hasProcessed: (p, id) => seen.has(`${p}:${id}`),
+          markProcessed: (p, id) => {
+            seen.add(`${p}:${id}`);
+          },
+        };
+        const secret = 'pay-refund-secret';
+        const payload = {
+          eventId: 'evt-estorno-1',
+          idempotencyKey: 'idem-estorno-1',
+          status: 'estornado' as const,
+          valorMensalCentavos: 10000,
+          metodo: 'cartao' as const,
+          motivoEstorno: 'chargeback_emissor',
+        };
+        const raw = JSON.stringify(payload);
+        const sig = `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`;
+        const res = processPaymentWebhook({
+          rawBody: raw,
+          signatureHeader: sig,
+          hmacSecret: secret,
+          checkoutEnabled: true,
+          payload,
+          store,
+        });
+        assert.equal(res.httpStatus, 200);
+        assert.equal(res.code, 'PROCESSED_REFUNDED');
+        assert.equal(res.queueNfse, false);
+        assert.equal(res.revokeEntitlement, true);
+      },
+    },
+    {
+      name: 'R-21b: DLQ outbox requeue enforces maxManualRequeues cap and cooldown',
+      fn: () => {
+        const deadRow: OutboxRow & { manualRequeues?: number } = {
+          id: 'dlq-1',
+          status: 'failed',
+          tentativas: 3,
+          maxTentativas: 3,
+          nextRetryAtMs: 0,
+          manualRequeues: 2,
+          ultimoErro: 'HTTP 503',
+        };
+        const reqOk = requeueDeadLetterOutboxRow(deadRow, 10_000, 3, 60_000);
+        assert.equal(reqOk.ok, true);
+        if (reqOk.ok) {
+          assert.equal(reqOk.row.status, 'pending');
+          assert.equal(reqOk.row.manualRequeues, 3);
+          assert.equal(reqOk.row.nextRetryAtMs, 70_000);
+          const reqCapped = requeueDeadLetterOutboxRow({ ...reqOk.row, status: 'failed' }, 80_000, 3, 60_000);
+          assert.equal(reqCapped.ok, false);
+          if (!reqCapped.ok) assert.equal(reqCapped.reason, 'MAX_REQUEUES_EXCEEDED');
+        }
+      },
+    },
+    {
+      name: 'R-22a: BFF upload-intent enforces session, safe path and user prefix ownership',
+      fn: () => {
+        const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
+        const foreign = handleEvidenceUploadIntent({
+          authenticatedUserId: '11111111-1111-1111-1111-111111111111',
+          objectPath: '22222222-2222-2222-2222-222222222222/coren.pdf',
+          declaredMime: 'application/pdf',
+          bytes: pdf,
+        });
+        assert.equal(foreign.httpStatus, 403);
+        assert.equal(foreign.code, 'OWNERSHIP_PREFIX_MISMATCH');
+
+        const ok = handleEvidenceUploadIntent({
+          authenticatedUserId: '11111111-1111-1111-1111-111111111111',
+          objectPath: '11111111-1111-1111-1111-111111111111/coren.pdf',
+          declaredMime: 'application/pdf',
+          bytes: pdf,
+        });
+        assert.equal(ok.httpStatus, 200);
+        assert.equal(ok.code, 'UPLOAD_AUTHORIZED');
+      },
+    },
+    {
+      name: 'R-22b: BFF upload-intent rejects truncated/spoofed image magic bytes',
+      fn: () => {
+        const fakePng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+        const res = handleEvidenceUploadIntent({
+          authenticatedUserId: '11111111-1111-1111-1111-111111111111',
+          objectPath: '11111111-1111-1111-1111-111111111111/frente.png',
+          declaredMime: 'image/png',
+          bytes: fakePng,
+        });
+        assert.equal(res.httpStatus, 422);
+        assert.equal(res.code, 'MAGIC_BYTES_MISMATCH');
+      },
+    },
+    {
+      name: 'R-34: Signed ephemeral cursor detects tampering and expiry',
+      fn: () => {
+        const secret = 'cursor-secret-carelink-sp-v3';
+        const token = signEphemeralCursor({ page: 3, zona: 'zona_sul' }, secret, 60_000, 1_000_000);
+        const ok = verifyEphemeralCursor<{ page: number; zona: string }>(token, secret, 1_030_000);
+        assert.equal(ok.ok, true);
+        if (ok.ok) assert.equal(ok.payload.page, 3);
+
+        const tampered = `X${token.slice(1)}`;
+        const badSig = verifyEphemeralCursor(tampered, secret, 1_030_000);
+        assert.equal(badSig.ok, false);
+
+        const expired = verifyEphemeralCursor(token, secret, 1_070_000);
+        assert.equal(expired.ok, false);
+        if (!expired.ok) assert.equal(expired.reason, 'CURSOR_EXPIRED');
+      },
+    },
+    {
+      name: 'R-35: PII log scrubber redacts CPF, WhatsApp, emails and secret keys recursively',
+      fn: () => {
+        const clean = redactPiiForLog({
+          cpf: '529.982.247-25',
+          nested: { authToken: 'secret-jwt-123', corenNumero: 'SP-123456' },
+          msg: 'Falha ao notificar +5511987654321 ou ana@teste.com.br para 52998224725',
+        }) as { cpf: string; nested: { authToken: string; corenNumero: string }; msg: string };
+        assert.equal(clean.cpf, '[REDACTED]');
+        assert.equal(clean.nested.authToken, '[REDACTED]');
+        assert.equal(clean.nested.corenNumero, 'SP-123456');
+        assert.equal(clean.msg.includes('987654321'), false);
+        assert.equal(clean.msg.includes('ana@teste.com.br'), false);
+        assert.equal(clean.msg.includes('52998224725'), false);
+      },
+    },
+    {
+      name: 'R-36: Billing FSM blocks stale out-of-order failure & illegal expired transition',
+      fn: () => {
+        const staleFail = resolveSubscriptionTransition({
+          currentStatus: 'active',
+          currentPeriodEndMs: 2_000_000,
+          eventKind: 'payment_failed',
+          eventTimestampMs: 1_500_000,
+        });
+        assert.equal(staleFail.ok, false);
+        if (!staleFail.ok) assert.equal(staleFail.reason, 'STALE_OUT_OF_ORDER');
+
+        const illegalResurrect = resolveSubscriptionTransition({
+          currentStatus: 'expired',
+          currentPeriodEndMs: 1_000_000,
+          eventKind: 'payment_failed',
+          eventTimestampMs: 1_500_000,
+        });
+        assert.equal(illegalResurrect.ok, false);
+        if (!illegalResurrect.ok) assert.equal(illegalResurrect.reason, 'ILLEGAL_TRANSITION');
+
+        const validRenew = resolveSubscriptionTransition({
+          currentStatus: 'past_due',
+          currentPeriodEndMs: 1_000_000,
+          eventKind: 'payment_confirmed',
+          eventTimestampMs: 1_100_000,
+          newPeriodEndMs: 3_600_000,
+        });
+        assert.equal(validRenew.ok, true);
+        if (validRenew.ok) assert.equal(validRenew.nextStatus, 'active');
+      },
+    },
+    {
+      name: 'R-37: Meta Cloud API status parser extracts receipts & rate-limit code safely',
+      fn: () => {
+        const events = parseMetaStatusEvents({
+          entry: [
+            {
+              changes: [
+                {
+                  value: {
+                    statuses: [
+                      { id: 'wamid.1', status: 'delivered' },
+                      { id: 'wamid.2', status: 'failed', errors: [{ code: 130429 }] },
+                      { id: 'wamid.bad', status: 'unknown_status' },
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        });
+        assert.equal(events.length, 2);
+        assert.equal(events[0].status, 'delivered');
+        assert.equal(events[0].isRateLimit, false);
+        assert.equal(events[1].status, 'failed');
+        assert.equal(events[1].errorCode, 130429);
+        assert.equal(events[1].isRateLimit, true);
+      },
+    },
+    {
+      name: 'R-38a: BFF checkout rejects price tampering (422) and weak idempotency keys (400)',
+      fn: () => {
+        const weakKey = handleCheckoutCreateRequest({
+          authenticatedUserId: 'u1',
+          checkoutEnabled: true,
+          idempotencyKey: 'abc',
+          plano: 'pj_mensal_100',
+          declaredValorCentavos: 10000,
+          metodo: 'pix',
+        });
+        assert.equal(weakKey.httpStatus, 400);
+        assert.equal(weakKey.code, 'INVALID_IDEMPOTENCY_KEY');
+
+        const tampered = handleCheckoutCreateRequest({
+          authenticatedUserId: 'u1',
+          checkoutEnabled: true,
+          idempotencyKey: 'checkout-idem-123456',
+          plano: 'pj_mensal_100',
+          declaredValorCentavos: 100,
+          metodo: 'pix',
+        });
+        assert.equal(tampered.httpStatus, 422);
+        assert.equal(tampered.code, 'PRICE_TAMPERED');
+      },
+    },
+    {
+      name: 'R-38b: BFF checkout rejects duplicate key (409) and authorizes exact plan amount (201)',
+      fn: () => {
+        const dupSet = new Set(['checkout-idem-used-01']);
+        const dup = handleCheckoutCreateRequest({
+          authenticatedUserId: 'u1',
+          checkoutEnabled: true,
+          idempotencyKey: 'checkout-idem-used-01',
+          plano: 'pro_mensal_25',
+          declaredValorCentavos: 2500,
+          metodo: 'cartao',
+          alreadyProcessedIdempotencyKeys: dupSet,
+        });
+        assert.equal(dup.httpStatus, 409);
+
+        const ok = handleCheckoutCreateRequest({
+          authenticatedUserId: 'u1',
+          checkoutEnabled: true,
+          idempotencyKey: 'checkout-idem-fresh-02',
+          plano: 'pro_mensal_25',
+          declaredValorCentavos: 2500,
+          metodo: 'cartao',
+          alreadyProcessedIdempotencyKeys: dupSet,
+        });
+        assert.equal(ok.httpStatus, 201);
+        assert.equal(ok.authorizedValorCentavos, 2500);
+      },
+    },
+    {
+      name: 'R-39a: BFF CL-17 moderation blocks third-party non-admin and short reasons',
+      fn: () => {
+        const forbidden = handleModerationWithdrawalRequest({
+          authenticatedUserId: 'user-random',
+          isAdmin: false,
+          reviewAuthorId: 'user-author',
+          motivo: 'Violação de termos CL-17',
+        });
+        assert.equal(forbidden.httpStatus, 403);
+
+        const shortReason = handleModerationWithdrawalRequest({
+          authenticatedUserId: 'admin-1',
+          isAdmin: true,
+          reviewAuthorId: 'user-author',
+          motivo: 'ok',
+        });
+        assert.equal(shortReason.httpStatus, 422);
+      },
+    },
+    {
+      name: 'R-39b: BFF CL-17 moderation authorizes admin with CRLF-stripped audit reason',
+      fn: () => {
+        const ok = handleModerationWithdrawalRequest({
+          authenticatedUserId: 'admin-1',
+          isAdmin: true,
+          reviewAuthorId: 'user-author',
+          motivo: 'Relato duplicado\r\nCL-17 auditado',
+        });
+        assert.equal(ok.httpStatus, 200);
+        assert.equal(ok.sanitizedMotivo, 'Relato duplicado CL-17 auditado');
+      },
+    },
+    {
+      name: 'R-50a: Sliding window rate limiter blocks over quota and resets after window expires',
+      fn: () => {
+        const state = new Map<string, number[]>();
+        const t0 = 1_760_000_000_000;
+        const r1 = evaluateSlidingWindowRateLimit({ state, key: 'ip:1.2.3.4', nowMs: t0, windowMs: 60_000, maxRequests: 2 });
+        const r2 = evaluateSlidingWindowRateLimit({ state, key: 'ip:1.2.3.4', nowMs: t0 + 1000, windowMs: 60_000, maxRequests: 2 });
+        const r3 = evaluateSlidingWindowRateLimit({ state, key: 'ip:1.2.3.4', nowMs: t0 + 2000, windowMs: 60_000, maxRequests: 2 });
+        assert.equal(r1.allowed, true);
+        assert.equal(r1.remaining, 1);
+        assert.equal(r2.allowed, true);
+        assert.equal(r2.remaining, 0);
+        assert.equal(r3.allowed, false);
+        assert.ok(r3.retryAfterSeconds >= 58);
+
+        const r4 = evaluateSlidingWindowRateLimit({ state, key: 'ip:1.2.3.4', nowMs: t0 + 61_000, windowMs: 60_000, maxRequests: 2 });
+        assert.equal(r4.allowed, true);
+      },
+    },
+    {
+      name: 'R-50b: Sliding window rate limiter purges stale keys and enforces maxBuckets cap',
+      fn: () => {
+        const state = new Map<string, number[]>();
+        const t0 = 1_760_000_000_000;
+        evaluateSlidingWindowRateLimit({ state, key: 'k1', nowMs: t0, windowMs: 10_000, maxRequests: 5, maxBuckets: 2 });
+        evaluateSlidingWindowRateLimit({ state, key: 'k2', nowMs: t0, windowMs: 10_000, maxRequests: 5, maxBuckets: 2 });
+        const r3 = evaluateSlidingWindowRateLimit({ state, key: 'k3', nowMs: t0 + 1000, windowMs: 10_000, maxRequests: 5, maxBuckets: 2 });
+        assert.equal(r3.allowed, true);
+        assert.equal(r3.activeBuckets, 2);
+        assert.equal(state.has('k1'), false);
+
+        const r4 = evaluateSlidingWindowRateLimit({ state, key: 'k4', nowMs: t0 + 20_000, windowMs: 10_000, maxRequests: 5, maxBuckets: 2 });
+        assert.equal(r4.activeBuckets, 1);
+      },
+    },
+    {
+      name: 'R-51: Dual-secret HMAC rotation validates primary and secondary keys',
+      fn: () => {
+        const primary = 'primary-webhook-secret-v2';
+        const secondary = 'secondary-webhook-secret-v1';
+        const body = JSON.stringify({ eventId: 'evt-rot-1', status: 'confirmado' });
+        const sigPrimary = `sha256=${createHmac('sha256', primary).update(body).digest('hex')}`;
+        const sigSecondary = `sha256=${createHmac('sha256', secondary).update(body).digest('hex')}`;
+
+        const res1 = verifyHmacSignatureWithRotation(body, sigPrimary, { primarySecret: primary, secondarySecret: secondary });
+        assert.deepEqual(res1, { ok: true, matchedKey: 'primary' });
+
+        const res2 = verifyHmacSignatureWithRotation(body, sigSecondary, { primarySecret: primary, secondarySecret: secondary });
+        assert.deepEqual(res2, { ok: true, matchedKey: 'secondary' });
+
+        const resBad = verifyHmacSignatureWithRotation(body, sigSecondary, { primarySecret: primary, secondarySecret: 'other-secret' });
+        assert.deepEqual(resBad, { ok: false });
+      },
+    },
+    {
+      name: 'R-52: Trial scheduler emits idempotent D-7/D-1 alerts and skips active/anonymized/suspended',
+      fn: () => {
+        const now = 1_760_000_000_000;
+        const day = 24 * 60 * 60 * 1000;
+        const intents = planTrialExpiringNotifications({
+          nowMs: now,
+          existingIdempotencyKeys: new Set(['trial_expiring:p-already:D-1']),
+          profiles: [
+            { pessoaId: 'p-d7', nomePublico: 'Ana S.', slug: 'ana-s', trialAteMs: now + 5 * day, assinaturaStatus: 'trial' },
+            { pessoaId: 'p-d1', nomePublico: 'Bruno M.', slug: 'bruno-m', trialAteMs: now + 12 * 3600_000, assinaturaStatus: 'trial' },
+            { pessoaId: 'p-paid', nomePublico: 'Carla T.', slug: 'carla-t', trialAteMs: now + 10 * 3600_000, assinaturaStatus: 'ativo' },
+            { pessoaId: 'p-anon', nomePublico: 'Titular A.', slug: 'titular-a', trialAteMs: now + 10 * 3600_000, assinaturaStatus: 'trial', anonimizadoLgpd: true },
+            { pessoaId: 'p-susp', nomePublico: 'Diego R.', slug: 'diego-r', trialAteMs: now + 10 * 3600_000, assinaturaStatus: 'trial', suspensoPreventivo: true },
+            { pessoaId: 'p-already', nomePublico: 'Eva L.', slug: 'eva-l', trialAteMs: now + 6 * 3600_000, assinaturaStatus: 'trial' },
+          ],
+        });
+        assert.equal(intents.length, 2);
+        assert.equal(intents[0].milestone, 'D-7');
+        assert.equal(intents[1].milestone, 'D-1');
+        assert.equal(intents[1].idempotencyKey, 'trial_expiring:p-d1:D-1');
+      },
+    },
+    {
+      name: 'R-53: NFS-e outbox payload builder enforces R$25/R$100 pricing and rejects unmasked CPF/CNPJ',
+      fn: () => {
+        const unmasked = buildNfseEmitPayload({
+          paymentEventId: 'pay-evt-100',
+          pessoaId: 'u-1',
+          plano: 'pro_mensal_25',
+          valorCentavos: 2500,
+          competenciaIso: '2026-12',
+          customerMaskedDoc: '123.456.789-01',
+        });
+        assert.equal(unmasked.ok, false);
+
+        const wrongPrice = buildNfseEmitPayload({
+          paymentEventId: 'pay-evt-101',
+          pessoaId: 'u-2',
+          plano: 'pj_mensal_100',
+          valorCentavos: 2500,
+          competenciaIso: '2026-12',
+          customerMaskedDoc: '**.***.***/0001-**',
+        });
+        assert.equal(wrongPrice.ok, false);
+
+        const valid = buildNfseEmitPayload({
+          paymentEventId: 'pay-evt-102',
+          pessoaId: 'u-2',
+          plano: 'pj_mensal_100',
+          valorCentavos: 10000,
+          competenciaIso: '2026-12',
+          customerMaskedDoc: '**.***.***/0001-**',
+        });
+        assert.equal(valid.ok, true);
+        if (valid.ok) {
+          assert.equal(valid.payload.idempotencyKey, 'nfse:pay-evt-102:2026-12');
+        }
+      },
+    },
+    {
+      name: 'R-54: /healthz probe returns 200 ok with no-store headers and degrades to 503 when backlog spikes',
+      fn: () => {
+        const okRes = handleHealthzRequest({
+          dbOk: true,
+          outboxBacklogCount: 12,
+          killSwitches: { checkoutEnabled: true, whatsappEnabled: true, chatEnabled: true },
+          checkedAtIso: '2026-12-19T12:00:00.000Z',
+        });
+        assert.equal(okRes.httpStatus, 200);
+        assert.equal(okRes.body.status, 'ok');
+        assert.equal(okRes.headers['Cache-Control'], 'no-store');
+        assert.equal(okRes.headers['X-Content-Type-Options'], 'nosniff');
+
+        const degraded = handleHealthzRequest({
+          dbOk: false,
+          outboxBacklogCount: 12,
+          killSwitches: { checkoutEnabled: false, whatsappEnabled: true, chatEnabled: true },
+          checkedAtIso: '2026-12-19T12:00:00.000Z',
+        });
+        assert.equal(degraded.httpStatus, 503);
+        assert.equal(degraded.body.status, 'degraded');
+      },
+    },
+    {
+      name: 'R-55a: Vitrine search BFF supports Edição 3 zona=abc and strips private PII fields',
+      fn: () => {
+        const secret = 'vitrine-cursor-hmac-secret-2026';
+        const res = handleVitrineSearchRequest({
+          queryString: 'zona=abc',
+          profiles: SEED_PROFESSIONALS,
+          areas: AREAS_CATALOG,
+          cursorSecret: secret,
+          pageSize: 6,
+          nowMs: 1_760_000_000_000,
+        });
+        assert.equal(res.httpStatus, 200);
+        assert.ok(res.items.length >= 1);
+        for (const card of res.items) {
+          assert.equal('corenNumero' in card, false);
+          assert.equal('nomeCompleto' in card, false);
+          assert.equal('evidenciaNomeArquivo' in card, false);
+        }
+      },
+    },
+    {
+      name: 'R-55b: Vitrine search pagination enforces signed HMAC cursor bound to active filters',
+      fn: () => {
+        const secret = 'vitrine-cursor-hmac-secret-2026';
+        const now = 1_760_000_000_000;
+        const page1 = handleVitrineSearchRequest({
+          queryString: '',
+          profiles: SEED_PROFESSIONALS,
+          areas: AREAS_CATALOG,
+          cursorSecret: secret,
+          pageSize: 2,
+          nowMs: now,
+        });
+        assert.equal(page1.httpStatus, 200);
+        assert.equal(page1.items.length, 2);
+        assert.ok(page1.nextCursor !== null);
+
+        const page2 = handleVitrineSearchRequest({
+          queryString: '',
+          profiles: SEED_PROFESSIONALS,
+          areas: AREAS_CATALOG,
+          cursorToken: page1.nextCursor ?? undefined,
+          cursorSecret: secret,
+          pageSize: 2,
+          nowMs: now + 5000,
+        });
+        assert.equal(page2.httpStatus, 200);
+        assert.ok(page2.items.length >= 1);
+
+        const mismatch = handleVitrineSearchRequest({
+          queryString: 'cat=cuidador',
+          profiles: SEED_PROFESSIONALS,
+          areas: AREAS_CATALOG,
+          cursorToken: page1.nextCursor ?? undefined,
+          cursorSecret: secret,
+          pageSize: 2,
+          nowMs: now + 5000,
+        });
+        assert.equal(mismatch.httpStatus, 400);
+        assert.equal(mismatch.code, 'CURSOR_FILTER_MISMATCH');
+      },
+    },
+    {
+      name: 'R-65a: Turnstile verifier supports multi-host allowlist and rejects spoofed hostname',
+      fn: () => {
+        const now = 1_760_000_000_000;
+        const ok = verifyTurnstileToken({
+          token: 'cf-turnstile-token-valid-123456',
+          expectedHostname: ['app.carelinksp.com.br', 'staging.carelinksp.com.br'],
+          expectedAction: 'onboarding',
+          nowMs: now,
+          siteverifyResponse: {
+            success: true,
+            hostname: 'staging.carelinksp.com.br',
+            action: 'onboarding',
+            challenge_ts: new Date(now - 30_000).toISOString(),
+          },
+        });
+        assert.equal(ok.ok, true);
+
+        const spoof = verifyTurnstileToken({
+          token: 'cf-turnstile-token-valid-123456',
+          expectedHostname: ['app.carelinksp.com.br'],
+          nowMs: now,
+          siteverifyResponse: {
+            success: true,
+            hostname: 'evil-phish.example',
+            challenge_ts: new Date(now - 30_000).toISOString(),
+          },
+        });
+        assert.equal(spoof.ok, false);
+        if (!spoof.ok) assert.equal(spoof.reason, 'HOSTNAME_MISMATCH');
+      },
+    },
+    {
+      name: 'R-65b: Scoped bucket key hashes client IP via SHA-256 without storing raw IP',
+      fn: () => {
+        const key1 = deriveScopedBucketKey({
+          route: '/api/chat/enviar',
+          clientIp: '177.22.14.99',
+          salt: 'carelink-rate-salt-2026',
+        });
+        const key2 = deriveScopedBucketKey({
+          route: '/api/chat/enviar',
+          clientIp: '177.22.14.99',
+          salt: 'carelink-rate-salt-2026',
+        });
+        assert.equal(key1, key2);
+        assert.equal(key1.includes('177.22.14.99'), false);
+        assert.ok(key1.startsWith('/api/chat/enviar:'));
+      },
+    },
+    {
+      name: 'R-66: Redirect sanitizer blocks Open Redirect payloads and preserves safe relative routes',
+      fn: () => {
+        assert.equal(sanitizeRedirectReturnPath('//evil.example/login'), '/explorar');
+        assert.equal(sanitizeRedirectReturnPath('https://evil.example/steal'), '/explorar');
+        assert.equal(sanitizeRedirectReturnPath('/\\evil.example'), '/explorar');
+        assert.equal(sanitizeRedirectReturnPath('javascript:alert(1)'), '/explorar');
+        assert.equal(sanitizeRedirectReturnPath('/operacao?tab=coren'), '/operacao?tab=coren');
+        assert.equal(sanitizeRedirectReturnPath('/p/mariana-s-moema'), '/p/mariana-s-moema');
+      },
+    },
+    {
+      name: 'R-67: Chargeback processor enforces refund cap <= paid amount and revokes entitlement immediately',
+      fn: () => {
+        const overCap = applyPaymentRefundChargeback({
+          pagamentoId: 'pag-100',
+          originalPaidCentavos: 2500,
+          refundCentavos: 2600,
+          motivo: 'Contestação cartão banco emissor',
+        });
+        assert.equal(overCap.ok, false);
+
+        const valid = applyPaymentRefundChargeback({
+          pagamentoId: 'pag-100',
+          originalPaidCentavos: 10000,
+          alreadyRefundedCentavos: 2500,
+          refundCentavos: 7500,
+          motivo: 'Estorno parcial confirmado pelo gateway',
+        });
+        assert.equal(valid.ok, true);
+        if (valid.ok) {
+          assert.equal(valid.nextSubscriptionStatus, 'past_due');
+          assert.equal(valid.revokePeriodNow, true);
+          assert.equal(valid.cappedRefundCentavos, 7500);
+        }
+      },
+    },
+    {
+      name: 'R-68: Admin credential review transition rejects non-admin & emits Coren-free outbox intent',
+      fn: () => {
+        const nonAdmin = resolveCredentialReviewTransition({
+          adminUserId: 'u-pro',
+          isAdmin: false,
+          pessoaId: 'u-pro',
+          decision: 'verified',
+        });
+        assert.equal(nonAdmin.ok, false);
+        if (!nonAdmin.ok) assert.equal(nonAdmin.httpStatus, 403);
+
+        const shortReason = resolveCredentialReviewTransition({
+          adminUserId: 'u-admin',
+          isAdmin: true,
+          pessoaId: 'u-pro',
+          decision: 'rejected',
+          motivo: 'ruim',
+        });
+        assert.equal(shortReason.ok, false);
+        if (!shortReason.ok) assert.equal(shortReason.httpStatus, 422);
+
+        const ok = resolveCredentialReviewTransition({
+          adminUserId: 'u-admin',
+          isAdmin: true,
+          pessoaId: 'u-pro',
+          decision: 'verified',
+        });
+        assert.equal(ok.ok, true);
+        if (ok.ok) {
+          assert.equal(ok.outboxIntent.evento, 'coren_status');
+          assert.equal(ok.outboxIntent.idempotencyKey, 'coren_status:u-pro:verified');
+        }
+      },
+    },
+    {
+      name: 'R-69: SSR /p/:slug returns 404 for hidden/suspended profiles and 200 PII-free projection for published',
+      fn: () => {
+        const sample = SEED_PROFESSIONALS[0];
+        const suspended = { ...sample, suspensoPreventivo: true };
+        const hiddenRes = handlePublicProfileSsrRequest({
+          origin: 'https://app.carelinksp.com.br',
+          rawSlug: sample.slug,
+          profiles: [suspended],
+          areas: AREAS_CATALOG,
+        });
+        assert.equal(hiddenRes.httpStatus, 404);
+
+        const badSlugRes = handlePublicProfileSsrRequest({
+          origin: 'https://app.carelinksp.com.br',
+          rawSlug: 'webhooks',
+          profiles: SEED_PROFESSIONALS,
+          areas: AREAS_CATALOG,
+        });
+        assert.equal(badSlugRes.httpStatus, 400);
+
+        const okRes = handlePublicProfileSsrRequest({
+          origin: 'https://app.carelinksp.com.br',
+          rawSlug: sample.slug,
+          profiles: SEED_PROFESSIONALS,
+          areas: AREAS_CATALOG,
+        });
+        assert.equal(okRes.httpStatus, 200);
+        if (okRes.httpStatus === 200) {
+          assert.equal('corenNumero' in okRes.publicCard, false);
+          assert.equal(okRes.headers['X-Frame-Options'], 'DENY');
+        }
+      },
+    },
+    {
+      name: 'R-70a: LGPD privacy export enforces ownership and redacts literal Coren & raw document',
+      fn: () => {
+        const sample = SEED_PROFESSIONALS[0];
+        const forbidden = handleLgpdPrivacyRequest({
+          action: 'exportar',
+          authenticatedUserId: 'other-user',
+          targetProfile: sample,
+          conversations: SEED_CONVERSATIONS,
+        });
+        assert.equal(forbidden.httpStatus, 403);
+
+        const ok = handleLgpdPrivacyRequest({
+          action: 'exportar',
+          authenticatedUserId: sample.id,
+          targetProfile: sample,
+          conversations: SEED_CONVERSATIONS,
+        });
+        assert.equal(ok.httpStatus, 200);
+        if (ok.httpStatus === 200 && ok.code === 'EXPORT_READY') {
+          const text = JSON.stringify(ok.payload);
+          assert.equal(text.includes(sample.corenNumero ?? 'SP-1094821'), false);
+          assert.equal(text.includes(sample.evidenciaNomeArquivo ?? 'carteira-coren'), false);
+        }
+      },
+    },
+    {
+      name: 'R-70b: LGPD privacy anonymize requires ANONIMIZAR phrase, stores deletionHash & revokes sessions',
+      fn: () => {
+        const sample = SEED_PROFESSIONALS[0];
+        const missingPhrase = handleLgpdPrivacyRequest({
+          action: 'anonimizar',
+          authenticatedUserId: sample.id,
+          targetProfile: sample,
+          conversations: SEED_CONVERSATIONS,
+          confirmationText: 'confirmar',
+          rawDocumentDigits: '52998224725',
+          lgpdHashSalt: 'carelink-lgpd-salt-prod-2026',
+        });
+        assert.equal(missingPhrase.httpStatus, 400);
+
+        const ok = handleLgpdPrivacyRequest({
+          action: 'anonimizar',
+          authenticatedUserId: sample.id,
+          targetProfile: sample,
+          conversations: SEED_CONVERSATIONS,
+          confirmationText: 'ANONIMIZAR',
+          rawDocumentDigits: '52998224725',
+          lgpdHashSalt: 'carelink-lgpd-salt-prod-2026',
+        });
+        assert.equal(ok.httpStatus, 200);
+        if (ok.httpStatus === 200 && ok.code === 'ANONYMIZED_AND_REVOKED') {
+          assert.equal(ok.revokeSessions, true);
+          assert.equal(ok.anonymizedProfile.anonimizadoLgpd, true);
+          assert.equal(ok.anonymizedProfile.publicado, false);
+          assert.equal(ok.deletionHash.length, 64);
+        }
+      },
+    },
+    {
+      name: 'R-80a: Prototype pollution stripper removes __proto__/constructor/prototype keys recursively',
+      fn: () => {
+        const maliciousRaw = '{"plano":"pro_mensal_25","__proto__":{"isAdmin":true},"nested":{"constructor":{"x":1},"prototype":{"y":2},"ok":true}}';
+        const parsed = verifyContentLengthAndJson<{
+          plano: string;
+          nested: { ok: boolean };
+        }>(maliciousRaw, 4096);
+        assert.equal(parsed.ok, true);
+        if (parsed.ok) {
+          assert.equal(Object.prototype.hasOwnProperty.call(parsed.data, '__proto__'), false);
+          assert.equal(Object.prototype.hasOwnProperty.call(parsed.data.nested, 'constructor'), false);
+          assert.equal(Object.prototype.hasOwnProperty.call(parsed.data.nested, 'prototype'), false);
+          assert.equal(parsed.data.plano, 'pro_mensal_25');
+          assert.equal(parsed.data.nested.ok, true);
+        }
+        const directStrip = stripPrototypePollutionKeys({ safe: 1, ['constructor']: { evil: true } });
+        assert.equal(Object.prototype.hasOwnProperty.call(directStrip, 'constructor'), false);
+      },
+    },
+    {
+      name: 'R-80b: Payload verifier rejects empty (400), malformed JSON (400) and oversized UTF-8 payloads (413)',
+      fn: () => {
+        const emptyRes = verifyContentLengthAndJson('   ');
+        assert.equal(emptyRes.ok, false);
+        if (!emptyRes.ok) assert.equal(emptyRes.httpStatus, 400);
+
+        const badJson = verifyContentLengthAndJson('{invalid');
+        assert.equal(badJson.ok, false);
+        if (!badJson.ok) assert.equal(badJson.code, 'INVALID_JSON');
+
+        const hugePayload = JSON.stringify({ pad: 'a'.repeat(2000) });
+        const oversized = verifyContentLengthAndJson(hugePayload, 512);
+        assert.equal(oversized.ok, false);
+        if (!oversized.ok) {
+          assert.equal(oversized.httpStatus, 413);
+          assert.equal(oversized.code, 'PAYLOAD_TOO_LARGE');
+        }
+      },
+    },
+    {
+      name: 'R-81: Telemetry audit envelope strips query params, clamps timing and scrubs PII/secrets',
+      fn: () => {
+        const env = buildAuditTelemetryEnvelope({
+          requestId: 'req-01/../../bad',
+          routeTemplate: '/api/vitrine/buscar?token=secret123&cpf=12345678901',
+          httpStatus: 200,
+          durationMs: 42.6,
+          outcome: 'vitrine_ok',
+          metadata: {
+            email: 'vazamento@carelink.test',
+            cpf: '123.456.789-01',
+            apiToken: 'tok-super-secret',
+            nota: 'Paciente 123.456.789-01 ok',
+          },
+        });
+        assert.equal(env.routeTemplate, '/api/vitrine/buscar');
+        assert.equal(env.durationMs, 43);
+        assert.equal(env.requestId.includes('..'), false);
+        assert.equal(env.metadata.email, '[REDACTED]');
+        assert.equal(env.metadata.cpf, '[REDACTED]');
+        assert.equal(env.metadata.apiToken, '[REDACTED]');
+        assert.equal(String(env.metadata.nota).includes('123.456.789-01'), false);
+      },
+    },
+    {
+      name: 'R-82: Meta delivery receipt reconciliation transitions sent/retry-backoff/DLQ rows accurately',
+      fn: () => {
+        const now = 1_760_000_000_000;
+        const rows = [
+          { id: 'out-1', externalMessageId: 'wamid.delivered', status: 'processing' as const, tentativas: 1, maxTentativas: 3, nextRetryAtMs: now },
+          { id: 'out-2', externalMessageId: 'wamid.ratelimit', status: 'processing' as const, tentativas: 1, maxTentativas: 3, nextRetryAtMs: now },
+          { id: 'out-3', externalMessageId: 'wamid.permanent', status: 'processing' as const, tentativas: 0, maxTentativas: 3, nextRetryAtMs: now },
+        ];
+        const res = reconcileOutboxDeliveryReceipt({
+          rows,
+          nowMs: now,
+          events: [
+            { messageId: 'wamid.delivered', status: 'delivered', isRateLimit: false },
+            { messageId: 'wamid.ratelimit', status: 'failed', errorCode: 130429, isRateLimit: true },
+            { messageId: 'wamid.permanent', status: 'failed', errorCode: 131026, isRateLimit: false },
+          ],
+        });
+        assert.equal(res.matchedCount, 3);
+        assert.equal(res.updated[0].status, 'sent');
+        assert.equal(res.updated[1].status, 'pending');
+        assert.ok(res.updated[1].nextRetryAtMs > now);
+        assert.equal(res.updated[2].status, 'failed');
+        assert.deepEqual(res.alertDeadLetters, ['out-3']);
+      },
+    },
+    {
+      name: 'R-83: Subscription grace window preserves read-only archive and expires past_due after 72h',
+      fn: () => {
+        const t0 = 1_760_000_000_000;
+        const hourMs = 3_600_000;
+        const withinGrace = resolveSubscriptionGraceWindow({
+          currentStatus: 'past_due',
+          pastDueSinceMs: t0,
+          nowMs: t0 + 24 * hourMs,
+        });
+        assert.equal(withinGrace.effectiveStatus, 'past_due');
+        assert.equal(withinGrace.canReadExistingChats, true);
+        assert.equal(withinGrace.canStartNewInteractions, false);
+        assert.equal(withinGrace.remainingGraceHours, 48);
+
+        const afterGrace = resolveSubscriptionGraceWindow({
+          currentStatus: 'past_due',
+          pastDueSinceMs: t0,
+          nowMs: t0 + 73 * hourMs,
+        });
+        assert.equal(afterGrace.effectiveStatus, 'expired');
+        assert.equal(afterGrace.canReadExistingChats, true);
+        assert.equal(afterGrace.canStartNewInteractions, false);
+        assert.equal(afterGrace.remainingGraceHours, 0);
+      },
+    },
+    {
+      name: 'R-84: GET /api/admin/resumo enforces RBAC (401/403), Cache-Control no-store and returns SLA counts',
+      fn: () => {
+        const unauth = handleAdminOperationSummaryRequest({
+          authenticatedUserId: null,
+          isAdmin: false,
+          profiles: SEED_PROFESSIONALS,
+          outbox: SEED_OUTBOX,
+          auditCount24h: 10,
+        });
+        assert.equal(unauth.httpStatus, 401);
+        assert.equal(unauth.headers['Cache-Control'], 'no-store');
+
+        const nonAdmin = handleAdminOperationSummaryRequest({
+          authenticatedUserId: 'pro-1',
+          isAdmin: false,
+          profiles: SEED_PROFESSIONALS,
+          outbox: SEED_OUTBOX,
+          auditCount24h: 10,
+        });
+        assert.equal(nonAdmin.httpStatus, 403);
+
+        const ok = handleAdminOperationSummaryRequest({
+          authenticatedUserId: 'admin-1',
+          isAdmin: true,
+          profiles: SEED_PROFESSIONALS,
+          outbox: SEED_OUTBOX,
+          auditCount24h: 14,
+        });
+        assert.equal(ok.httpStatus, 200);
+        assert.equal(ok.headers['X-Content-Type-Options'], 'nosniff');
+        assert.equal(ok.summary?.auditoria24h, 14);
+        assert.ok((ok.summary?.totalPerfis ?? 0) >= 1);
+      },
+    },
+    {
+      name: 'R-85a: Webhook dispatch router validates GET Meta challenge & blocks invalid POST signature/oversize',
+      fn: () => {
+        const store: WebhookEventStore = {
+          hasProcessed: () => false,
+          markProcessed: () => undefined,
+        };
+        const getOk = handleWebhookDispatchRouter({
+          path: '/webhooks/whatsapp',
+          method: 'GET',
+          queryParams: { mode: 'subscribe', verifyToken: 'meta-verify-ok', challenge: '99182' },
+          secrets: { whatsappVerifyToken: 'meta-verify-ok' },
+          checkoutEnabled: true,
+          store,
+        });
+        assert.equal(getOk.httpStatus, 200);
+        assert.equal(getOk.bodyText, '99182');
+
+        const badSig = handleWebhookDispatchRouter({
+          path: '/webhooks/whatsapp',
+          method: 'POST',
+          rawBody: JSON.stringify({ entry: [] }),
+          signatureHeader: 'sha256=deadbeef',
+          secrets: { whatsappAppSecret: 'meta-app-secret' },
+          checkoutEnabled: true,
+          store,
+        });
+        assert.equal(badSig.httpStatus, 401);
+        assert.equal(badSig.headers['Cache-Control'], 'no-store');
+
+        const huge = handleWebhookDispatchRouter({
+          path: '/webhooks/pagamento',
+          method: 'POST',
+          rawBody: JSON.stringify({ data: 'x'.repeat(1024) }),
+          maxBodyBytes: 512,
+          secrets: { paymentHmacSecret: 'pay-secret' },
+          checkoutEnabled: true,
+          store,
+        });
+        assert.equal(huge.httpStatus, 413);
+      },
+    },
+    {
+      name: 'R-85b: Webhook dispatch router processes signed Meta receipts and signed payment webhooks',
+      fn: () => {
+        const processed = new Set<string>();
+        const store: WebhookEventStore = {
+          hasProcessed: (p, id) => processed.has(`${p}:${id}`),
+          markProcessed: (p, id) => {
+            processed.add(`${p}:${id}`);
+          },
+        };
+        const waSecret = 'meta-app-secret-2026';
+        const waBody = JSON.stringify({
+          entry: [{ changes: [{ value: { statuses: [{ id: 'wamid.rx1', status: 'read' }] } }] }],
+        });
+        const waSig = `sha256=${createHmac('sha256', waSecret).update(waBody).digest('hex')}`;
+        const waRes = handleWebhookDispatchRouter({
+          path: '/webhooks/whatsapp',
+          method: 'POST',
+          rawBody: waBody,
+          signatureHeader: waSig,
+          secrets: { whatsappAppSecret: waSecret },
+          checkoutEnabled: true,
+          store,
+        });
+        assert.equal(waRes.httpStatus, 200);
+        assert.equal(waRes.metaEvents?.length, 1);
+        assert.equal(waRes.metaEvents?.[0].status, 'read');
+
+        const paySecret = 'pay-hmac-secret-2026';
+        const payBody = JSON.stringify({
+          eventId: 'evt-router-1',
+          idempotencyKey: 'idem-router-0001',
+          status: 'confirmado',
+          valorMensalCentavos: 2500,
+          metodo: 'pix',
+        });
+        const paySig = `sha256=${createHmac('sha256', paySecret).update(payBody).digest('hex')}`;
+        const payRes = handleWebhookDispatchRouter({
+          path: '/webhooks/pagamento',
+          method: 'POST',
+          rawBody: payBody,
+          signatureHeader: paySig,
+          secrets: { paymentHmacSecret: paySecret },
+          checkoutEnabled: true,
+          store,
+        });
+        assert.equal(payRes.httpStatus, 200);
+        assert.equal(payRes.code, 'PROCESSED_CONFIRMED');
+        assert.equal(payRes.paymentResult?.queueNfse, true);
+      },
+    },
+    {
+      name: 'R-96: CSPRNG CSP nonce generator & strict-dynamic header remove script unsafe-inline',
+      fn: () => {
+        const n1 = generateCspNonce();
+        const n2 = generateCspNonce();
+        assert.ok(n1.length >= 16);
+        assert.notEqual(n1, n2);
+        const csp = buildNonceCspHeader(n1, { allowChallengeFrame: false });
+        assert.ok(csp.includes(`'nonce-${n1}'`));
+        assert.ok(csp.includes("'strict-dynamic'"));
+        assert.ok(csp.includes("frame-src 'none'"));
+        assert.equal(/script-src[^;]*unsafe-inline/.test(csp), false);
+      },
+    },
+    {
+      name: 'R-97: Signed download URL validator enforces HTTPS, host allowlist and TTL <= 180s',
+      fn: () => {
+        const now = 1_760_000_000;
+        const ok = validateSignedDownloadUrl({
+          rawUrl: 'https://proj.supabase.co/storage/v1/object/sign/evidencias/u1/coren.pdf?token=abc',
+          allowedHosts: ['proj.supabase.co'],
+          expiresAtSec: now + 120,
+          nowSec: now,
+        });
+        assert.equal(ok.ok, true);
+        if (ok.ok) assert.equal(ok.remainingSec, 120);
+
+        const tooLong = validateSignedDownloadUrl({
+          rawUrl: 'https://proj.supabase.co/storage/v1/object/sign/evidencias/u1/coren.pdf?token=abc',
+          allowedHosts: ['proj.supabase.co'],
+          expiresAtSec: now + 300,
+          nowSec: now,
+        });
+        assert.equal(tooLong.ok, false);
+
+        const badHost = validateSignedDownloadUrl({
+          rawUrl: 'https://evil.example/file.pdf',
+          allowedHosts: ['proj.supabase.co'],
+          expiresAtSec: now + 60,
+          nowSec: now,
+        });
+        assert.equal(badHost.ok, false);
+
+        const httpOnly = validateSignedDownloadUrl({
+          rawUrl: 'http://proj.supabase.co/file.pdf',
+          allowedHosts: ['proj.supabase.co'],
+          expiresAtSec: now + 60,
+          nowSec: now,
+        });
+        assert.equal(httpOnly.ok, false);
+      },
+    },
+    {
+      name: 'R-98: Batch provider event deduplicator separates accepted, duplicates and digest conflicts',
+      fn: () => {
+        const map = new Map<string, string>();
+        const store: WebhookEventStore = {
+          hasProcessed: (p, id) => map.has(`${p}:${id}`),
+          markProcessed: (p, id, hash) => {
+            map.set(`${p}:${id}`, hash ?? '');
+          },
+          getPayloadHash: (p, id) => map.get(`${p}:${id}`),
+        };
+        const res = deduplicateProviderEventBatch(
+          [
+            { provider: 'asaas', eventId: 'evt-1', rawBody: '{"a":1}' },
+            { provider: 'asaas', eventId: 'evt-1', rawBody: '{"a":1}' },
+            { provider: 'asaas', eventId: 'evt-1', rawBody: '{"a":2}' },
+            { provider: 'meta', eventId: 'evt-2', rawBody: '{"b":1}' },
+          ],
+          store
+        );
+        assert.equal(res.accepted.length, 2);
+        assert.deepEqual(res.duplicates, ['asaas:evt-1']);
+        assert.deepEqual(res.conflicts, ['asaas:evt-1']);
+      },
+    },
+    {
+      name: 'R-99: Circuit breaker transitions closed -> open -> half_open -> closed cleanly',
+      fn: () => {
+        const t0 = 1_760_000_000_000;
+        let state = { status: 'closed' as const, consecutiveFailures: 0, openedAtMs: null as number | null };
+        let res = evaluateCircuitBreakerTransition({ state, outcome: 'failure', nowMs: t0, failureThreshold: 2, cooldownMs: 30_000 });
+        assert.equal(res.allowRequest, true);
+        res = evaluateCircuitBreakerTransition({ state: res.nextState, outcome: 'failure', nowMs: t0 + 1000, failureThreshold: 2, cooldownMs: 30_000 });
+        assert.equal(res.nextState.status, 'open');
+        const blocked = evaluateCircuitBreakerTransition({ state: res.nextState, outcome: 'check', nowMs: t0 + 5000, failureThreshold: 2, cooldownMs: 30_000 });
+        assert.equal(blocked.allowRequest, false);
+        const halfOpen = evaluateCircuitBreakerTransition({ state: res.nextState, outcome: 'check', nowMs: t0 + 35_000, failureThreshold: 2, cooldownMs: 30_000 });
+        assert.equal(halfOpen.allowRequest, true);
+        assert.equal(halfOpen.nextState.status, 'half_open');
+        const closed = evaluateCircuitBreakerTransition({ state: halfOpen.nextState, outcome: 'success', nowMs: t0 + 36_000, failureThreshold: 2, cooldownMs: 30_000 });
+        assert.equal(closed.nextState.status, 'closed');
+        assert.equal(closed.nextState.consecutiveFailures, 0);
+      },
+    },
+    {
+      name: 'R-100a: GET /api/credencial/evidencia-url blocks unauth (401), third-party (403) and anonymized (409)',
+      fn: () => {
+        const base = {
+          ownerUserId: '11111111-1111-1111-1111-111111111111',
+          objectPath: '11111111-1111-1111-1111-111111111111/coren.pdf',
+          signedUrl: 'https://proj.supabase.co/storage/v1/object/sign/evidencias/u1/coren.pdf?token=ok',
+          allowedStorageHosts: ['proj.supabase.co'],
+          expiresAtSec: 1_760_000_120,
+          nowSec: 1_760_000_000,
+        };
+        assert.equal(handleEvidenceSignedDownloadRequest({ ...base, authenticatedUserId: null, isAdmin: false }).httpStatus, 401);
+        assert.equal(handleEvidenceSignedDownloadRequest({ ...base, authenticatedUserId: 'other-user', isAdmin: false }).httpStatus, 403);
+        assert.equal(handleEvidenceSignedDownloadRequest({ ...base, authenticatedUserId: base.ownerUserId, isAdmin: false, anonimizadoLgpd: true }).httpStatus, 409);
+      },
+    },
+    {
+      name: 'R-100b: GET /api/credencial/evidencia-url authorizes admin/owner with private no-store & TTL <= 180s',
+      fn: () => {
+        const ok = handleEvidenceSignedDownloadRequest({
+          authenticatedUserId: 'admin-user',
+          isAdmin: true,
+          ownerUserId: '11111111-1111-1111-1111-111111111111',
+          objectPath: '11111111-1111-1111-1111-111111111111/coren.pdf',
+          signedUrl: 'https://proj.supabase.co/storage/v1/object/sign/evidencias/u1/coren.pdf?token=ok',
+          allowedStorageHosts: ['proj.supabase.co'],
+          expiresAtSec: 1_760_000_150,
+          nowSec: 1_760_000_000,
+        });
+        assert.equal(ok.httpStatus, 200);
+        assert.equal(ok.headers['Cache-Control'], 'private, no-store');
+        assert.equal(ok.ttlSeconds, 150);
+      },
+    },
+    {
+      name: 'R-101a: Edge cache policy marks /assets/* immutable and /api/* + /webhooks/* private no-store',
+      fn: () => {
+        const asset = handleEdgeAssetCachePolicy({ pathname: '/assets/index-abc123.js' });
+        assert.equal(asset.routeClass, 'immutable_asset');
+        assert.equal(asset.headers['Cache-Control'], 'public, max-age=31536000, immutable');
+
+        const api = handleEdgeAssetCachePolicy({ pathname: '/api/admin/resumo?foo=1' });
+        assert.equal(api.routeClass, 'private_api');
+        assert.equal(api.headers['Cache-Control'], 'private, no-store');
+        assert.equal(api.headers['CDN-Cache-Control'], 'no-store');
+      },
+    },
+    {
+      name: 'R-101b: Edge cache policy attaches nonce CSP & SWR cache headers on /p/:slug SSR responses',
+      fn: () => {
+        const ssr = handleEdgeAssetCachePolicy({ pathname: '/p/mariana-s-moema' });
+        assert.equal(ssr.routeClass, 'public_ssr');
+        assert.ok(ssr.cspNonce && ssr.cspNonce.length >= 16);
+        assert.ok(ssr.headers['Content-Security-Policy'].includes(`'nonce-${ssr.cspNonce}'`));
+        assert.ok(ssr.headers['Cache-Control'].includes('stale-while-revalidate=600'));
+      },
+    },
+    {
+      name: 'R-115a: BFF POST /api/onboarding/concluir blocks duplicate trial (409) and moderation ban (403)',
+      fn: () => {
+        const cpfHash = computeDeterministicIdentityHash('cpf', '52998224725');
+        const dup = handleOnboardingCredentialRequest({
+          authenticatedUserId: 'u-new-1',
+          cpf: '529.982.247-25',
+          whatsapp: '+5511999990001',
+          categoria: 'tecnico',
+          corenNumero: 'SP-1094821',
+          existingProfiles: [{ cpfHash }],
+        });
+        assert.equal(dup.httpStatus, 409);
+        assert.equal(dup.code, 'DUPLICATE_TRIAL_DOCUMENT');
+
+        const banned = handleOnboardingCredentialRequest({
+          authenticatedUserId: 'u-new-2',
+          cpf: '52998224725',
+          whatsapp: '+5511999990002',
+          categoria: 'tecnico',
+          corenNumero: 'SP-1094821',
+          existingProfiles: [{ cpfHash, bloqueadoPorModeracao: true }],
+        });
+        assert.equal(banned.httpStatus, 403);
+        assert.equal(banned.code, 'DOCUMENT_BLOCKED_MODERATION');
+      },
+    },
+    {
+      name: 'R-115b: BFF POST /api/onboarding/concluir enforces Cuidador criteria + evidence file (422 -> 200)',
+      fn: () => {
+        const missingFile = handleOnboardingCredentialRequest({
+          authenticatedUserId: 'u-cuid-1',
+          cpf: '39053344705',
+          whatsapp: '+5511987654321',
+          categoria: 'cuidador',
+          corenNumero: '',
+          cuidadorDocTipo: 'certificado_curso',
+          evidenceFile: null,
+          existingProfiles: [],
+        });
+        assert.equal(missingFile.httpStatus, 422);
+        assert.equal(missingFile.code, 'EVIDENCE_REQUIRED');
+
+        const ok = handleOnboardingCredentialRequest({
+          authenticatedUserId: 'u-cuid-1',
+          cpf: '39053344705',
+          whatsapp: '+5511987654321',
+          categoria: 'cuidador',
+          corenNumero: '',
+          cuidadorDocTipo: 'certificado_curso',
+          evidenceFile: { name: 'cert.pdf', type: 'application/pdf', size: 200_000 },
+          existingProfiles: [],
+        });
+        assert.equal(ok.httpStatus, 200);
+        assert.equal(ok.code, 'ONBOARDING_VALIDATED');
+        assert.ok(ok.cpfHash && ok.whatsappHash);
+      },
+    },
+    {
+      name: 'R-116a: BFF POST /api/avaliacao/replica-ou-contestacao blocks non-owner (403) and evasion (422)',
+      fn: () => {
+        const pro = SEED_PROFESSIONALS[0];
+        const revId = pro.avaliacoes[0].id;
+        const foreign = handleReviewReplyOrContestRequest({
+          actor: {
+            id: 'pro-2',
+            role: 'professional',
+            nome: 'Outro',
+            pjAssinaturaAtiva: false,
+            linkedProfessionalId: 'pro-2',
+            sessaoAutenticada: true,
+          },
+          targetPro: pro,
+          reviewId: revId,
+          mode: 'reply',
+          texto: 'Resposta indevida.',
+        });
+        assert.equal(foreign.httpStatus, 403);
+
+        const evasion = handleReviewReplyOrContestRequest({
+          actor: {
+            id: pro.id,
+            role: 'professional',
+            nome: pro.nomePublico,
+            pjAssinaturaAtiva: false,
+            linkedProfessionalId: pro.id,
+            sessaoAutenticada: true,
+          },
+          targetPro: pro,
+          reviewId: revId,
+          mode: 'reply',
+          texto: 'Me chama no 11 98888-7777',
+        });
+        assert.equal(evasion.httpStatus, 422);
+        assert.equal(evasion.code, 'EVASION_BLOCKED');
+      },
+    },
+    {
+      name: 'R-116b: BFF POST /api/avaliacao/replica-ou-contestacao accepts clean reply (200) and blocks duplicate (409)',
+      fn: () => {
+        const pro = SEED_PROFESSIONALS[0];
+        const revId = pro.avaliacoes[0].id;
+        const ownerActor = {
+          id: pro.id,
+          role: 'professional' as const,
+          nome: pro.nomePublico,
+          pjAssinaturaAtiva: false,
+          linkedProfessionalId: pro.id,
+          sessaoAutenticada: true,
+        };
+        const ok = handleReviewReplyOrContestRequest({
+          actor: ownerActor,
+          targetPro: pro,
+          reviewId: revId,
+          mode: 'reply',
+          texto: 'Muito obrigada pelo reconhecimento!',
+        });
+        assert.equal(ok.httpStatus, 200);
+        assert.equal(ok.code, 'REPLY_ACCEPTED');
+
+        const dup = handleReviewReplyOrContestRequest({
+          actor: ownerActor,
+          targetPro: {
+            ...pro,
+            avaliacoes: pro.avaliacoes.map((r) =>
+              r.id === revId ? { ...r, replicaProfissional: 'Já respondida' } : r
+            ),
+          },
+          reviewId: revId,
+          mode: 'reply',
+          texto: 'Segunda tentativa.',
+        });
+        assert.equal(dup.httpStatus, 409);
+        assert.equal(dup.code, 'REPLY_ALREADY_SUBMITTED');
+      },
+    },
+    {
+      name: 'R-117a: BFF POST /api/moderacao/recurso validates owner appeal submission & blocks non-admin resolve (403)',
+      fn: () => {
+        const suspended = { ...SEED_PROFESSIONALS[0], suspensoPreventivo: true, publicado: false };
+        const submitOk = handleSuspensionAppealRequest({
+          mode: 'submit',
+          actor: {
+            id: suspended.id,
+            role: 'professional',
+            nome: suspended.nomePublico,
+            pjAssinaturaAtiva: false,
+            linkedProfessionalId: suspended.id,
+            sessaoAutenticada: true,
+          },
+          profile: suspended,
+          motivo: 'Solicito revisão formal pois cumpri o plantão combinado integralmente.',
+        });
+        assert.equal(submitOk.httpStatus, 200);
+        assert.equal(submitOk.code, 'APPEAL_SUBMITTED');
+
+        const nonAdminResolve = handleSuspensionAppealRequest({
+          mode: 'resolve',
+          authenticatedUserId: suspended.id,
+          isAdmin: false,
+          profile: suspended,
+          decision: 'deferir_reativar',
+        });
+        assert.equal(nonAdminResolve.httpStatus, 403);
+        assert.equal(nonAdminResolve.code, 'ADMIN_ROLE_REQUIRED');
+      },
+    },
+    {
+      name: 'R-117b: BFF POST /api/moderacao/recurso allows admin to grant appeal & reactivate or deny with doc block',
+      fn: () => {
+        const suspended = {
+          ...SEED_PROFESSIONALS[0],
+          suspensoPreventivo: true,
+          publicado: false,
+          apelacaoPendente: true,
+        };
+        const granted = handleSuspensionAppealRequest({
+          mode: 'resolve',
+          authenticatedUserId: 'admin-1',
+          isAdmin: true,
+          profile: suspended,
+          decision: 'deferir_reativar',
+        });
+        assert.equal(granted.httpStatus, 200);
+        assert.equal(granted.updatedProfile?.publicado, true);
+        assert.equal(granted.updatedProfile?.suspensoPreventivo, false);
+
+        const denied = handleSuspensionAppealRequest({
+          mode: 'resolve',
+          authenticatedUserId: 'admin-1',
+          isAdmin: true,
+          profile: suspended,
+          decision: 'indeferir_manter',
+          blockDocument: true,
+        });
+        assert.equal(denied.httpStatus, 200);
+        assert.equal(denied.updatedProfile?.bloqueadoPorModeracao, true);
+      },
+    },
+    {
+      name: 'R-118a: BFF POST /api/assinatura/ciclo handles 1-click cancel ownership & grace paywall transition',
+      fn: () => {
+        const pro = SEED_PROFESSIONALS[0];
+        const wrongOwner = handleSubscriptionLifecycleRequest({
+          mode: 'cancel_one_click',
+          authenticatedUserId: 'other-user',
+          profile: pro,
+        });
+        assert.equal(wrongOwner.httpStatus, 403);
+
+        const canceled = handleSubscriptionLifecycleRequest({
+          mode: 'cancel_one_click',
+          authenticatedUserId: pro.id,
+          profile: pro,
+          remainingPaidDays: 5,
+        });
+        assert.equal(canceled.httpStatus, 200);
+        assert.equal(canceled.updatedProfile?.assinaturaStatus, 'past_due');
+        assert.equal(canceled.updatedProfile?.carenciaDiasRestantes, 5);
+
+        const expired = handleSubscriptionLifecycleRequest({
+          mode: 'evaluate_grace',
+          profile: canceled.updatedProfile!,
+          elapsedDays: 6,
+        });
+        assert.equal(expired.httpStatus, 200);
+        assert.equal(expired.graceResult?.nextStatus, 'expirado');
+        assert.equal(expired.graceResult?.paywallTriggered, true);
+      },
+    },
+    {
+      name: 'R-118b: BFF POST /api/assinatura/ciclo builds LC 116 NFSe payload & rejects tampered amount (422)',
+      fn: () => {
+        const bad = handleSubscriptionLifecycleRequest({
+          mode: 'build_nfse',
+          authenticatedUserId: 'pj-1',
+          tipo: 'company_pj',
+          tomadorNome: 'ILPI',
+          valorMensal: 10,
+          chaveIdempotencia: 'idem-tampered-1',
+        });
+        assert.equal(bad.httpStatus, 422);
+        assert.equal(bad.code, 'PLAN_PRICE_MISMATCH');
+
+        const ok = handleSubscriptionLifecycleRequest({
+          mode: 'build_nfse',
+          authenticatedUserId: 'pj-1',
+          tipo: 'company_pj',
+          tomadorNome: 'ILPI Vila Nova',
+          valorMensal: 100,
+          chaveIdempotencia: 'idem-pj-valid-88',
+          tomadorDocRaw: '11222333000181',
+          competenciaIso: '2026-12',
+        });
+        assert.equal(ok.httpStatus, 200);
+        assert.equal(ok.nfseReceipt?.codigoServicoLC116, '01.05');
+        assert.equal(ok.nfseReceipt?.valorIssBrl, 2);
+      },
+    },
+    {
+      name: 'R-119a: BFF POST /api/admin/evidencias/expurgar blocks non-admin (403) and unauth (401)',
+      fn: () => {
+        const unauth = handleEvidenceRetentionPurgeRequest({
+          authenticatedUserId: null,
+          isAdmin: false,
+          profiles: SEED_PROFESSIONALS,
+        });
+        assert.equal(unauth.httpStatus, 401);
+
+        const nonAdmin = handleEvidenceRetentionPurgeRequest({
+          authenticatedUserId: 'pro-1',
+          isAdmin: false,
+          profiles: SEED_PROFESSIONALS,
+        });
+        assert.equal(nonAdmin.httpStatus, 403);
+      },
+    },
+    {
+      name: 'R-119b: BFF POST /api/admin/evidencias/expurgar discards >30d verified attachments under admin RBAC',
+      fn: () => {
+        const res = handleEvidenceRetentionPurgeRequest({
+          authenticatedUserId: 'admin-ops',
+          isAdmin: true,
+          profiles: SEED_PROFESSIONALS,
+          nowIso: '2026-12-19T12:00:00.000Z',
+        });
+        assert.equal(res.httpStatus, 200);
+        assert.ok(res.purgedIds?.includes('pro-1'));
+        const updatedPro1 = res.updatedProfiles?.find((p) => p.id === 'pro-1');
+        assert.equal(updatedPro1?.evidenciaNomeArquivo, undefined);
+        assert.equal(updatedPro1?.evidenciaDescartadaLgpd, true);
+      },
+    },
+    {
+      name: 'R-120a: BFF GET /api/admin/contingencia enforces isolated admin RBAC (401/403)',
+      fn: () => {
+        const denied = handleAdminContingencyRequest({
+          authenticatedUserId: 'pj-demo',
+          isAdmin: false,
+          featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+          pitrEnabled: true,
+          backupBucketMirrorOk: true,
+          rpoMinutes: 10,
+          rtoMinutes: 30,
+        });
+        assert.equal(denied.httpStatus, 403);
+        assert.equal(denied.headers['Cache-Control'], 'private, no-store');
+      },
+    },
+    {
+      name: 'R-120b: BFF GET /api/admin/contingencia evaluates RPO/RTO/PITR & classifies S1 containment',
+      fn: () => {
+        const s1 = handleAdminContingencyRequest({
+          authenticatedUserId: 'admin-ops',
+          isAdmin: true,
+          featureFlags: { whatsappEnabled: true, chatEnabled: false, checkoutEnabled: true },
+          pitrEnabled: true,
+          backupBucketMirrorOk: true,
+          rpoMinutes: 12,
+          rtoMinutes: 40,
+        });
+        assert.equal(s1.httpStatus, 200);
+        assert.equal(s1.readiness?.readyForProd, true);
+        assert.equal(s1.readiness?.severityLevel, 's1_containment');
+        assert.deepEqual(s1.readiness?.pausedFlags, ['chatEnabled']);
+      },
+    },
+    {
+      name: 'R-121a: Edge HTTP router enforces exact CORS preflight, /healthz no-store, 404 & 405 Method Allow',
+      fn: async () => {
+        const processed = new Set<string>();
+        const baseCtx: WorkerRouterContext = {
+          env: {
+            allowedOriginsCsv: 'https://app.carelinksp.com.br',
+            cursorSecret: 'router-cursor-secret-key-2026',
+            outboxCronSecret: 'router-cron-secret-2026',
+          },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 4,
+            auditCount24h: 12,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: 1_760_000_000_000,
+            nowIso: '2026-12-19T12:00:00.000Z',
+          },
+          auth: {
+            authenticatedUserId: null,
+            isAdmin: false,
+            actor: {
+              id: 'anon',
+              role: 'family_pf',
+              nome: 'Visitante',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: false,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: {
+              hasProcessed: (p, id) => processed.has(`${p}:${id}`),
+              markProcessed: (p, id) => {
+                processed.add(`${p}:${id}`);
+              },
+            },
+          },
+        };
+
+        const corsOk = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/vitrine', {
+            method: 'OPTIONS',
+            headers: { Origin: 'https://app.carelinksp.com.br' },
+          }),
+          baseCtx
+        );
+        assert.equal(corsOk.status, 204);
+        assert.equal(corsOk.headers.get('Access-Control-Allow-Origin'), 'https://app.carelinksp.com.br');
+
+        const corsDenied = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/vitrine', {
+            method: 'OPTIONS',
+            headers: { Origin: 'https://evil.example' },
+          }),
+          baseCtx
+        );
+        assert.equal(corsDenied.status, 403);
+
+        const health = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/healthz'),
+          baseCtx
+        );
+        assert.equal(health.status, 200);
+        assert.equal(health.headers.get('Cache-Control'), 'no-store');
+        const healthBody = (await health.json()) as { status: string };
+        assert.equal(healthBody.status, 'ok');
+
+        const wrongMethod = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/vitrine', { method: 'POST', body: '{}' }),
+          baseCtx
+        );
+        assert.equal(wrongMethod.status, 405);
+        assert.ok(wrongMethod.headers.get('Allow')?.includes('GET'));
+
+        const notFound = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/rota-inexistente'),
+          baseCtx
+        );
+        assert.equal(notFound.status, 404);
+      },
+    },
+    {
+      name: 'R-121b: Edge HTTP router serves PII-free /api/vitrine & SSR HTML /p/:slug with OG + nonce CSP',
+      fn: async () => {
+        const sample = SEED_PROFESSIONALS[0];
+        const ctx: WorkerRouterContext = {
+          env: {
+            cursorSecret: 'router-cursor-secret-key-2026',
+          },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 2,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId: null,
+            isAdmin: false,
+            actor: {
+              id: 'anon',
+              role: 'family_pf',
+              nome: 'Visitante',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: false,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const vitrine = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/vitrine?zona=abc'),
+          ctx
+        );
+        assert.equal(vitrine.status, 200);
+        const vitrineJson = (await vitrine.json()) as { items: Record<string, unknown>[] };
+        assert.ok(vitrineJson.items.length >= 1);
+        assert.equal('corenNumero' in vitrineJson.items[0], false);
+
+        const ssr = await dispatchWorkerHttpRequest(
+          new Request(`https://app.carelinksp.com.br/p/${sample.slug}`),
+          ctx
+        );
+        assert.equal(ssr.status, 200);
+        assert.ok(ssr.headers.get('Content-Type')?.includes('text/html'));
+        assert.ok(ssr.headers.get('Content-Security-Policy')?.includes("'strict-dynamic'"));
+        const html = await ssr.text();
+        assert.ok(html.includes('<meta property="og:type" content="profile" />'));
+        assert.equal(html.includes(sample.corenNumero ?? 'SP-1094821'), false);
+      },
+    },
+    {
+      name: 'R-121c: Edge HTTP router blocks invalid JSON (400), chat evasion (422) & enforces checkout price lock',
+      fn: async () => {
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'router-cursor-secret-key-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+          },
+          auth: {
+            authenticatedUserId: 'pf-1',
+            isAdmin: false,
+            actor: {
+              id: 'pf-1',
+              role: 'family_pf',
+              nome: 'Familia Teste',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const badJson = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/chat/enviar', {
+            method: 'POST',
+            body: '{broken',
+          }),
+          ctx
+        );
+        assert.equal(badJson.status, 400);
+
+        const evasion = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/chat/enviar', {
+            method: 'POST',
+            body: JSON.stringify({ profissionalId: 'pro-1', conteudo: 'Meu zap 11 99887-6655' }),
+          }),
+          ctx
+        );
+        assert.equal(evasion.status, 422);
+
+        const tamperedPrice = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/checkout/criar', {
+            method: 'POST',
+            headers: { 'X-Idempotency-Key': 'checkout-idem-key-valid-01' },
+            body: JSON.stringify({ plano: 'pj_mensal_100', declaredValorCentavos: 500, metodo: 'pix' }),
+          }),
+          ctx
+        );
+        assert.equal(tamperedPrice.status, 422);
+
+        const validCheckout = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/checkout/criar', {
+            method: 'POST',
+            headers: { 'X-Idempotency-Key': 'checkout-idem-key-valid-02' },
+            body: JSON.stringify({ plano: 'pj_mensal_100', declaredValorCentavos: 10000, metodo: 'pix' }),
+          }),
+          ctx
+        );
+        assert.equal(validCheckout.status, 201);
+      },
+    },
+    {
+      name: 'R-121d: Edge HTTP router protects /api/admin/* & /api/cron/outbox and accepts signed webhooks',
+      fn: async () => {
+        const paySecret = 'router-asaas-hmac-2026';
+        const cronSecret = 'router-cron-secret-2026';
+        const telemetryEvents: string[] = [];
+        const processed = new Set<string>();
+        const nonAdminCtx: WorkerRouterContext = {
+          env: {
+            cursorSecret: 'router-cursor-secret-key-2026',
+            paymentHmacSecret: paySecret,
+            outboxCronSecret: cronSecret,
+          },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 1,
+            auditCount24h: 3,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowIso: '2026-12-19T12:00:00.000Z',
+          },
+          auth: {
+            authenticatedUserId: 'pro-1',
+            isAdmin: false,
+            actor: {
+              id: 'pro-1',
+              role: 'professional',
+              nome: 'Mariana',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: 'pro-1',
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            outboxRows: [
+              { id: 'out-r1', status: 'pending', tentativas: 0, maxTentativas: 3, nextRetryAtMs: 0 },
+            ],
+            webhookStore: {
+              hasProcessed: (p, id) => processed.has(`${p}:${id}`),
+              markProcessed: (p, id) => {
+                processed.add(`${p}:${id}`);
+              },
+            },
+          },
+          hooks: {
+            onTelemetry: (env) => telemetryEvents.push(`${env.routeTemplate}:${env.httpStatus}`),
+          },
+        };
+
+        const adminDenied = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/admin/resumo'),
+          nonAdminCtx
+        );
+        assert.equal(adminDenied.status, 403);
+
+        const adminAllowed = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/admin/contingencia'),
+          { ...nonAdminCtx, auth: { ...nonAdminCtx.auth, authenticatedUserId: 'admin-1', isAdmin: true } }
+        );
+        assert.equal(adminAllowed.status, 200);
+
+        const cronUnauth = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/cron/outbox', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer wrong-token' },
+          }),
+          nonAdminCtx
+        );
+        assert.equal(cronUnauth.status, 401);
+
+        const cronOk = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/cron/outbox', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${cronSecret}` },
+          }),
+          nonAdminCtx
+        );
+        assert.equal(cronOk.status, 200);
+        const cronJson = (await cronOk.json()) as { processedCount: number };
+        assert.equal(cronJson.processedCount, 1);
+
+        const payBody = JSON.stringify({
+          eventId: 'evt-http-router-1',
+          idempotencyKey: 'idem-http-router-0001',
+          status: 'confirmado',
+          valorMensalCentavos: 2500,
+          metodo: 'pix',
+        });
+        const paySig = `sha256=${createHmac('sha256', paySecret).update(payBody).digest('hex')}`;
+        const payOk = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/webhooks/asaas', {
+            method: 'POST',
+            headers: { 'X-Signature-Hmac': paySig },
+            body: payBody,
+          }),
+          nonAdminCtx
+        );
+        assert.equal(payOk.status, 200);
+        assert.ok(telemetryEvents.length >= 4);
+      },
+    },
+    {
+      name: 'R-121e: Edge HTTP router validates Base64 evidence magic bytes, ownership & LGPD export via HTTP',
+      fn: async () => {
+        const owner = SEED_PROFESSIONALS[0];
+        const ctx: WorkerRouterContext = {
+          env: {
+            cursorSecret: 'router-cursor-secret-key-2026',
+            lgpdHashSalt: 'carelink-lgpd-salt-prod-2026',
+            allowedStorageHosts: ['proj.supabase.co'],
+          },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+            isAdmin: false,
+            actor: {
+              id: owner.id,
+              role: 'professional',
+              nome: owner.nomePublico,
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: owner.id,
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const badBase64 = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/evidencias/upload-intent', {
+            method: 'POST',
+            body: JSON.stringify({
+              objectPath: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/doc.pdf',
+              declaredMime: 'application/pdf',
+              bytesBase64: '!!!invalid!!!',
+            }),
+          }),
+          ctx
+        );
+        assert.equal(badBase64.status, 422);
+
+        const pdfHeaderB64 = Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n', 'latin1').toString('base64');
+        const validUpload = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/evidencias/upload-intent', {
+            method: 'POST',
+            body: JSON.stringify({
+              objectPath: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/coren.pdf',
+              declaredMime: 'application/pdf',
+              bytesBase64: pdfHeaderB64,
+            }),
+          }),
+          ctx
+        );
+        assert.equal(validUpload.status, 200);
+
+        const foreignLgpd = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/lgpd/privacidade', {
+            method: 'POST',
+            body: JSON.stringify({ action: 'exportar', targetProfileId: owner.id }),
+          }),
+          ctx
+        );
+        assert.equal(foreignLgpd.status, 403);
+
+        const ownerLgpd = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/lgpd/privacidade', {
+            method: 'POST',
+            body: JSON.stringify({ action: 'exportar', targetProfileId: owner.id }),
+          }),
+          { ...ctx, auth: { ...ctx.auth, authenticatedUserId: owner.id } }
+        );
+        assert.equal(ownerLgpd.status, 200);
+      },
+    },
+    {
+      name: 'R-121f: Edge HTTP router enforces signed-download owner/TTL & subscription 1-click cancel / NFSe',
+      fn: async () => {
+        const owner = SEED_PROFESSIONALS[0];
+        const storageUid = '11111111-1111-1111-1111-111111111111';
+        const ctx: WorkerRouterContext = {
+          env: {
+            cursorSecret: 'router-cursor-secret-key-2026',
+            allowedStorageHosts: ['proj.supabase.co'],
+          },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId: storageUid,
+            isAdmin: false,
+            actor: {
+              id: owner.id,
+              role: 'professional',
+              nome: owner.nomePublico,
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: owner.id,
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+          hooks: {
+            resolveSignedEvidenceDownload: () => ({
+              ownerUserId: storageUid,
+              signedUrl: 'https://proj.supabase.co/storage/v1/object/sign/evidencias/u1/coren.pdf?token=ok',
+              expiresAtSec: 1_760_000_120,
+            }),
+          },
+        };
+
+        const dlOk = await dispatchWorkerHttpRequest(
+          new Request(
+            `https://app.carelinksp.com.br/api/evidencias/signed-download?objectPath=${encodeURIComponent(`${storageUid}/coren.pdf`)}`
+          ),
+          ctx
+        );
+        assert.equal(dlOk.status, 200);
+        assert.equal(dlOk.headers.get('Cache-Control'), 'private, no-store');
+
+        const dlOther = await dispatchWorkerHttpRequest(
+          new Request(
+            `https://app.carelinksp.com.br/api/evidencias/signed-download?objectPath=${encodeURIComponent(`${storageUid}/coren.pdf`)}`
+          ),
+          { ...ctx, auth: { ...ctx.auth, authenticatedUserId: 'other-user' } }
+        );
+        assert.equal(dlOther.status, 403);
+
+        const cancelOk = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/assinatura/ciclo', {
+            method: 'POST',
+            body: JSON.stringify({ mode: 'cancel_one_click', profileId: owner.id, remainingPaidDays: 5 }),
+          }),
+          { ...ctx, auth: { ...ctx.auth, authenticatedUserId: owner.id } }
+        );
+        assert.equal(cancelOk.status, 200);
+
+        const nfseOk = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/assinatura/ciclo', {
+            method: 'POST',
+            body: JSON.stringify({
+              mode: 'build_nfse',
+              tipo: 'professional',
+              tomadorNome: owner.nomePublico,
+              valorMensal: 25,
+              chaveIdempotencia: 'nfse-router-idem-01',
+            }),
+          }),
+          ctx
+        );
+        assert.equal(nfseOk.status, 200);
+        const nfseJson = (await nfseOk.json()) as { nfseReceipt?: { codigoServicoLC116: string } };
+        assert.equal(nfseJson.nfseReceipt?.codigoServicoLC116, '01.05');
+      },
+    },
+    {
+      name: 'R-122a: Vitrine search BFF filters by ?turno=12x36 and preserves A8 PII isolation',
+      fn: () => {
+        const res = handleVitrineSearchRequest({
+          queryString: 'turno=12x36',
+          profiles: SEED_PROFESSIONALS,
+          areas: AREAS_CATALOG,
+          cursorSecret: 'vitrine-turno-secret-2026',
+          pageSize: 10,
+          nowMs: 1_760_000_000_000,
+        });
+        assert.equal(res.httpStatus, 200);
+        assert.ok(res.items.length >= 2);
+        for (const item of res.items) {
+          assert.ok(item.disponibilidadeTexto.toLowerCase().includes('12x36'));
+          assert.equal('corenNumero' in item, false);
+          assert.equal('nomeCompleto' in item, false);
+        }
+      },
+    },
+    {
+      name: 'R-122b: handleChatProposalRequest enforces auth, A4 evasion guard, rate limit & valid proposal',
+      fn: () => {
+        const unauth = handleChatProposalRequest({
+          authenticatedUserId: null,
+          chatEnabled: true,
+          profissionalId: 'pro-1',
+          areaId: 'sp-zs-moema',
+          janela: 'noturno_12h',
+          dataIso: '2026-12-24',
+          valorCombinadoBrl: 310,
+          areasCatalog: AREAS_CATALOG,
+          todayIso: '2026-12-19',
+          submitToRpc: () => ({ ok: true, conversaId: 'conv-1' }),
+        });
+        assert.equal(unauth.httpStatus, 401);
+
+        const evasion = handleChatProposalRequest({
+          authenticatedUserId: 'pj-demo',
+          chatEnabled: true,
+          profissionalId: 'pro-1',
+          areaId: 'sp-zs-moema',
+          janela: 'noturno_12h',
+          dataIso: '2026-12-24',
+          valorCombinadoBrl: 310,
+          observacoes: 'Chama em maria@gmail.com para fechar',
+          areasCatalog: AREAS_CATALOG,
+          todayIso: '2026-12-19',
+          submitToRpc: () => ({ ok: true, conversaId: 'conv-1' }),
+        });
+        assert.equal(evasion.httpStatus, 422);
+        assert.equal(evasion.code, 'CONTENT_BLOCKED');
+
+        const okRes = handleChatProposalRequest({
+          authenticatedUserId: 'pj-demo',
+          chatEnabled: true,
+          profissionalId: 'pro-1',
+          areaId: 'sp-zs-moema',
+          janela: 'noturno_12h',
+          dataIso: '2026-12-24',
+          valorCombinadoBrl: 310,
+          observacoes: 'Ala térrea com passagem de plantão às 19h.',
+          areasCatalog: AREAS_CATALOG,
+          todayIso: '2026-12-19',
+          submitToRpc: () => ({ ok: true, conversaId: 'conv-1' }),
+        });
+        assert.equal(okRes.httpStatus, 200);
+        assert.equal(okRes.code, 'PROPOSAL_SENT');
+        assert.equal(okRes.proposta?.areaNome, 'Moema');
+      },
+    },
+    {
+      name: 'R-122c: Edge HTTP router enforces GET 405, validates POST /api/chat/proposta and blocks A4',
+      fn: async () => {
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'router-cursor-secret-key-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: 1_760_000_000_000,
+            nowIso: '2026-12-19T12:00:00.000Z',
+          },
+          auth: {
+            authenticatedUserId: 'pj-demo',
+            isAdmin: false,
+            actor: {
+              id: 'pj-demo',
+              role: 'company_pj',
+              nome: 'ILPI Vila Nova',
+              pjAssinaturaAtiva: true,
+              linkedProfessionalId: '',
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const wrongMethod = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/chat/proposta'),
+          ctx
+        );
+        assert.equal(wrongMethod.status, 405);
+        assert.equal(wrongMethod.headers.get('Allow'), 'POST, OPTIONS');
+
+        const blocked = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/chat/proposta', {
+            method: 'POST',
+            body: JSON.stringify({
+              profissionalId: 'pro-1',
+              areaId: 'sp-zs-moema',
+              janela: 'diurno_12h',
+              dataIso: '2026-12-22',
+              valorCombinadoBrl: 300,
+              observacoes: 'Passa no wa.me/5511999998888',
+            }),
+          }),
+          ctx
+        );
+        assert.equal(blocked.status, 422);
+
+        const valid = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/chat/proposta', {
+            method: 'POST',
+            body: JSON.stringify({
+              profissionalId: 'pro-1',
+              areaId: 'sp-zs-moema',
+              janela: 'diurno_12h',
+              dataIso: '2026-12-22',
+              valorCombinadoBrl: 300,
+              observacoes: 'Acompanhamento pós-alta em apartamento.',
+            }),
+          }),
+          ctx
+        );
+        assert.equal(valid.status, 200);
+        const validJson = (await valid.json()) as {
+          code: string;
+          proposta?: { valorReferenciaBrl: number; areaNome: string };
+        };
+        assert.equal(validJson.code, 'PROPOSAL_SENT');
+        assert.equal(validJson.proposta?.valorReferenciaBrl, 300);
+        assert.equal(validJson.proposta?.areaNome, 'Moema');
+      },
+    },
+    {
+      name: 'R-122d: Edge HTTP router GET /api/vitrine?turno=noturno returns night-shift pros without PII',
+      fn: async () => {
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'router-cursor-secret-key-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId: null,
+            isAdmin: false,
+            actor: {
+              id: 'anon',
+              role: 'family_pf',
+              nome: 'Visitante',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: false,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const res = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/vitrine?turno=noturno'),
+          ctx
+        );
+        assert.equal(res.status, 200);
+        const body = (await res.json()) as {
+          code: string;
+          items: Array<Record<string, unknown>>;
+        };
+        assert.equal(body.code, 'VITRINE_OK');
+        assert.ok(body.items.length >= 2);
+        for (const item of body.items) {
+          assert.equal('corenNumero' in item, false);
+        }
+      },
+    },
+    {
+      name: 'R-123a: handleChatProposalResponseRequest enforces recipient acceptance, blocks self/duplicate & A4 evasion',
+      fn: () => {
+        const pro = SEED_PROFESSIONALS[0];
+        const baseConv = {
+          ...SEED_CONVERSATIONS[0],
+          profissionalId: pro.id,
+          mensagens: [
+            {
+              id: 'msg-p-1',
+              remetente: 'contratante' as const,
+              autorNome: 'ILPI Vila Nova (PJ)',
+              texto: 'Proposta de plantão · Diurno 12h',
+              criadoEm: '2026-12-19 10:00',
+              propostaPlantao: {
+                areaId: 'sp-zs-moema',
+                areaNome: 'Moema',
+                janela: 'diurno_12h' as const,
+                janelaLabel: 'Plantão Diurno 12h',
+                dataIso: '2026-12-26',
+                valorReferenciaBrl: 330,
+              },
+            },
+          ],
+        };
+        const proActor = {
+          id: pro.id,
+          role: 'professional' as const,
+          nome: pro.nomePublico,
+          pjAssinaturaAtiva: false,
+          linkedProfessionalId: pro.id,
+          sessaoAutenticada: true,
+        };
+        const pjActor = {
+          id: baseConv.contratanteId,
+          role: 'company_pj' as const,
+          nome: 'ILPI Vila Nova (PJ)',
+          pjAssinaturaAtiva: true,
+          linkedProfessionalId: '',
+          sessaoAutenticada: true,
+        };
+
+        const selfBlocked = handleChatProposalResponseRequest({
+          authenticatedUserId: pjActor.id,
+          chatEnabled: true,
+          actor: pjActor,
+          conversation: baseConv,
+          linkedPro: null,
+          messageId: 'msg-p-1',
+          decision: 'aceita',
+        });
+        assert.equal(selfBlocked.httpStatus, 403);
+        assert.equal(selfBlocked.code, 'SELF_RESPONSE_FORBIDDEN');
+
+        const evasionBlocked = handleChatProposalResponseRequest({
+          authenticatedUserId: pro.id,
+          chatEnabled: true,
+          actor: proActor,
+          conversation: baseConv,
+          linkedPro: pro,
+          messageId: 'msg-p-1',
+          decision: 'aceita',
+          observacao: 'Chama no @meuinsta antes do plantão',
+        });
+        assert.equal(evasionBlocked.httpStatus, 422);
+        assert.equal(evasionBlocked.code, 'EVASION_BLOCKED');
+
+        const accepted = handleChatProposalResponseRequest({
+          authenticatedUserId: pro.id,
+          chatEnabled: true,
+          actor: proActor,
+          conversation: baseConv,
+          linkedPro: pro,
+          messageId: 'msg-p-1',
+          decision: 'aceita',
+          nowIso: '2026-12-19T12:30:00.000Z',
+        });
+        assert.equal(accepted.httpStatus, 200);
+        assert.equal(accepted.code, 'PROPOSAL_RESPONDED');
+        assert.equal(accepted.nextStatus, 'aceita');
+        assert.equal(accepted.updatedConversation?.mensagens[0].propostaStatus, 'aceita');
+        assert.equal(accepted.updatedConversation?.mensagens.length, 2);
+
+        const duplicate = handleChatProposalResponseRequest({
+          authenticatedUserId: pro.id,
+          chatEnabled: true,
+          actor: proActor,
+          conversation: accepted.updatedConversation!,
+          linkedPro: pro,
+          messageId: 'msg-p-1',
+          decision: 'recusada',
+        });
+        assert.equal(duplicate.httpStatus, 409);
+        assert.equal(duplicate.code, 'PROPOSAL_ALREADY_RESOLVED');
+      },
+    },
+    {
+      name: 'R-123b: Edge HTTP router POST /api/chat/proposta-resposta enforces 405, validation & recipient decision',
+      fn: async () => {
+        const pro = SEED_PROFESSIONALS[0];
+        const convWithProp = {
+          ...SEED_CONVERSATIONS[0],
+          id: 'conv-http-prop',
+          profissionalId: pro.id,
+          mensagens: [
+            {
+              id: 'msg-http-1',
+              remetente: 'contratante' as const,
+              autorNome: 'ILPI Vila Nova (PJ)',
+              texto: 'Proposta de plantão · Noturno 12h',
+              criadoEm: '2026-12-19 10:00',
+              propostaPlantao: {
+                areaId: 'sp-zs-moema',
+                areaNome: 'Moema',
+                janela: 'noturno_12h' as const,
+                janelaLabel: 'Plantão Noturno 12h',
+                dataIso: '2026-12-27',
+                valorReferenciaBrl: 350,
+              },
+            },
+          ],
+        };
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'router-cursor-secret-key-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowIso: '2026-12-19T14:00:00.000Z',
+          },
+          auth: {
+            authenticatedUserId: pro.id,
+            isAdmin: false,
+            actor: {
+              id: pro.id,
+              role: 'professional',
+              nome: pro.nomePublico,
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: pro.id,
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            specialties: SPECIALTIES_CATALOG,
+            conversations: [convWithProp],
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const wrongMethod = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/chat/proposta-resposta'),
+          ctx
+        );
+        assert.equal(wrongMethod.status, 405);
+
+        const outsider = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/chat/proposta-resposta', {
+            method: 'POST',
+            body: JSON.stringify({
+              conversationId: 'conv-http-prop',
+              messageId: 'msg-http-1',
+              decision: 'aceita',
+            }),
+          }),
+          {
+            ...ctx,
+            auth: {
+              ...ctx.auth,
+              authenticatedUserId: 'pro-other',
+              actor: { ...ctx.auth.actor, id: 'pro-other', linkedProfessionalId: 'pro-other' },
+            },
+          }
+        );
+        assert.equal(outsider.status, 403);
+
+        const ok = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/chat/proposta-resposta', {
+            method: 'POST',
+            body: JSON.stringify({
+              conversationId: 'conv-http-prop',
+              messageId: 'msg-http-1',
+              decision: 'recusada',
+            }),
+          }),
+          ctx
+        );
+        assert.equal(ok.status, 200);
+        const json = (await ok.json()) as {
+          code: string;
+          nextStatus: string;
+          updatedConversation?: { mensagens: Array<{ propostaStatus?: string }> };
+        };
+        assert.equal(json.code, 'PROPOSAL_RESPONDED');
+        assert.equal(json.nextStatus, 'recusada');
+        assert.equal(json.updatedConversation?.mensagens[0].propostaStatus, 'recusada');
+      },
+    },
+    {
+      name: 'R-123c: handleProfileSafeUpdateRequest enforces 401/403 ownership, 409 anonymized, RN-09 & A8 public card',
+      fn: () => {
+        const cuidador = SEED_PROFESSIONALS.find((p) => p.categoria === 'cuidador') ?? SEED_PROFESSIONALS[2];
+        const unauth = handleProfileSafeUpdateRequest({
+          authenticatedUserId: null,
+          targetProfile: cuidador,
+          patch: {
+            bio: 'Nova apresentação limpa sem contato.',
+            disponibilidadeTexto: 'Diurno 12x36',
+            areasSecundariasIds: [],
+            especialidadesIds: ['ilpi_demencias'],
+          },
+          specialtiesCatalog: SPECIALTIES_CATALOG,
+          areasCatalog: AREAS_CATALOG,
+        });
+        assert.equal(unauth.httpStatus, 401);
+
+        const foreign = handleProfileSafeUpdateRequest({
+          authenticatedUserId: 'other-user',
+          targetProfile: cuidador,
+          patch: {
+            bio: 'Nova apresentação limpa sem contato.',
+            disponibilidadeTexto: 'Diurno 12x36',
+            areasSecundariasIds: [],
+            especialidadesIds: ['ilpi_demencias'],
+          },
+          specialtiesCatalog: SPECIALTIES_CATALOG,
+          areasCatalog: AREAS_CATALOG,
+        });
+        assert.equal(foreign.httpStatus, 403);
+
+        const anon = handleProfileSafeUpdateRequest({
+          authenticatedUserId: cuidador.id,
+          targetProfile: { ...cuidador, anonimizadoLgpd: true },
+          patch: {
+            bio: 'Nova apresentação limpa sem contato.',
+            disponibilidadeTexto: 'Diurno 12x36',
+            areasSecundariasIds: [],
+            especialidadesIds: ['ilpi_demencias'],
+          },
+          specialtiesCatalog: SPECIALTIES_CATALOG,
+          areasCatalog: AREAS_CATALOG,
+        });
+        assert.equal(anon.httpStatus, 409);
+
+        const rn09 = handleProfileSafeUpdateRequest({
+          authenticatedUserId: cuidador.id,
+          targetProfile: cuidador,
+          patch: {
+            bio: 'Nova apresentação limpa sem contato.',
+            disponibilidadeTexto: 'Diurno 12x36',
+            areasSecundariasIds: [],
+            especialidadesIds: ['administracao_med_ev'],
+          },
+          specialtiesCatalog: SPECIALTIES_CATALOG,
+          areasCatalog: AREAS_CATALOG,
+        });
+        assert.equal(rn09.httpStatus, 422);
+
+        const ok = handleProfileSafeUpdateRequest({
+          authenticatedUserId: cuidador.id,
+          targetProfile: cuidador,
+          patch: {
+            bio: 'Cuidado humanizado para idosos com rotina organizada na região.',
+            disponibilidadeTexto: 'Noturno e pernoite 12x36',
+            areasSecundariasIds: [],
+            especialidadesIds: ['ilpi_demencias'],
+          },
+          specialtiesCatalog: SPECIALTIES_CATALOG,
+          areasCatalog: AREAS_CATALOG,
+        });
+        assert.equal(ok.httpStatus, 200);
+        assert.equal(ok.code, 'PROFILE_UPDATED');
+        assert.ok(ok.publicCard);
+        assert.equal('corenNumero' in (ok.publicCard as Record<string, unknown>), false);
+        assert.equal(ok.publicCard?.disponibilidadeTexto, 'Noturno e pernoite 12x36');
+      },
+    },
+    {
+      name: 'R-123d: Edge HTTP router POST /api/perfil/editar validates 405, blocks A4 evasion & returns A8 card',
+      fn: async () => {
+        const owner = SEED_PROFESSIONALS[0];
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'router-cursor-secret-key-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+          },
+          auth: {
+            authenticatedUserId: owner.id,
+            isAdmin: false,
+            actor: {
+              id: owner.id,
+              role: 'professional',
+              nome: owner.nomePublico,
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: owner.id,
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            specialties: SPECIALTIES_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const wrongMethod = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/perfil/editar'),
+          ctx
+        );
+        assert.equal(wrongMethod.status, 405);
+
+        const evasion = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/perfil/editar', {
+            method: 'POST',
+            body: JSON.stringify({
+              profileId: owner.id,
+              bio: 'Meu WhatsApp 11 98765-4321 fora do app',
+              disponibilidadeTexto: 'Diurno 12x36',
+              areasSecundariasIds: [],
+              especialidadesIds: owner.especialidadesIds,
+            }),
+          }),
+          ctx
+        );
+        assert.equal(evasion.status, 422);
+
+        const updated = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/perfil/editar', {
+            method: 'POST',
+            body: JSON.stringify({
+              profileId: owner.id,
+              bio: 'Enfermeira especializada em cuidados geriátricos e curativos em SP.',
+              disponibilidadeTexto: 'Diurno 12x36 e fins de semana',
+              areasSecundariasIds: ['sp-zs-brooklin'],
+              especialidadesIds: owner.especialidadesIds,
+            }),
+          }),
+          ctx
+        );
+        assert.equal(updated.status, 200);
+        const body = (await updated.json()) as {
+          code: string;
+          publicCard?: Record<string, unknown>;
+        };
+        assert.equal(body.code, 'PROFILE_UPDATED');
+        assert.equal(body.publicCard?.disponibilidadeTexto, 'Diurno 12x36 e fins de semana');
+        assert.equal('cpfHash' in (body.publicCard ?? {}), false);
+        assert.equal('corenNumero' in (body.publicCard ?? {}), false);
+      },
+    },
+    {
+      name: 'R-124a: BFF POST /api/avaliacao/submeter enforces contractor participant, dialogue, A4, and A8 projection',
+      fn: () => {
+        const pro = {
+          ...SEED_PROFESSIONALS[0],
+          avaliacoes: SEED_PROFESSIONALS[0].avaliacoes.slice(0, 2),
+        };
+        const conv = {
+          id: 'conv-rev-bff-1',
+          profissionalId: pro.id,
+          contratanteId: 'pf-rev-1',
+          contratanteNome: 'Mariana PF',
+          contratanteTipo: 'family_pf' as const,
+          criadaEmIso: '2026-12-19T09:00:00.000Z',
+          criadaNasUltimas24h: true,
+          mensagens: [
+            {
+              id: 'm1',
+              remetente: 'contratante' as const,
+              autorNome: 'Mariana PF',
+              texto: 'Boa tarde! Plantão confirmado.',
+              criadoEm: '2026-12-19 09:05',
+            },
+          ],
+        };
+        const contractorActor = {
+          id: 'pf-rev-1',
+          role: 'family_pf' as const,
+          nome: 'Mariana PF',
+          pjAssinaturaAtiva: false,
+          linkedProfessionalId: '',
+          sessaoAutenticada: true,
+        };
+
+        const emptyDialogue = handleSubmitReviewRequest({
+          actor: contractorActor,
+          conversation: { ...conv, mensagens: [] },
+          targetPro: pro,
+          nota: 5,
+          elogio: 'Excelente atendimento!',
+        });
+        assert.equal(emptyDialogue.httpStatus, 422);
+        assert.equal(emptyDialogue.code, 'DIALOGUE_REQUIRED');
+
+        const proSelf = handleSubmitReviewRequest({
+          actor: {
+            id: pro.id,
+            role: 'professional',
+            nome: pro.nomePublico,
+            pjAssinaturaAtiva: false,
+            linkedProfessionalId: pro.id,
+            sessaoAutenticada: true,
+          },
+          conversation: conv,
+          targetPro: pro,
+          nota: 5,
+          elogio: 'Autoavaliação proibida.',
+        });
+        assert.equal(proSelf.httpStatus, 403);
+        assert.equal(proSelf.code, 'NOT_CONTRACTOR_PARTICIPANT');
+
+        const dupReview = handleSubmitReviewRequest({
+          actor: contractorActor,
+          conversation: { ...conv, avaliacaoFeita: true },
+          targetPro: pro,
+          nota: 5,
+          elogio: 'Segunda avaliação.',
+        });
+        assert.equal(dupReview.httpStatus, 409);
+        assert.equal(dupReview.code, 'ALREADY_REVIEWED');
+
+        const evasion = handleSubmitReviewRequest({
+          actor: contractorActor,
+          conversation: conv,
+          targetPro: pro,
+          nota: 5,
+          elogio: 'Ótima! Chame no 11 98888-7777',
+        });
+        assert.equal(evasion.httpStatus, 422);
+        assert.equal(evasion.code, 'EVASION_BLOCKED');
+
+        const published = handleSubmitReviewRequest({
+          actor: contractorActor,
+          conversation: conv,
+          targetPro: pro,
+          nota: 5,
+          elogio: 'Pontualidade impecável e ótimo cuidado clínico.',
+          nowIso: '2026-12-19T15:00:00.000Z',
+        });
+        assert.equal(published.httpStatus, 201);
+        assert.equal(published.code, 'REVIEW_PUBLISHED');
+        assert.equal(published.review?.nota, 5);
+        assert.ok(published.publicCard);
+        assert.equal('cpfHash' in (published.publicCard as Record<string, unknown>), false);
+        assert.equal('corenNumero' in (published.publicCard as Record<string, unknown>), false);
+      },
+    },
+    {
+      name: 'R-124b: Edge HTTP router POST /api/avaliacao/submeter handles 405, 422 and 201',
+      fn: async () => {
+        const pro = SEED_PROFESSIONALS[0];
+        const conv = {
+          id: 'conv-rev-http-1',
+          profissionalId: pro.id,
+          contratanteId: 'pf-http-rev',
+          contratanteNome: 'Família Souza',
+          contratanteTipo: 'family_pf' as const,
+          criadaEmIso: '2026-12-19T09:00:00.000Z',
+          criadaNasUltimas24h: true,
+          mensagens: [
+            {
+              id: 'm1',
+              remetente: 'contratante' as const,
+              autorNome: 'Família Souza',
+              texto: 'Tudo certo para amanhã.',
+              criadoEm: '2026-12-19 09:10',
+            },
+          ],
+        };
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'router-cursor-secret-key-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowIso: '2026-12-19T16:00:00.000Z',
+          },
+          auth: {
+            authenticatedUserId: 'pf-http-rev',
+            isAdmin: false,
+            actor: {
+              id: 'pf-http-rev',
+              role: 'family_pf',
+              nome: 'Família Souza',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: [conv],
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const wrongMethod = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/avaliacao/submeter'),
+          ctx
+        );
+        assert.equal(wrongMethod.status, 405);
+
+        const okResp = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/avaliacao/submeter', {
+            method: 'POST',
+            body: JSON.stringify({
+              conversaId: conv.id,
+              nota: 5,
+              elogio: 'Atendimento cuidadoso e comunicação clara.',
+            }),
+          }),
+          ctx
+        );
+        assert.equal(okResp.status, 201);
+        const body = (await okResp.json()) as {
+          code: string;
+          review?: { nota: number };
+          metrics?: { totalAvaliacoes: number };
+        };
+        assert.equal(body.code, 'REVIEW_PUBLISHED');
+        assert.equal(body.review?.nota, 5);
+        assert.ok((body.metrics?.totalAvaliacoes ?? 0) >= 1);
+      },
+    },
+    {
+      name: 'R-124c: BFF POST /api/denuncia/submeter enforces anti-self-report (403) and S2 auto-escalation at 3rd open report',
+      fn: () => {
+        const target = SEED_PROFESSIONALS[0];
+        const selfReport = handleModerationReportRequest({
+          actor: {
+            id: target.id,
+            role: 'professional',
+            nome: target.nomePublico,
+            pjAssinaturaAtiva: false,
+            linkedProfessionalId: target.id,
+            sessaoAutenticada: true,
+          },
+          alvoTipo: 'perfil',
+          targetProfile: target,
+          targetConversation: null,
+          existingReports: [],
+          motivo: 'Tentativa de auto-denúncia no sistema.',
+        });
+        assert.equal(selfReport.httpStatus, 403);
+        assert.equal(selfReport.code, 'SELF_REPORT_FORBIDDEN');
+
+        const existingTwo = [
+          {
+            id: 'rep-1',
+            alvoTipo: 'perfil' as const,
+            alvoId: target.id,
+            alvoNome: `Perfil · ${target.nomePublico}`,
+            autorNome: 'Família A',
+            motivo: 'Tentativa de contato externo no chat.',
+            detalhes: 'Relato 1',
+            status: 'aberta' as const,
+            criadoEm: '2026-12-19 08:00',
+          },
+          {
+            id: 'rep-2',
+            alvoTipo: 'perfil' as const,
+            alvoId: target.id,
+            alvoNome: `Perfil · ${target.nomePublico}`,
+            autorNome: 'Família B',
+            motivo: 'Pedido de pagamento por fora da plataforma.',
+            detalhes: 'Relato 2',
+            status: 'aberta' as const,
+            criadoEm: '2026-12-19 09:00',
+          },
+        ];
+
+        const thirdReport = handleModerationReportRequest({
+          actor: {
+            id: 'pf-rep-3',
+            role: 'family_pf',
+            nome: 'Família C',
+            pjAssinaturaAtiva: false,
+            linkedProfessionalId: '',
+            sessaoAutenticada: true,
+          },
+          alvoTipo: 'perfil',
+          targetProfile: target,
+          targetConversation: null,
+          existingReports: existingTwo,
+          motivo: 'Conduta inadequada durante alinhamento de plantão.',
+          nowIso: '2026-12-19T11:30:00.000Z',
+        });
+        assert.equal(thirdReport.httpStatus, 201);
+        assert.equal(thirdReport.code, 'REPORT_SUBMITTED');
+        assert.equal(thirdReport.escalation?.openReportsForTarget, 3);
+        assert.equal(thirdReport.escalation?.autoSuspendRecommended, true);
+        assert.equal(thirdReport.autoSuspendedProfileId, target.id);
+      },
+    },
+    {
+      name: 'R-124d: Edge HTTP router POST /api/denuncia/submeter validates 405, 422 bounds, and 201 with escalation',
+      fn: async () => {
+        const target = SEED_PROFESSIONALS[1];
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'router-cursor-secret-key-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowIso: '2026-12-19T16:10:00.000Z',
+          },
+          auth: {
+            authenticatedUserId: 'pf-rep-http',
+            isAdmin: false,
+            actor: {
+              id: 'pf-rep-http',
+              role: 'family_pf',
+              nome: 'Família HTTP',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            reports: [],
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const wrongMethod = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/denuncia/submeter'),
+          ctx
+        );
+        assert.equal(wrongMethod.status, 405);
+
+        const shortReason = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/denuncia/submeter', {
+            method: 'POST',
+            body: JSON.stringify({
+              alvoTipo: 'perfil',
+              targetId: target.id,
+              motivo: 'Curto',
+            }),
+          }),
+          ctx
+        );
+        assert.equal(shortReason.status, 422);
+
+        const okReport = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/denuncia/submeter', {
+            method: 'POST',
+            body: JSON.stringify({
+              alvoTipo: 'perfil',
+              targetId: target.id,
+              motivo: 'Perfil informou clínica PJ disfarçada em conta familiar.',
+              pfChatsUsed24h: 4,
+            }),
+          }),
+          ctx
+        );
+        assert.equal(okReport.status, 201);
+        const body = (await okReport.json()) as {
+          code: string;
+          escalation?: { pjDisguisedRisk: boolean; openReportsForTarget: number };
+        };
+        assert.equal(body.code, 'REPORT_SUBMITTED');
+        assert.equal(body.escalation?.openReportsForTarget, 1);
+        assert.equal(body.escalation?.pjDisguisedRisk, true);
+      },
+    },
+  ];
+
+  let passed = 0;
+  let failed = 0;
+  for (const tc of cases) {
+    try {
+      await tc.fn();
+      passed += 1;
+    } catch (err) {
+      failed += 1;
+      process.stderr.write(`FAIL: ${tc.name} -> ${String(err)}\n`);
+    }
+  }
+  return { passed, failed };
+}
+
+runCloudOpsTests()
+  .then((summary) => {
+    process.stdout.write(
+      `CLOUDOPS_TOTAL=${summary.passed + summary.failed} PASS=${summary.passed} FAIL=${summary.failed}\n`
+    );
+    if (summary.failed > 0) {
+      process.exit(1);
+    }
+  })
+  .catch((err) => {
+    process.stderr.write(`CLOUDOPS_FATAL: ${String(err)}\n`);
+    process.exit(1);
+  });

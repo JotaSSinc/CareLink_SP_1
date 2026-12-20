@@ -1,0 +1,1920 @@
+import {
+  anonymizeProfileLGPD,
+  aplicarEdicaoSeguraPerfil,
+  buildLgpdExportPayload,
+  buildNfseReceiptPayload,
+  buildStructuredShiftProposal,
+  canReplyOrContestReview,
+  canSubmitReviewOnConversation,
+  canSubmitSuspensionAppeal,
+  cancelSubscriptionOneClick,
+  checkChatRateLimit,
+  detectOutboxCycleAnomaly,
+  evaluateAdminOperationAccess,
+  evaluateContingencyReadiness,
+  evaluateModerationEscalation,
+  evaluateSubscriptionGraceLifecycle,
+  matchesDirectoryShiftFilter,
+  normalizeUnicodeForSecurity,
+  parseDirectoryQuery,
+  purgeExpiredEvidenceAttachments,
+  recomputeBadgeAndRankScore,
+  resolveShiftProposalResponse,
+  resolveSuspensionAppeal,
+  sanitizarMensagemChat,
+  sanitizarSlugPerfil,
+  sortProfessionalsFairly,
+  toPublicDirectoryCard,
+  validarCredencialOnboarding,
+  validateLgpdExportIntegrity,
+  validateModerationReportInput,
+  validateTrialAndDocumentUniqueness,
+} from '../lib/carelinkRules';
+import type {
+  AreaOption,
+  Conversation,
+  CurrentActor,
+  FeatureFlags,
+  MacroZoneId,
+  ModerationReport,
+  OutboxNotification,
+  ProfessionalCategory,
+  ProfessionalProfile,
+  PublicProfessionalCard,
+  ReviewItem,
+  ShiftProposalStatus,
+  ShiftProposalWindow,
+  SpecialtyOption,
+  StructuredShiftProposal,
+} from '../types/carelink';
+import {
+  buildLgpdDeletionHash,
+  buildNonceCspHeader,
+  generateCspNonce,
+  isAllowedCorsOrigin,
+  sanitizeEvidenceObjectPath,
+  signEphemeralCursor,
+  validateEvidenceMagicBytes,
+  validateSignedDownloadUrl,
+  verifyContentLengthAndJson,
+  verifyEphemeralCursor,
+  verifyMetaWebhookPostSignature,
+} from './security';
+import {
+  authorizeOutboxCron,
+  handleWhatsAppWebhookChallenge,
+  parseMetaStatusEvents,
+  processPaymentWebhook,
+  runOutboxWorkerBatch,
+  type DispatchResponse,
+  type MetaStatusEvent,
+  type OutboxRow,
+  type PaymentWebhookPayload,
+  type PaymentWebhookResult,
+  type WebhookEventStore,
+} from './webhooks';
+
+/**
+ * Edição 3 (Arquitetura Unificada) — Zone macro compatibility adapter.
+ * Maps legacy prototype slug (`grande_abc`) <-> official Edição 3 slug (`abc`).
+ */
+export type Edicao3ZonaMacro = Exclude<MacroZoneId, 'grande_abc'> | 'abc';
+
+export function mapLegacyZoneToEdicao3(zona: MacroZoneId): Edicao3ZonaMacro {
+  return zona === 'grande_abc' ? 'abc' : zona;
+}
+
+export function mapEdicao3ZoneToLegacy(zona: Edicao3ZonaMacro): MacroZoneId {
+  return zona === 'abc' ? 'grande_abc' : zona;
+}
+
+/**
+ * Provider-agnostic external integration contracts (Decision D2 pending:
+ * Asaas / Mercado Pago / Stripe for billing; Meta Cloud API / Z-API for WhatsApp).
+ */
+export interface PaymentGatewayAdapter {
+  readonly providerName: 'asaas' | 'mercadopago' | 'stripe' | 'generic';
+  createRecurringCharge(input: {
+    idempotencyKey: string;
+    pessoaId: string;
+    valorCentavos: number;
+    metodo: 'pix' | 'cartao';
+  }): Promise<{ ok: true; externalRef: string } | { ok: false; error: string }>;
+}
+
+export interface WhatsAppProviderAdapter {
+  readonly providerName: 'meta_cloud_api' | 'z_api' | 'generic';
+  sendTemplateAlert(input: {
+    toE164: string;
+    templateKey: 'chat_whatsapp' | 'trial_expiring' | 'coren_status';
+    conversaUrlPath: string;
+  }): Promise<DispatchResponse>;
+}
+
+export interface ChatSendRequest {
+  authenticatedUserId: string | null;
+  chatEnabled: boolean;
+  profissionalId: string;
+  conteudo: string;
+  recentTimestampsMs?: number[];
+  nowMs?: number;
+  submitToRpc: (params: { profissionalId: string; conteudoSanitizado: string }) => {
+    ok: boolean;
+    conversaId?: string;
+    errorCode?: string;
+  };
+}
+
+export interface ChatSendResponse {
+  httpStatus: number;
+  code:
+    | 'UNAUTHENTICATED'
+    | 'CHAT_PAUSED'
+    | 'RATE_LIMITED'
+    | 'CONTENT_BLOCKED'
+    | 'RPC_REJECTED'
+    | 'SENT';
+  conversaId?: string;
+  reason?: string;
+}
+
+/**
+ * BFF handler contract for POST /api/chat/enviar (Edição 3 Section 9).
+ * Runs server-side rate-limit (30/min) + deterministic anti-evasion BEFORE invoking api.iniciar_ou_enviar_mensagem.
+ */
+export function handleChatSendRequest(req: ChatSendRequest): ChatSendResponse {
+  if (!req.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', reason: 'Sessão obrigatória.' };
+  }
+  if (!req.chatEnabled) {
+    return { httpStatus: 503, code: 'CHAT_PAUSED', reason: 'Chat temporariamente pausado.' };
+  }
+  if (req.recentTimestampsMs) {
+    const rl = checkChatRateLimit(req.recentTimestampsMs, req.nowMs ?? Date.now());
+    if (!rl.allowed) {
+      return {
+        httpStatus: 429,
+        code: 'RATE_LIMITED',
+        reason: 'Limite de 30 mensagens por minuto atingido.',
+      };
+    }
+  }
+  const clean = sanitizarMensagemChat(req.conteudo);
+  if (!clean.ok) {
+    return {
+      httpStatus: 422,
+      code: 'CONTENT_BLOCKED',
+      reason: clean.motivo,
+    };
+  }
+  const rpcRes = req.submitToRpc({
+    profissionalId: req.profissionalId,
+    conteudoSanitizado: normalizeUnicodeForSecurity(req.conteudo).trim(),
+  });
+  if (!rpcRes.ok || !rpcRes.conversaId) {
+    return {
+      httpStatus: 403,
+      code: 'RPC_REJECTED',
+      reason: rpcRes.errorCode || 'assinatura_ou_cota_invalida',
+    };
+  }
+  return { httpStatus: 200, code: 'SENT', conversaId: rpcRes.conversaId };
+}
+
+export interface ChatProposalRequest {
+  authenticatedUserId: string | null;
+  chatEnabled: boolean;
+  profissionalId: string;
+  areaId: string;
+  janela: ShiftProposalWindow | string;
+  dataIso: string;
+  valorCombinadoBrl: number;
+  observacoes?: string;
+  areasCatalog: AreaOption[];
+  todayIso?: string;
+  recentTimestampsMs?: number[];
+  nowMs?: number;
+  submitToRpc: (params: {
+    profissionalId: string;
+    conteudoSanitizado: string;
+    proposta: StructuredShiftProposal;
+  }) => {
+    ok: boolean;
+    conversaId?: string;
+    errorCode?: string;
+  };
+}
+
+export interface ChatProposalResponse {
+  httpStatus: number;
+  code:
+    | 'UNAUTHENTICATED'
+    | 'CHAT_PAUSED'
+    | 'RATE_LIMITED'
+    | 'CONTENT_BLOCKED'
+    | 'INVALID_PROPOSAL'
+    | 'RPC_REJECTED'
+    | 'PROPOSAL_SENT';
+  conversaId?: string;
+  proposta?: StructuredShiftProposal;
+  formattedText?: string;
+  reason?: string;
+}
+
+/**
+ * BFF handler contract for POST /api/chat/proposta.
+ * Enforces session, kill-switch, 30/min rate-limit, catalog/date/value validation,
+ * and A4 anti-evasion on optional proposal notes before invoking RPC persistence.
+ */
+export function handleChatProposalRequest(req: ChatProposalRequest): ChatProposalResponse {
+  if (!req.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', reason: 'Sessão obrigatória.' };
+  }
+  if (!req.chatEnabled) {
+    return { httpStatus: 503, code: 'CHAT_PAUSED', reason: 'Chat temporariamente pausado.' };
+  }
+  if (req.recentTimestampsMs) {
+    const rl = checkChatRateLimit(req.recentTimestampsMs, req.nowMs ?? Date.now());
+    if (!rl.allowed) {
+      return {
+        httpStatus: 429,
+        code: 'RATE_LIMITED',
+        reason: 'Limite de 30 mensagens por minuto atingido.',
+      };
+    }
+  }
+  const built = buildStructuredShiftProposal({
+    areaId: req.areaId,
+    janela: req.janela,
+    dataIso: req.dataIso,
+    valorCombinadoBrl: req.valorCombinadoBrl,
+    observacoes: req.observacoes,
+    areasCatalog: req.areasCatalog,
+    todayIso: req.todayIso,
+  });
+  if (!built.ok) {
+    return {
+      httpStatus: 422,
+      code: built.code === 'EVASION_BLOCKED' ? 'CONTENT_BLOCKED' : 'INVALID_PROPOSAL',
+      reason: built.reason,
+    };
+  }
+  const rpcRes = req.submitToRpc({
+    profissionalId: req.profissionalId,
+    conteudoSanitizado: built.formattedText,
+    proposta: built.proposta,
+  });
+  if (!rpcRes.ok || !rpcRes.conversaId) {
+    return {
+      httpStatus: 403,
+      code: 'RPC_REJECTED',
+      reason: rpcRes.errorCode || 'assinatura_ou_cota_invalida',
+    };
+  }
+  return {
+    httpStatus: 200,
+    code: 'PROPOSAL_SENT',
+    conversaId: rpcRes.conversaId,
+    proposta: built.proposta,
+    formattedText: built.formattedText,
+  };
+}
+
+export interface ChatProposalResponseRequest {
+  authenticatedUserId: string | null;
+  chatEnabled: boolean;
+  actor: CurrentActor;
+  conversation: Conversation | null;
+  linkedPro: ProfessionalProfile | null;
+  messageId: string;
+  decision: Exclude<ShiftProposalStatus, 'pendente'> | string;
+  observacao?: string;
+  nowIso?: string;
+}
+
+export interface ChatProposalResponseResult {
+  httpStatus: 200 | 401 | 403 | 404 | 409 | 422 | 503;
+  code:
+    | 'UNAUTHENTICATED'
+    | 'CHAT_PAUSED'
+    | 'CONVERSATION_NOT_FOUND'
+    | 'NOT_PARTICIPANT'
+    | 'PAYWALL_PRO'
+    | 'PAYWALL_PJ'
+    | 'PROPOSAL_NOT_FOUND'
+    | 'SELF_RESPONSE_FORBIDDEN'
+    | 'PROPOSAL_ALREADY_RESOLVED'
+    | 'INVALID_DECISION'
+    | 'EVASION_BLOCKED'
+    | 'PROPOSAL_RESPONDED';
+  headers: Record<string, string>;
+  nextStatus?: Exclude<ShiftProposalStatus, 'pendente'>;
+  confirmationText?: string;
+  responderName?: string;
+  updatedConversation?: Conversation;
+  reason?: string;
+}
+
+/**
+ * BFF handler contract for POST /api/chat/proposta-resposta.
+ * Validates session, chat kill-switch, conversation access, recipient-only response, single resolution & A4 guard.
+ */
+export function handleChatProposalResponseRequest(
+  req: ChatProposalResponseRequest
+): ChatProposalResponseResult {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  if (!req.authenticatedUserId || !req.actor.sessaoAutenticada) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', headers, reason: 'Sessão obrigatória.' };
+  }
+  if (!req.chatEnabled) {
+    return { httpStatus: 503, code: 'CHAT_PAUSED', headers, reason: 'Chat temporariamente pausado.' };
+  }
+  if (!req.conversation) {
+    return { httpStatus: 404, code: 'CONVERSATION_NOT_FOUND', headers, reason: 'Conversa não encontrada.' };
+  }
+
+  const res = resolveShiftProposalResponse({
+    actor: req.actor,
+    conversation: req.conversation,
+    linkedPro: req.linkedPro,
+    messageId: req.messageId,
+    decision: req.decision,
+    observacao: req.observacao,
+  });
+  if (!res.ok) {
+    const httpStatus =
+      res.code === 'UNAUTHENTICATED'
+        ? 401
+        : res.code === 'PROPOSAL_NOT_FOUND'
+        ? 404
+        : res.code === 'PROPOSAL_ALREADY_RESOLVED'
+        ? 409
+        : res.code === 'INVALID_DECISION' || res.code === 'EVASION_BLOCKED'
+        ? 422
+        : 403;
+    return { httpStatus, code: res.code, headers, reason: res.reason };
+  }
+
+  const stamp = (req.nowIso ?? new Date().toISOString()).slice(0, 16).replace('T', ' ');
+  const updatedConversation: Conversation = {
+    ...req.conversation,
+    mensagens: [
+      ...req.conversation.mensagens.map((msg) =>
+        msg.id === req.messageId
+          ? {
+              ...msg,
+              propostaStatus: res.nextStatus,
+              propostaRespondidaPor: res.responderName,
+            }
+          : msg
+      ),
+      {
+        id: `msg-resp-${req.messageId}`,
+        remetente: req.actor.role === 'professional' ? 'profissional' : 'contratante',
+        autorNome: res.responderName,
+        texto: res.confirmationText,
+        criadoEm: stamp,
+      },
+    ],
+  };
+
+  return {
+    httpStatus: 200,
+    code: 'PROPOSAL_RESPONDED',
+    headers,
+    nextStatus: res.nextStatus,
+    confirmationText: res.confirmationText,
+    responderName: res.responderName,
+    updatedConversation,
+  };
+}
+
+/**
+ * BFF handler contract for POST /webhooks/pagamento (Edição 3 Section 9).
+ */
+export function handlePaymentWebhookRequest(params: {
+  rawBody: string;
+  signatureHeader: string | undefined;
+  hmacSecret: string | undefined;
+  checkoutEnabled: boolean;
+  payload: PaymentWebhookPayload;
+  store: WebhookEventStore;
+  webhookTimestampSec?: number;
+  nowSec?: number;
+}): PaymentWebhookResult {
+  return processPaymentWebhook({
+    ...params,
+    maxSkewSeconds: 300,
+  });
+}
+
+/**
+ * Scheduled Worker Cron (1 min) handler consuming `app.saida` (Edição 3 Section 9).
+ */
+export function handleScheduledOutboxTick(params: {
+  authorizationHeader: string | undefined;
+  expectedCronSecret: string | undefined;
+  whatsappEnabled: boolean;
+  rows: OutboxRow[];
+  nowMs: number;
+  baseBackoffMs?: number;
+  dispatch: (row: OutboxRow) => DispatchResponse;
+}): {
+  httpStatus: number;
+  authorized: boolean;
+  paused: boolean;
+  updated: OutboxRow[];
+  alertDeadLetters: string[];
+} {
+  if (!authorizeOutboxCron(params.authorizationHeader, params.expectedCronSecret)) {
+    return {
+      httpStatus: 401,
+      authorized: false,
+      paused: false,
+      updated: [],
+      alertDeadLetters: [],
+    };
+  }
+  const batch = runOutboxWorkerBatch({
+    whatsappEnabled: params.whatsappEnabled,
+    rows: params.rows,
+    nowMs: params.nowMs,
+    baseBackoffMs: params.baseBackoffMs ?? 120_000,
+    dispatch: params.dispatch,
+  });
+  return {
+    httpStatus: batch.paused ? 202 : 200,
+    authorized: true,
+    paused: batch.paused,
+    updated: batch.updated,
+    alertDeadLetters: batch.alertDeadLetters,
+  };
+}
+
+/**
+ * Strict HTML attribute/text escaping for SSR Open Graph meta tags.
+ */
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/[\r\n\0]/g, ' ')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeOrigin(rawOrigin: string): string {
+  try {
+    const parsed = new URL(rawOrigin.replace(/[\r\n\0]/g, '').trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return 'https://app.carelinksp.com.br';
+    }
+    return parsed.origin;
+  } catch {
+    return 'https://app.carelinksp.com.br';
+  }
+}
+
+export interface PublicSsrProfileInput {
+  slug: string;
+  nomeExibicao: string;
+  categoria: ProfessionalCategory;
+  areaNome: string;
+  seloRecomendacao: boolean;
+  corenVerificado: boolean;
+  notaMedia: number;
+  totalAvaliacoes: number;
+}
+
+const CATEGORY_LABEL_PT: Record<ProfessionalCategory, string> = {
+  enfermeiro: 'Enfermeiro(a)',
+  tecnico: 'Técnico(a) de Enfermagem',
+  auxiliar: 'Auxiliar de Enfermagem',
+  cuidador: 'Cuidador(a)',
+};
+
+/**
+ * Builds SSR Open Graph tags for `/p/:slug` (Edição 3 Section 9).
+ * Uses ONLY public-safe vitrine fields — never includes phone, CPF, Coren literal or email.
+ */
+export function buildSsrOgMetaForSlug(
+  origin: string,
+  profile: PublicSsrProfileInput
+): { title: string; description: string; canonicalUrl: string; metaHtml: string } {
+  const safeOrigin = sanitizeOrigin(origin);
+  const safeSlug = profile.slug.replace(/[^a-z0-9-]/gi, '').toLowerCase();
+  const canonicalUrl = `${safeOrigin}/p/${safeSlug}`;
+  const title = `${profile.nomeExibicao} — ${CATEGORY_LABEL_PT[profile.categoria]} em ${profile.areaNome} | CareLink SP`;
+  const seloTag = profile.seloRecomendacao ? 'Selo de Recomendação regional · ' : '';
+  const corenTag = profile.corenVerificado ? 'Coren verificado · ' : '';
+  const ratingTag =
+    profile.totalAvaliacoes > 0
+      ? `Nota ${profile.notaMedia.toFixed(1).replace('.', ',')} (${profile.totalAvaliacoes} avaliações)`
+      : 'Disponível para contato direto no chat blindado';
+  const description = `${seloTag}${corenTag}${ratingTag}.`;
+
+  const metaHtml = [
+    `<title>${escapeHtmlAttr(title)}</title>`,
+    `<meta name="description" content="${escapeHtmlAttr(description)}" />`,
+    `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />`,
+    `<meta property="og:type" content="profile" />`,
+    `<meta property="og:locale" content="pt_BR" />`,
+    `<meta property="og:title" content="${escapeHtmlAttr(title)}" />`,
+    `<meta property="og:description" content="${escapeHtmlAttr(description)}" />`,
+    `<meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />`,
+  ].join('\n');
+
+  return { title, description, canonicalUrl, metaHtml };
+}
+
+/**
+ * R-20: Strict security headers + Content-Security-Policy for Cloudflare Worker responses.
+ */
+export function buildEdgeSecurityHeaders(options?: {
+  allowOrigin?: string;
+  isJsonApi?: boolean;
+}): Record<string, string> {
+  const headers: Record<string, string> = {
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+    'Content-Security-Policy': options?.isJsonApi
+      ? "default-src 'none'; frame-ancestors 'none'"
+      : "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.supabase.co https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'",
+    Vary: 'Origin',
+  };
+  if (options?.allowOrigin) {
+    headers['Access-Control-Allow-Origin'] = options.allowOrigin;
+    headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
+    headers['Access-Control-Allow-Headers'] = 'Authorization, Content-Type, X-Idempotency-Key';
+  }
+  return headers;
+}
+
+/**
+ * R-20: Exact-origin CORS preflight validator (never returns wildcard "*").
+ */
+export function handleCorsPreflightRequest(params: {
+  origin: string | undefined;
+  allowedOriginsCsv: string | undefined;
+}): { httpStatus: number; headers: Record<string, string> } {
+  if (!isAllowedCorsOrigin(params.origin, params.allowedOriginsCsv)) {
+    return {
+      httpStatus: 403,
+      headers: buildEdgeSecurityHeaders({ isJsonApi: true }),
+    };
+  }
+  return {
+    httpStatus: 204,
+    headers: buildEdgeSecurityHeaders({
+      allowOrigin: params.origin?.trim(),
+      isJsonApi: true,
+    }),
+  };
+}
+
+export interface EvidenceUploadIntentRequest {
+  authenticatedUserId: string | null;
+  objectPath: string;
+  declaredMime: string;
+  bytes: Uint8Array;
+}
+
+/**
+ * R-22: BFF handler contract for POST /api/credencial/upload-intent.
+ * Verifies session ownership (`{uid}/...`), safe object path, size <= 5MB and real file magic bytes.
+ */
+export function handleEvidenceUploadIntent(
+  req: EvidenceUploadIntentRequest
+):
+  | { httpStatus: 200; code: 'UPLOAD_AUTHORIZED'; safePath: string; detectedMime: string }
+  | { httpStatus: 401 | 403 | 422; code: string; reason: string } {
+  if (!req.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', reason: 'Sessão obrigatória.' };
+  }
+  const pathCheck = sanitizeEvidenceObjectPath(req.objectPath);
+  if (!pathCheck.ok) {
+    return { httpStatus: 422, code: 'INVALID_OBJECT_PATH', reason: pathCheck.reason };
+  }
+  const expectedPrefix = `${req.authenticatedUserId.trim().toLowerCase()}/`;
+  if (!pathCheck.safePath.startsWith(expectedPrefix)) {
+    return {
+      httpStatus: 403,
+      code: 'OWNERSHIP_PREFIX_MISMATCH',
+      reason: 'O caminho no bucket evidencias deve pertencer ao usuário autenticado.',
+    };
+  }
+  const magicCheck = validateEvidenceMagicBytes(req.bytes, req.declaredMime);
+  if (!magicCheck.ok) {
+    return { httpStatus: 422, code: magicCheck.reason, reason: magicCheck.reason };
+  }
+  return {
+    httpStatus: 200,
+    code: 'UPLOAD_AUTHORIZED',
+    safePath: pathCheck.safePath,
+    detectedMime: magicCheck.detectedMime,
+  };
+}
+
+export const OFFICIAL_PLAN_PRICES_CENTAVOS = {
+  pro_mensal_25: 2500,
+  pj_mensal_100: 10000,
+} as const;
+
+export interface CheckoutCreateRequest {
+  authenticatedUserId: string | null;
+  checkoutEnabled: boolean;
+  idempotencyKey: string | undefined;
+  plano: keyof typeof OFFICIAL_PLAN_PRICES_CENTAVOS;
+  declaredValorCentavos: number;
+  metodo: 'pix' | 'cartao';
+  alreadyProcessedIdempotencyKeys?: ReadonlySet<string>;
+}
+
+/**
+ * R-38: BFF handler contract for POST /api/assinatura/checkout.
+ * Blocks unauthenticated users, kill-switch pauses, weak idempotency keys,
+ * replay duplicates and client-side price tampering.
+ */
+export function handleCheckoutCreateRequest(req: CheckoutCreateRequest): {
+  httpStatus: number;
+  code: string;
+  authorizedValorCentavos?: number;
+} {
+  if (!req.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED' };
+  }
+  if (!req.checkoutEnabled) {
+    return { httpStatus: 503, code: 'CHECKOUT_PAUSED' };
+  }
+  const key = req.idempotencyKey?.trim() || '';
+  if (!/^[a-zA-Z0-9:_-]{12,80}$/.test(key)) {
+    return { httpStatus: 400, code: 'INVALID_IDEMPOTENCY_KEY' };
+  }
+  if (req.alreadyProcessedIdempotencyKeys?.has(key)) {
+    return { httpStatus: 409, code: 'DUPLICATE_CHECKOUT_KEY' };
+  }
+  const expectedCentavos = OFFICIAL_PLAN_PRICES_CENTAVOS[req.plano];
+  if (req.declaredValorCentavos !== expectedCentavos) {
+    return { httpStatus: 422, code: 'PRICE_TAMPERED' };
+  }
+  return {
+    httpStatus: 201,
+    code: 'CHECKOUT_AUTHORIZED',
+    authorizedValorCentavos: expectedCentavos,
+  };
+}
+
+/**
+ * R-39: BFF handler contract for POST /api/moderacao/cl17/retirar.
+ */
+export function handleModerationWithdrawalRequest(params: {
+  authenticatedUserId: string | null;
+  isAdmin: boolean;
+  reviewAuthorId: string;
+  motivo: string;
+}): { httpStatus: number; code: string; sanitizedMotivo?: string } {
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED' };
+  }
+  if (!params.isAdmin && params.authenticatedUserId !== params.reviewAuthorId) {
+    return { httpStatus: 403, code: 'FORBIDDEN_MODERATION' };
+  }
+  const cleanMotivo = normalizeUnicodeForSecurity(params.motivo).replace(/[\r\n\0]+/g, ' ').trim();
+  if (cleanMotivo.length < 5 || cleanMotivo.length > 300) {
+    return { httpStatus: 422, code: 'INVALID_AUDIT_REASON' };
+  }
+  return {
+    httpStatus: 200,
+    code: 'WITHDRAWAL_AUTHORIZED',
+    sanitizedMotivo: cleanMotivo,
+  };
+}
+
+/**
+ * R-54: BFF handler contract for GET /healthz (Cloudflare Worker readiness probe).
+ */
+export function handleHealthzRequest(params: {
+  dbOk: boolean;
+  outboxBacklogCount: number;
+  killSwitches: { checkoutEnabled: boolean; whatsappEnabled: boolean; chatEnabled: boolean };
+  maxHealthyBacklog?: number;
+  checkedAtIso?: string;
+}): {
+  httpStatus: 200 | 503;
+  headers: Record<string, string>;
+  body: {
+    status: 'ok' | 'degraded';
+    db: 'up' | 'down';
+    outboxBacklog: number;
+    killSwitches: { checkoutEnabled: boolean; whatsappEnabled: boolean; chatEnabled: boolean };
+    checkedAt: string;
+  };
+} {
+  const threshold = params.maxHealthyBacklog ?? 500;
+  const healthy = params.dbOk && params.outboxBacklogCount <= threshold;
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  return {
+    httpStatus: healthy ? 200 : 503,
+    headers,
+    body: {
+      status: healthy ? 'ok' : 'degraded',
+      db: params.dbOk ? 'up' : 'down',
+      outboxBacklog: Math.max(0, params.outboxBacklogCount),
+      killSwitches: { ...params.killSwitches },
+      checkedAt: params.checkedAtIso ?? new Date().toISOString(),
+    },
+  };
+}
+
+/**
+ * R-55: BFF handler contract for GET /api/vitrine/buscar.
+ * Supports Edição 3 zone `abc` <-> `grande_abc`, A8 PII projection, and signed HMAC cursor pagination.
+ */
+export function handleVitrineSearchRequest(params: {
+  queryString: string;
+  profiles: ProfessionalProfile[];
+  areas: AreaOption[];
+  cursorToken?: string;
+  cursorSecret: string;
+  pageSize?: number;
+  nowMs?: number;
+}): {
+  httpStatus: number;
+  code: string;
+  items: PublicProfessionalCard[];
+  totalMatched: number;
+  nextCursor: string | null;
+} {
+  const normalizedQuery = params.queryString.replace(/(^|[?&])zona=abc(?=&|$)/gi, '$1zona=grande_abc');
+  const filters = parseDirectoryQuery(normalizedQuery);
+  const filterKey = JSON.stringify(filters);
+  const safePageSize = Math.min(24, Math.max(1, params.pageSize ?? 12));
+
+  let offset = 0;
+  if (params.cursorToken) {
+    const verified = verifyEphemeralCursor<{ offset: unknown; filterKey: unknown }>(
+      params.cursorToken,
+      params.cursorSecret,
+      params.nowMs
+    );
+    if (!verified.ok) {
+      return {
+        httpStatus: 400,
+        code: verified.reason,
+        items: [],
+        totalMatched: 0,
+        nextCursor: null,
+      };
+    }
+    if (
+      verified.payload.filterKey !== filterKey ||
+      typeof verified.payload.offset !== 'number' ||
+      !Number.isInteger(verified.payload.offset) ||
+      verified.payload.offset < 0
+    ) {
+      return {
+        httpStatus: 400,
+        code: 'CURSOR_FILTER_MISMATCH',
+        items: [],
+        totalMatched: 0,
+        nextCursor: null,
+      };
+    }
+    offset = verified.payload.offset;
+  }
+
+  const areaById = new Map(params.areas.map((a) => [a.id, a]));
+  const filtered = params.profiles.filter((p) => {
+    if (!p.publicado || p.anonimizadoLgpd || p.suspensoPreventivo) return false;
+    if (filters.categoria !== 'todas' && p.categoria !== filters.categoria) return false;
+    if (filters.especialidadeId !== 'todas' && !p.especialidadesIds.includes(filters.especialidadeId)) {
+      return false;
+    }
+    if (filters.areaId !== 'todas') {
+      const coversArea =
+        p.areaPrincipalId === filters.areaId || p.areasSecundariasIds.includes(filters.areaId);
+      if (!coversArea) return false;
+    }
+    if (filters.zona !== 'todas') {
+      const profileAreas = [p.areaPrincipalId, ...p.areasSecundariasIds];
+      const matchesZone = profileAreas.some((aid) => {
+        const area = areaById.get(aid);
+        if (!area) return false;
+        return (
+          area.zonaMacro === filters.zona ||
+          mapLegacyZoneToEdicao3(area.zonaMacro) === (filters.zona === 'grande_abc' ? 'abc' : filters.zona)
+        );
+      });
+      if (!matchesZone) return false;
+    }
+    if (filters.apenasSelo && !recomputeBadgeAndRankScore(p).seloRecomendacao) {
+      return false;
+    }
+    if (filters.turno !== 'todos' && !matchesDirectoryShiftFilter(p.disponibilidadeTexto, filters.turno)) {
+      return false;
+    }
+    return true;
+  });
+
+  const sorted = sortProfessionalsFairly(filtered, filters.ordenacao);
+  const projected = sorted.map((p) => toPublicDirectoryCard(p));
+  const pageItems = projected.slice(offset, offset + safePageSize);
+  const hasMore = offset + safePageSize < projected.length;
+  const nextCursor = hasMore
+    ? signEphemeralCursor(
+        { offset: offset + safePageSize, filterKey },
+        params.cursorSecret,
+        300_000,
+        params.nowMs
+      )
+    : null;
+
+  return {
+    httpStatus: 200,
+    code: 'VITRINE_OK',
+    items: pageItems,
+    totalMatched: projected.length,
+    nextCursor,
+  };
+}
+
+/**
+ * R-69: BFF SSR handler contract for GET /p/:slug.
+ * Enforces canonical slug validation, 404 isolation for unpublished/suspended/anonymized profiles,
+ * CSP security headers and A8 zero-PII public projection.
+ */
+export function handlePublicProfileSsrRequest(params: {
+  origin: string;
+  rawSlug: string;
+  profiles: ProfessionalProfile[];
+  areas: AreaOption[];
+}):
+  | {
+      httpStatus: 200;
+      headers: Record<string, string>;
+      metaHtml: string;
+      publicCard: PublicProfessionalCard;
+    }
+  | { httpStatus: 400 | 404; code: string; headers: Record<string, string> } {
+  const slugCheck = sanitizarSlugPerfil(params.rawSlug);
+  if (!slugCheck.ok) {
+    return {
+      httpStatus: 400,
+      code: slugCheck.reason,
+      headers: buildEdgeSecurityHeaders({ isJsonApi: false }),
+    };
+  }
+  const found = params.profiles.find((p) => p.slug === slugCheck.slug);
+  if (!found || !found.publicado || found.anonimizadoLgpd || found.suspensoPreventivo) {
+    return {
+      httpStatus: 404,
+      code: 'PROFILE_NOT_FOUND',
+      headers: buildEdgeSecurityHeaders({ isJsonApi: false }),
+    };
+  }
+
+  const metrics = recomputeBadgeAndRankScore(found);
+  const area = params.areas.find((a) => a.id === found.areaPrincipalId);
+  const og = buildSsrOgMetaForSlug(params.origin, {
+    slug: found.slug,
+    nomeExibicao: found.nomePublico,
+    categoria: found.categoria,
+    areaNome: area ? area.nome : 'São Paulo',
+    seloRecomendacao: metrics.seloRecomendacao,
+    corenVerificado: found.statusVerificacao === 'verificado',
+    notaMedia: metrics.notaMedia,
+    totalAvaliacoes: metrics.totalAvaliacoes,
+  });
+
+  return {
+    httpStatus: 200,
+    headers: {
+      ...buildEdgeSecurityHeaders({ isJsonApi: false }),
+      'Cache-Control': 'public, max-age=60, s-maxage=300',
+    },
+    metaHtml: og.metaHtml,
+    publicCard: toPublicDirectoryCard(found),
+  };
+}
+
+/**
+ * R-70: BFF handler contract for POST /api/privacidade/exportar & /api/privacidade/anonimizar.
+ * Enforces owner-only authorization, double-confirmation phrase ("ANONIMIZAR"),
+ * salted deletion hash preservation and immediate session revocation.
+ */
+export function handleLgpdPrivacyRequest(params: {
+  action: 'exportar' | 'anonimizar';
+  authenticatedUserId: string | null;
+  targetProfile: ProfessionalProfile | null;
+  conversations: Conversation[];
+  confirmationText?: string;
+  rawDocumentDigits?: string;
+  lgpdHashSalt?: string;
+}):
+  | {
+      httpStatus: 200;
+      code: 'EXPORT_READY';
+      payload: ReturnType<typeof buildLgpdExportPayload>;
+    }
+  | {
+      httpStatus: 200;
+      code: 'ANONYMIZED_AND_REVOKED';
+      anonymizedProfile: ProfessionalProfile;
+      deletionHash: string;
+      revokeSessions: true;
+    }
+  | { httpStatus: 400 | 401 | 403 | 409; code: string } {
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED' };
+  }
+  if (!params.targetProfile || params.targetProfile.id !== params.authenticatedUserId) {
+    return { httpStatus: 403, code: 'OWNERSHIP_REQUIRED' };
+  }
+  if (params.action === 'exportar') {
+    const payload = buildLgpdExportPayload(params.targetProfile, params.conversations);
+    const integrity = validateLgpdExportIntegrity(payload);
+    if (!integrity.ok) {
+      return { httpStatus: 400, code: 'LGPD_EXPORT_INTEGRITY_FAILED' };
+    }
+    return {
+      httpStatus: 200,
+      code: 'EXPORT_READY',
+      payload,
+    };
+  }
+  if (params.targetProfile.anonimizadoLgpd) {
+    return { httpStatus: 409, code: 'ALREADY_ANONYMIZED' };
+  }
+  if ((params.confirmationText ?? '').trim() !== 'ANONIMIZAR') {
+    return { httpStatus: 400, code: 'CONFIRMATION_PHRASE_REQUIRED' };
+  }
+  if (!params.rawDocumentDigits || !params.lgpdHashSalt) {
+    return { httpStatus: 400, code: 'DOCUMENT_AND_SALT_REQUIRED' };
+  }
+  const deletionHash = buildLgpdDeletionHash(params.rawDocumentDigits, params.lgpdHashSalt);
+  return {
+    httpStatus: 200,
+    code: 'ANONYMIZED_AND_REVOKED',
+    anonymizedProfile: anonymizeProfileLGPD(params.targetProfile),
+    deletionHash,
+    revokeSessions: true,
+  };
+}
+
+/**
+ * R-84: BFF handler contract for GET /api/admin/resumo.
+ * Strictly requires authenticated admin role, enforces Cache-Control: no-store + security headers
+ * and surfaces aggregated Outbox SLA & credential queue counts without any PII.
+ */
+export function handleAdminOperationSummaryRequest(params: {
+  authenticatedUserId: string | null;
+  isAdmin: boolean;
+  profiles: ProfessionalProfile[];
+  outbox: OutboxNotification[];
+  auditCount24h: number;
+}): {
+  httpStatus: 200 | 401 | 403;
+  code: 'SUMMARY_OK' | 'UNAUTHENTICATED' | 'ADMIN_REQUIRED';
+  headers: Record<string, string>;
+  summary?: {
+    totalPerfis: number;
+    publicados: number;
+    credenciaisPendentes: number;
+    perfisSuspensos: number;
+    auditoria24h: number;
+    outboxSla: ReturnType<typeof detectOutboxCycleAnomaly>;
+  };
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+  }
+  if (!params.isAdmin) {
+    return { httpStatus: 403, code: 'ADMIN_REQUIRED', headers };
+  }
+
+  let publicados = 0;
+  let credenciaisPendentes = 0;
+  let perfisSuspensos = 0;
+  for (const p of params.profiles) {
+    if (p.publicado && !p.anonimizadoLgpd && !p.suspensoPreventivo) publicados += 1;
+    if (p.statusVerificacao === 'pendente' && !p.anonimizadoLgpd) credenciaisPendentes += 1;
+    if (p.suspensoPreventivo) perfisSuspensos += 1;
+  }
+
+  return {
+    httpStatus: 200,
+    code: 'SUMMARY_OK',
+    headers,
+    summary: {
+      totalPerfis: params.profiles.length,
+      publicados,
+      credenciaisPendentes,
+      perfisSuspensos,
+      auditoria24h: Math.max(0, Math.trunc(params.auditCount24h)),
+      outboxSla: detectOutboxCycleAnomaly(params.outbox),
+    },
+  };
+}
+
+/**
+ * R-85: Unified BFF webhook dispatcher for /webhooks/pagamento & /webhooks/whatsapp.
+ * Enforces payload byte limits, prototype-pollution stripping, constant-time HMAC / Meta verification
+ * and strict JSON no-store headers across every response path.
+ */
+export function handleWebhookDispatchRouter(params: {
+  path: '/webhooks/pagamento' | '/webhooks/whatsapp';
+  method: 'GET' | 'POST';
+  rawBody?: string;
+  signatureHeader?: string;
+  queryParams?: { mode?: string; verifyToken?: string; challenge?: string };
+  secrets: {
+    paymentHmacSecret?: string;
+    whatsappAppSecret?: string;
+    whatsappVerifyToken?: string;
+  };
+  checkoutEnabled: boolean;
+  store: WebhookEventStore;
+  webhookTimestampSec?: number;
+  nowSec?: number;
+  maxBodyBytes?: number;
+}): {
+  httpStatus: number;
+  headers: Record<string, string>;
+  code: string;
+  bodyText?: string;
+  metaEvents?: MetaStatusEvent[];
+  paymentResult?: PaymentWebhookResult;
+} {
+  const jsonHeaders: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+
+  if (params.path === '/webhooks/whatsapp' && params.method === 'GET') {
+    const ch = handleWhatsAppWebhookChallenge({
+      mode: params.queryParams?.mode,
+      verifyToken: params.queryParams?.verifyToken,
+      challenge: params.queryParams?.challenge,
+      expectedVerifyToken: params.secrets.whatsappVerifyToken,
+    });
+    return {
+      httpStatus: ch.httpStatus,
+      headers: {
+        ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+        'Cache-Control': 'no-store',
+        'Content-Type': 'text/plain; charset=utf-8',
+      },
+      code: ch.httpStatus === 200 ? 'CHALLENGE_VERIFIED' : 'CHALLENGE_FORBIDDEN',
+      bodyText: ch.body,
+    };
+  }
+
+  if (params.method !== 'POST') {
+    return { httpStatus: 405, headers: jsonHeaders, code: 'METHOD_NOT_ALLOWED' };
+  }
+
+  const bodyCheck = verifyContentLengthAndJson<Record<string, unknown>>(
+    params.rawBody ?? '',
+    params.maxBodyBytes ?? 65_536
+  );
+  if (!bodyCheck.ok) {
+    return { httpStatus: bodyCheck.httpStatus, headers: jsonHeaders, code: bodyCheck.code };
+  }
+
+  if (params.path === '/webhooks/whatsapp') {
+    const validSig = verifyMetaWebhookPostSignature(
+      params.rawBody ?? '',
+      params.signatureHeader,
+      params.secrets.whatsappAppSecret
+    );
+    if (!validSig) {
+      return { httpStatus: 401, headers: jsonHeaders, code: 'INVALID_META_SIGNATURE' };
+    }
+    const metaEvents = parseMetaStatusEvents(bodyCheck.data);
+    return {
+      httpStatus: 200,
+      headers: jsonHeaders,
+      code: 'WHATSAPP_EVENTS_ACCEPTED',
+      metaEvents,
+    };
+  }
+
+  const rawPayload = bodyCheck.data;
+  if (
+    typeof rawPayload.eventId !== 'string' ||
+    typeof rawPayload.idempotencyKey !== 'string' ||
+    (rawPayload.status !== 'confirmado' &&
+      rawPayload.status !== 'recusado' &&
+      rawPayload.status !== 'estornado') ||
+    typeof rawPayload.valorMensalCentavos !== 'number' ||
+    (rawPayload.metodo !== 'pix' && rawPayload.metodo !== 'cartao')
+  ) {
+    return { httpStatus: 400, headers: jsonHeaders, code: 'MALFORMED_PAYMENT_PAYLOAD' };
+  }
+
+  const payRes = handlePaymentWebhookRequest({
+    rawBody: params.rawBody ?? '',
+    signatureHeader: params.signatureHeader,
+    hmacSecret: params.secrets.paymentHmacSecret,
+    checkoutEnabled: params.checkoutEnabled,
+    payload: {
+      eventId: rawPayload.eventId,
+      idempotencyKey: rawPayload.idempotencyKey,
+      status: rawPayload.status,
+      valorMensalCentavos: rawPayload.valorMensalCentavos,
+      metodo: rawPayload.metodo,
+      motivoEstorno: typeof rawPayload.motivoEstorno === 'string' ? rawPayload.motivoEstorno : undefined,
+    },
+    store: params.store,
+    webhookTimestampSec: params.webhookTimestampSec,
+    nowSec: params.nowSec,
+  });
+
+  return {
+    httpStatus: payRes.httpStatus,
+    headers: jsonHeaders,
+    code: payRes.code,
+    paymentResult: payRes,
+  };
+}
+
+/**
+ * R-100: BFF handler contract for GET /api/credencial/evidencia-url.
+ * Allows only the owner or admin, rejects anonymized accounts, enforces safe storage path
+ * and verifies short-lived HTTPS signed URL (TTL <= 180s) with `private, no-store`.
+ */
+export function handleEvidenceSignedDownloadRequest(params: {
+  authenticatedUserId: string | null;
+  isAdmin: boolean;
+  ownerUserId: string;
+  objectPath: string;
+  anonimizadoLgpd?: boolean;
+  signedUrl: string;
+  allowedStorageHosts: string[];
+  expiresAtSec: number;
+  nowSec?: number;
+}): {
+  httpStatus: 200 | 401 | 403 | 409 | 422;
+  code: string;
+  headers: Record<string, string>;
+  downloadUrl?: string;
+  ttlSeconds?: number;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+  }
+  const isOwner = params.authenticatedUserId.trim() === params.ownerUserId.trim();
+  if (!params.isAdmin && !isOwner) {
+    return { httpStatus: 403, code: 'FORBIDDEN_EVIDENCE_ACCESS', headers };
+  }
+  if (params.anonimizadoLgpd) {
+    return { httpStatus: 409, code: 'ACCOUNT_ANONYMIZED', headers };
+  }
+  const pathCheck = sanitizeEvidenceObjectPath(params.objectPath);
+  if (!pathCheck.ok) {
+    return { httpStatus: 422, code: pathCheck.reason, headers };
+  }
+  if (!pathCheck.safePath.startsWith(`${params.ownerUserId.trim().toLowerCase()}/`)) {
+    return { httpStatus: 403, code: 'OWNERSHIP_PREFIX_MISMATCH', headers };
+  }
+  const urlCheck = validateSignedDownloadUrl({
+    rawUrl: params.signedUrl,
+    allowedHosts: params.allowedStorageHosts,
+    expiresAtSec: params.expiresAtSec,
+    nowSec: params.nowSec,
+    maxTtlSec: 180,
+  });
+  if (!urlCheck.ok) {
+    return { httpStatus: 422, code: urlCheck.reason, headers };
+  }
+  return {
+    httpStatus: 200,
+    code: 'SIGNED_URL_READY',
+    headers,
+    downloadUrl: urlCheck.url,
+    ttlSeconds: urlCheck.remainingSec,
+  };
+}
+
+/**
+ * R-101: Per-route Edge caching & strict nonce CSP policy selector for Cloudflare Workers.
+ */
+export function handleEdgeAssetCachePolicy(params: {
+  pathname: string;
+  method?: string;
+  nonce?: string;
+}): {
+  routeClass: 'immutable_asset' | 'public_ssr' | 'private_api' | 'spa_document';
+  headers: Record<string, string>;
+  cspNonce?: string;
+} {
+  const cleanPath = params.pathname.split('?')[0].trim() || '/';
+  const method = (params.method ?? 'GET').toUpperCase();
+
+  if (
+    method !== 'GET' ||
+    cleanPath.startsWith('/api/') ||
+    cleanPath.startsWith('/webhooks/') ||
+    cleanPath === '/healthz'
+  ) {
+    return {
+      routeClass: 'private_api',
+      headers: {
+        ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+        'Cache-Control': 'private, no-store',
+        'CDN-Cache-Control': 'no-store',
+      },
+    };
+  }
+
+  if (cleanPath.startsWith('/assets/')) {
+    return {
+      routeClass: 'immutable_asset',
+      headers: {
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'CDN-Cache-Control': 'public, max-age=31536000, immutable',
+      },
+    };
+  }
+
+  const nonce = params.nonce ?? generateCspNonce();
+  const isSsrProfile = cleanPath.startsWith('/p/');
+  return {
+    routeClass: isSsrProfile ? 'public_ssr' : 'spa_document',
+    cspNonce: nonce,
+    headers: {
+      ...buildEdgeSecurityHeaders({ isJsonApi: false }),
+      'Content-Security-Policy': buildNonceCspHeader(nonce, { allowChallengeFrame: !isSsrProfile }),
+      'Cache-Control': isSsrProfile
+        ? 'public, max-age=60, s-maxage=300, stale-while-revalidate=600'
+        : 'public, max-age=0, must-revalidate',
+    },
+  };
+}
+
+/**
+ * R-115 (REQ-01 / REQ-07 / REQ-09): BFF handler contract for POST /api/onboarding/concluir.
+ * Mirrors anti-2o-trial, moderation document block, Coren-SP validation & Cuidador criteria server-side.
+ */
+export function handleOnboardingCredentialRequest(params: {
+  authenticatedUserId: string | null;
+  cpf: string;
+  whatsapp: string;
+  categoria: ProfessionalCategory;
+  corenNumero: string;
+  cuidadorDocTipo?: 'certificado_curso' | 'registro_experiencia_mei';
+  evidenceFile?: { name: string; type: string; size: number } | null;
+  existingProfiles: Pick<ProfessionalProfile, 'cpfHash' | 'whatsappHash' | 'bloqueadoPorModeracao'>[];
+  blockedHashes?: ReadonlySet<string>;
+}): {
+  httpStatus: 200 | 401 | 403 | 409 | 422;
+  code: string;
+  headers: Record<string, string>;
+  cpfHash?: string;
+  whatsappHash?: string;
+  corenNormalized?: string;
+  evidenceName?: string;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+  }
+  const uniq = validateTrialAndDocumentUniqueness({
+    cpf: params.cpf,
+    whatsapp: params.whatsapp,
+    existingProfiles: params.existingProfiles,
+    blockedHashes: params.blockedHashes,
+  });
+  if (!uniq.ok) {
+    return {
+      httpStatus: uniq.code === 'DOCUMENT_BLOCKED_MODERATION' ? 403 : 409,
+      code: uniq.code,
+      headers,
+    };
+  }
+  const cred = validarCredencialOnboarding({
+    categoria: params.categoria,
+    corenNumero: params.corenNumero,
+    cuidadorDocTipo: params.cuidadorDocTipo,
+    evidenceFile: params.evidenceFile,
+  });
+  if (!cred.ok) {
+    return { httpStatus: 422, code: cred.code, headers };
+  }
+  return {
+    httpStatus: 200,
+    code: 'ONBOARDING_VALIDATED',
+    headers,
+    cpfHash: uniq.cpfHash,
+    whatsappHash: uniq.whatsappHash,
+    corenNormalized: cred.corenNormalized,
+    evidenceName: cred.evidenceName,
+  };
+}
+
+/**
+ * R-116 (REQ-06): BFF handler contract for POST /api/avaliacao/replica-ou-contestacao.
+ */
+export function handleReviewReplyOrContestRequest(params: {
+  actor: CurrentActor;
+  targetPro: ProfessionalProfile | null;
+  reviewId: string;
+  mode: 'reply' | 'contest';
+  texto: string;
+}): {
+  httpStatus: 200 | 401 | 403 | 409 | 422;
+  code: string;
+  headers: Record<string, string>;
+  sanitizedText?: string;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  const check = canReplyOrContestReview(params);
+  if (!check.ok) {
+    const httpStatus =
+      check.code === 'UNAUTHENTICATED'
+        ? 401
+        : check.code === 'NOT_REVIEW_OWNER'
+        ? 403
+        : check.code === 'REPLY_ALREADY_SUBMITTED' || check.code === 'CONTEST_ALREADY_OPEN'
+        ? 409
+        : 422;
+    return { httpStatus, code: check.code, headers };
+  }
+  return {
+    httpStatus: 200,
+    code: params.mode === 'reply' ? 'REPLY_ACCEPTED' : 'CONTEST_ACCEPTED',
+    headers,
+    sanitizedText: check.sanitizedText,
+  };
+}
+
+/**
+ * R-117 (REQ-09): BFF handler contract for POST /api/moderacao/recurso (submit & admin resolve).
+ */
+export function handleSuspensionAppealRequest(
+  params:
+    | {
+        mode: 'submit';
+        actor: CurrentActor;
+        profile: ProfessionalProfile | null;
+        motivo: string;
+      }
+    | {
+        mode: 'resolve';
+        authenticatedUserId: string | null;
+        isAdmin: boolean;
+        profile: ProfessionalProfile;
+        decision: 'deferir_reativar' | 'indeferir_manter';
+        blockDocument?: boolean;
+      }
+): {
+  httpStatus: 200 | 401 | 403 | 409 | 422;
+  code: string;
+  headers: Record<string, string>;
+  sanitizedMotivo?: string;
+  updatedProfile?: ProfessionalProfile;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  if (params.mode === 'submit') {
+    const check = canSubmitSuspensionAppeal({
+      actor: params.actor,
+      profile: params.profile,
+      motivo: params.motivo,
+    });
+    if (!check.ok) {
+      const httpStatus =
+        check.code === 'UNAUTHENTICATED'
+          ? 401
+          : check.code === 'NOT_PROFILE_OWNER' || check.code === 'MODERATION_FINAL_BLOCK'
+          ? 403
+          : check.code === 'APPEAL_ALREADY_PENDING'
+          ? 409
+          : 422;
+      return { httpStatus, code: check.code, headers };
+    }
+    return {
+      httpStatus: 200,
+      code: 'APPEAL_SUBMITTED',
+      headers,
+      sanitizedMotivo: check.sanitizedMotivo,
+    };
+  }
+
+  const rbac = evaluateAdminOperationAccess({
+    authenticatedUserId: params.authenticatedUserId,
+    isAdmin: params.isAdmin,
+    action: 'appeal_resolve',
+  });
+  if (!rbac.allowed) {
+    return { httpStatus: rbac.httpStatus, code: rbac.code, headers };
+  }
+  return {
+    httpStatus: 200,
+    code: params.decision === 'deferir_reativar' ? 'APPEAL_GRANTED' : 'APPEAL_DENIED',
+    headers,
+    updatedProfile: resolveSuspensionAppeal({
+      profile: params.profile,
+      decision: params.decision,
+      blockDocument: params.blockDocument,
+    }),
+  };
+}
+
+/**
+ * R-118 (REQ-08): BFF handler contract for POST /api/assinatura/ciclo (1-click cancel, grace tick & NFSe receipt).
+ */
+export function handleSubscriptionLifecycleRequest(
+  params:
+    | {
+        mode: 'cancel_one_click';
+        authenticatedUserId: string | null;
+        profile: ProfessionalProfile;
+        remainingPaidDays?: number;
+      }
+    | {
+        mode: 'evaluate_grace';
+        profile: ProfessionalProfile;
+        elapsedDays: number;
+      }
+    | {
+        mode: 'build_nfse';
+        authenticatedUserId: string | null;
+        tipo: 'professional' | 'company_pj';
+        tomadorNome: string;
+        valorMensal: number;
+        chaveIdempotencia: string;
+        tomadorDocRaw?: string;
+        competenciaIso?: string;
+      }
+): {
+  httpStatus: 200 | 401 | 403 | 409 | 422;
+  code: string;
+  headers: Record<string, string>;
+  updatedProfile?: ProfessionalProfile;
+  graceResult?: ReturnType<typeof evaluateSubscriptionGraceLifecycle>;
+  nfseReceipt?: Extract<ReturnType<typeof buildNfseReceiptPayload>, { ok: true }>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+
+  if (params.mode === 'cancel_one_click') {
+    if (!params.authenticatedUserId) {
+      return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+    }
+    if (params.authenticatedUserId !== params.profile.id) {
+      return { httpStatus: 403, code: 'OWNERSHIP_REQUIRED', headers };
+    }
+    const res = cancelSubscriptionOneClick(params.profile, params.remainingPaidDays ?? 7);
+    if (!res.ok) {
+      return { httpStatus: 409, code: res.code, headers };
+    }
+    return { httpStatus: 200, code: 'SUBSCRIPTION_CANCELED_GRACE', headers, updatedProfile: res.updated };
+  }
+
+  if (params.mode === 'evaluate_grace') {
+    const graceResult = evaluateSubscriptionGraceLifecycle({
+      assinaturaStatus: params.profile.assinaturaStatus,
+      trialDiasRestantes: params.profile.trialDiasRestantes,
+      carenciaDiasRestantes: params.profile.carenciaDiasRestantes,
+      elapsedDays: params.elapsedDays,
+      anonimizadoLgpd: params.profile.anonimizadoLgpd,
+    });
+    return { httpStatus: 200, code: 'GRACE_EVALUATED', headers, graceResult };
+  }
+
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+  }
+  const nfse = buildNfseReceiptPayload({
+    tipo: params.tipo,
+    tomadorNome: params.tomadorNome,
+    valorMensal: params.valorMensal,
+    chaveIdempotencia: params.chaveIdempotencia,
+    tomadorDocRaw: params.tomadorDocRaw,
+    competenciaIso: params.competenciaIso,
+  });
+  if (!nfse.ok) {
+    return { httpStatus: 422, code: nfse.code, headers };
+  }
+  return { httpStatus: 200, code: 'NFSE_PAYLOAD_READY', headers, nfseReceipt: nfse };
+}
+
+/**
+ * R-119 (REQ-10 / REQ-11): BFF handler contract for POST /api/admin/evidencias/expurgar.
+ * Admin-only RBAC guard + deterministic LGPD evidence TTL purge (30d verified / 7d rejected / 0d anonymized).
+ */
+export function handleEvidenceRetentionPurgeRequest(params: {
+  authenticatedUserId: string | null;
+  isAdmin: boolean;
+  profiles: ProfessionalProfile[];
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 403;
+  code: string;
+  headers: Record<string, string>;
+  purgedIds?: string[];
+  updatedProfiles?: ProfessionalProfile[];
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  const rbac = evaluateAdminOperationAccess({
+    authenticatedUserId: params.authenticatedUserId,
+    isAdmin: params.isAdmin,
+    action: 'evidence_purge',
+  });
+  if (!rbac.allowed) {
+    return { httpStatus: rbac.httpStatus, code: rbac.code, headers };
+  }
+  const res = purgeExpiredEvidenceAttachments(params.profiles, params.nowIso);
+  return {
+    httpStatus: 200,
+    code: 'EVIDENCE_PURGE_COMPLETED',
+    headers,
+    purgedIds: res.purgedIds,
+    updatedProfiles: res.updatedProfiles,
+  };
+}
+
+/**
+ * R-120 (REQ-11): BFF handler contract for GET /api/admin/contingencia.
+ * Admin-only RBAC guard + RPO/RTO/PITR readiness + S1/S2 incident containment classification.
+ */
+export function handleAdminContingencyRequest(params: {
+  authenticatedUserId: string | null;
+  isAdmin: boolean;
+  featureFlags: FeatureFlags;
+  pitrEnabled: boolean;
+  backupBucketMirrorOk: boolean;
+  rpoMinutes: number;
+  rtoMinutes: number;
+  outboxDeadLetters?: number;
+}): {
+  httpStatus: 200 | 401 | 403;
+  code: string;
+  headers: Record<string, string>;
+  readiness?: ReturnType<typeof evaluateContingencyReadiness>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  const rbac = evaluateAdminOperationAccess({
+    authenticatedUserId: params.authenticatedUserId,
+    isAdmin: params.isAdmin,
+    action: 'flag_toggle',
+  });
+  if (!rbac.allowed) {
+    return { httpStatus: rbac.httpStatus, code: rbac.code, headers };
+  }
+  return {
+    httpStatus: 200,
+    code: 'CONTINGENCY_READINESS_OK',
+    headers,
+    readiness: evaluateContingencyReadiness({
+      featureFlags: params.featureFlags,
+      pitrEnabled: params.pitrEnabled,
+      backupBucketMirrorOk: params.backupBucketMirrorOk,
+      rpoMinutes: params.rpoMinutes,
+      rtoMinutes: params.rtoMinutes,
+      outboxDeadLetters: params.outboxDeadLetters,
+    }),
+  };
+}
+
+/**
+ * REQ-02 / A2: BFF handler contract for POST /api/perfil/editar.
+ * Enforces authenticated ownership, rejects anonymized accounts (409), validates bio/availability A4,
+ * areas against catalog (max 4), and specialties against RN-09 Coren lock (max 5), returning A8 public card.
+ */
+export function handleProfileSafeUpdateRequest(params: {
+  authenticatedUserId: string | null;
+  targetProfile: ProfessionalProfile | null;
+  patch: {
+    bio: string;
+    disponibilidadeTexto: string;
+    areasSecundariasIds: string[];
+    especialidadesIds: string[];
+  };
+  specialtiesCatalog: SpecialtyOption[];
+  areasCatalog: AreaOption[];
+}): {
+  httpStatus: 200 | 401 | 403 | 404 | 409 | 422;
+  code: string;
+  headers: Record<string, string>;
+  reason?: string;
+  publicCard?: PublicProfessionalCard;
+  updatedProfile?: ProfessionalProfile;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  if (!params.authenticatedUserId || !params.authenticatedUserId.trim()) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', headers, reason: 'Sessão obrigatória.' };
+  }
+  if (!params.targetProfile) {
+    return { httpStatus: 404, code: 'PROFILE_NOT_FOUND', headers, reason: 'Perfil não encontrado.' };
+  }
+  if (params.authenticatedUserId.trim() !== params.targetProfile.id.trim()) {
+    return {
+      httpStatus: 403,
+      code: 'OWNERSHIP_REQUIRED',
+      headers,
+      reason: 'Apenas o titular pode editar este perfil.',
+    };
+  }
+  if (params.targetProfile.anonimizadoLgpd) {
+    return {
+      httpStatus: 409,
+      code: 'ACCOUNT_ANONYMIZED',
+      headers,
+      reason: 'Conta anonimizada não permite edição.',
+    };
+  }
+  const applied = aplicarEdicaoSeguraPerfil(
+    params.targetProfile,
+    params.patch,
+    params.specialtiesCatalog,
+    params.areasCatalog
+  );
+  if (!applied.ok) {
+    return {
+      httpStatus: 422,
+      code: 'SAFE_EDIT_REJECTED',
+      headers,
+      reason: applied.motivo,
+    };
+  }
+  return {
+    httpStatus: 200,
+    code: 'PROFILE_UPDATED',
+    headers,
+    publicCard: toPublicDirectoryCard(applied.updated),
+    updatedProfile: applied.updated,
+  };
+}
+
+/**
+ * REQ-06: BFF handler contract for POST /api/avaliacao/submeter.
+ * Enforces contractor participation, prior dialogue, unique review per conversation,
+ * A4 sanitization, and recalculates Selo & rankScore returning A8 publicCard.
+ */
+export function handleSubmitReviewRequest(params: {
+  actor: CurrentActor;
+  conversation: Conversation | null;
+  targetPro: ProfessionalProfile | null;
+  nota: number;
+  elogio: string;
+  nowIso?: string;
+}): {
+  httpStatus: 201 | 401 | 403 | 404 | 409 | 422;
+  code: string;
+  headers: Record<string, string>;
+  reason?: string;
+  review?: ReviewItem;
+  metrics?: ReturnType<typeof recomputeBadgeAndRankScore>;
+  publicCard?: PublicProfessionalCard;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  if (!params.actor.sessaoAutenticada || !params.actor.id.trim()) {
+    return {
+      httpStatus: 401,
+      code: 'UNAUTHENTICATED',
+      headers,
+      reason: 'Sessão obrigatória para avaliar.',
+    };
+  }
+  if (!params.conversation) {
+    return {
+      httpStatus: 404,
+      code: 'CONVERSATION_NOT_FOUND',
+      headers,
+      reason: 'Conversa não encontrada.',
+    };
+  }
+  if (!params.targetPro) {
+    return {
+      httpStatus: 404,
+      code: 'PROFILE_NOT_FOUND',
+      headers,
+      reason: 'Perfil profissional não encontrado.',
+    };
+  }
+
+  const check = canSubmitReviewOnConversation({
+    actor: params.actor,
+    conversation: params.conversation,
+    targetPro: params.targetPro,
+    nota: params.nota,
+    elogio: params.elogio,
+  });
+
+  if (!check.ok) {
+    const httpStatus: 401 | 403 | 409 | 422 =
+      check.code === 'UNAUTHENTICATED'
+        ? 401
+        : check.code === 'NOT_CONTRACTOR_PARTICIPANT' || check.code === 'PJ_INACTIVE_PAYWALL'
+        ? 403
+        : check.code === 'ALREADY_REVIEWED' || check.code === 'TARGET_UNAVAILABLE'
+        ? 409
+        : 422;
+    return { httpStatus, code: check.code, headers, reason: check.reason };
+  }
+
+  const nowDateIso = (params.nowIso ?? new Date().toISOString()).slice(0, 10);
+  const review: ReviewItem = {
+    id: `rev_${params.conversation.id}_${nowDateIso}`,
+    conversaId: params.conversation.id,
+    autorNome: params.conversation.contratanteNome,
+    autorTipo: params.conversation.contratanteTipo,
+    nota: check.safeNota,
+    elogio: check.sanitizedElogio,
+    dataIso: nowDateIso,
+  };
+  const updatedPro: ProfessionalProfile = {
+    ...params.targetPro,
+    avaliacoes: [...params.targetPro.avaliacoes, review],
+  };
+
+  return {
+    httpStatus: 201,
+    code: 'REVIEW_PUBLISHED',
+    headers,
+    review,
+    metrics: recomputeBadgeAndRankScore(updatedPro),
+    publicCard: toPublicDirectoryCard(updatedPro),
+  };
+}
+
+/**
+ * REQ-09: BFF handler contract for POST /api/denuncia/submeter.
+ * Validates anti-self-report, daily quota, A4 bounds, creates ModerationReport,
+ * and computes S2 auto-escalation (3+ open reports -> preventive suspension flag).
+ */
+export function handleModerationReportRequest(params: {
+  actor: CurrentActor;
+  alvoTipo: 'perfil' | 'conversa';
+  targetProfile: ProfessionalProfile | null;
+  targetConversation: Conversation | null;
+  existingReports: ModerationReport[];
+  motivo: string;
+  pfChatsUsed24h?: number;
+  nowIso?: string;
+}): {
+  httpStatus: 201 | 401 | 403 | 404 | 422 | 429;
+  code: string;
+  headers: Record<string, string>;
+  reason?: string;
+  report?: ModerationReport;
+  escalation?: ReturnType<typeof evaluateModerationEscalation>;
+  autoSuspendedProfileId?: string;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  if (!params.actor.sessaoAutenticada || !params.actor.id.trim()) {
+    return {
+      httpStatus: 401,
+      code: 'UNAUTHENTICATED',
+      headers,
+      reason: 'Sessão obrigatória para enviar denúncia.',
+    };
+  }
+  if (params.alvoTipo === 'perfil' && !params.targetProfile) {
+    return {
+      httpStatus: 404,
+      code: 'TARGET_NOT_FOUND',
+      headers,
+      reason: 'Perfil alvo não encontrado.',
+    };
+  }
+  if (params.alvoTipo === 'conversa' && !params.targetConversation) {
+    return {
+      httpStatus: 404,
+      code: 'TARGET_NOT_FOUND',
+      headers,
+      reason: 'Conversa alvo não encontrada.',
+    };
+  }
+
+  const actorId =
+    params.actor.role === 'professional' && params.actor.linkedProfessionalId
+      ? params.actor.linkedProfessionalId
+      : params.actor.id;
+  const resolvedTargetId =
+    params.alvoTipo === 'perfil'
+      ? params.targetProfile!.id
+      : params.actor.role === 'professional'
+      ? params.targetConversation!.contratanteId
+      : params.targetConversation!.profissionalId;
+
+  const check = validateModerationReportInput({
+    actorId,
+    targetId: resolvedTargetId,
+    motivo: params.motivo,
+    reportsLast24hCount: params.existingReports.filter((r) => r.status === 'aberta').length,
+    maxPer24h: 10,
+  });
+
+  if (!check.ok) {
+    const httpStatus: 403 | 422 | 429 =
+      check.code === 'SELF_REPORT_FORBIDDEN'
+        ? 403
+        : check.code === 'REPORT_QUOTA_EXCEEDED'
+        ? 429
+        : 422;
+    return { httpStatus, code: check.code, headers, reason: check.reason };
+  }
+
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const stamp = `${nowIso.slice(0, 10)} ${nowIso.slice(11, 16)}`;
+  const report: ModerationReport = {
+    id: `rep_${resolvedTargetId}_${nowIso.replace(/\D/g, '').slice(0, 14)}`,
+    alvoTipo: params.alvoTipo,
+    alvoId: resolvedTargetId,
+    alvoNome:
+      params.alvoTipo === 'perfil'
+        ? `Perfil · ${params.targetProfile!.nomePublico}`
+        : `Conversa · ${params.targetConversation!.contratanteNome}`,
+    autorNome: params.actor.nome,
+    motivo: check.sanitizedMotivo,
+    detalhes:
+      params.alvoTipo === 'perfil'
+        ? `Denúncia enviada a partir de /p/${params.targetProfile!.slug}.`
+        : `Conversa ID ${params.targetConversation!.id}.`,
+    status: 'aberta',
+    criadoEm: stamp,
+  };
+
+  const escalation = evaluateModerationEscalation({
+    reports: [report, ...params.existingReports],
+    targetId: resolvedTargetId,
+    pfChatsUsed24h: params.pfChatsUsed24h,
+  });
+
+  const shouldSuspendPro =
+    escalation.autoSuspendRecommended &&
+    params.targetProfile &&
+    params.targetProfile.id === resolvedTargetId &&
+    !params.targetProfile.suspensoPreventivo;
+
+  return {
+    httpStatus: 201,
+    code: 'REPORT_SUBMITTED',
+    headers,
+    report,
+    escalation,
+    autoSuspendedProfileId: shouldSuspendPro ? params.targetProfile!.id : undefined,
+  };
+}
+

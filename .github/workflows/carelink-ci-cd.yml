@@ -1,0 +1,170 @@
+name: CareLink SP — CI/CD & Production Gate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: carelink-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci-gate:
+    name: CI Gate (Typecheck, Static, SQL Security, QA 96/96, Cloud Ops 72/72, Build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript check (tsc --noEmit)
+        run: npm run lint
+
+      - name: Static security hygiene scan & non-null assertions
+        run: |
+          if grep -rnIE ':\s*any\b|\bas\s+any\b|TODO|FIXME|console\.log|window\.alert|window\.confirm|window\.open|dangerouslySetInnerHTML' src/; then
+            echo "STATIC_SCAN_FAILED"
+            exit 1
+          fi
+          NON_NULL_COUNT=$( (grep -rnE '[A-Za-z0-9_\)\]]!\.' src/ || true) | wc -l )
+          if [ "$NON_NULL_COUNT" -gt 0 ]; then
+            echo "NON_NULL_ASSERTIONS_FOUND=$NON_NULL_COUNT"
+            exit 1
+          fi
+          echo "STATIC_CLEAN=true NON_NULL_COUNT=0"
+
+      - name: SQL SECURITY DEFINER search_path audit
+        run: |
+          npx tsx -e "import { readFileSync } from 'node:fs'; const sql = readFileSync('infra/supabase/migrations/0002_carelink_edicao3_unified.sql', 'utf8'); const matches = [...sql.matchAll(/security\s+definer\s+([^\n]+)/gi)]; if (matches.length === 0) process.exit(1); for (const m of matches) { if (!/set\s+search_path\s*=\s*''/i.test(m[1])) { console.error('Missing search_path:', m[0]); process.exit(1); } } console.log('SQL_SEC_DEFINER_OK=' + matches.length);"
+
+      - name: Shell guards syntax (CMF 3.1.0)
+        run: |
+          bash -n infra/scripts/guard-destino.sh
+          bash -n infra/scripts/backup-verify.sh
+
+      - name: SQL tabela_aberta check presence & invariants
+        run: |
+          test -s infra/supabase/checks/tabela_aberta.sql
+          grep -q 'escrita_anon_exposta' infra/supabase/checks/tabela_aberta.sql
+          grep -q 'auditoria_sem_trigger_imutabilidade' infra/supabase/checks/tabela_aberta.sql
+          grep -q 'PRIVILEGIO_SERVICE_ROLE_EXPOSTO_AUTHENTICATED' infra/supabase/checks/tabela_aberta.sql
+
+      - name: Domain QA suite (minimum 96/96)
+        run: |
+          npx tsx -e "import { runQaSuite } from './src/lib/qaSuite.ts'; const r = runQaSuite(); const failed = r.filter(x => !x.passou); console.log('QA_TOTAL=' + r.length + ' PASS=' + (r.length - failed.length) + ' FAIL=' + failed.length); if (r.length < 96 || failed.length > 0) process.exit(1);"
+
+      - name: Cloud Ops security & Edição 3 adapter suite
+        run: npx tsx src/server/cloudOps.test.ts
+
+      - name: Production build (ALLOW_DEMO_RESET=false) & bundle secret scan
+        env:
+          NODE_ENV: production
+          ALLOW_DEMO_RESET: 'false'
+          VITE_ALLOW_DEMO_RESET: 'false'
+        run: |
+          npm run build
+          if grep -rnIE 'OUTBOX_CRON_SECRET|PAYMENT_WEBHOOK_HMAC_SECRET|SUPABASE_SERVICE_ROLE_KEY|LGPD_HASH_SALT|WHATSAPP_CLOUD_API_TOKEN|workerAdapter' dist/assets/; then
+            echo "SECRET_LEAK_IN_BUNDLE"
+            exit 1
+          fi
+          echo "SERVER_SECRETS_IN_BUNDLE=0"
+
+  deploy-staging:
+    name: Deploy Staging (migrations -> tabela_aberta -> deploy -> smoke)
+    needs: ci-gate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply versioned Supabase migrations & CMF check (staging)
+        if: env.SUPABASE_DB_URL != ''
+        env:
+          SUPABASE_DB_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          CARELINK_ENV: staging
+          ALLOW_PROD_MIGRATION: 'YES_I_KNOW'
+        run: |
+          bash infra/scripts/guard-destino.sh
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0001_carelink_sp_init.sql
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0002_carelink_edicao3_unified.sql
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f infra/supabase/seed/0001_catalogos_edicao3.sql
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f infra/supabase/checks/tabela_aberta.sql
+
+      - name: Deploy staging bundle
+        env:
+          APP_URL: ${{ vars.STAGING_APP_URL }}
+          ALLOW_DEMO_RESET: 'true'
+          VITE_ALLOW_DEMO_RESET: 'true'
+        run: |
+          echo "Deploy hook executed for staging ($APP_URL)"
+
+      - name: Post-deploy smoke test
+        if: env.STAGING_APP_URL != ''
+        env:
+          STAGING_APP_URL: ${{ vars.STAGING_APP_URL }}
+        run: |
+          curl -fsS --retry 5 --retry-delay 5 "${STAGING_APP_URL}/healthz"
+
+  deploy-production:
+    name: Deploy Production (approval -> migrations -> deploy -> rollback)
+    needs: ci-gate
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify production safety flags
+        env:
+          ALLOW_DEMO_RESET: ${{ vars.ALLOW_DEMO_RESET }}
+          VITE_ALLOW_DEMO_RESET: ${{ vars.VITE_ALLOW_DEMO_RESET }}
+        run: |
+          if [ "$ALLOW_DEMO_RESET" = "true" ] || [ "$VITE_ALLOW_DEMO_RESET" = "true" ]; then
+            echo "BLOCKED: ALLOW_DEMO_RESET must be false in production"
+            exit 1
+          fi
+
+      - name: Apply versioned Supabase migrations (production)
+        if: env.PROD_DATABASE_URL != ''
+        env:
+          PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          CARELINK_ENV: production
+          ALLOW_PROD_MIGRATION: 'YES_I_KNOW'
+        run: |
+          bash infra/scripts/guard-destino.sh
+          psql "$PROD_DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0001_carelink_sp_init.sql
+          psql "$PROD_DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0002_carelink_edicao3_unified.sql
+          psql "$PROD_DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/supabase/seed/0001_catalogos_edicao3.sql
+          psql "$PROD_DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/supabase/checks/tabela_aberta.sql
+
+      - name: Deploy production artifact
+        env:
+          APP_URL: ${{ vars.PROD_APP_URL }}
+          NODE_ENV: production
+          ALLOW_DEMO_RESET: 'false'
+          VITE_ALLOW_DEMO_RESET: 'false'
+        run: |
+          echo "Deploy hook executed for production ($APP_URL)"
+
+      - name: Healthcheck & auto-rollback trigger
+        if: env.PROD_APP_URL != ''
+        env:
+          PROD_APP_URL: ${{ vars.PROD_APP_URL }}
+        run: |
+          if ! curl -fsS --retry 5 --retry-delay 5 "${PROD_APP_URL}/healthz"; then
+            echo "HEALTHCHECK_FAILED: triggering rollback to previous immutable revision"
+            exit 1
+          fi

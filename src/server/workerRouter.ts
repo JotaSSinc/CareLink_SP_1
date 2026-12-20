@@ -1,0 +1,1071 @@
+import type {
+  AreaOption,
+  Conversation,
+  CurrentActor,
+  FeatureFlags,
+  ModerationReport,
+  ProfessionalCategory,
+  ProfessionalProfile,
+  SpecialtyOption,
+} from '../types/carelink';
+import {
+  buildAuditTelemetryEnvelope,
+  isAllowedCorsOrigin,
+  verifyContentLengthAndJson,
+} from './security';
+import type { OutboxRow, WebhookEventStore } from './webhooks';
+import {
+  buildEdgeSecurityHeaders,
+  handleAdminContingencyRequest,
+  handleAdminOperationSummaryRequest,
+  handleChatProposalRequest,
+  handleChatProposalResponseRequest,
+  handleChatSendRequest,
+  handleCheckoutCreateRequest,
+  handleCorsPreflightRequest,
+  handleEdgeAssetCachePolicy,
+  handleEvidenceRetentionPurgeRequest,
+  handleEvidenceSignedDownloadRequest,
+  handleEvidenceUploadIntent,
+  handleHealthzRequest,
+  handleLgpdPrivacyRequest,
+  handleModerationReportRequest,
+  handleModerationWithdrawalRequest,
+  handleOnboardingCredentialRequest,
+  handleProfileSafeUpdateRequest,
+  handlePublicProfileSsrRequest,
+  handleReviewReplyOrContestRequest,
+  handleScheduledOutboxTick,
+  handleSubmitReviewRequest,
+  handleSubscriptionLifecycleRequest,
+  handleSuspensionAppealRequest,
+  handleVitrineSearchRequest,
+  handleWebhookDispatchRouter,
+  type OFFICIAL_PLAN_PRICES_CENTAVOS,
+} from './workerAdapter';
+
+export interface WorkerRouterEnv {
+  allowedOriginsCsv?: string;
+  cursorSecret: string;
+  paymentHmacSecret?: string;
+  whatsappAppSecret?: string;
+  whatsappVerifyToken?: string;
+  outboxCronSecret?: string;
+  lgpdHashSalt?: string;
+  allowedStorageHosts?: string[];
+}
+
+export interface WorkerRouterRuntimeState {
+  dbOk: boolean;
+  outboxBacklogCount: number;
+  auditCount24h: number;
+  featureFlags: FeatureFlags;
+  pitrEnabled: boolean;
+  backupBucketMirrorOk: boolean;
+  rpoMinutes: number;
+  rtoMinutes: number;
+  nowMs?: number;
+  nowIso?: string;
+}
+
+export interface WorkerRouterContext {
+  env: WorkerRouterEnv;
+  runtime: WorkerRouterRuntimeState;
+  auth: {
+    authenticatedUserId: string | null;
+    isAdmin: boolean;
+    actor: CurrentActor;
+  };
+  data: {
+    profiles: ProfessionalProfile[];
+    areas: AreaOption[];
+    specialties?: SpecialtyOption[];
+    conversations: Conversation[];
+    outbox: Parameters<typeof handleAdminOperationSummaryRequest>[0]['outbox'];
+    outboxRows?: OutboxRow[];
+    reports?: ModerationReport[];
+    alreadyProcessedIdempotencyKeys?: ReadonlySet<string>;
+    blockedHashes?: ReadonlySet<string>;
+    webhookStore: WebhookEventStore;
+    recentChatTimestampsMs?: number[];
+  };
+  hooks?: {
+    submitChatRpc?: (params: { profissionalId: string; conteudoSanitizado: string }) => {
+      ok: boolean;
+      conversaId?: string;
+      errorCode?: string;
+    };
+    dispatchOutboxRow?: Parameters<typeof handleScheduledOutboxTick>[0]['dispatch'];
+    resolveSignedEvidenceDownload?: (objectPath: string) => {
+      ownerUserId: string;
+      anonimizadoLgpd?: boolean;
+      signedUrl: string;
+      expiresAtSec: number;
+    } | null;
+    onTelemetry?: (envelope: ReturnType<typeof buildAuditTelemetryEnvelope>) => void;
+  };
+}
+
+function buildJsonResponse(params: {
+  status: number;
+  body: unknown;
+  headers?: Record<string, string>;
+  allowOrigin?: string;
+}): Response {
+  const baseHeaders: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true, allowOrigin: params.allowOrigin }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+    ...(params.headers ?? {}),
+  };
+  if (params.allowOrigin) {
+    baseHeaders['Access-Control-Allow-Origin'] = params.allowOrigin;
+  }
+  return new Response(JSON.stringify(params.body), {
+    status: params.status,
+    headers: baseHeaders,
+  });
+}
+
+function escapeJsonForInlineHtmlScript(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+function escapeHtmlText(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function decodeBase64ToBytes(rawBase64: string): Uint8Array | null {
+  try {
+    const normalized = rawBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+    if (!normalized || normalized.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(normalized)) {
+      return null;
+    }
+    if (typeof Buffer !== 'undefined') {
+      return new Uint8Array(Buffer.from(normalized, 'base64'));
+    }
+    const bin = atob(normalized);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) {
+      arr[i] = bin.charCodeAt(i);
+    }
+    return arr;
+  } catch {
+    return null;
+  }
+}
+
+function getValidatedCorsOrigin(request: Request, allowedOriginsCsv: string | undefined): string | undefined {
+  const origin = request.headers.get('Origin') ?? undefined;
+  if (!origin) return undefined;
+  return isAllowedCorsOrigin(origin, allowedOriginsCsv) ? origin.trim() : undefined;
+}
+
+function emitTelemetry(
+  ctx: WorkerRouterContext,
+  request: Request,
+  routeTemplate: string,
+  httpStatus: number,
+  outcome: string,
+  startedAtMs: number
+): void {
+  if (!ctx.hooks?.onTelemetry) return;
+  const reqId = request.headers.get('X-Request-Id') ?? `req_${startedAtMs.toString(36)}`;
+  ctx.hooks.onTelemetry(
+    buildAuditTelemetryEnvelope({
+      requestId: reqId,
+      routeTemplate,
+      httpStatus,
+      durationMs: Math.max(0, Date.now() - startedAtMs),
+      outcome,
+    })
+  );
+}
+
+const ROUTE_ALLOWED_METHODS: Record<string, readonly string[]> = {
+  '/healthz': ['GET'],
+  '/api/vitrine': ['GET'],
+  '/api/vitrine/buscar': ['GET'],
+  '/api/chat/enviar': ['POST'],
+  '/api/chat/proposta': ['POST'],
+  '/api/chat/proposta-resposta': ['POST'],
+  '/api/onboarding/concluir': ['POST'],
+  '/api/perfil/editar': ['POST'],
+  '/api/avaliacao/submeter': ['POST'],
+  '/api/avaliacao/replica-ou-contestacao': ['POST'],
+  '/api/denuncia/submeter': ['POST'],
+  '/api/moderacao/recurso': ['POST'],
+  '/api/moderacao/retirar-avaliacao': ['POST'],
+  '/api/checkout/criar': ['POST'],
+  '/api/assinatura/ciclo': ['POST'],
+  '/api/evidencias/upload-intent': ['POST'],
+  '/api/evidencias/signed-download': ['GET'],
+  '/api/lgpd/privacidade': ['POST'],
+  '/webhooks/pagamento': ['POST'],
+  '/api/webhooks/asaas': ['POST'],
+  '/webhooks/whatsapp': ['GET', 'POST'],
+  '/api/webhooks/meta': ['GET', 'POST'],
+  '/api/admin/resumo': ['GET'],
+  '/api/admin/evidencias/expurgar': ['POST'],
+  '/api/admin/contingencia': ['GET'],
+  '/api/cron/outbox': ['POST'],
+};
+
+/**
+ * Web-Standard Edge HTTP Dispatcher for CareLink SP Cloudflare Worker.
+ * Runs in both local Vitest/tsx verification and Cloudflare Workers runtime without Node-only HTTP server deps.
+ */
+export async function dispatchWorkerHttpRequest(
+  request: Request,
+  ctx: WorkerRouterContext
+): Promise<Response> {
+  const startedAtMs = Date.now();
+  const url = new URL(request.url);
+  const pathname = url.pathname.replace(/\/+$/, '') || '/';
+  const method = request.method.toUpperCase();
+  const allowOrigin = getValidatedCorsOrigin(request, ctx.env.allowedOriginsCsv);
+  const nowMs = ctx.runtime.nowMs ?? Date.now();
+
+  if (method === 'OPTIONS') {
+    const preflight = handleCorsPreflightRequest({
+      origin: request.headers.get('Origin') ?? undefined,
+      allowedOriginsCsv: ctx.env.allowedOriginsCsv,
+    });
+    emitTelemetry(ctx, request, pathname, preflight.httpStatus, 'cors_preflight', startedAtMs);
+    return new Response(null, { status: preflight.httpStatus, headers: preflight.headers });
+  }
+
+  // Public SSR Profile Route: GET /p/:slug
+  if (pathname.startsWith('/p/')) {
+    if (method !== 'GET') {
+      emitTelemetry(ctx, request, '/p/:slug', 405, 'method_not_allowed', startedAtMs);
+      return buildJsonResponse({
+        status: 405,
+        body: { code: 'METHOD_NOT_ALLOWED', allow: ['GET'] },
+        headers: { Allow: 'GET, OPTIONS' },
+        allowOrigin,
+      });
+    }
+    const rawSlug = decodeURIComponent(pathname.slice(3));
+    const ssr = handlePublicProfileSsrRequest({
+      origin: url.origin,
+      rawSlug,
+      profiles: ctx.data.profiles,
+      areas: ctx.data.areas,
+    });
+    const policy = handleEdgeAssetCachePolicy({ pathname, method });
+    if (ssr.httpStatus !== 200) {
+      emitTelemetry(ctx, request, '/p/:slug', ssr.httpStatus, ssr.code, startedAtMs);
+      return buildJsonResponse({
+        status: ssr.httpStatus,
+        body: { code: ssr.code },
+        headers: ssr.headers,
+        allowOrigin,
+      });
+    }
+    const html = `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+${ssr.metaHtml}
+</head>
+<body>
+<main id="carelink-ssr-profile" data-slug="${escapeHtmlText(ssr.publicCard.slug)}">
+  <h1>${escapeHtmlText(ssr.publicCard.nomePublico)}</h1>
+</main>
+<script nonce="${escapeHtmlText(policy.cspNonce ?? 'carelink-ssr-nonce')}" type="application/json" id="carelink-public-card">${escapeJsonForInlineHtmlScript(ssr.publicCard)}</script>
+</body>
+</html>`;
+    emitTelemetry(ctx, request, '/p/:slug', 200, 'ssr_profile_ok', startedAtMs);
+    return new Response(html, {
+      status: 200,
+      headers: {
+        ...policy.headers,
+        'Content-Type': 'text/html; charset=utf-8',
+      },
+    });
+  }
+
+  // Known exact routes: enforce HTTP method allowlist (405)
+  const allowedMethods = ROUTE_ALLOWED_METHODS[pathname];
+  if (!allowedMethods) {
+    emitTelemetry(ctx, request, pathname, 404, 'route_not_found', startedAtMs);
+    return buildJsonResponse({
+      status: 404,
+      body: { code: 'ROUTE_NOT_FOUND' },
+      allowOrigin,
+    });
+  }
+  if (!allowedMethods.includes(method)) {
+    emitTelemetry(ctx, request, pathname, 405, 'method_not_allowed', startedAtMs);
+    return buildJsonResponse({
+      status: 405,
+      body: { code: 'METHOD_NOT_ALLOWED', allow: allowedMethods },
+      headers: { Allow: `${allowedMethods.join(', ')}, OPTIONS` },
+      allowOrigin,
+    });
+  }
+
+  // GET /healthz
+  if (pathname === '/healthz') {
+    const res = handleHealthzRequest({
+      dbOk: ctx.runtime.dbOk,
+      outboxBacklogCount: ctx.runtime.outboxBacklogCount,
+      killSwitches: ctx.runtime.featureFlags,
+      checkedAtIso: ctx.runtime.nowIso,
+    });
+    emitTelemetry(ctx, request, '/healthz', res.httpStatus, res.body.status, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: res.body,
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // GET /api/vitrine | /api/vitrine/buscar
+  if (pathname === '/api/vitrine' || pathname === '/api/vitrine/buscar') {
+    const cursorToken = url.searchParams.get('cursor') ?? undefined;
+    const rawPageSize = Number(url.searchParams.get('pageSize') ?? '12');
+    const res = handleVitrineSearchRequest({
+      queryString: url.search,
+      profiles: ctx.data.profiles,
+      areas: ctx.data.areas,
+      cursorToken,
+      cursorSecret: ctx.env.cursorSecret,
+      pageSize: Number.isFinite(rawPageSize) ? rawPageSize : 12,
+      nowMs,
+    });
+    emitTelemetry(ctx, request, '/api/vitrine', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: res,
+      allowOrigin,
+    });
+  }
+
+  // GET /api/admin/resumo
+  if (pathname === '/api/admin/resumo') {
+    const res = handleAdminOperationSummaryRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      isAdmin: ctx.auth.isAdmin,
+      profiles: ctx.data.profiles,
+      outbox: ctx.data.outbox,
+      auditCount24h: ctx.runtime.auditCount24h,
+    });
+    emitTelemetry(ctx, request, '/api/admin/resumo', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: { code: res.code, summary: res.summary },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // GET /api/admin/contingencia
+  if (pathname === '/api/admin/contingencia') {
+    const res = handleAdminContingencyRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      isAdmin: ctx.auth.isAdmin,
+      featureFlags: ctx.runtime.featureFlags,
+      pitrEnabled: ctx.runtime.pitrEnabled,
+      backupBucketMirrorOk: ctx.runtime.backupBucketMirrorOk,
+      rpoMinutes: ctx.runtime.rpoMinutes,
+      rtoMinutes: ctx.runtime.rtoMinutes,
+      outboxDeadLetters: ctx.data.outbox.filter((item) => item.status === 'failed').length,
+    });
+    emitTelemetry(ctx, request, '/api/admin/contingencia', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: { code: res.code, readiness: res.readiness },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // GET /api/evidencias/signed-download?objectPath=...
+  if (pathname === '/api/evidencias/signed-download') {
+    const objectPath = url.searchParams.get('objectPath') ?? '';
+    const resolved = ctx.hooks?.resolveSignedEvidenceDownload?.(objectPath);
+    if (!ctx.auth.authenticatedUserId) {
+      emitTelemetry(ctx, request, '/api/evidencias/signed-download', 401, 'UNAUTHENTICATED', startedAtMs);
+      return buildJsonResponse({ status: 401, body: { code: 'UNAUTHENTICATED' }, allowOrigin });
+    }
+    if (!resolved) {
+      emitTelemetry(ctx, request, '/api/evidencias/signed-download', 404, 'EVIDENCE_NOT_FOUND', startedAtMs);
+      return buildJsonResponse({ status: 404, body: { code: 'EVIDENCE_NOT_FOUND' }, allowOrigin });
+    }
+    const res = handleEvidenceSignedDownloadRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      isAdmin: ctx.auth.isAdmin,
+      ownerUserId: resolved.ownerUserId,
+      objectPath,
+      anonimizadoLgpd: resolved.anonimizadoLgpd,
+      signedUrl: resolved.signedUrl,
+      allowedStorageHosts: ctx.env.allowedStorageHosts ?? [],
+      expiresAtSec: resolved.expiresAtSec,
+      nowSec: Math.floor(nowMs / 1000),
+    });
+    emitTelemetry(ctx, request, '/api/evidencias/signed-download', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: { code: res.code, downloadUrl: res.downloadUrl, ttlSeconds: res.ttlSeconds },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // Webhooks GET /webhooks/whatsapp | /api/webhooks/meta (challenge verification)
+  if ((pathname === '/webhooks/whatsapp' || pathname === '/api/webhooks/meta') && method === 'GET') {
+    const res = handleWebhookDispatchRouter({
+      path: '/webhooks/whatsapp',
+      method: 'GET',
+      queryParams: {
+        mode: url.searchParams.get('hub.mode') ?? undefined,
+        verifyToken: url.searchParams.get('hub.verify_token') ?? undefined,
+        challenge: url.searchParams.get('hub.challenge') ?? undefined,
+      },
+      secrets: {
+        whatsappVerifyToken: ctx.env.whatsappVerifyToken,
+      },
+      checkoutEnabled: ctx.runtime.featureFlags.checkoutEnabled,
+      store: ctx.data.webhookStore,
+    });
+    emitTelemetry(ctx, request, '/webhooks/whatsapp', res.httpStatus, res.code, startedAtMs);
+    return new Response(res.bodyText ?? '', {
+      status: res.httpStatus,
+      headers: res.headers,
+    });
+  }
+
+  // Read raw body once for remaining POST routes
+  const rawBody = await request.text();
+
+  // Webhooks POST routes (verified against rawBody via HMAC, skip regular session auth)
+  if (
+    pathname === '/webhooks/pagamento' ||
+    pathname === '/api/webhooks/asaas' ||
+    pathname === '/webhooks/whatsapp' ||
+    pathname === '/api/webhooks/meta'
+  ) {
+    const isMeta = pathname === '/webhooks/whatsapp' || pathname === '/api/webhooks/meta';
+    const tsHeader = request.headers.get('X-Webhook-Timestamp');
+    const webhookTimestampSec = tsHeader && /^\d+$/.test(tsHeader) ? Number(tsHeader) : undefined;
+    const res = handleWebhookDispatchRouter({
+      path: isMeta ? '/webhooks/whatsapp' : '/webhooks/pagamento',
+      method: 'POST',
+      rawBody,
+      signatureHeader:
+        request.headers.get(isMeta ? 'X-Hub-Signature-256' : 'X-Signature-Hmac') ??
+        request.headers.get('X-Hub-Signature-256') ??
+        undefined,
+      secrets: {
+        paymentHmacSecret: ctx.env.paymentHmacSecret,
+        whatsappAppSecret: ctx.env.whatsappAppSecret,
+        whatsappVerifyToken: ctx.env.whatsappVerifyToken,
+      },
+      checkoutEnabled: ctx.runtime.featureFlags.checkoutEnabled,
+      store: ctx.data.webhookStore,
+      webhookTimestampSec,
+      nowSec: Math.floor(nowMs / 1000),
+    });
+    emitTelemetry(
+      ctx,
+      request,
+      isMeta ? '/webhooks/whatsapp' : '/webhooks/pagamento',
+      res.httpStatus,
+      res.code,
+      startedAtMs
+    );
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        code: res.code,
+        metaEvents: res.metaEvents,
+        paymentResult: res.paymentResult,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/cron/outbox (constant-time bearer secret check)
+  if (pathname === '/api/cron/outbox') {
+    const res = handleScheduledOutboxTick({
+      authorizationHeader: request.headers.get('Authorization') ?? undefined,
+      expectedCronSecret: ctx.env.outboxCronSecret,
+      whatsappEnabled: ctx.runtime.featureFlags.whatsappEnabled,
+      rows: ctx.data.outboxRows ?? [],
+      nowMs,
+      dispatch:
+        ctx.hooks?.dispatchOutboxRow ??
+        (() => ({
+          ok: true,
+          httpStatus: 200,
+        })),
+    });
+    emitTelemetry(
+      ctx,
+      request,
+      '/api/cron/outbox',
+      res.httpStatus,
+      res.authorized ? (res.paused ? 'outbox_paused' : 'outbox_processed') : 'unauthorized',
+      startedAtMs
+    );
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        authorized: res.authorized,
+        paused: res.paused,
+        processedCount: res.updated.length,
+        alertDeadLetters: res.alertDeadLetters,
+      },
+      allowOrigin,
+    });
+  }
+
+  // POST /api/admin/evidencias/expurgar
+  if (pathname === '/api/admin/evidencias/expurgar') {
+    const res = handleEvidenceRetentionPurgeRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      isAdmin: ctx.auth.isAdmin,
+      profiles: ctx.data.profiles,
+      nowIso: ctx.runtime.nowIso,
+    });
+    emitTelemetry(ctx, request, '/api/admin/evidencias/expurgar', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: { code: res.code, purgedIds: res.purgedIds ?? [] },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // Remaining POST JSON API routes require safe UTF-8 size check & prototype-pollution stripping
+  const parsed = verifyContentLengthAndJson<Record<string, unknown>>(rawBody, 65_536);
+  if (!parsed.ok) {
+    emitTelemetry(ctx, request, pathname, parsed.httpStatus, parsed.code, startedAtMs);
+    return buildJsonResponse({
+      status: parsed.httpStatus,
+      body: { code: parsed.code },
+      allowOrigin,
+    });
+  }
+  const payload = parsed.data;
+
+  // POST /api/chat/enviar
+  if (pathname === '/api/chat/enviar') {
+    if (typeof payload.profissionalId !== 'string' || typeof payload.conteudo !== 'string') {
+      return buildJsonResponse({ status: 400, body: { code: 'INVALID_CHAT_PAYLOAD' }, allowOrigin });
+    }
+    const res = handleChatSendRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      chatEnabled: ctx.runtime.featureFlags.chatEnabled,
+      profissionalId: payload.profissionalId,
+      conteudo: payload.conteudo,
+      recentTimestampsMs: ctx.data.recentChatTimestampsMs,
+      nowMs,
+      submitToRpc:
+        ctx.hooks?.submitChatRpc ??
+        (({ profissionalId }) => ({ ok: true, conversaId: `conv-${profissionalId}` })),
+    });
+    emitTelemetry(ctx, request, '/api/chat/enviar', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({ status: res.httpStatus, body: res, allowOrigin });
+  }
+
+  // POST /api/chat/proposta
+  if (pathname === '/api/chat/proposta') {
+    if (
+      typeof payload.profissionalId !== 'string' ||
+      typeof payload.areaId !== 'string' ||
+      typeof payload.janela === 'undefined' ||
+      typeof payload.janela !== 'string' ||
+      typeof payload.dataIso !== 'string' ||
+      typeof payload.valorCombinadoBrl !== 'number'
+    ) {
+      return buildJsonResponse({ status: 400, body: { code: 'INVALID_PROPOSAL_PAYLOAD' }, allowOrigin });
+    }
+    const refTodayIso = ctx.runtime.nowIso
+      ? ctx.runtime.nowIso.slice(0, 10)
+      : new Date(nowMs).toISOString().slice(0, 10);
+    const res = handleChatProposalRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      chatEnabled: ctx.runtime.featureFlags.chatEnabled,
+      profissionalId: payload.profissionalId,
+      areaId: payload.areaId,
+      janela: payload.janela,
+      dataIso: payload.dataIso,
+      valorCombinadoBrl: payload.valorCombinadoBrl,
+      observacoes: typeof payload.observacoes === 'string' ? payload.observacoes : undefined,
+      areasCatalog: ctx.data.areas,
+      todayIso: refTodayIso,
+      recentTimestampsMs: ctx.data.recentChatTimestampsMs,
+      nowMs,
+      submitToRpc:
+        ctx.hooks?.submitChatRpc ??
+        (({ profissionalId }) => ({ ok: true, conversaId: `conv-${profissionalId}` })),
+    });
+    emitTelemetry(ctx, request, '/api/chat/proposta', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({ status: res.httpStatus, body: res, allowOrigin });
+  }
+
+  // POST /api/chat/proposta-resposta
+  if (pathname === '/api/chat/proposta-resposta') {
+    if (
+      typeof payload.conversationId !== 'string' ||
+      typeof payload.messageId !== 'string' ||
+      typeof payload.decision !== 'string'
+    ) {
+      return buildJsonResponse({
+        status: 400,
+        body: { code: 'INVALID_PROPOSAL_RESPONSE_PAYLOAD' },
+        allowOrigin,
+      });
+    }
+    const conv = ctx.data.conversations.find((c) => c.id === payload.conversationId) ?? null;
+    const linkedPro =
+      ctx.auth.actor.role === 'professional'
+        ? ctx.data.profiles.find((p) => p.id === ctx.auth.actor.linkedProfessionalId) ?? null
+        : null;
+    const res = handleChatProposalResponseRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      chatEnabled: ctx.runtime.featureFlags.chatEnabled,
+      actor: ctx.auth.actor,
+      conversation: conv,
+      linkedPro,
+      messageId: payload.messageId,
+      decision: payload.decision,
+      observacao: typeof payload.observacao === 'string' ? payload.observacao : undefined,
+      nowIso: ctx.runtime.nowIso,
+    });
+    emitTelemetry(ctx, request, '/api/chat/proposta-resposta', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        code: res.code,
+        nextStatus: res.nextStatus,
+        confirmationText: res.confirmationText,
+        responderName: res.responderName,
+        updatedConversation: res.updatedConversation,
+        reason: res.reason,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/perfil/editar
+  if (pathname === '/api/perfil/editar') {
+    if (
+      typeof payload.profileId !== 'string' ||
+      typeof payload.bio !== 'string' ||
+      typeof payload.disponibilidadeTexto !== 'string' ||
+      !Array.isArray(payload.areasSecundariasIds) ||
+      !Array.isArray(payload.especialidadesIds) ||
+      payload.areasSecundariasIds.some((x) => typeof x !== 'string') ||
+      payload.especialidadesIds.some((x) => typeof x !== 'string')
+    ) {
+      return buildJsonResponse({
+        status: 400,
+        body: { code: 'INVALID_PROFILE_EDIT_PAYLOAD' },
+        allowOrigin,
+      });
+    }
+    const targetProfile = ctx.data.profiles.find((p) => p.id === payload.profileId) ?? null;
+    const res = handleProfileSafeUpdateRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      targetProfile,
+      patch: {
+        bio: payload.bio,
+        disponibilidadeTexto: payload.disponibilidadeTexto,
+        areasSecundariasIds: payload.areasSecundariasIds as string[],
+        especialidadesIds: payload.especialidadesIds as string[],
+      },
+      specialtiesCatalog: ctx.data.specialties ?? [],
+      areasCatalog: ctx.data.areas,
+    });
+    emitTelemetry(ctx, request, '/api/perfil/editar', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        code: res.code,
+        reason: res.reason,
+        publicCard: res.publicCard,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/onboarding/concluir
+  if (pathname === '/api/onboarding/concluir') {
+    const cat = payload.categoria;
+    if (
+      typeof payload.cpf !== 'string' ||
+      typeof payload.whatsapp !== 'string' ||
+      (cat !== 'enfermeiro' && cat !== 'tecnico' && cat !== 'auxiliar' && cat !== 'cuidador')
+    ) {
+      return buildJsonResponse({ status: 400, body: { code: 'INVALID_ONBOARDING_PAYLOAD' }, allowOrigin });
+    }
+    const rawEvidence = payload.evidenceFile as Record<string, unknown> | null | undefined;
+    const evidenceFile =
+      rawEvidence &&
+      typeof rawEvidence === 'object' &&
+      typeof rawEvidence.name === 'string' &&
+      typeof rawEvidence.type === 'string' &&
+      typeof rawEvidence.size === 'number'
+        ? { name: rawEvidence.name, type: rawEvidence.type, size: rawEvidence.size }
+        : null;
+    const res = handleOnboardingCredentialRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      cpf: payload.cpf,
+      whatsapp: payload.whatsapp,
+      categoria: cat as ProfessionalCategory,
+      corenNumero: typeof payload.corenNumero === 'string' ? payload.corenNumero : '',
+      cuidadorDocTipo:
+        payload.cuidadorDocTipo === 'certificado_curso' ||
+        payload.cuidadorDocTipo === 'registro_experiencia_mei'
+          ? payload.cuidadorDocTipo
+          : undefined,
+      evidenceFile,
+      existingProfiles: ctx.data.profiles,
+      blockedHashes: ctx.data.blockedHashes,
+    });
+    emitTelemetry(ctx, request, '/api/onboarding/concluir', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        code: res.code,
+        cpfHash: res.cpfHash,
+        whatsappHash: res.whatsappHash,
+        corenNormalized: res.corenNormalized,
+        evidenceName: res.evidenceName,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/avaliacao/submeter
+  if (pathname === '/api/avaliacao/submeter') {
+    if (
+      typeof payload.conversaId !== 'string' ||
+      typeof payload.nota !== 'number' ||
+      typeof payload.elogio !== 'string'
+    ) {
+      return buildJsonResponse({ status: 400, body: { code: 'INVALID_SUBMIT_REVIEW_PAYLOAD' }, allowOrigin });
+    }
+    const conversation = ctx.data.conversations.find((c) => c.id === payload.conversaId) ?? null;
+    const targetPro = conversation
+      ? ctx.data.profiles.find((p) => p.id === conversation.profissionalId) ?? null
+      : null;
+    const res = handleSubmitReviewRequest({
+      actor: ctx.auth.actor,
+      conversation,
+      targetPro,
+      nota: payload.nota,
+      elogio: payload.elogio,
+      nowIso: ctx.runtime.nowIso,
+    });
+    emitTelemetry(ctx, request, '/api/avaliacao/submeter', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        code: res.code,
+        reason: res.reason,
+        review: res.review,
+        metrics: res.metrics,
+        publicCard: res.publicCard,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/avaliacao/replica-ou-contestacao
+  if (pathname === '/api/avaliacao/replica-ou-contestacao') {
+    if (
+      typeof payload.targetProId !== 'string' ||
+      typeof payload.reviewId !== 'string' ||
+      (payload.mode !== 'reply' && payload.mode !== 'contest') ||
+      typeof payload.texto !== 'string'
+    ) {
+      return buildJsonResponse({ status: 400, body: { code: 'INVALID_REVIEW_PAYLOAD' }, allowOrigin });
+    }
+    const targetPro = ctx.data.profiles.find((p) => p.id === payload.targetProId) ?? null;
+    const res = handleReviewReplyOrContestRequest({
+      actor: ctx.auth.actor,
+      targetPro,
+      reviewId: payload.reviewId,
+      mode: payload.mode,
+      texto: payload.texto,
+    });
+    emitTelemetry(ctx, request, '/api/avaliacao/replica-ou-contestacao', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: { code: res.code, sanitizedText: res.sanitizedText },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/denuncia/submeter
+  if (pathname === '/api/denuncia/submeter') {
+    if (
+      (payload.alvoTipo !== 'perfil' && payload.alvoTipo !== 'conversa') ||
+      typeof payload.targetId !== 'string' ||
+      typeof payload.motivo !== 'string'
+    ) {
+      return buildJsonResponse({ status: 400, body: { code: 'INVALID_REPORT_PAYLOAD' }, allowOrigin });
+    }
+    const targetConversation =
+      payload.alvoTipo === 'conversa'
+        ? ctx.data.conversations.find((c) => c.id === payload.targetId) ?? null
+        : null;
+    const profileLookupId =
+      payload.alvoTipo === 'perfil'
+        ? payload.targetId
+        : targetConversation?.profissionalId ?? '';
+    const targetProfile = profileLookupId
+      ? ctx.data.profiles.find((p) => p.id === profileLookupId) ?? null
+      : null;
+    const res = handleModerationReportRequest({
+      actor: ctx.auth.actor,
+      alvoTipo: payload.alvoTipo,
+      targetProfile,
+      targetConversation,
+      existingReports: ctx.data.reports ?? [],
+      motivo: payload.motivo,
+      pfChatsUsed24h:
+        typeof payload.pfChatsUsed24h === 'number' ? payload.pfChatsUsed24h : undefined,
+      nowIso: ctx.runtime.nowIso,
+    });
+    emitTelemetry(ctx, request, '/api/denuncia/submeter', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        code: res.code,
+        reason: res.reason,
+        report: res.report,
+        escalation: res.escalation,
+        autoSuspendedProfileId: res.autoSuspendedProfileId,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/moderacao/recurso
+  if (pathname === '/api/moderacao/recurso') {
+    const profileId = typeof payload.profileId === 'string' ? payload.profileId : '';
+    const profile = ctx.data.profiles.find((p) => p.id === profileId) ?? null;
+    if (payload.mode === 'submit') {
+      if (typeof payload.motivo !== 'string') {
+        return buildJsonResponse({ status: 400, body: { code: 'INVALID_APPEAL_PAYLOAD' }, allowOrigin });
+      }
+      const res = handleSuspensionAppealRequest({
+        mode: 'submit',
+        actor: ctx.auth.actor,
+        profile,
+        motivo: payload.motivo,
+      });
+      emitTelemetry(ctx, request, '/api/moderacao/recurso', res.httpStatus, res.code, startedAtMs);
+      return buildJsonResponse({
+        status: res.httpStatus,
+        body: { code: res.code, sanitizedMotivo: res.sanitizedMotivo },
+        headers: res.headers,
+        allowOrigin,
+      });
+    }
+    if (
+      payload.mode === 'resolve' &&
+      profile &&
+      (payload.decision === 'deferir_reativar' || payload.decision === 'indeferir_manter')
+    ) {
+      const res = handleSuspensionAppealRequest({
+        mode: 'resolve',
+        authenticatedUserId: ctx.auth.authenticatedUserId,
+        isAdmin: ctx.auth.isAdmin,
+        profile,
+        decision: payload.decision,
+        blockDocument: payload.blockDocument === true,
+      });
+      emitTelemetry(ctx, request, '/api/moderacao/recurso', res.httpStatus, res.code, startedAtMs);
+      return buildJsonResponse({
+        status: res.httpStatus,
+        body: { code: res.code, updatedProfile: res.updatedProfile },
+        headers: res.headers,
+        allowOrigin,
+      });
+    }
+    return buildJsonResponse({ status: 400, body: { code: 'INVALID_APPEAL_PAYLOAD' }, allowOrigin });
+  }
+
+  // POST /api/moderacao/retirar-avaliacao
+  if (pathname === '/api/moderacao/retirar-avaliacao') {
+    if (typeof payload.reviewAuthorId !== 'string' || typeof payload.motivo !== 'string') {
+      return buildJsonResponse({ status: 400, body: { code: 'INVALID_MODERATION_PAYLOAD' }, allowOrigin });
+    }
+    const res = handleModerationWithdrawalRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      isAdmin: ctx.auth.isAdmin,
+      reviewAuthorId: payload.reviewAuthorId,
+      motivo: payload.motivo,
+    });
+    emitTelemetry(ctx, request, '/api/moderacao/retirar-avaliacao', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({ status: res.httpStatus, body: res, allowOrigin });
+  }
+
+  // POST /api/checkout/criar
+  if (pathname === '/api/checkout/criar') {
+    if (
+      (payload.plano !== 'pro_mensal_25' && payload.plano !== 'pj_mensal_100') ||
+      typeof payload.declaredValorCentavos !== 'number' ||
+      (payload.metodo !== 'pix' && payload.metodo !== 'cartao')
+    ) {
+      return buildJsonResponse({ status: 400, body: { code: 'INVALID_CHECKOUT_PAYLOAD' }, allowOrigin });
+    }
+    const idempotencyKey =
+      request.headers.get('X-Idempotency-Key') ??
+      (typeof payload.idempotencyKey === 'string' ? payload.idempotencyKey : undefined);
+    const res = handleCheckoutCreateRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      checkoutEnabled: ctx.runtime.featureFlags.checkoutEnabled,
+      idempotencyKey,
+      plano: payload.plano as keyof typeof OFFICIAL_PLAN_PRICES_CENTAVOS,
+      declaredValorCentavos: payload.declaredValorCentavos,
+      metodo: payload.metodo,
+      alreadyProcessedIdempotencyKeys: ctx.data.alreadyProcessedIdempotencyKeys,
+    });
+    emitTelemetry(ctx, request, '/api/checkout/criar', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({ status: res.httpStatus, body: res, allowOrigin });
+  }
+
+  // POST /api/assinatura/ciclo
+  if (pathname === '/api/assinatura/ciclo') {
+    if (payload.mode === 'cancel_one_click') {
+      const profileId = typeof payload.profileId === 'string' ? payload.profileId : '';
+      const profile = ctx.data.profiles.find((p) => p.id === profileId);
+      if (!profile) {
+        return buildJsonResponse({ status: 404, body: { code: 'PROFILE_NOT_FOUND' }, allowOrigin });
+      }
+      const res = handleSubscriptionLifecycleRequest({
+        mode: 'cancel_one_click',
+        authenticatedUserId: ctx.auth.authenticatedUserId,
+        profile,
+        remainingPaidDays: typeof payload.remainingPaidDays === 'number' ? payload.remainingPaidDays : undefined,
+      });
+      emitTelemetry(ctx, request, '/api/assinatura/ciclo', res.httpStatus, res.code, startedAtMs);
+      return buildJsonResponse({
+        status: res.httpStatus,
+        body: { code: res.code, updatedProfile: res.updatedProfile },
+        headers: res.headers,
+        allowOrigin,
+      });
+    }
+    if (payload.mode === 'evaluate_grace' && typeof payload.elapsedDays === 'number') {
+      const profileId = typeof payload.profileId === 'string' ? payload.profileId : '';
+      const profile = ctx.data.profiles.find((p) => p.id === profileId);
+      if (!profile) {
+        return buildJsonResponse({ status: 404, body: { code: 'PROFILE_NOT_FOUND' }, allowOrigin });
+      }
+      const res = handleSubscriptionLifecycleRequest({
+        mode: 'evaluate_grace',
+        profile,
+        elapsedDays: payload.elapsedDays,
+      });
+      emitTelemetry(ctx, request, '/api/assinatura/ciclo', res.httpStatus, res.code, startedAtMs);
+      return buildJsonResponse({
+        status: res.httpStatus,
+        body: { code: res.code, graceResult: res.graceResult },
+        headers: res.headers,
+        allowOrigin,
+      });
+    }
+    if (
+      payload.mode === 'build_nfse' &&
+      (payload.tipo === 'professional' || payload.tipo === 'company_pj') &&
+      typeof payload.tomadorNome === 'string' &&
+      typeof payload.valorMensal === 'number' &&
+      typeof payload.chaveIdempotencia === 'string'
+    ) {
+      const res = handleSubscriptionLifecycleRequest({
+        mode: 'build_nfse',
+        authenticatedUserId: ctx.auth.authenticatedUserId,
+        tipo: payload.tipo,
+        tomadorNome: payload.tomadorNome,
+        valorMensal: payload.valorMensal,
+        chaveIdempotencia: payload.chaveIdempotencia,
+        tomadorDocRaw: typeof payload.tomadorDocRaw === 'string' ? payload.tomadorDocRaw : undefined,
+        competenciaIso: typeof payload.competenciaIso === 'string' ? payload.competenciaIso : undefined,
+      });
+      emitTelemetry(ctx, request, '/api/assinatura/ciclo', res.httpStatus, res.code, startedAtMs);
+      return buildJsonResponse({
+        status: res.httpStatus,
+        body: { code: res.code, nfseReceipt: res.nfseReceipt },
+        headers: res.headers,
+        allowOrigin,
+      });
+    }
+    return buildJsonResponse({ status: 400, body: { code: 'INVALID_SUBSCRIPTION_PAYLOAD' }, allowOrigin });
+  }
+
+  // POST /api/evidencias/upload-intent
+  if (pathname === '/api/evidencias/upload-intent') {
+    if (
+      typeof payload.objectPath !== 'string' ||
+      typeof payload.declaredMime !== 'string' ||
+      typeof payload.bytesBase64 !== 'string'
+    ) {
+      return buildJsonResponse({ status: 400, body: { code: 'INVALID_UPLOAD_INTENT_PAYLOAD' }, allowOrigin });
+    }
+    const bytes = decodeBase64ToBytes(payload.bytesBase64);
+    if (!bytes) {
+      return buildJsonResponse({ status: 422, body: { code: 'INVALID_BASE64_BYTES' }, allowOrigin });
+    }
+    const res = handleEvidenceUploadIntent({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      objectPath: payload.objectPath,
+      declaredMime: payload.declaredMime,
+      bytes,
+    });
+    emitTelemetry(ctx, request, '/api/evidencias/upload-intent', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({ status: res.httpStatus, body: res, allowOrigin });
+  }
+
+  // POST /api/lgpd/privacidade
+  if (pathname === '/api/lgpd/privacidade') {
+    if (
+      (payload.action !== 'exportar' && payload.action !== 'anonimizar') ||
+      typeof payload.targetProfileId !== 'string'
+    ) {
+      return buildJsonResponse({ status: 400, body: { code: 'INVALID_LGPD_PAYLOAD' }, allowOrigin });
+    }
+    const targetProfile = ctx.data.profiles.find((p) => p.id === payload.targetProfileId) ?? null;
+    const res = handleLgpdPrivacyRequest({
+      action: payload.action,
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      targetProfile,
+      conversations: ctx.data.conversations,
+      confirmationText: typeof payload.confirmationText === 'string' ? payload.confirmationText : undefined,
+      rawDocumentDigits:
+        typeof payload.rawDocumentDigits === 'string' ? payload.rawDocumentDigits : undefined,
+      lgpdHashSalt: ctx.env.lgpdHashSalt,
+    });
+    emitTelemetry(ctx, request, '/api/lgpd/privacidade', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({ status: res.httpStatus, body: res, allowOrigin });
+  }
+
+  return buildJsonResponse({ status: 404, body: { code: 'ROUTE_NOT_FOUND' }, allowOrigin });
+}
