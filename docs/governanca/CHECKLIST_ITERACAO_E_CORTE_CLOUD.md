@@ -21,8 +21,8 @@ npx tsx -e "import { runQaSuite } from './src/lib/qaSuite.ts'; const res = runQa
 ```
 
 ### 1.3 Critérios de Aprovação (Todos Obrigatórios)
-- [ ] `QA_TOTAL >= 128` e `FAIL=0`
-- [ ] `CLOUDOPS_TOTAL >= 84` e `FAIL=0`
+- [ ] `QA_TOTAL >= 242` e `FAIL=0`
+- [ ] `CLOUDOPS_TOTAL >= 132` e `FAIL=0`
 - [ ] `ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build` com exit code `0`
 - [ ] `SERVER_SECRETS_IN_BUNDLE=0`
 - [ ] `restart_dev_server` executado + `curl -s -o /dev/null -w "LOCAL_ROOT=%{http_code}\n" http://localhost:3000/` retorna `LOCAL_ROOT=200`
@@ -62,8 +62,8 @@ Quando `11/11` requisitos estiverem `'detalhado'` e o Responsável liberar o cor
    - `infra/scripts/backup-verify.sh`
 
 ### Fase D — Cloudflare Worker (SSR + BFF + Cron)
-1. Criar entrypoint `worker/index.ts` conectando o roteador Cloudflare diretamente aos handlers já testados em `src/server/workerAdapter.ts`, `src/server/webhooks.ts` e `src/server/security.ts`.
-2. Configurar `wrangler.toml` com:
+1. Validar entrypoint **`worker/index.ts`** *(já criado em disco — Trilha Crítica)* conectando o roteador Cloudflare (`src/server/workerRouter.ts`) aos handlers testados em `src/server/workerAdapter.ts`, `src/server/webhooks.ts`, `src/server/supabaseStore.ts` e `src/server/security.ts`.
+2. Validar **`wrangler.toml`** *(já criado em disco — Trilha Crítica)* com:
    - Assets estáticos gerados por `dist/`
    - Cron trigger `*/5 * * * *` apontando para `handleScheduledOutboxTick`
    - Cron diário de retenção LGPD apontando para `handleEvidenceRetentionPurgeRequest`

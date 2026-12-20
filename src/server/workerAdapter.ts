@@ -39,6 +39,7 @@ import {
   validateModerationReportInput,
   validateTrialAndDocumentUniqueness,
 } from '../lib/carelinkRules';
+import { SPECIALTIES_CATALOG } from '../data/seedData';
 import type {
   AreaOption,
   Conversation,
@@ -1912,6 +1913,8 @@ export function handleProfileSafeUpdateRequest(params: {
     disponibilidadeTexto: string;
     areasSecundariasIds: string[];
     especialidadesIds: string[];
+    disponivelProximas24h?: boolean;
+    turnosAtivos?: ('diurno' | 'noturno' | 'fim_de_semana')[];
   };
   specialtiesCatalog: SpecialtyOption[];
   areasCatalog: AreaOption[];
@@ -2317,7 +2320,25 @@ export function handlePjBatchInviteRequest(params: {
         Boolean(p && p.publicado && !p.anonimizadoLgpd && !p.suspensoPreventivo)
     );
 
-  const requiresCoren = params.requiresCoren === true;
+  const normalizedContext = normalizeUnicodeForSecurity(
+    `${params.perfilAla ?? ''} ${params.observacoes ?? ''}`
+  )
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  const catalogCorenMatch = SPECIALTIES_CATALOG.some((spec) => {
+    if (!spec.exigeCoren) return false;
+    const normLabel = spec.label
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    return normLabel.length >= 5 && normalizedContext.includes(normLabel);
+  });
+  const clinicalKeywordMatch =
+    /\b(curativo|curativos|medicacao|medicamentos|endovenos|venoso|sonda|traqueo|cirurgia plastica|transplante|dreno|pos-operatorio|pos operatorio|enfermeir[oa])\b/.test(
+      normalizedContext
+    );
+  const requiresCoren = params.requiresCoren === true || catalogCorenMatch || clinicalKeywordMatch;
   let excludedCaregiversCount = 0;
   const filtered = publishedMatches.filter((p) => {
     if (requiresCoren && p.categoria === 'cuidador') {

@@ -246,6 +246,14 @@ export function PublicSlugProfileView({
 
           {/* Trust Micro-proof */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-3 border-t border-black/[0.05] text-xs text-[#5e5e66]">
+            {model.plantoesConcluidosRede > 0 && (
+              <span className="font-semibold text-[#0d0d12]">
+                ✓ {model.plantoesConcluidosRede}{' '}
+                {model.plantoesConcluidosRede === 1
+                  ? 'plantão concluído na rede'
+                  : 'plantões concluídos na rede'}
+              </span>
+            )}
             <span>✓ Acerto direto com R$ 0 de comissão</span>
             <span>✓ Conversa protegida dentro do CareLink SP</span>
             <span>✓ Dados pessoais preservados pela LGPD</span>

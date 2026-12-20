@@ -31,16 +31,17 @@ Antes de propor planos ou modificar código, execute a leitura canônica em disc
 | :--- | :--- | :--- |
 | Tipos e projeções (`A8`) | `src/types/carelink.ts` | Proibido criar tipos paralelos em UI. |
 | Motor de domínio & LGPD | `src/lib/carelinkRules.ts` | UI nunca duplica CPF, Coren-SP, `A4`, Billing ou LGPD. |
-| Motores Radar Vivo, Protocolo & Ciclo | `src/lib/{careMatchEngine,shiftPassport,shiftProtocol,cycleAndOpsEngine}.ts` | CareMatch (`RN-09`/score 0–100), Radar 10 polos, Passaporte PNG (`A8`/`CL-17`), Acordo + Confirmação Mútua + Plano B (`5/24h`), Lote PJ, `/p/:slug` (`A8`), Banners humanos e Rascunhos sem PII. |
+| Motores Radar Vivo, Protocolo & Ciclo | `src/lib/{careMatchEngine,shiftPassport,shiftProtocol,cycleAndOpsEngine}.ts` | CareMatch (`RN-09`/score 0–100), Mapa esquemático HTML5 Canvas 10 polos (`SpCoverageRadar.tsx`), Passaporte PNG (`A8`/`CL-17`), `plantoesConcluidosRede`, Acordo + Checklist de passagem + Confirmação Mútua + Plano B (`5/24h`), Grade semanal PJ 7×2 + Lote PJ, Central de Alertas (`InAppAlertsBell.tsx`), `/p/:slug` (`A8`), Banners humanos e Rascunhos sem PII. |
 | Entrypoint Cloudflare Worker & Deploy *(Trilha Crítica)* | `worker/index.ts` + `wrangler.toml` | Entrypoint oficial (`fetch` + cron `*/5 * * * *`), verificação JWT Web Crypto fail-closed e binding `ASSETS` SPA. |
 | Adapter Persistência Supabase | `src/server/supabaseStore.ts` | REST/RLS com JWT do usuário, `service_role` isolado em rotas server-side e URL assinada (`TTL <= 180s`). |
-| Roteador HTTP Edge (BFF) | `src/server/workerRouter.ts` | Ponto único de despacho Web `Request -> Response`. |
+| Roteador HTTP Edge (BFF) | `src/server/workerRouter.ts` | Ponto único de despacho Web `Request -> Response` (`31` rotas: `30` em `ROUTE_ALLOWED_METHODS` + `/p/:slug`; `24` expostas em `carelinkApi.ts`). |
 | Contratos BFF / SSR / Cron | `src/server/workerAdapter.ts` | Espelha toda regra crítica no servidor. |
 | Webhooks, Outbox & Billing FSM | `src/server/webhooks.ts` | Idempotência, HMAC, DLQ e NFSe LC 116 `01.05`. |
 | Primitivas Edge & Segurança | `src/server/security.ts` | JWT Web Crypto, magic bytes, CSP nonce, rate limit, anti-poluição JSON, PII scrub. |
 | Requisitos (`11/11`) & Seeds | `src/data/seedData.ts` | Dados sintéticos somente; proibido PII real (`C12`). |
-| Métricas Executivas Unificadas (Zero Drift) | `src/lib/qualityMetrics.ts` | Single Source of Truth dos gráficos CSS e contadores unificados (`338/338`) entre `OperationsView` e `DocsPortalView`. |
-| Suites de Verificação | `src/lib/qaSuite.ts` + `src/server/cloudOps.test.ts` | Toda regra alterada exige teste determinístico co-evoluído (`220/220` + `118/118` = `338/338`). |
+| Manutenção Contínua (`M1–M6`) | `docs/manutencao.md` | Calendário de rotinas, severidades `S1–S4`, pós-incidente 5 dias úteis e protocolo ANPD/LGPD. |
+| Métricas Executivas Unificadas (Zero Drift) | `src/lib/qualityMetrics.ts` | Single Source of Truth dos gráficos CSS e contadores unificados (`374/374`) entre `OperationsView` e `DocsPortalView`. |
+| Suites de Verificação | `src/lib/qaSuite.ts` + `src/server/cloudOps.test.ts` | Toda regra alterada exige teste determinístico co-evoluído (`242/242` + `132/132` = `374/374`). |
 
 ---
 

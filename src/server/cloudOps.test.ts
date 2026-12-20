@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createCareLinkApiClient, executeWithOptimisticRollback } from '../lib/carelinkApi';
 import { createHmac } from 'node:crypto';
 import {
   buildAuditTelemetryEnvelope,
@@ -4931,6 +4932,335 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
           pjBuilt.context
         );
         assert.equal(nonAdminPurge.status, 403);
+      },
+    },
+    {
+      name: 'R-130a: executeWithOptimisticRollback reverts local state on 403/409/422/429/503 and thrown network errors',
+      fn: async () => {
+        const statuses: number[] = [403, 409, 422, 429, 503];
+        for (const status of statuses) {
+          let state = 'initial';
+          let shownError = '';
+          const res = await executeWithOptimisticRollback({
+            isApiMode: true,
+            applyOptimistic: () => {
+              state = 'optimistic';
+            },
+            rollback: () => {
+              state = 'initial';
+            },
+            request: async () => ({
+              ok: false,
+              mode: 'api',
+              status,
+              code: 'ERR',
+              retryable: status === 429 || status === 503,
+              userMessage: `Falha ${status}`,
+            }),
+            onFailure: (f) => {
+              shownError = f.userMessage;
+            },
+          });
+          assert.equal(res?.ok, false);
+          assert.equal(state, 'initial');
+          assert.equal(shownError, `Falha ${status}`);
+        }
+
+        // Thrown fetch/network error also rolls back cleanly
+        let netState = 'initial';
+        let netMsg = '';
+        const netRes = await executeWithOptimisticRollback({
+          isApiMode: true,
+          applyOptimistic: () => {
+            netState = 'optimistic';
+          },
+          rollback: () => {
+            netState = 'initial';
+          },
+          request: async () => {
+            throw new Error('Network down');
+          },
+          onFailure: (f) => {
+            netMsg = f.userMessage;
+          },
+        });
+        assert.equal(netRes?.ok, false);
+        assert.equal(netRes?.status, 0);
+        assert.equal(netState, 'initial');
+        assert.match(netMsg, /Sem conexão/i);
+      },
+    },
+    {
+      name: 'R-130b: handlePjBatchInviteRequest enforces server-side RN-09 inference even when requiresCoren flag is false/omitted',
+      fn: () => {
+        const caregiver = SEED_PROFESSIONALS.find((p) => p.categoria === 'cuidador');
+        const nurse = SEED_PROFESSIONALS.find((p) => p.categoria === 'enfermeiro');
+        assert.ok(caregiver && nurse);
+
+        const futureDate = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+        const res = handlePjBatchInviteRequest({
+          authenticatedUserId: 'pj-active',
+          chatEnabled: true,
+          actor: {
+            id: 'pj-active',
+            role: 'company_pj',
+            nome: 'Clínica Jardins PJ',
+            linkedProfessionalId: '',
+            pjAssinaturaAtiva: true,
+            pjAssinaturaStatus: 'ativo',
+            sessaoAutenticada: true,
+          },
+          targetProfileIds: [caregiver.id, nurse.id],
+          profiles: [caregiver, nurse],
+          areasCatalog: AREAS_CATALOG,
+          areaId: AREAS_CATALOG[0].id,
+          janela: 'diurno_12h',
+          dataIso: futureDate,
+          valorCombinadoBrl: 360,
+          perfilAla: 'Pós-operatório (Cirurgia Plástica)',
+          observacoes: 'Troca de curativo e dreno',
+          requiresCoren: false,
+        });
+        assert.equal(res.httpStatus, 200);
+        assert.equal(res.excludedCaregiversCount, 1);
+        assert.equal(res.eligibleTargets?.some((t) => t.id === caregiver.id), false);
+        assert.equal(res.eligibleTargets?.some((t) => t.id === nurse.id), true);
+      },
+    },
+    {
+      name: 'R-130c: carelinkApi.withdrawReviewModeration sends profileId + reviewId + reviewAuthorId + motivo and covers 403',
+      fn: async () => {
+        let capturedBody = '';
+        let capturedUrl = '';
+        const client = createCareLinkApiClient({
+          mode: 'api',
+          baseUrl: 'https://api.carelinksp.example',
+          fetchImpl: async (input, init) => {
+            capturedUrl = String(input);
+            capturedBody = typeof init?.body === 'string' ? init.body : '';
+            return new Response(JSON.stringify({ code: 'FORBIDDEN' }), {
+              status: 403,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          },
+        });
+        const res = await client.withdrawReviewModeration({
+          profileId: 'pro-1',
+          reviewId: 'rev-99',
+          reviewAuthorId: 'pf-1',
+          motivo: 'Relato duplicado verificado',
+        });
+        assert.equal(capturedUrl, 'https://api.carelinksp.example/api/moderacao/retirar-avaliacao');
+        const parsed = JSON.parse(capturedBody) as Record<string, unknown>;
+        assert.equal(parsed.profileId, 'pro-1');
+        assert.equal(parsed.reviewId, 'rev-99');
+        assert.equal(parsed.reviewAuthorId, 'pf-1');
+        assert.equal(res.ok, false);
+        assert.equal(res.status, 403);
+      },
+    },
+    {
+      name: 'R-130d: Worker HTTP router fails closed (401/403) on signed-download, admin/resumo & admin/contingencia',
+      fn: async () => {
+        const env: CareLinkWorkerEnv = {
+          CURSOR_SECRET: 'router-cursor-secret-2026',
+          ALLOW_DEMO_RESET: 'false',
+          NODE_ENV: 'production',
+        };
+        const unauthBuilt = buildWorkerRouterContext({
+          env,
+          nowMs: 1_800_000_000_000,
+          auth: {
+            authenticatedUserId: null,
+            email: null,
+            role: null,
+            isAdmin: false,
+            userJwt: null,
+            actor: {
+              id: 'anon',
+              role: 'family_pf',
+              nome: 'Visitante',
+              linkedProfessionalId: '',
+              pjAssinaturaAtiva: false,
+              pjAssinaturaStatus: 'expirado',
+              sessaoAutenticada: false,
+            },
+          },
+        });
+        const unauthDl = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/evidencias/signed-download?path=pro-1/doc.pdf'),
+          unauthBuilt.context
+        );
+        assert.equal(unauthDl.status, 401);
+
+        const nonAdminBuilt = buildWorkerRouterContext({
+          env,
+          nowMs: 1_800_000_000_000,
+          auth: {
+            authenticatedUserId: 'pf-1',
+            email: 'pf@carelink.example',
+            role: 'family_pf',
+            isAdmin: false,
+            userJwt: 'jwt-pf',
+            actor: {
+              id: 'pf-1',
+              role: 'family_pf',
+              nome: 'Família Teste',
+              linkedProfessionalId: '',
+              pjAssinaturaAtiva: false,
+              pjAssinaturaStatus: 'expirado',
+              sessaoAutenticada: true,
+            },
+          },
+        });
+        const nonAdminSummary = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/admin/resumo'),
+          nonAdminBuilt.context
+        );
+        const nonAdminContingency = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/admin/contingencia'),
+          nonAdminBuilt.context
+        );
+        assert.equal(nonAdminSummary.status, 403);
+        assert.equal(nonAdminContingency.status, 403);
+      },
+    },
+    {
+      name: 'R-131a: handleProfileSafeUpdateRequest persists disponivelProximas24h, turnosAtivos and neighboring areas (A8)',
+      fn: () => {
+        const target = SEED_PROFESSIONALS[0];
+        const res = handleProfileSafeUpdateRequest({
+          authenticatedUserId: target.id,
+          targetProfile: target,
+          patch: {
+            bio: target.bio,
+            disponibilidadeTexto: 'Livre nas próximas 24h · Diurno / Noturno',
+            areasSecundariasIds: ['sp-zs-brooklin', 'abc-scs'],
+            especialidadesIds: target.especialidadesIds.slice(0, 2),
+            disponivelProximas24h: true,
+            turnosAtivos: ['diurno', 'noturno'],
+          },
+          specialtiesCatalog: SPECIALTIES_CATALOG,
+          areasCatalog: AREAS_CATALOG,
+        });
+        assert.equal(res.httpStatus, 200);
+        assert.equal(res.publicCard?.disponivelProximas24h, true);
+        assert.deepEqual(res.publicCard?.turnosAtivos, ['diurno', 'noturno']);
+        assert.ok(res.publicCard?.areasSecundariasIds.includes('abc-scs'));
+        assert.equal('cpfHash' in (res.publicCard ?? {}), false);
+        assert.equal('corenNumero' in (res.publicCard ?? {}), false);
+      },
+    },
+    {
+      name: 'R-131b: handleProfileSafeUpdateRequest blocks invalid neighboring area ID and > 4 secondary areas (422)',
+      fn: () => {
+        const target = SEED_PROFESSIONALS[0];
+        const invalidArea = handleProfileSafeUpdateRequest({
+          authenticatedUserId: target.id,
+          targetProfile: target,
+          patch: {
+            bio: target.bio,
+            disponibilidadeTexto: target.disponibilidadeTexto,
+            areasSecundariasIds: ['area-inexistente-999'],
+            especialidadesIds: target.especialidadesIds.slice(0, 1),
+            disponivelProximas24h: true,
+          },
+          specialtiesCatalog: SPECIALTIES_CATALOG,
+          areasCatalog: AREAS_CATALOG,
+        });
+        assert.equal(invalidArea.httpStatus, 422);
+
+        const tooManyAreas = handleProfileSafeUpdateRequest({
+          authenticatedUserId: target.id,
+          targetProfile: target,
+          patch: {
+            bio: target.bio,
+            disponibilidadeTexto: target.disponibilidadeTexto,
+            areasSecundariasIds: ['sp-zs-brooklin', 'sp-zs-vila-mariana', 'sp-ce-bela-vista', 'abc-scs', 'abc-sbc'],
+            especialidadesIds: target.especialidadesIds.slice(0, 1),
+          },
+          specialtiesCatalog: SPECIALTIES_CATALOG,
+          areasCatalog: AREAS_CATALOG,
+        });
+        assert.equal(tooManyAreas.httpStatus, 422);
+      },
+    },
+    {
+      name: 'R-132a: Gap-triggered PJ batch invite enforces active R$ 100/mês plan (403 when paused)',
+      fn: () => {
+        const res = handlePjBatchInviteRequest({
+          authenticatedUserId: 'pj-paused',
+          chatEnabled: true,
+          actor: {
+            id: 'pj-paused',
+            role: 'company_pj',
+            nome: 'Clínica Pausada',
+            pjAssinaturaAtiva: false,
+            pjAssinaturaStatus: 'expirado',
+            linkedProfessionalId: '',
+            sessaoAutenticada: true,
+          },
+          profiles: SEED_PROFESSIONALS,
+          targetProfileIds: [SEED_PROFESSIONALS[0].id],
+          areaId: 'sp-zs-moema',
+          janela: 'noturno_12h',
+          dataIso: '2026-12-22',
+          valorCombinadoBrl: 340,
+          perfilAla: 'Lacuna semanal — Noturno',
+          areasCatalog: AREAS_CATALOG,
+          todayIso: '2026-12-20',
+        });
+        assert.equal(res.httpStatus, 403);
+      },
+    },
+    {
+      name: 'R-132b: Gap-triggered PJ batch invite filters caregivers (RN-09) and blocks A4 phone bypass',
+      fn: () => {
+        const caregiver = SEED_PROFESSIONALS.find((p) => p.categoria === 'cuidador') ?? SEED_PROFESSIONALS[0];
+        const nurse = SEED_PROFESSIONALS.find((p) => p.categoria === 'enfermeiro') ?? SEED_PROFESSIONALS[0];
+        const activePj = {
+          id: 'pj-active',
+          role: 'company_pj' as const,
+          nome: 'ILPI Active',
+          pjAssinaturaAtiva: true,
+          pjAssinaturaStatus: 'ativo' as const,
+          linkedProfessionalId: '',
+          sessaoAutenticada: true,
+        };
+        const bypassRes = handlePjBatchInviteRequest({
+          authenticatedUserId: 'pj-active',
+          chatEnabled: true,
+          actor: activePj,
+          profiles: SEED_PROFESSIONALS,
+          targetProfileIds: [nurse.id],
+          areaId: 'sp-zs-moema',
+          janela: 'diurno_12h',
+          dataIso: '2026-12-22',
+          valorCombinadoBrl: 360,
+          perfilAla: 'Lacuna semanal',
+          observacoes: 'Me chama no 11 98765-4321',
+          areasCatalog: AREAS_CATALOG,
+          todayIso: '2026-12-20',
+        });
+        assert.equal(bypassRes.httpStatus, 422);
+
+        const okRes = handlePjBatchInviteRequest({
+          authenticatedUserId: 'pj-active',
+          chatEnabled: true,
+          actor: activePj,
+          profiles: SEED_PROFESSIONALS,
+          targetProfileIds: [caregiver.id, nurse.id],
+          areaId: 'sp-zs-moema',
+          janela: 'noturno_12h',
+          dataIso: '2026-12-22',
+          valorCombinadoBrl: 380,
+          perfilAla: 'Lacuna semanal — Medicação e curativo',
+          areasCatalog: AREAS_CATALOG,
+          todayIso: '2026-12-20',
+        });
+        assert.equal(okRes.httpStatus, 200);
+        assert.ok((okRes.eligibleTargets?.length ?? 0) >= 1);
+        assert.ok(okRes.eligibleTargets?.every((t) => t.categoria !== 'cuidador'));
       },
     },
   ];

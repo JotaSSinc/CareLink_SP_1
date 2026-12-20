@@ -197,6 +197,163 @@ export function applyMutualShiftConfirmation(params: {
   };
 }
 
+/**
+ * Counts strictly mutually confirmed shifts per professional (REQ-06).
+ * Zero monetary values — only verifiable network completions.
+ */
+export function computeMutualCompletedShiftsByPro(
+  conversations: Conversation[]
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const conv of conversations) {
+    if (conv.plantaoConfirmadoContratante && conv.plantaoConfirmadoProfissional) {
+      counts.set(conv.profissionalId, (counts.get(conv.profissionalId) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+export function attachMutualCompletedShiftsCount(
+  professionals: ProfessionalProfile[],
+  conversations: Conversation[]
+): ProfessionalProfile[] {
+  const counts = computeMutualCompletedShiftsByPro(conversations);
+  return professionals.map((pro) => ({
+    ...pro,
+    plantoesConcluidosRede: counts.get(pro.id) ?? 0,
+  }));
+}
+
+export type InAppAlertKind = 'polo_verificado' | 'proposta_lote' | 'documento_status';
+
+export interface InAppAlertItem {
+  id: string;
+  kind: InAppAlertKind;
+  title: string;
+  body: string;
+  createdAtLabel: string;
+  targetTab: 'explorar' | 'conversas' | 'perfil';
+}
+
+/**
+ * Builds human, zero-jargon, zero-PII in-app alerts for the Layer 2 Alerts Bell.
+ */
+export function buildInAppAlertsFeed(params: {
+  actor: CurrentActor;
+  professionals: PublicProfessionalCard[];
+  conversations: Conversation[];
+  availabilityAlerts: { id: string; zona: string; label: string; criadoEm: string }[];
+  managedProfile?: ProfessionalProfile | null;
+  areasCatalog?: AreaOption[];
+}): InAppAlertItem[] {
+  const areasCatalog = params.areasCatalog ?? AREAS_CATALOG;
+  const items: InAppAlertItem[] = [];
+  const proMap = new Map(params.professionals.map((p) => [p.id, p]));
+
+  // 1. Document status alert for the signed-in professional
+  if (params.actor.role === 'professional' && params.managedProfile && !params.managedProfile.anonimizadoLgpd) {
+    const mp = params.managedProfile;
+    if (mp.statusVerificacao === 'verificado') {
+      items.push({
+        id: `doc-ok-${mp.id}`,
+        kind: 'documento_status',
+        title: mp.categoria === 'cuidador' ? 'Documentação conferida' : 'Coren-SP verificado',
+        body: 'Seu perfil já aparece com selo de verificação ativa para famílias e clínicas.',
+        createdAtLabel: 'Atual',
+        targetTab: 'perfil',
+      });
+    } else if (mp.statusVerificacao === 'pendente') {
+      items.push({
+        id: `doc-pend-${mp.id}`,
+        kind: 'documento_status',
+        title: 'Conferência documental em andamento',
+        body: 'Assim que validado, seu selo entra no ar automaticamente sem expor seus dados.',
+        createdAtLabel: 'Em análise',
+        targetTab: 'perfil',
+      });
+    } else if (mp.statusVerificacao === 'rejeitado') {
+      items.push({
+        id: `doc-rej-${mp.id}`,
+        kind: 'documento_status',
+        title: 'Reenvio de documento necessário',
+        body: 'Abra seu perfil para enviar uma nova foto ou PDF legível.',
+        createdAtLabel: 'Ação pendente',
+        targetTab: 'perfil',
+      });
+    }
+  }
+
+  // 2. Proposal / batch responses inside active conversations
+  const actorConvs =
+    params.actor.role === 'professional'
+      ? params.conversations.filter((c) => c.profissionalId === params.actor.linkedProfessionalId)
+      : params.conversations.filter((c) => c.contratanteTipo === params.actor.role);
+
+  for (const conv of actorConvs.slice(0, 6)) {
+    const latestProposal = [...conv.mensagens].reverse().find((m) => Boolean(m.propostaPlantao));
+    if (!latestProposal?.propostaPlantao) continue;
+    const proName = proMap.get(conv.profissionalId)?.nomePublico ?? 'Profissional';
+    const status = latestProposal.propostaStatus ?? 'pendente';
+
+    if (params.actor.role === 'professional' && status === 'pendente') {
+      items.push({
+        id: `prop-in-${conv.id}-${latestProposal.id}`,
+        kind: 'proposta_lote',
+        title: 'Nova proposta de plantão aguardando resposta',
+        body: `${latestProposal.propostaPlantao.janelaLabel} em ${latestProposal.propostaPlantao.areaNome}.`,
+        createdAtLabel: latestProposal.criadoEm,
+        targetTab: 'conversas',
+      });
+    } else if (params.actor.role !== 'professional' && status !== 'pendente') {
+      const statusLabel =
+        status === 'aceita'
+          ? 'aceitou o convite'
+          : status === 'contraproposta'
+          ? 'enviou uma contraproposta'
+          : 'recusou o horário';
+      items.push({
+        id: `prop-resp-${conv.id}-${latestProposal.id}-${status}`,
+        kind: 'proposta_lote',
+        title: `${proName} ${statusLabel}`,
+        body: `${latestProposal.propostaPlantao.janelaLabel} em ${latestProposal.propostaPlantao.areaNome}.`,
+        createdAtLabel: latestProposal.criadoEm,
+        targetTab: 'conversas',
+      });
+    }
+  }
+
+  // 3. New verified professionals matching saved regional alerts (strictly aggregate/public A8)
+  for (const alert of params.availabilityAlerts.slice(0, 4)) {
+    const zoneAreaIds = new Set(
+      areasCatalog
+        .filter((a) => alert.zona === 'todas' || a.zonaMacro === alert.zona)
+        .map((a) => a.id)
+    );
+    const matches = params.professionals.filter(
+      (p) =>
+        p.publicado &&
+        !p.anonimizadoLgpd &&
+        !p.suspensoPreventivo &&
+        p.statusVerificacao === 'verificado' &&
+        (alert.zona === 'todas' ||
+          zoneAreaIds.has(p.areaPrincipalId) ||
+          p.areasSecundariasIds.some((id) => zoneAreaIds.has(id)))
+    );
+    if (matches.length > 0) {
+      items.push({
+        id: `polo-alert-${alert.id}`,
+        kind: 'polo_verificado',
+        title: `${matches.length} profissional(is) verificado(s) em ${alert.label}`,
+        body: 'Agenda atualizada na sua região acompanhada. Toque para conferir.',
+        createdAtLabel: alert.criadoEm,
+        targetTab: 'explorar',
+      });
+    }
+  }
+
+  return items.slice(0, 10);
+}
+
 export interface LiveReputationSnapshot {
   updatedProfile: ProfessionalProfile;
   totalAvaliacoes: number;
@@ -522,6 +679,118 @@ export function summarizePjBatchResponses(params: {
   };
 }
 
+export interface PjWeeklyCoverageCell {
+  id: string;
+  dayIndex: number; // 0 = Seg ... 6 = Dom
+  dayLabel: string;
+  dateIso: string;
+  shift: 'diurno' | 'noturno';
+  shiftLabel: string;
+  confirmedCount: number;
+  pendingCount: number;
+  availablePoolCount: number;
+  isGap: boolean;
+}
+
+export interface PjWeeklyCoverageSnapshot {
+  cells: PjWeeklyCoverageCell[];
+  totalCells: number;
+  coveredCells: number;
+  gapCells: number;
+}
+
+const WEEKDAY_LABELS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'] as const;
+
+/**
+ * Builds a Seg-Dom x Diurno/Noturno weekly coverage matrix for PJ clinics/ILPIs.
+ * Counts confirmed/pending PJ proposals and available favorites/roster pool per slot.
+ * Zero PII / zero monetary leaks.
+ */
+export function buildPjWeeklyCoverageGrid(params: {
+  conversations: Conversation[];
+  professionals: PublicProfessionalCard[];
+  favoriteIds: string[];
+  rosterMemberIds: string[];
+  referenceDateIso?: string;
+}): PjWeeklyCoverageSnapshot {
+  const refDate = params.referenceDateIso
+    ? new Date(`${params.referenceDateIso}T12:00:00Z`)
+    : new Date();
+  const safeRef = Number.isNaN(refDate.getTime()) ? new Date() : refDate;
+  // Normalize to Monday of the week (UTC)
+  const utcDay = safeRef.getUTCDay(); // 0=Sun..6=Sat
+  const offsetToMonday = utcDay === 0 ? -6 : 1 - utcDay;
+  const monday = new Date(safeRef.getTime() + offsetToMonday * 86_400_000);
+
+  const poolIdSet = new Set([...params.favoriteIds, ...params.rosterMemberIds]);
+  const poolPros = params.professionals.filter(
+    (p) =>
+      p.publicado &&
+      !p.anonimizadoLgpd &&
+      !p.suspensoPreventivo &&
+      (poolIdSet.size === 0 || poolIdSet.has(p.id))
+  );
+
+  const pjConvs = params.conversations.filter((c) => c.contratanteTipo === 'company_pj');
+
+  const cells: PjWeeklyCoverageCell[] = [];
+  for (let d = 0; d < 7; d += 1) {
+    const cellDate = new Date(monday.getTime() + d * 86_400_000);
+    const dateIso = cellDate.toISOString().slice(0, 10);
+    const isWeekend = d >= 5;
+
+    for (const shift of ['diurno', 'noturno'] as const) {
+      let confirmedCount = 0;
+      let pendingCount = 0;
+
+      for (const conv of pjConvs) {
+        const latestProposal = [...conv.mensagens].reverse().find((m) => Boolean(m.propostaPlantao));
+        const prop = latestProposal?.propostaPlantao;
+        if (!prop) continue;
+        const propDateMatches = prop.dataIso === dateIso;
+        const propShiftMatches =
+          shift === 'diurno'
+            ? prop.janela === 'diurno_12h' || prop.janela === 'plantao_24h' || prop.janela === 'acompanhamento_6h'
+            : prop.janela === 'noturno_12h' || prop.janela === 'plantao_24h';
+        if (!propDateMatches || !propShiftMatches) continue;
+        if (latestProposal?.propostaStatus === 'aceita' || conv.acordoStatus === 'confirmado') {
+          confirmedCount += 1;
+        } else if ((latestProposal?.propostaStatus ?? 'pendente') === 'pendente') {
+          pendingCount += 1;
+        }
+      }
+
+      const availablePoolCount = poolPros.filter((pro) => {
+        const turnos = Array.isArray(pro.turnosAtivos) ? pro.turnosAtivos : [];
+        if (turnos.length === 0) return true;
+        if (isWeekend && turnos.includes('fim_de_semana')) return true;
+        return turnos.includes(shift);
+      }).length;
+
+      cells.push({
+        id: `${dateIso}:${shift}`,
+        dayIndex: d,
+        dayLabel: WEEKDAY_LABELS[d],
+        dateIso,
+        shift,
+        shiftLabel: shift === 'diurno' ? 'Diurno' : 'Noturno',
+        confirmedCount,
+        pendingCount,
+        availablePoolCount,
+        isGap: confirmedCount === 0 && pendingCount === 0,
+      });
+    }
+  }
+
+  const gapCells = cells.filter((c) => c.isGap).length;
+  return {
+    cells,
+    totalCells: cells.length,
+    coveredCells: cells.length - gapCells,
+    gapCells,
+  };
+}
+
 // ============================================================================
 // 3. PERFIL PÚBLICO /p/:slug (BLINDAGEM A8 + CONVERSÃO WHATSAPP)
 // ============================================================================
@@ -665,6 +934,7 @@ export interface PublicSlugPageModel {
   notaMediaBps: number;
   totalAvaliacoes: number;
   seloDestaque: boolean;
+  plantoesConcluidosRede: number;
   topPraiseTags: { id: PraiseTagId; label: string; count: number }[];
   avaliacoesPublicas: {
     id: string;
@@ -743,6 +1013,7 @@ export function buildPublicSlugPageModel(
     notaMediaBps: metrics.notaMediaBps,
     totalAvaliacoes: metrics.totalAvaliacoes,
     seloDestaque: metrics.seloRecomendacao,
+    plantoesConcluidosRede: Math.max(0, Math.floor(publicCard.plantoesConcluidosRede ?? 0)),
     topPraiseTags,
     avaliacoesPublicas,
     canonicalPath: `/p/${publicCard.slug}`,

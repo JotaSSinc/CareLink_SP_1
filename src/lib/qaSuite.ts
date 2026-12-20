@@ -6,10 +6,13 @@ import {
 } from '../data/seedData';
 import {
   CAREMATCH_SCENARIO_PRESETS,
+  computeFilteredSpRadarMetrics,
   computeSpRadarMetrics,
   evaluateCareMatch,
   parseFreeTextToBriefing,
   RADAR_10_POLES,
+  RADAR_POLE_CORRIDORS,
+  RADAR_POLE_GEO_COORDS,
 } from './careMatchEngine';
 import {
   buildPassportPayload,
@@ -21,15 +24,21 @@ import {
   detectSensitivePatientPii,
   LGPD_MINIMIZATION_NOTICE,
   SHIFT_AGREEMENT_ACTIVITIES,
+  SHIFT_HANDOFF_CHECKLIST_ITEMS,
+  validateAndBuildHandoffChecklist,
   validateAndBuildShiftAgreement,
 } from './shiftProtocol';
 import {
   applyMutualShiftConfirmation,
+  attachMutualCompletedShiftsCount,
+  buildInAppAlertsFeed,
   buildPjBatchInvitePlan,
+  buildPjWeeklyCoverageGrid,
   buildPublicSlugPageModel,
   buildSafePublicProfileMeta,
   clearChatMessageDraft,
   clearSafeOnboardingDraft,
+  computeMutualCompletedShiftsByPro,
   createDefaultPjRosters,
   evaluateShiftCompletionEligibility,
   getPublicProfileUrl,
@@ -46,7 +55,12 @@ import {
   toggleProfileInPjRoster,
   type StorageLike,
 } from './cycleAndOpsEngine';
-import { buildCareLinkApiRequestSpec, carelinkApi } from './carelinkApi';
+import {
+  buildCareLinkApiRequestSpec,
+  carelinkApi,
+  executeWithOptimisticRollback,
+  mapHttpStatusToSafeMessage,
+} from './carelinkApi';
 import {
   advanceOutboxFailure,
   anonymizeProfileLGPD,
@@ -162,6 +176,7 @@ import type {
   CurrentActor,
   OutboxNotification,
   ProfessionalProfile,
+  PublicProfessionalCard,
 } from '../types/carelink';
 
 export interface QaTestCase {
@@ -4653,8 +4668,8 @@ export function runQaSuite(): QaTestCase[] {
   const d1d5PendingPillar = execCharts.pillarHealth.pillars.find((p) => p.isPendingCloud);
   const lastMilestone = execCharts.maturityMilestones[execCharts.maturityMilestones.length - 1];
   const chartsContractOk =
-    execCharts.maturityMilestones.length === 6 &&
-    lastMilestone?.label === 'Fatia 30' &&
+    execCharts.maturityMilestones.length === 8 &&
+    lastMilestone?.label === 'Fatia 32' &&
     lastMilestone?.isCurrent &&
     execCharts.spRadarLiquidity.poles.length === 10 &&
     Boolean(d1d5PendingPillar && d1d5PendingPillar.statusBadge === 'D1–D5: Nuvem pendente · NÃO EXECUTADO') &&
@@ -4664,7 +4679,7 @@ export function runQaSuite(): QaTestCase[] {
     'QA-219',
     'Arquiteto & Decompositor',
     'Gráficos Executivos & Transparência C6',
-    'buildExecutiveDashboardCharts retorna 6 marcos até Fatia 30, 10 polos SP/ABC, badge explícito D1–D5 NÃO EXECUTADO e Simulação Local no Mix',
+    'buildExecutiveDashboardCharts retorna 8 marcos até Fatia 32, 10 polos SP/ABC, badge explícito D1–D5 NÃO EXECUTADO e Simulação Local no Mix',
     'true',
     String(chartsContractOk),
     chartsContractOk
@@ -4866,22 +4881,565 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth na Fatia 30 (qaSuite + 124 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 132 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 124 &&
+    CLOUDOPS_TOTAL_COUNT === 132 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 124 &&
+    post225Metrics.combinedPassed === results.length + 132 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
-    'Single Source / Coerência Fatia 30',
-    'qualityMetrics reflete exatos 124 testes CloudOps + suíte QA ao vivo sem drift',
+    'Single Source / Coerência Fatia 30–32',
+    'qualityMetrics reflete exatos 132 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
+  );
+
+  // QA-227: mapHttpStatusToSafeMessage garante zero jargão técnico em 0/401/403/409/422/429/503 e exporta rollback
+  const statuses227 = [0, 400, 401, 403, 404, 408, 409, 422, 429, 500, 503];
+  const msgs227 = statuses227.map((st) => mapHttpStatusToSafeMessage(st, st === 409 ? 'CONFLICT' : 'ERR'));
+  const jargonRe227 = /REQ-\d+|RN-09|CL-17|\bA4\b|\bA8\b|anti-2º-trial|RBAC|SQL|RLS/i;
+  const zeroJargonMsgsOk =
+    msgs227.every((m) => m.userMessage.trim().length > 10 && !jargonRe227.test(m.userMessage)) &&
+    msgs227[statuses227.indexOf(0)].retryable === true &&
+    msgs227[statuses227.indexOf(429)].retryable === true &&
+    msgs227[statuses227.indexOf(503)].retryable === true &&
+    msgs227[statuses227.indexOf(401)].retryable === false &&
+    msgs227[statuses227.indexOf(403)].retryable === false &&
+    typeof executeWithOptimisticRollback === 'function';
+  push(
+    'QA-227',
+    'Validador Segurança & LGPD',
+    'Fatia B / Mensagens Humanas 4xx–5xx',
+    'mapHttpStatusToSafeMessage cobre 0/401/403/409/422/429/503 sem jargão técnico e exporta executeWithOptimisticRollback',
+    'true',
+    String(zeroJargonMsgsOk),
+    zeroJargonMsgsOk
+  );
+
+  // QA-228: Cobertura das 24 rotas client-callable em carelinkApi (incl. signed-download, admin resumo e contingência)
+  const signedSpec228 = buildCareLinkApiRequestSpec({
+    route: '/api/evidencias/signed-download',
+    method: 'GET',
+    query: { path: 'pro-1/doc.pdf' },
+  });
+  const summarySpec228 = buildCareLinkApiRequestSpec({
+    route: '/api/admin/resumo',
+    method: 'GET',
+  });
+  const contingencySpec228 = buildCareLinkApiRequestSpec({
+    route: '/api/admin/contingencia',
+    method: 'GET',
+  });
+  const routesClient228Ok =
+    signedSpec228.url === '/api/evidencias/signed-download?path=pro-1%2Fdoc.pdf' &&
+    summarySpec228.url === '/api/admin/resumo' &&
+    contingencySpec228.url === '/api/admin/contingencia' &&
+    typeof carelinkApi.getEvidenceSignedDownload === 'function' &&
+    typeof carelinkApi.getAdminSummary === 'function' &&
+    typeof carelinkApi.getAdminContingency === 'function';
+  push(
+    'QA-228',
+    'Arquiteto & Decompositor',
+    'Fatia B / Cobertura Rotas Client↔BFF',
+    'carelinkApi mapeia também signed-download, admin/resumo e admin/contingencia (24 rotas client-callable)',
+    'true',
+    String(routesClient228Ok),
+    routesClient228Ok
+  );
+
+  // QA-229: detectSensitivePatientPii detecta CPF E telefone simultaneamente sem suprimir alerta de telefone
+  const dualPii229 = detectSensitivePatientPii('Paciente CPF 529.982.247-25 e celular (11) 98765-4321');
+  const cpfOnly229 = detectSensitivePatientPii('CPF 529.982.247-25 sem telefone');
+  const dualPiiOk =
+    dualPii229.hasCpf &&
+    dualPii229.hasPhone &&
+    dualPii229.warnings.length === 2 &&
+    cpfOnly229.hasCpf &&
+    !cpfOnly229.hasPhone;
+  push(
+    'QA-229',
+    'Validador Segurança & LGPD',
+    'Fatia C / Minimização LGPD Dupla',
+    'detectSensitivePatientPii acusa CPF e telefone juntos e não dá falso positivo de telefone em CPF isolado',
+    'true',
+    String(dualPiiOk),
+    dualPiiOk
+  );
+
+  // QA-230: Plano B combina cota PF 5/24h + clamp de NaN/negativo + RN-09
+  const planBBlocked230 = buildContingencyPlanB({
+    briefing: {
+      poleId: 'zona_sul',
+      turno: 'diurno',
+      exigeCoren: true,
+      especialidadesIds: ['pos_op_cirurgia_plastica'],
+      urgencia: 'urgente_24h',
+    },
+    professionals: SEED_PROFESSIONALS.map(toPublicDirectoryCard),
+    alreadyContactedProIds: [],
+    actorRole: 'family_pf',
+    pfChatsUsed24h: 5,
+    pjAssinaturaAtiva: false,
+  });
+  const planBNan230 = buildContingencyPlanB({
+    briefing: {
+      poleId: 'zona_sul',
+      turno: 'diurno',
+      exigeCoren: true,
+      especialidadesIds: [],
+      urgencia: 'normal',
+    },
+    professionals: SEED_PROFESSIONALS.map(toPublicDirectoryCard),
+    alreadyContactedProIds: [],
+    actorRole: 'family_pf',
+    pfChatsUsed24h: Number.NaN,
+    pjAssinaturaAtiva: false,
+  });
+  const planBEdgeOk =
+    planBBlocked230.quotaBlocked &&
+    !planBBlocked230.canDispatchNow &&
+    planBBlocked230.remainingPfSlots === 0 &&
+    planBBlocked230.backups.every((b) => b.profile.categoria !== 'cuidador') &&
+    planBNan230.remainingPfSlots === 5 &&
+    !planBNan230.quotaBlocked;
+  push(
+    'QA-230',
+    'QA Crítico',
+    'Fatia C / Plano B + Cota PF 5/24h + RN-09',
+    'buildContingencyPlanB bloqueia 5/5 PF, trata NaN com segurança (5 slots) e exclui cuidadores em vaga Coren-SP',
+    'true',
+    String(planBEdgeOk),
+    planBEdgeOk
+  );
+
+  // QA-231: CL-17 borda combinada: contestação deferida derruba abaixo de 470 bps e remove selo imediatamente
+  const baseBoundaryPro: ProfessionalProfile = {
+    ...SEED_PROFESSIONALS[0],
+    id: 'pro-cl17-edge',
+    statusVerificacao: 'verificado',
+    avaliacoes: [
+      { id: 'rv-1', conversaId: 'c-1', autorNome: 'Família A', autorTipo: 'family_pf', nota: 5, elogio: 'Excelente', dataIso: '2026-12-01' },
+      { id: 'rv-2', conversaId: 'c-2', autorNome: 'Família B', autorTipo: 'family_pf', nota: 5, elogio: 'Ótima', dataIso: '2026-12-02' },
+      { id: 'rv-3', conversaId: 'c-3', autorNome: 'Família C', autorTipo: 'family_pf', nota: 5, elogio: 'Pontual', dataIso: '2026-12-03' },
+      { id: 'rv-4', conversaId: 'c-4', autorNome: 'Família D', autorTipo: 'family_pf', nota: 4, elogio: 'Boa postura', dataIso: '2026-12-04' },
+    ],
+  };
+  const beforeWithdraw231 = recomputeBadgeAndRankScore(baseBoundaryPro);
+  const afterWithdraw231Profile = resolveReviewContestation({
+    profile: baseBoundaryPro,
+    reviewId: 'rv-1',
+    decision: 'deferir_cl17',
+    motivo: 'Avaliação atribuída a conversa equivocada',
+    dataLabel: '20/12 11:00',
+  });
+  const afterWithdraw231 = recomputeBadgeAndRankScore(afterWithdraw231Profile);
+  const cl17EdgeOk =
+    beforeWithdraw231.seloRecomendacao === true &&
+    beforeWithdraw231.notaMediaBps === 475 &&
+    afterWithdraw231.totalAvaliacoes === 3 &&
+    afterWithdraw231.notaMediaBps === 467 &&
+    afterWithdraw231.seloRecomendacao === false;
+  push(
+    'QA-231',
+    'QA Crítico',
+    'Fatia C / CL-17 Borda 470 bps',
+    'Retirada auditada de avaliação (475 bps -> 467 bps) revoga selo CL-17 imediatamente mesmo com 3 avaliações ativas',
+    'true',
+    String(cl17EdgeOk),
+    cl17EdgeOk
+  );
+
+  // QA-232: Magic bytes bloqueia executável mascarado + anonimização LGPD preserva hash e limpa rascunhos
+  const fakePdfBytes = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00]); // MZ header
+  const fakePdfRes = validateEvidenceFileBytes(fakePdfBytes, 'application/pdf', 'coren-falso.pdf');
+  const anonTarget232 = {
+    ...SEED_PROFESSIONALS[0],
+    cpfHash: 'hash-cpf-keep-232',
+    whatsappHash: 'hash-wpp-keep-232',
+  };
+  const anonResult232 = anonymizeProfileLGPD(anonTarget232);
+  const anonEdgeOk =
+    !fakePdfRes.ok &&
+    anonResult232.anonimizadoLgpd === true &&
+    anonResult232.publicado === false &&
+    anonResult232.cpfHash === 'hash-cpf-keep-232' &&
+    anonResult232.whatsappHash === 'hash-wpp-keep-232' &&
+    anonResult232.evidenciaNomeArquivo === undefined &&
+    anonResult232.evidenciaDescartadaLgpd === true &&
+    anonResult232.corenNumero === undefined;
+  push(
+    'QA-232',
+    'Validador Segurança & LGPD',
+    'Fatia C / Magic Bytes & Anonimização LGPD',
+    'Executável MZ mascarado como PDF é recusado e anonymizeProfileLGPD preserva hashes anti-2º-trial sem PII ou anexos',
+    'true',
+    String(anonEdgeOk),
+    anonEdgeOk
+  );
+
+  // QA-233: Fatia D — Coordenadas esquemáticas cobrem os 10 polos SP/ABC em faixa percentual segura (zero GPS/CEP)
+  const all10HaveSchematicCoords = RADAR_10_POLES.every((pole) => {
+    const pt = RADAR_POLE_GEO_COORDS[pole.id];
+    return Boolean(pt && pt.xPct >= 5 && pt.xPct <= 95 && pt.yPct >= 5 && pt.yPct <= 95);
+  });
+  const corridorsValid = RADAR_POLE_CORRIDORS.every(
+    ([a, b]) => Boolean(RADAR_POLE_GEO_COORDS[a] && RADAR_POLE_GEO_COORDS[b] && a !== b)
+  );
+  const fatiaDCoordsOk = all10HaveSchematicCoords && corridorsValid && RADAR_POLE_CORRIDORS.length >= 10;
+  push(
+    'QA-233',
+    'Arquiteto & Decompositor',
+    'Fatia D / Mapa Esquemático A8',
+    'Todos os 10 polos SP/ABC têm posição esquemática (5–95%) e conexões válidas sem coordenadas GPS ou CEP',
+    'true',
+    String(fatiaDCoordsOk),
+    fatiaDCoordsOk
+  );
+
+  // QA-234: Fatia D — Filtros cruzados no mapa (Coren-SP ativo exclui cuidadores RN-09 + Urgência Hoje + expansão)
+  const radarAll = computeFilteredSpRadarMetrics(SEED_PROFESSIONALS.map(toPublicDirectoryCard));
+  const radarCorenOnly = computeFilteredSpRadarMetrics(
+    SEED_PROFESSIONALS.map(toPublicDirectoryCard),
+    { exigeCoren: true }
+  );
+  const radarUrgentProc = computeFilteredSpRadarMetrics(
+    SEED_PROFESSIONALS.map(toPublicDirectoryCard),
+    { modalidade: 'procedimento_rapido', apenasUrgenteHoje: true, exigeCoren: true }
+  );
+  const fatiaDFiltersOk =
+    radarAll.poles.length === 10 &&
+    radarAll.expansionZones.length === 2 &&
+    radarCorenOnly.blockedByRn09Count >= 1 &&
+    radarCorenOnly.totalActiveCatalog <= radarAll.totalActiveCatalog &&
+    radarUrgentProc.totalAvailable24h === radarUrgentProc.totalActiveCatalog;
+  push(
+    'QA-234',
+    'Validador Segurança & LGPD',
+    'Fatia D / Filtros Cruzados & RN-09',
+    'computeFilteredSpRadarMetrics exclui cuidadores com exigeCoren, respeita urgência/modalidade e expõe Campinas e Baixada Santista',
+    'true',
+    String(fatiaDFiltersOk),
+    fatiaDFiltersOk
+  );
+
+  // QA-235: Fatia D — Polos sem disponibilidade (Diadema/Mauá) oferecem vizinhos com cobertura real a 1 toque
+  const diademaPole235 = radarAll.poles.find((p) => p.poleId === 'diadema');
+  const mauaPole235 = radarAll.poles.find((p) => p.poleId === 'maua');
+  const diademaHasNeighborWithPros = Boolean(
+    diademaPole235 &&
+      diademaPole235.hasZeroAvailability &&
+      diademaPole235.neighborSuggestions.some((n) => n.availableCount > 0)
+  );
+  const mauaHasNeighborWithPros = Boolean(
+    mauaPole235 &&
+      mauaPole235.hasZeroAvailability &&
+      mauaPole235.neighborSuggestions.some((n) => n.availableCount > 0)
+  );
+  const fatiaDNeighborsOk = diademaHasNeighborWithPros && mauaHasNeighborWithPros;
+  push(
+    'QA-235',
+    'QA Crítico',
+    'Fatia D / Polos Vazios & Vizinhos',
+    'Diadema e Mauá com 0 disponíveis expõem polos vizinhos com profissionais ativos para expansão em 1 toque',
+    'true',
+    String(fatiaDNeighborsOk),
+    fatiaDNeighborsOk
+  );
+
+  // QA-236: Fatia E — Contador de Plantões Concluídos na Rede exige confirmação mútua (REQ-06), sem valores monetários
+  const sampleConvs236: Conversation[] = [
+    {
+      id: 'c-both-1',
+      profissionalId: 'pro-1',
+      contratanteId: 'pj-1',
+      contratanteNome: 'Clínica Demo',
+      contratanteTipo: 'company_pj',
+      criadaEmIso: '2026-12-20T09:00:00Z',
+      criadaNasUltimas24h: true,
+      mensagens: [],
+      plantaoConfirmadoContratante: true,
+      plantaoConfirmadoProfissional: true,
+    },
+    {
+      id: 'c-half-1',
+      profissionalId: 'pro-1',
+      contratanteId: 'pf-1',
+      contratanteNome: 'Família Demo',
+      contratanteTipo: 'family_pf',
+      criadaEmIso: '2026-12-20T10:00:00Z',
+      criadaNasUltimas24h: true,
+      mensagens: [],
+      plantaoConfirmadoContratante: true,
+      plantaoConfirmadoProfissional: false,
+    },
+  ];
+  const countsMap236 = computeMutualCompletedShiftsByPro(sampleConvs236);
+  const attachedPros236 = attachMutualCompletedShiftsCount([SEED_PROFESSIONALS[0]], sampleConvs236);
+  const slugModel236 = buildPublicSlugPageModel(attachedPros236[0]);
+  const passportPayload236 = buildPassportPayload(slugModel236.publicCard);
+  const passportWa236 = buildPassportWhatsAppText(passportPayload236);
+  const fatiaECounterOk =
+    countsMap236.get('pro-1') === 1 &&
+    slugModel236.plantoesConcluidosRede === 1 &&
+    passportPayload236.plantoesConcluidosRede === 1 &&
+    passportWa236.includes('Plantões concluídos na rede: 1') &&
+    !/R\$\s*\d{2,}/.test(passportWa236);
+  push(
+    'QA-236',
+    'QA Crítico',
+    'Fatia E / Plantões Concluídos na Rede',
+    'Apenas confirmações mútuas (REQ-06) somam no card A8, em /p/:slug e no Passaporte PNG sem valores monetários',
+    'true',
+    String(fatiaECounterOk),
+    fatiaECounterOk
+  );
+
+  // QA-237: Fatia E — Central de Alertas in-app gera copy humana sem jargão técnico e zero PII
+  const alerts237 = buildInAppAlertsFeed({
+    actor: {
+      id: 'pj-demo',
+      role: 'company_pj',
+      nome: 'Clínica Demo',
+      pjAssinaturaAtiva: true,
+      linkedProfessionalId: '',
+      sessaoAutenticada: true,
+    },
+    professionals: SEED_PROFESSIONALS.map(toPublicDirectoryCard),
+    conversations: [
+      {
+        id: 'c-alerta',
+        profissionalId: SEED_PROFESSIONALS[0].id,
+        contratanteId: 'pj-demo',
+        contratanteNome: 'Clínica Demo',
+        contratanteTipo: 'company_pj',
+        criadaEmIso: '2026-12-20T10:00:00Z',
+        criadaNasUltimas24h: true,
+        mensagens: [
+          {
+            id: 'm-1',
+            remetente: 'contratante',
+            autorNome: 'Clínica Demo',
+            texto: 'Convite estruturado',
+            criadoEm: '10:00',
+            propostaStatus: 'aceita',
+            propostaPlantao: {
+              areaId: 'sp-zs-moema',
+              areaNome: 'Moema',
+              janela: 'noturno_12h',
+              janelaLabel: 'Noturno (12h)',
+              dataIso: '2026-12-21',
+              valorReferenciaBrl: 340,
+            },
+          },
+        ],
+      },
+    ],
+    availabilityAlerts: [
+      { id: 'al-1', zona: 'zona_sul', label: 'Zona Sul', criadoEm: 'Hoje' },
+    ],
+  });
+  const combinedAlertText237 = alerts237.map((a) => `${a.title} ${a.body}`).join(' ');
+  const fatiaEAlertsOk =
+    alerts237.length >= 2 &&
+    alerts237.some((a) => a.kind === 'proposta_lote') &&
+    alerts237.some((a) => a.kind === 'polo_verificado') &&
+    !extendedJargonRegex.test(combinedAlertText237) &&
+    !/\d{3}\.\d{3}\.\d{3}-\d{2}/.test(combinedAlertText237);
+  push(
+    'QA-237',
+    'Validador Segurança & LGPD',
+    'Fatia E / Central de Alertas (Zero Jargão)',
+    'buildInAppAlertsFeed gera avisos humanos de proposta e polo verificado sem jargão técnico nem PII',
+    'true',
+    String(fatiaEAlertsOk),
+    fatiaEAlertsOk
+  );
+
+  // QA-238: Fatia E — Edição rápida de disponibilidade imediata + polos vizinhos (max 4, A8-safe)
+  const editAvail238 = aplicarEdicaoSeguraPerfil(
+    SEED_PROFESSIONALS[0],
+    {
+      bio: SEED_PROFESSIONALS[0].bio,
+      disponibilidadeTexto: SEED_PROFESSIONALS[0].disponibilidadeTexto,
+      areasSecundariasIds: ['sp-zs-brooklin', 'sp-ce-bela-vista', 'abc-scs'],
+      especialidadesIds: SEED_PROFESSIONALS[0].especialidadesIds.slice(0, 2),
+      disponivelProximas24h: true,
+      turnosAtivos: ['diurno', 'noturno'],
+    },
+    SPECIALTIES_CATALOG,
+    AREAS_CATALOG
+  );
+  const fatiaEEditAvailOk =
+    editAvail238.ok &&
+    editAvail238.updated.disponivelProximas24h === true &&
+    Array.isArray(editAvail238.updated.turnosAtivos) &&
+    editAvail238.updated.turnosAtivos.includes('noturno') &&
+    editAvail238.updated.areasSecundariasIds.includes('abc-scs');
+  push(
+    'QA-238',
+    'Implementador',
+    'Fatia E / Disponibilidade Imediata & Polos',
+    'aplicarEdicaoSeguraPerfil persiste disponivelProximas24h, turnosAtivos e polos vizinhos com validação de catálogo',
+    'true',
+    String(fatiaEEditAvailOk),
+    fatiaEEditAvailOk
+  );
+
+  // QA-239: Fatia E — Urgência Hoje prioriza disponível 24h com resposta <= 15 min mantendo RN-09
+  const fastUrgentCandidate: PublicProfessionalCard = {
+    ...toPublicDirectoryCard(SEED_PROFESSIONALS[0]),
+    id: 'pro-fast-urgent',
+    categoria: 'enfermeiro',
+    disponivelProximas24h: true,
+    tempoRespostaMin: 8,
+    areaPrincipalId: 'sp-zs-moema',
+  };
+  const slowUrgentCandidate: PublicProfessionalCard = {
+    ...toPublicDirectoryCard(SEED_PROFESSIONALS[0]),
+    id: 'pro-slow-urgent',
+    categoria: 'enfermeiro',
+    disponivelProximas24h: false,
+    tempoRespostaMin: 45,
+    areaPrincipalId: 'sp-zs-moema',
+  };
+  const urgentMatch239 = evaluateCareMatch({
+    briefing: {
+      poleId: 'zona_sul',
+      turno: 'qualquer',
+      exigeCoren: true,
+      especialidadesIds: [],
+      urgencia: 'urgente_24h',
+    },
+    professionals: [slowUrgentCandidate, fastUrgentCandidate],
+  });
+  const fatiaEUrgentRankOk =
+    urgentMatch239.elegiveis[0]?.profile.id === 'pro-fast-urgent' &&
+    urgentMatch239.elegiveis[0].score > (urgentMatch239.elegiveis[1]?.score ?? 0);
+  push(
+    'QA-239',
+    'QA Crítico',
+    'Fatia E / Urgência Hoje & Resposta Rápida',
+    'CareMatch em urgente_24h ranqueia profissional livre hoje com resposta <= 15 min acima de perfil indisponível lento',
+    'true',
+    String(fatiaEUrgentRankOk),
+    fatiaEUrgentRankOk
+  );
+
+  // QA-240: Fatia F — Grade Semanal PJ (Seg–Dom × Diurno/Noturno) gera 14 células e detecta cobertura vs. lacunas
+  const gridConvs240: Conversation[] = [
+    {
+      id: 'c-pj-grid-1',
+      profissionalId: SEED_PROFESSIONALS[0].id,
+      contratanteId: 'pj-grid',
+      contratanteNome: 'Clínica Grid',
+      contratanteTipo: 'company_pj',
+      criadaEmIso: '2026-12-21T08:00:00Z',
+      criadaNasUltimas24h: true,
+      mensagens: [
+        {
+          id: 'm-g1',
+          remetente: 'contratante',
+          autorNome: 'Clínica Grid',
+          texto: 'Escala noturna',
+          criadoEm: '08:00',
+          propostaStatus: 'aceita',
+          propostaPlantao: {
+            areaId: 'sp-zs-moema',
+            areaNome: 'Moema',
+            janela: 'noturno_12h',
+            janelaLabel: 'Noturno (12h)',
+            dataIso: '2026-12-21',
+            valorReferenciaBrl: 340,
+          },
+        },
+      ],
+    },
+  ];
+  const pjGrid240 = buildPjWeeklyCoverageGrid({
+    conversations: gridConvs240,
+    professionals: SEED_PROFESSIONALS.map(toPublicDirectoryCard),
+    favoriteIds: [SEED_PROFESSIONALS[0].id, SEED_PROFESSIONALS[1].id],
+    rosterMemberIds: [],
+    referenceDateIso: '2026-12-21',
+  });
+  const monNight240 = pjGrid240.cells.find((c) => c.dateIso === '2026-12-21' && c.shift === 'noturno');
+  const tueDay240 = pjGrid240.cells.find((c) => c.dateIso === '2026-12-22' && c.shift === 'diurno');
+  const fatiaFGridOk =
+    pjGrid240.totalCells === 14 &&
+    pjGrid240.coveredCells === 1 &&
+    pjGrid240.gapCells === 13 &&
+    monNight240?.confirmedCount === 1 &&
+    monNight240.isGap === false &&
+    tueDay240?.isGap === true &&
+    !JSON.stringify(pjGrid240).includes('cpfHash');
+  push(
+    'QA-240',
+    'Implementador',
+    'Fatia F / Grade Semanal PJ (Seg–Dom)',
+    'buildPjWeeklyCoverageGrid gera 14 células, distingue confirmados de lacunas e preserva blindagem A8',
+    'true',
+    String(fatiaFGridOk),
+    fatiaFGridOk
+  );
+
+  // QA-241: Fatia F — Checklist de passagem pós-aceite bloqueia cuidador em item Coren-SP (RN-09)
+  const corenItemId = SHIFT_HANDOFF_CHECKLIST_ITEMS.find((i) => i.exigeCoren)?.id ?? 'medicacao_prescrita_enf';
+  const handoffBlockedCaregiver = validateAndBuildHandoffChecklist({
+    selectedIds: ['rotina_conforto', corenItemId],
+    orientacoesGerais: 'Passagem às 19h.',
+    professionalCategory: 'cuidador',
+    professionalPublicName: 'Carlos C.',
+  });
+  const handoffOkNurse = validateAndBuildHandoffChecklist({
+    selectedIds: ['rotina_conforto', corenItemId],
+    orientacoesGerais: 'Passagem às 19h com campainha ao lado.',
+    professionalCategory: 'enfermeiro',
+    professionalPublicName: 'Ana P.',
+  });
+  const fatiaFRn09Ok = !handoffBlockedCaregiver.ok && handoffOkNurse.ok;
+  push(
+    'QA-241',
+    'QA Crítico',
+    'Fatia F / Checklist Pós-Aceite RN-09',
+    'validateAndBuildHandoffChecklist bloqueia itens privativos de enfermagem para cuidador e libera para enfermeiro',
+    'true',
+    String(fatiaFRn09Ok),
+    fatiaFRn09Ok
+  );
+
+  // QA-242: Fatia F — Checklist de passagem bloqueia CPF, telefone, link e Pix (A4 + LGPD minimização)
+  const handoffCpf = validateAndBuildHandoffChecklist({
+    selectedIds: ['rotina_conforto'],
+    orientacoesGerais: 'Paciente CPF 123.456.789-00 na sala',
+    professionalCategory: 'enfermeiro',
+    professionalPublicName: 'Ana P.',
+  });
+  const handoffLink = validateAndBuildHandoffChecklist({
+    selectedIds: ['rotina_conforto'],
+    orientacoesGerais: 'Falar em https://wa.me/5511999998888 ou pix',
+    professionalCategory: 'enfermeiro',
+    professionalPublicName: 'Ana P.',
+  });
+  const handoffPhone = validateAndBuildHandoffChecklist({
+    selectedIds: ['rotina_conforto'],
+    orientacoesGerais: 'Ligar para 11 98765-4321 ao chegar',
+    professionalCategory: 'enfermeiro',
+    professionalPublicName: 'Ana P.',
+  });
+  const fatiaFPiiBlockOk = !handoffCpf.ok && !handoffLink.ok && !handoffPhone.ok;
+  push(
+    'QA-242',
+    'Validador Segurança & LGPD',
+    'Fatia F / Checklist A4 & Minimização LGPD',
+    'validateAndBuildHandoffChecklist bloqueia CPF, telefone pessoal, links WhatsApp e Pix nas orientações pós-aceite',
+    'true',
+    String(fatiaFPiiBlockOk),
+    fatiaFPiiBlockOk
   );
 
   return results;

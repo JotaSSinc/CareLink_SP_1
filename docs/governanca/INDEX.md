@@ -64,28 +64,44 @@ Nunca duplique regras ou tipos em locais paralelos. Cada domínio possui um úni
 /
 ├── AGENTS.md                                    # Constituição raiz para agentes (Codex, Claude, Gemini)
 ├── HANDOFF.md                                   # Estado vivo para retomada em E0
-├── docs/governanca/
-│   ├── INDEX.md                                 # Este índice mestre (Boot E0)
-│   ├── FRAMEWORK_CMF_CANONICO.md                # Snapshot integral CMF v3.1.0 (https://cmf-materiais.pages.dev/framework/)
-│   ├── FLUXO_AGENTES_CMF.md                     # Protocolo CMF v3.1.0, 6 agentes e Anti-Drift
-│   ├── MATRIZ_REGRAS_E_CONTRATOS.md             # Rastreabilidade REQ-01..11, A1..A18, BFF e QA
-│   └── CHECKLIST_ITERACAO_E_CORTE_CLOUD.md      # Gates por iteração + Cutover Cloudflare/Supabase
+├── worker/index.ts                              # Entrypoint Cloudflare Worker (fetch + cron, Trilha Crítica)
+├── wrangler.toml                                # Config Cloudflare Worker + ASSETS (Trilha Crítica)
+├── docs/
+│   ├── manutencao.md                            # Manutenção M1–M6, S1–S4, pós-incidente e ANPD/LGPD
+│   ├── index.html                               # Portal web executivo (GitHub Pages)
+│   ├── apresentacao-ceo.html                    # Deck CEO standalone (8 slides, zero SVG)
+│   ├── carelink-sp-context-bundle.json          # Pacote JSON consolidado para handoff LLM
+│   ├── 01..06-*.md                              # Documentação executiva, regras, arquitetura, LGPD, QA e deploy
+│   └── governanca/
+│       ├── INDEX.md                             # Este índice mestre (Boot E0)
+│       ├── FRAMEWORK_CMF_CANONICO.md            # Snapshot integral CMF v3.1.0
+│       ├── FLUXO_AGENTES_CMF.md                 # Protocolo CMF v3.1.0, 6 agentes e Anti-Drift
+│       ├── MATRIZ_REGRAS_E_CONTRATOS.md         # Rastreabilidade REQ-01..11, A1..A18, 31 rotas BFF e QA
+│       └── CHECKLIST_ITERACAO_E_CORTE_CLOUD.md  # Gates por iteração + Cutover Cloudflare/Supabase
 ├── src/
 │   ├── types/carelink.ts                        # Contratos TS (incl. PublicProfessionalCard A8)
-│   ├── data/seedData.ts                         # REQUIREMENTS_LIST (11 REQs) e massa inicial
-│   ├── lib/carelinkRules.ts                     # Motor de regras puras (R-01..R-114)
-│   ├── lib/qaSuite.ts                           # Suite QA determinística (runQaSuite)
+│   ├── data/seedData.ts                         # REQUIREMENTS_LIST (11 REQs) e massa sintética (C12)
+│   ├── lib/
+│   │   ├── carelinkRules.ts                     # Motor de regras puras (R-01..R-129+)
+│   │   ├── careMatchEngine.ts                   # CareMatch (RN-09 / score 0–100) e Radar esquemático 10 polos
+│   │   ├── shiftPassport.ts                     # Passaporte CareLink PNG (Canvas, A8/CL-17, plantões concluídos)
+│   │   ├── shiftProtocol.ts                     # Acordo, Checklist de passagem (LGPD/RN-09) e Plano B (5/24h)
+│   │   ├── cycleAndOpsEngine.ts                 # Confirmação mútua, Alertas, Grade PJ 7×2, Lote PJ e /p/:slug
+│   │   ├── qualityMetrics.ts                    # Single Source of Truth dos gráficos CSS e contadores (374/374)
+│   │   ├── carelinkApi.ts                       # Adapter tipado client <-> BFF (VITE_DATA_MODE, 24 rotas)
+│   │   └── qaSuite.ts                           # Suite QA determinística (runQaSuite, 242/242)
 │   ├── server/
-│   │   ├── security.ts                          # HMAC, magic bytes, Turnstile, CSP, rate limit
+│   │   ├── security.ts                          # JWT Web Crypto, HMAC, magic bytes, CSP, rate limit
+│   │   ├── supabaseStore.ts                     # Adapter REST/RLS + service_role + URL assinada <= 180s
 │   │   ├── webhooks.ts                          # Asaas/Meta idempotência, Outbox, NFSe, Circuit Breaker
 │   │   ├── workerAdapter.ts                     # Contratos BFF + SSR + Cron do Cloudflare Worker
-│   │   ├── workerRouter.ts                      # Despacho HTTP Web Standard (Request -> Response)
-│   │   └── cloudOps.test.ts                     # Testes automatizados de BFF/Edge/Webhooks/Router
-│   ├── components/                              # Views e modais (sem regra crítica duplicada)
-│   └── App.tsx                                  # Orquestração SPA + persistência + auditoria
+│   │   ├── workerRouter.ts                      # Despacho HTTP Edge (31 rotas: 30 + /p/:slug)
+│   │   └── cloudOps.test.ts                     # Testes automatizados de BFF/Edge/Webhooks/Router (132/132)
+│   ├── components/                              # Views e modais (incl. InAppAlertsBell.tsx, zero SVG novo)
+│   └── App.tsx                                  # Orquestração SPA + persistência + hooks API
 ├── infra/
-│   ├── GO_LIVE_RUNBOOK.md                       # Runbook de produção Cloudflare + Supabase
-│   ├── scripts/                                 # guard-destino.sh e backup-verify.sh
-│   └── supabase/                                # migrations/, checks/, seed/, tests/
+│   ├── GO_LIVE_RUNBOOK.md                       # Runbook de produção Cloudflare + Supabase (Trilha Crítica)
+│   ├── scripts/                                 # guard-destino.sh e backup-verify.sh (Trilha Crítica)
+│   └── supabase/                                # migrations/, checks/, seed/, tests/ (Trilha Crítica)
 └── .github/workflows/carelink-ci-cd.yml         # Pipeline CI/CD (Trilha Crítica)
 ```

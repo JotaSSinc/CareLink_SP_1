@@ -27,6 +27,7 @@ export interface ShiftPassportPayload {
   seloDestaque: boolean;
   notaMediaLabel: string;
   totalAvaliacoes: number;
+  plantoesConcluidosRede: number;
   tempoRespostaMin: number;
   slugLimpo: string;
   urlPublica: string;
@@ -133,6 +134,7 @@ export function buildPassportPayload(
     seloDestaque: metrics.seloRecomendacao,
     notaMediaLabel: metrics.totalAvaliacoes > 0 ? metrics.notaMedia.toFixed(1) : 'Novo',
     totalAvaliacoes: metrics.totalAvaliacoes,
+    plantoesConcluidosRede: Math.max(0, Math.floor(pro.plantoesConcluidosRede ?? 0)),
     tempoRespostaMin: pro.tempoRespostaMin,
     slugLimpo,
     urlPublica,
@@ -155,6 +157,9 @@ export function buildPassportWhatsAppText(payload: ShiftPassportPayload): string
     `Turnos: ${payload.turnosResumo}`,
     `Especialidades: ${payload.especialidades.join(' · ')}`,
     ratingLine,
+    ...(payload.plantoesConcluidosRede > 0
+      ? [`Plantões concluídos na rede: ${payload.plantoesConcluidosRede} (confirmação mútua, R$ 0 comissão)`]
+      : []),
     `Ver perfil completo e enviar proposta direta (sem comissão): ${payload.urlPublica}`,
   ].join('\n');
 }
@@ -461,7 +466,11 @@ export function renderPassportToCanvas(
   ctx.fillStyle = '#5E5E66';
   ctx.font = '600 22px "DM Sans", system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(payload.rodapeOrganico, width / 2, 1252);
+  const footerLine =
+    payload.plantoesConcluidosRede > 0
+      ? `${payload.plantoesConcluidosRede} plantão(ões) concluído(s) na rede · ${payload.rodapeOrganico}`
+      : payload.rodapeOrganico;
+  ctx.fillText(footerLine, width / 2, 1252);
   ctx.textAlign = 'left';
 }
 

@@ -22,8 +22,10 @@ import {
   LGPD_MINIMIZATION_NOTICE,
   SHIFT_AGREEMENT_ACTIVITIES,
   SHIFT_AGREEMENT_MODEL_LABELS,
+  SHIFT_HANDOFF_CHECKLIST_ITEMS,
   type ShiftAgreementModel,
   type ShiftAgreementStatus,
+  validateAndBuildHandoffChecklist,
   validateAndBuildShiftAgreement,
 } from '../lib/shiftProtocol';
 import type {
@@ -79,6 +81,9 @@ export function ShiftProtocolSheet({
   const [observacoesCurtas, setObservacoesCurtas] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [handoffIds, setHandoffIds] = useState<string[]>(['rotina_conforto']);
+  const [handoffNotes, setHandoffNotes] = useState('');
+  const [handoffError, setHandoffError] = useState<string | null>(null);
 
   const livePiiCheck = useMemo(
     () =>
@@ -441,6 +446,125 @@ export function ShiftProtocolSheet({
                 <span>Registrar acordo no chat</span>
               </button>
             </div>
+
+            {/* Post-acceptance Routine / Handoff Checklist (Fatia F) */}
+            {agreementStatus === 'confirmado' && (() => {
+              const handoffPii = detectSensitivePatientPii(handoffNotes);
+              return (
+                <div className="pt-4 border-t border-black/[0.08] space-y-3">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-700">
+                      Acordo confirmado · Passagem de plantão
+                    </p>
+                    <h4 className="font-display text-sm font-bold text-[#0d0d12]">
+                      Checklist simples de rotina do turno
+                    </h4>
+                    <p className="text-[11px] text-[#5e5e66] leading-relaxed">
+                      Alinhe apenas o foco de cuidado e orientações gerais — não informe diagnóstico, prontuário, CPF ou telefone.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {SHIFT_HANDOFF_CHECKLIST_ITEMS.map((item) => {
+                      const checked = handoffIds.includes(item.id);
+                      const blocked = item.exigeCoren && activePro.categoria === 'cuidador';
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-pressed={checked}
+                          onClick={() => {
+                            if (blocked) {
+                              setHandoffError(
+                                'Para segurança clínica, itens privativos de enfermagem exigem profissional com Coren-SP ativo.'
+                              );
+                              return;
+                            }
+                            setHandoffError(null);
+                            setHandoffIds((prev) =>
+                              prev.includes(item.id)
+                                ? prev.filter((id) => id !== item.id)
+                                : [...prev, item.id]
+                            );
+                          }}
+                          className={`min-h-[44px] px-3 py-2 rounded-xl border text-left text-xs flex items-center justify-between gap-2 cursor-pointer ${
+                            blocked
+                              ? 'bg-[#f7f7f9] border-black/[0.05] text-slate-400 line-through'
+                              : checked
+                              ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-semibold'
+                              : 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
+                          }`}
+                        >
+                          <span>{item.label}</span>
+                          {item.exigeCoren && (
+                            <span className="text-[10px] font-mono shrink-0">Coren</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <label className="block space-y-1 text-xs font-semibold text-[#5e5e66]">
+                    <span>Orientações gerais da passagem (sem dados pessoais do paciente)</span>
+                    <input
+                      type="text"
+                      maxLength={220}
+                      value={handoffNotes}
+                      onChange={(e) => {
+                        setHandoffNotes(e.target.value);
+                        setHandoffError(null);
+                      }}
+                      placeholder="Ex.: preferência por água morna pela manhã, campainha ao lado..."
+                      className="w-full min-h-[44px] px-3.5 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                    />
+                  </label>
+
+                  {handoffPii.hasSensitiveAlert && (
+                    <div
+                      role="alert"
+                      className="rounded-2xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 flex items-start gap-2 text-xs text-amber-950"
+                    >
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                      <span>{handoffPii.warnings[0]}</span>
+                    </div>
+                  )}
+
+                  {handoffError && !handoffPii.hasSensitiveAlert && (
+                    <p
+                      role="alert"
+                      className="rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-800"
+                    >
+                      {handoffError}
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={handoffPii.hasSensitiveAlert}
+                    onClick={() => {
+                      const res = validateAndBuildHandoffChecklist({
+                        selectedIds: handoffIds,
+                        orientacoesGerais: handoffNotes,
+                        professionalCategory: activePro.categoria,
+                        professionalPublicName: activePro.nomePublico,
+                      });
+                      if (!res.ok) {
+                        setHandoffError(res.reason);
+                        return;
+                      }
+                      setHandoffError(null);
+                      onSendAgreementToChat(res.summaryText);
+                      setHandoffNotes('');
+                      onClose();
+                    }}
+                    className="w-full min-h-[44px] px-5 py-2 rounded-full bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 disabled:opacity-50 carelink-spring inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <ClipboardCheck className="w-4 h-4" />
+                    <span>Registrar passagem de plantão no chat</span>
+                  </button>
+                </div>
+              );
+            })()}
           </div>
         ) : (
           <div className="space-y-4">

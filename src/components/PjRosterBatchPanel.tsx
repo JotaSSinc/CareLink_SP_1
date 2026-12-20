@@ -18,6 +18,7 @@ import {
 } from '../lib/carelinkRules';
 import {
   buildPjBatchInvitePlan,
+  buildPjWeeklyCoverageGrid,
   PJ_ROSTER_PRESETS,
   summarizePjBatchResponses,
 } from '../lib/cycleAndOpsEngine';
@@ -143,6 +144,17 @@ export function PjRosterBatchPanel({
   const responseSummary = useMemo(
     () => summarizePjBatchResponses({ conversations, professionals }),
     [conversations, professionals]
+  );
+
+  const weeklyGrid = useMemo(
+    () =>
+      buildPjWeeklyCoverageGrid({
+        conversations,
+        professionals,
+        favoriteIds,
+        rosterMemberIds: activeMemberIds,
+      }),
+    [conversations, professionals, favoriteIds, activeMemberIds]
   );
 
   const selectList = (nextId: PjRosterListId) => {
@@ -431,6 +443,88 @@ export function PjRosterBatchPanel({
             })}
           </div>
         )}
+      </div>
+
+      {/* Seg-Dom x Diurno/Noturno Weekly Coverage Grid (Fatia F) */}
+      <div className="pt-2 border-t border-black/[0.05] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold text-[#0d0d12]">
+              Grade semanal de cobertura (Seg–Dom)
+            </p>
+            <p className="text-[11px] text-[#5e5e66]">
+              Toque em uma lacuna para abrir o convite em lote já preenchido com o dia e turno.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 text-[11px] font-mono tabular-nums">
+            <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800">
+              Cobertos: <strong>{weeklyGrid.coveredCells}</strong>
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900">
+              Lacunas: <strong>{weeklyGrid.gapCells}</strong>
+            </span>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto pb-1">
+          <div className="grid grid-cols-7 gap-1.5 min-w-[540px]">
+            {['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map((day, dIdx) => {
+              const diurnoCell = weeklyGrid.cells.find(
+                (c) => c.dayIndex === dIdx && c.shift === 'diurno'
+              );
+              const noturnoCell = weeklyGrid.cells.find(
+                (c) => c.dayIndex === dIdx && c.shift === 'noturno'
+              );
+              return (
+                <div key={day} className="space-y-1.5">
+                  <p className="text-center font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-[#5e5e66]">
+                    {day}
+                    {diurnoCell ? ` · ${diurnoCell.dateIso.slice(8, 10)}` : ''}
+                  </p>
+                  {[diurnoCell, noturnoCell].map((cell) => {
+                    if (!cell) return null;
+                    const covered = cell.confirmedCount > 0;
+                    const pending = !covered && cell.pendingCount > 0;
+                    return (
+                      <button
+                        key={cell.id}
+                        type="button"
+                        onClick={() => {
+                          if (!actor.pjAssinaturaAtiva && onOpenCheckoutPj) {
+                            onOpenCheckoutPj();
+                            return;
+                          }
+                          setDataIso(cell.dateIso);
+                          setJanela(cell.shift === 'noturno' ? 'noturno_12h' : 'diurno_12h');
+                          setDispatchFeedback(null);
+                          setShowBatchDrawer(true);
+                        }}
+                        className={`w-full min-h-[48px] rounded-xl border p-1.5 text-center transition-colors cursor-pointer ${
+                          covered
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                            : pending
+                            ? 'bg-[#f6eefc] border-[#d9b8f1] text-[#4e0580]'
+                            : 'bg-[#f7f7f9] border-dashed border-black/15 text-[#3a3a40] hover:border-[#820ad1]/50 hover:bg-[#f6eefc]/40'
+                        }`}
+                      >
+                        <p className="text-[10px] font-semibold leading-none">
+                          {cell.shift === 'diurno' ? 'Dia' : 'Noite'}
+                        </p>
+                        <p className="font-mono text-[10px] font-bold tabular-nums mt-1 leading-none">
+                          {covered
+                            ? `${cell.confirmedCount} OK`
+                            : pending
+                            ? `${cell.pendingCount} pend.`
+                            : `+ ${cell.availablePoolCount}`}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* Batch Invite Modal / Sheet */}

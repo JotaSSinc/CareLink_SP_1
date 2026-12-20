@@ -166,6 +166,66 @@ export interface SpRadarSnapshot {
   totalAvailable24h: number;
 }
 
+export interface RadarPoleGeoPoint {
+  xPct: number;
+  yPct: number;
+}
+
+/**
+ * Pure schematic layout positions (percentage within map canvas) for the 10 macro-poles.
+ * Strictly macro-region level (zero GPS, CEP, or residential coordinates — LGPD A8).
+ */
+export const RADAR_POLE_GEO_COORDS: Record<RadarPoleId, RadarPoleGeoPoint> = {
+  zona_norte: { xPct: 42, yPct: 16 },
+  zona_oeste: { xPct: 21, yPct: 37 },
+  centro: { xPct: 44, yPct: 39 },
+  zona_leste: { xPct: 75, yPct: 35 },
+  zona_sul: { xPct: 34, yPct: 62 },
+  sao_caetano: { xPct: 60, yPct: 58 },
+  santo_andre: { xPct: 74, yPct: 66 },
+  diadema: { xPct: 44, yPct: 81 },
+  sao_bernardo: { xPct: 62, yPct: 84 },
+  maua: { xPct: 87, yPct: 77 },
+};
+
+export const RADAR_POLE_CORRIDORS: readonly [RadarPoleId, RadarPoleId][] = [
+  ['zona_norte', 'centro'],
+  ['zona_oeste', 'centro'],
+  ['centro', 'zona_leste'],
+  ['centro', 'zona_sul'],
+  ['zona_oeste', 'zona_sul'],
+  ['zona_sul', 'diadema'],
+  ['zona_sul', 'sao_caetano'],
+  ['zona_leste', 'sao_caetano'],
+  ['sao_caetano', 'santo_andre'],
+  ['diadema', 'sao_bernardo'],
+  ['sao_bernardo', 'santo_andre'],
+  ['santo_andre', 'maua'],
+];
+
+export interface RadarFilterOptions {
+  modalidade?: DirectoryModalityFilter;
+  apenasUrgenteHoje?: boolean;
+  exigeCoren?: boolean;
+}
+
+export interface RadarExpansionZoneStats {
+  zoneId: MacroZoneId;
+  label: string;
+  availableCount: number;
+  verifiedCount: number;
+}
+
+export interface FilteredSpRadarSnapshot extends SpRadarSnapshot {
+  blockedByRn09Count: number;
+  expansionZones: RadarExpansionZoneStats[];
+  appliedFilters: {
+    modalidade: DirectoryModalityFilter;
+    apenasUrgenteHoje: boolean;
+    exigeCoren: boolean;
+  };
+}
+
 export type CareMatchShift = 'qualquer' | 'diurno' | 'noturno' | '12x36' | 'fim_de_semana';
 export type CareMatchUrgency = 'normal' | 'urgente_24h';
 
@@ -448,6 +508,87 @@ export function computeSpRadarMetrics(
       (p) => p.categoria !== 'cuidador' && p.statusVerificacao === 'verificado'
     ).length,
     totalAvailable24h: activePros.filter((p) => isProfessionalAvailable24h(p)).length,
+  };
+}
+
+/**
+ * Computes macro-pole availability cross-filtered by modality, immediate urgency, and Coren-SP (RN-09).
+ * Strictly aggregates public A8 cards without residential coordinates, addresses, or CEP.
+ */
+export function computeFilteredSpRadarMetrics(
+  professionals: PublicProfessionalCard[],
+  filters: RadarFilterOptions = {},
+  areasCatalog: AreaOption[] = AREAS_CATALOG,
+  specialtiesCatalog: SpecialtyOption[] = SPECIALTIES_CATALOG
+): FilteredSpRadarSnapshot {
+  const modalidade: DirectoryModalityFilter = filters.modalidade ?? 'todos';
+  const apenasUrgenteHoje = Boolean(filters.apenasUrgenteHoje);
+  const exigeCoren = Boolean(filters.exigeCoren);
+
+  const safeActive = professionals
+    .map(sanitizeCardToPublicA8)
+    .filter((p) => p.publicado && !p.suspensoPreventivo && !p.anonimizadoLgpd);
+
+  let blockedByRn09Count = 0;
+
+  const filtered = safeActive.filter((pro) => {
+    if (exigeCoren && pro.categoria === 'cuidador') {
+      blockedByRn09Count += 1;
+      return false;
+    }
+
+    if (apenasUrgenteHoje && !isProfessionalAvailable24h(pro)) {
+      return false;
+    }
+
+    if (modalidade !== 'todos') {
+      const hasMatchingModality = pro.especialidadesIds.some((sid) => {
+        const spec = specialtiesCatalog.find((s) => s.id === sid);
+        return (
+          spec &&
+          (spec.modalidade ?? 'plantao') === modalidade &&
+          isSpecialtyAllowedForCategory(spec, pro.categoria)
+        );
+      });
+      if (!hasMatchingModality) return false;
+    }
+
+    return true;
+  });
+
+  const base = computeSpRadarMetrics(filtered, areasCatalog);
+
+  const expansionDefs: { zoneId: MacroZoneId; label: string }[] = [
+    { zoneId: 'campinas', label: 'Campinas' },
+    { zoneId: 'baixada_santista', label: 'Baixada Santista' },
+  ];
+
+  const expansionZones: RadarExpansionZoneStats[] = expansionDefs.map((def) => {
+    const zoneAreaIds = new Set(
+      areasCatalog.filter((a) => a.zonaMacro === def.zoneId).map((a) => a.id)
+    );
+    const inZone = filtered.filter(
+      (p) =>
+        zoneAreaIds.has(p.areaPrincipalId) ||
+        p.areasSecundariasIds.some((id) => zoneAreaIds.has(id))
+    );
+    return {
+      zoneId: def.zoneId,
+      label: def.label,
+      availableCount: inZone.length,
+      verifiedCount: inZone.filter((p) => p.statusVerificacao === 'verificado').length,
+    };
+  });
+
+  return {
+    ...base,
+    blockedByRn09Count,
+    expansionZones,
+    appliedFilters: {
+      modalidade,
+      apenasUrgenteHoje,
+      exigeCoren,
+    },
   };
 }
 

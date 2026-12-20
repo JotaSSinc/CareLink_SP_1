@@ -45,11 +45,14 @@ export type CareLinkApiRoute =
   | '/api/onboarding/concluir'
   | '/api/perfil/editar'
   | '/api/evidencias/upload-intent'
+  | '/api/evidencias/signed-download'
   | '/api/chat/enviar'
   | '/api/chat/proposta'
   | '/api/chat/proposta-resposta'
   | '/api/chat/confirmar-plantao'
   | '/api/pj/convite-lote'
+  | '/api/admin/resumo'
+  | '/api/admin/contingencia'
   | '/api/admin/credencial/revisar'
   | '/api/admin/evidencias/expurgar'
   | '/api/avaliacao/submeter'
@@ -327,34 +330,40 @@ export function mapHttpStatusToSafeMessage(status: number, code: string): {
   retryable: boolean;
   userMessage: string;
 } {
+  if (status === 0) {
+    return {
+      retryable: true,
+      userMessage: 'Sem conexão com o servidor. Confira sua internet e tente novamente.',
+    };
+  }
   if (status === 400) {
     return {
       retryable: false,
-      userMessage: 'Solicitação inválida. Revise os campos informados e tente novamente.',
+      userMessage: 'Não foi possível concluir o pedido. Revise os campos informados e tente novamente.',
     };
   }
   if (status === 401) {
     return {
       retryable: false,
-      userMessage: 'Sessão expirada ou não autenticada. Entre novamente para continuar.',
+      userMessage: 'Sua sessão expirou. Entre novamente na sua conta para continuar.',
     };
   }
   if (status === 403) {
     return {
       retryable: false,
-      userMessage: 'Acesso não autorizado para esta ação.',
+      userMessage: 'Você não tem permissão para realizar esta ação.',
     };
   }
   if (status === 404) {
     return {
       retryable: false,
-      userMessage: 'Registro não encontrado ou indisponível no momento.',
+      userMessage: 'Este registro não foi encontrado ou não está mais disponível.',
     };
   }
   if (status === 408) {
     return {
       retryable: true,
-      userMessage: 'Tempo limite excedido ao conectar ao servidor. Tente novamente.',
+      userMessage: 'A conexão demorou mais que o esperado. Tente novamente em instantes.',
     };
   }
   if (status === 409) {
@@ -366,25 +375,60 @@ export function mapHttpStatusToSafeMessage(status: number, code: string): {
     }
     return {
       retryable: false,
-      userMessage: 'Conflito de estado: esta ação já foi processada.',
+      userMessage: 'Esta ação já foi processada ou houve conflito com uma atualização recente.',
     };
   }
   if (status === 422) {
     return {
       retryable: false,
-      userMessage: 'Os dados informados não atenderam às regras de validação e segurança.',
+      userMessage: 'Os dados informados não atenderam às regras de segurança e preenchimento.',
     };
   }
   if (status === 429) {
     return {
       retryable: true,
-      userMessage: 'Limite de solicitações atingido. Aguarde alguns instantes e tente novamente.',
+      userMessage: 'Você atingiu o limite temporário de envios. Aguarde um momento e tente novamente.',
+    };
+  }
+  if (status === 503) {
+    return {
+      retryable: true,
+      userMessage: 'Este recurso está em pausa rápida para manutenção. Tente novamente em instantes.',
     };
   }
   return {
     retryable: true,
     userMessage: 'Serviço temporariamente indisponível. Tente novamente em instantes.',
   };
+}
+
+export async function executeWithOptimisticRollback<T>(params: {
+  isApiMode: boolean;
+  applyOptimistic: () => void;
+  rollback: () => void;
+  request: () => Promise<CareLinkApiResult<T>>;
+  onFailure?: (failure: CareLinkApiFailure) => void;
+  onSuccess?: (success: CareLinkApiSuccess<T>) => void;
+}): Promise<CareLinkApiResult<T> | null> {
+  params.applyOptimistic();
+  if (!params.isApiMode) {
+    return null;
+  }
+  try {
+    const result = await params.request();
+    if (!result.ok) {
+      params.rollback();
+      params.onFailure?.(result);
+      return result;
+    }
+    params.onSuccess?.(result);
+    return result;
+  } catch (err) {
+    params.rollback();
+    const failure = mapCareLinkTransportError(err, 'api');
+    params.onFailure?.(failure);
+    return failure;
+  }
 }
 
 export function buildCareLinkApiRequestSpec(params: {
@@ -532,7 +576,7 @@ export function createCareLinkSandboxAdapter() {
           code: 'DUPLICATE_TRIAL_DOCUMENT',
           retryable: false,
           userMessage:
-            'CPF ou WhatsApp já vinculado a conta existente ou anonimizada (anti-2º-trial).',
+            'Este CPF ou WhatsApp já utilizou o período gratuito de 60 dias em outra conta.',
         };
       }
       return {
@@ -1369,6 +1413,8 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
         route: '/api/moderacao/retirar-avaliacao',
         method: 'POST',
         body: {
+          profileId: payload.profileId,
+          reviewId: payload.reviewId,
           reviewAuthorId: payload.reviewAuthorId,
           motivo: payload.motivo,
         },
@@ -1540,6 +1586,57 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
         route: '/api/admin/evidencias/expurgar',
         method: 'POST',
         body: {},
+      });
+    },
+
+    async getEvidenceSignedDownload(params: {
+      objectPath: string;
+    }): Promise<CareLinkApiResult<{ signedUrl?: string; expiresInSeconds?: number }>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'SIGNED_URL_SANDBOX_SYNC',
+          data: { expiresInSeconds: 180 },
+        };
+      }
+      return requestJson({
+        route: '/api/evidencias/signed-download',
+        method: 'GET',
+        query: { path: params.objectPath },
+      });
+    },
+
+    async getAdminSummary(): Promise<CareLinkApiResult<Record<string, unknown>>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'ADMIN_SUMMARY_SANDBOX_SYNC',
+          data: {},
+        };
+      }
+      return requestJson({
+        route: '/api/admin/resumo',
+        method: 'GET',
+      });
+    },
+
+    async getAdminContingency(): Promise<CareLinkApiResult<Record<string, unknown>>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'ADMIN_CONTINGENCY_SANDBOX_SYNC',
+          data: {},
+        };
+      }
+      return requestJson({
+        route: '/api/admin/contingencia',
+        method: 'GET',
       });
     },
   };

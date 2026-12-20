@@ -733,6 +733,8 @@ export function aplicarEdicaoSeguraPerfil(
     disponibilidadeTexto: string;
     areasSecundariasIds: string[];
     especialidadesIds: string[];
+    disponivelProximas24h?: boolean;
+    turnosAtivos?: WeeklyShiftKey[];
   },
   specialtiesCatalog: SpecialtyOption[],
   areasCatalog?: AreaOption[]
@@ -781,6 +783,15 @@ export function aplicarEdicaoSeguraPerfil(
     }
   }
 
+  const allowedShifts: readonly WeeklyShiftKey[] = ['diurno', 'noturno', 'fim_de_semana'];
+  const nextTurnosAtivos = Array.isArray(patch.turnosAtivos)
+    ? Array.from(new Set(patch.turnosAtivos.filter((k) => allowedShifts.includes(k))))
+    : original.turnosAtivos;
+  const nextDisponivel24h =
+    typeof patch.disponivelProximas24h === 'boolean'
+      ? patch.disponivelProximas24h
+      : original.disponivelProximas24h;
+
   return {
     ok: true,
     updated: {
@@ -789,6 +800,8 @@ export function aplicarEdicaoSeguraPerfil(
       disponibilidadeTexto: normalizeUnicodeForSecurity(patch.disponibilidadeTexto).trim(),
       areasSecundariasIds: dedupAreas,
       especialidadesIds: dedupSpecs,
+      disponivelProximas24h: nextDisponivel24h,
+      turnosAtivos: nextTurnosAtivos,
     },
   };
 }

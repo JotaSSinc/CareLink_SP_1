@@ -259,6 +259,16 @@ export function ProfileDrawer({
             </div>
           </div>
 
+          {(profile.plantoesConcluidosRede ?? 0) > 0 && (
+            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-emerald-950">
+              <span className="font-medium">Plantões concluídos na rede</span>
+              <span className="font-mono font-bold tabular-nums text-emerald-800">
+                {profile.plantoesConcluidosRede}{' '}
+                {profile.plantoesConcluidosRede === 1 ? 'confirmação mútua' : 'confirmações mútuas'}
+              </span>
+            </div>
+          )}
+
           <div className="space-y-2 text-xs sm:text-sm">
             <div className="flex flex-wrap items-center gap-2 text-[#3a3a40]">
               {metrics.seloRecomendacao && (

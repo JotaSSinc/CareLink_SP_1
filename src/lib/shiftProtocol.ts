@@ -63,7 +63,8 @@ export function detectSensitivePatientPii(rawText: string): SensitivePiiCheckRes
     return { hasCpf: false, hasPhone: false, hasSensitiveAlert: false, warnings: [] };
   }
   const hasCpf = CPF_PATTERN.test(text);
-  const hasPhone = !hasCpf && PHONE_PATTERN.test(text);
+  const textWithoutCpf = text.replace(new RegExp(CPF_PATTERN.source, 'g'), ' ');
+  const hasPhone = PHONE_PATTERN.test(textWithoutCpf);
   const warnings: string[] = [];
 
   if (hasCpf) {
@@ -261,7 +262,10 @@ export function buildContingencyPlanB(params: {
   const backups = orderedBackups.slice(0, limit);
 
   if (params.actorRole === 'family_pf') {
-    const remaining = Math.max(0, PF_DAILY_CHAT_LIMIT - params.pfChatsUsed24h);
+    const safeUsed = Number.isFinite(params.pfChatsUsed24h)
+      ? Math.max(0, Math.floor(params.pfChatsUsed24h))
+      : 0;
+    const remaining = Math.max(0, PF_DAILY_CHAT_LIMIT - safeUsed);
     const quotaBlocked = remaining <= 0;
     return {
       backups,
@@ -296,5 +300,96 @@ export function buildContingencyPlanB(params: {
         ? 'Plano institucional ativo · favoritos priorizados na contingência.'
         : 'Sugestões de contingência compatíveis na mesma região.',
     avisoSegurancaClinica: matchResult.avisoSegurancaClinica,
+  };
+}
+
+export interface ShiftHandoffChecklistItem {
+  id: string;
+  label: string;
+  exigeCoren: boolean;
+}
+
+export const SHIFT_HANDOFF_CHECKLIST_ITEMS: readonly ShiftHandoffChecklistItem[] = [
+  { id: 'rotina_conforto', label: 'Apoio em conforto, postura e ambiente seguro', exigeCoren: false },
+  { id: 'hidratacao_refeicao', label: 'Acompanhamento de hidratação e horários de refeição', exigeCoren: false },
+  { id: 'mobilidade_assistida', label: 'Auxílio em mobilidade ou troca de decúbito combinada', exigeCoren: false },
+  { id: 'horarios_visita', label: 'Alinhamento de passagem de turno e contato de referência interno', exigeCoren: false },
+  { id: 'sinais_vitais_enf', label: 'Conferência técnica de sinais vitais (enfermagem)', exigeCoren: true },
+  { id: 'medicacao_prescrita_enf', label: 'Checagem de horários de medicação prescrita (enfermagem)', exigeCoren: true },
+  { id: 'curativo_dispositivo_enf', label: 'Cuidados técnicos com curativo ou dispositivo (enfermagem)', exigeCoren: true },
+] as const;
+
+export type HandoffChecklistValidationResult =
+  | { ok: true; summaryText: string; piiCheck: SensitivePiiCheckResult }
+  | { ok: false; reason: string; piiCheck: SensitivePiiCheckResult };
+
+const HANDOFF_BYPASS_PATTERN =
+  /https?:\/\/|www\.|wa\.me|whatsapp\.com|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|\bpix\b/i;
+
+/**
+ * Builds a post-acceptance shift handoff checklist enforcing RN-09, A4 anti-bypass,
+ * CPF/phone detection, and LGPD minimization (no clinical diagnosis / patient PII).
+ */
+export function validateAndBuildHandoffChecklist(params: {
+  selectedIds: string[];
+  orientacoesGerais: string;
+  professionalCategory: ProfessionalCategory;
+  professionalPublicName: string;
+}): HandoffChecklistValidationResult {
+  const cleanNotes = params.orientacoesGerais.trim();
+  const piiCheck = detectSensitivePatientPii(cleanNotes);
+
+  const selectedItems = params.selectedIds
+    .map((id) => SHIFT_HANDOFF_CHECKLIST_ITEMS.find((item) => item.id === id))
+    .filter((item): item is ShiftHandoffChecklistItem => Boolean(item));
+
+  if (
+    params.professionalCategory === 'cuidador' &&
+    selectedItems.some((item) => item.exigeCoren)
+  ) {
+    return {
+      ok: false,
+      reason:
+        'Para segurança clínica, itens privativos de enfermagem exigem profissional com Coren-SP ativo.',
+      piiCheck,
+    };
+  }
+
+  if (piiCheck.hasSensitiveAlert) {
+    return {
+      ok: false,
+      reason: piiCheck.warnings[0] ?? LGPD_MINIMIZATION_NOTICE,
+      piiCheck,
+    };
+  }
+
+  if (HANDOFF_BYPASS_PATTERN.test(cleanNotes)) {
+    return {
+      ok: false,
+      reason:
+        'Remova links, e-mails ou dados de pagamento fora da conversa protegida antes de registrar a rotina.',
+      piiCheck,
+    };
+  }
+
+  if (selectedItems.length === 0) {
+    return {
+      ok: false,
+      reason: 'Marque ao menos 1 foco de cuidado para a passagem de plantão.',
+      piiCheck,
+    };
+  }
+
+  const lines = [
+    `Passagem de Plantão · ${params.professionalPublicName}`,
+    `Foco combinado: ${selectedItems.map((i) => i.label).join('; ')}`,
+    ...(cleanNotes ? [`Orientações gerais: ${cleanNotes}`] : []),
+    LGPD_MINIMIZATION_NOTICE,
+  ];
+
+  return {
+    ok: true,
+    summaryText: lines.join('\n'),
+    piiCheck,
   };
 }

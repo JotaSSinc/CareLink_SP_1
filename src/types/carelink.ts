@@ -117,6 +117,7 @@ export interface ProfessionalProfile {
   tempoRespostaMin: number;
   verificadoEmIso?: string;
   taxaConclusaoPlantoesPct?: number;
+  plantoesConcluidosRede?: number;
   indicacoesValidadasCount?: number;
   avaliacoes: ReviewItem[];
   evidenciaNomeArquivo?: string;

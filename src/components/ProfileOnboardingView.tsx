@@ -1472,7 +1472,7 @@ export function ProfileOnboardingView({
                 </form>
               )}
 
-              {/* Gamified Live Progress & A8/LGPD Preview */}
+              {/* Gamified Live Progress & Privacy Preview */}
               {(() => {
                 const selectedAreaObj = AREAS_CATALOG.find((a) => a.id === areaPrincipalId);
                 const selectedSpecLabels = especialidadesIds
@@ -1969,6 +1969,60 @@ export function ProfileOnboardingView({
                           {item.active ? `✓ ${item.label}` : item.label}
                         </button>
                       ))}
+                    </div>
+
+                    {/* Quick 1-tap neighboring areas feeding the live SP/ABC map (max 4, public macro-poles only) */}
+                    <div className="pt-2.5 border-t border-[#E6E6EB] space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[11px] font-bold text-[#111111]">
+                          Polos e bairros vizinhos (até 4)
+                        </p>
+                        <span className="font-mono text-[10px] text-[#5e5e66] tabular-nums">
+                          {myManagedPro.areasSecundariasIds.length}/4
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {AREAS_CATALOG.filter((a) => a.id !== myManagedPro.areaPrincipalId)
+                          .slice(0, 8)
+                          .map((area) => {
+                            const selected = myManagedPro.areasSecundariasIds.includes(area.id);
+                            return (
+                              <button
+                                key={area.id}
+                                type="button"
+                                aria-pressed={selected}
+                                onClick={() => {
+                                  const nextSec = selected
+                                    ? myManagedPro.areasSecundariasIds.filter((id) => id !== area.id)
+                                    : [...myManagedPro.areasSecundariasIds, area.id].slice(0, 4);
+                                  const res = aplicarEdicaoSeguraPerfil(
+                                    myManagedPro,
+                                    {
+                                      bio: myManagedPro.bio,
+                                      disponibilidadeTexto: myManagedPro.disponibilidadeTexto,
+                                      areasSecundariasIds: nextSec,
+                                      especialidadesIds: myManagedPro.especialidadesIds,
+                                      disponivelProximas24h: flags.disponivelProximas24h,
+                                      turnosAtivos: myManagedPro.turnosAtivos,
+                                    },
+                                    SPECIALTIES_CATALOG,
+                                    AREAS_CATALOG
+                                  );
+                                  if (res.ok) {
+                                    onSafeUpdateProfile(res.updated);
+                                  }
+                                }}
+                                className={`min-h-[44px] px-3 rounded-xl border text-[11px] font-semibold transition-colors cursor-pointer ${
+                                  selected
+                                    ? 'border-[#820AD1] bg-[#EFE2FA] text-[#6807AA]'
+                                    : 'border-[#E6E6EB] bg-[#F7F7F9] text-[#5e5e66] hover:text-[#111111]'
+                                }`}
+                              >
+                                {selected ? `✓ ${area.nome}` : `+ ${area.nome}`}
+                              </button>
+                            );
+                          })}
+                      </div>
                     </div>
                   </div>
                 );

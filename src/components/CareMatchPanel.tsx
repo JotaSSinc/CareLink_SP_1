@@ -229,7 +229,7 @@ export function CareMatchPanel({
                 : 'bg-white border-black/[0.08] text-[#3a3a40] hover:border-emerald-600/40'
             }`}
           >
-            Urgente 24h
+            Urgência hoje (próx. 6h) · ≤ 15 min
           </button>
         </div>
       </div>

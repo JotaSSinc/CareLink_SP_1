@@ -1477,6 +1477,17 @@ export function DirectoryView({
               professionals={publishedPros}
               selectedPoleId={selectedPoleId}
               onSelectPole={handleSelectRadarPole}
+              onOpenProfile={(profile) => onSelectProfile(profile)}
+              onSelectExpansionZone={(macroZone) => {
+                setSelectedPoleId('todas');
+                setZona(macroZone);
+                setAreaId('todas');
+                onNotify?.(
+                  macroZone === 'campinas'
+                    ? 'Exibindo profissionais de Campinas.'
+                    : 'Exibindo profissionais da Baixada Santista.'
+                );
+              }}
               onSavePoleAlert={
                 onSaveAvailabilityAlert
                   ? (macroZone, poleLabel) => {
@@ -1780,7 +1791,7 @@ export function DirectoryView({
         </div>
       )}
 
-      {/* Side-by-Side Comparison Sheet (Public A8 Data Only) */}
+      {/* Side-by-Side Comparison Sheet (Public Data Only) */}
       {showCompareSheet && comparedPros.length > 0 && (
         <div
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-[2px]"
@@ -1958,7 +1969,7 @@ export function DirectoryView({
         </div>
       )}
 
-      {/* Unified 3-Tap Request Sheet: CareMatch + Pedido Rápido (RN-09, A5, A8) */}
+      {/* Unified 3-Tap Request Sheet: CareMatch + Pedido Rápido */}
       {showQuickShiftSheet && (
         <div
           role="dialog"
@@ -2246,7 +2257,7 @@ export function DirectoryView({
               )}
             </div>
 
-            {/* Live Compatible Matches (A8 Public Projection only) */}
+            {/* Live Compatible Matches (Public Projection only) */}
             <div className="pt-3 border-t border-black/[0.06] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-bold text-[#0d0d12] tabular-nums">

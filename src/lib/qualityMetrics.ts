@@ -216,7 +216,7 @@ export function resolveCardVisualFallback(
 // 2. SINGLE SOURCE OF TRUTH — MÉTRICAS UNIFICADAS & 4 GRÁFICOS EXECUTIVOS (ZERO SVG)
 // ============================================================================
 
-export const CLOUDOPS_TOTAL_COUNT = 124;
+export const CLOUDOPS_TOTAL_COUNT = 132;
 
 export interface CoverageSegment {
   id: 'cloudops' | 'seguranca' | 'qa_critico' | 'implementador' | 'arquiteto';
@@ -476,6 +476,20 @@ export function buildExecutiveDashboardCharts(params: {
       id: 'f30',
       label: 'Fatia 30',
       shortNote: 'Paridade BFF',
+      testsCount: 350,
+      isCurrent: false,
+    },
+    {
+      id: 'f31',
+      label: 'Fatia 31',
+      shortNote: 'Recovery & RN-09',
+      testsCount: 360,
+      isCurrent: false,
+    },
+    {
+      id: 'f32',
+      label: 'Fatia 32',
+      shortNote: 'Mapa, Alertas & PJ',
       testsCount: metrics.combinedPassed,
       isCurrent: true,
     },

@@ -244,7 +244,7 @@ export function ChatView({
 
   const rateStatus = checkChatRateLimit(rateLimitTimestamps, Date.now(), 30);
 
-  // Live A4 anti-contact guard feedback before the user submits
+  // Live anti-contact guard feedback before the user submits
   const liveSanitizeWarning = useMemo(() => {
     const trimmed = draft.trim();
     if (trimmed.length < 4) return null;
