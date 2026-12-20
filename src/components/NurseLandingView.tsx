@@ -5,8 +5,17 @@ import {
   Check,
   ChevronDown,
   Copy,
+  Maximize2,
+  MessageCircle,
   Star,
 } from 'lucide-react';
+import {
+  buildExplainerVideoWhatsAppShareUrl,
+  buildReferralCode,
+  buildWhatsAppReferralShareUrl,
+  validateExplainerVideoUrl,
+} from '../lib/carelinkRules';
+import { ExplainerVideoTrigger } from './ExplainerVideoModal';
 import { CareLinkMotionCarousel } from './marketing/CareLinkMotionCarousel';
 
 const NURSE_HERO_URL = '/src/assets/images/nurse_invite_hero_1797698667468.jpg';
@@ -15,6 +24,10 @@ const OG_PREVIEW_URL = '/src/assets/images/carelink_og_preview_1797698669024.jpg
 interface NurseLandingViewProps {
   onStartOnboarding: () => void;
   onExploreDirectory: () => void;
+  onOpenVideo?: () => void;
+  explainerVideoUrl?: string;
+  referralCode?: string;
+  onTrackReferralShare?: () => void;
 }
 
 const FAQ_ITEMS = [
@@ -43,6 +56,10 @@ const FAQ_ITEMS = [
 export function NurseLandingView({
   onStartOnboarding,
   onExploreDirectory,
+  onOpenVideo,
+  explainerVideoUrl,
+  referralCode,
+  onTrackReferralShare,
 }: NurseLandingViewProps) {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [ogImgFailed, setOgImgFailed] = useState(false);
@@ -96,14 +113,27 @@ export function NurseLandingView({
     };
   }, []);
 
-  const inviteShareUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/sou-enfermeiro`
-      : 'https://app.carelinksp.com.br/sou-enfermeiro';
+  const safeRefCode = referralCode || buildReferralCode('pro', 'sou-enfermeiro');
+  const safeVideoUrl = validateExplainerVideoUrl(explainerVideoUrl);
+  const isDirectVideo = Boolean(
+    safeVideoUrl && /\.(mp4|webm)(\?.*)?$/i.test(safeVideoUrl)
+  );
+  const shareBundle = buildWhatsAppReferralShareUrl({
+    code: safeRefCode,
+    label: 'CareLink SP',
+    origin: typeof window !== 'undefined' ? window.location.origin : 'https://carelink-sp.pages.dev',
+    kind: 'pro',
+  });
+  const videoShareBundle = buildExplainerVideoWhatsAppShareUrl({
+    origin: typeof window !== 'undefined' ? window.location.origin : undefined,
+    refCode: safeRefCode,
+  });
+  const inviteShareUrl = shareBundle.shareUrl;
 
   const handleCopyInviteLink = () => {
-    navigator.clipboard?.writeText(inviteShareUrl).catch(() => {});
+    navigator.clipboard?.writeText(shareBundle.message).catch(() => {});
     setCopiedLink(true);
+    onTrackReferralShare?.();
     window.setTimeout(() => setCopiedLink(false), 2000);
   };
 
@@ -111,7 +141,7 @@ export function NurseLandingView({
     <div className="min-h-screen bg-[#f7f7f9] text-[#0d0d12] pb-24 md:pb-12">
       {/* Focused Conversion Top Bar (3-zone contract, <=15% sticky cap with bottom CTA) */}
       <header className="sticky top-0 z-40 bg-[#f7f7f9]/90 backdrop-blur-xl border-b border-black/[0.06]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-12 md:h-16 flex items-center justify-between gap-6">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-6">
           <button
             type="button"
             onClick={onExploreDirectory}
@@ -140,7 +170,7 @@ export function NurseLandingView({
           <button
             type="button"
             onClick={onStartOnboarding}
-            className="min-h-[38px] md:min-h-[40px] px-4 sm:px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] focus-visible:ring-offset-2 carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[44px] px-4 sm:px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] focus-visible:ring-offset-2 carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
           >
             Criar perfil (60d)
           </button>
@@ -181,9 +211,18 @@ export function NurseLandingView({
                   Ver profissionais no ar
                 </button>
               </div>
-              <p className="text-xs text-[#ecdcf8]">
-                60 dias grátis · depois R$ 25/mês · cancele em 1 clique
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <p className="text-xs text-[#ecdcf8]">
+                  60 dias grátis · depois R$ 25/mês · cancele em 1 clique
+                </p>
+                {onOpenVideo && (
+                  <ExplainerVideoTrigger
+                    onClick={onOpenVideo}
+                    variant="compact"
+                    label="Ver vídeo"
+                  />
+                )}
+              </div>
             </div>
           </div>
 
@@ -233,6 +272,68 @@ export function NurseLandingView({
             </div>
           ))}
         </section>
+
+        {/* Official Explainer Video Showcase (inline 16:9 with fallback trigger) */}
+        {safeVideoUrl && isDirectVideo ? (
+          <section
+            aria-label="Vídeo oficial do CareLink SP"
+            className="overflow-hidden rounded-[28px] border border-[#e6e6eb] bg-white shadow-[0_2px_12px_rgba(17,17,17,0.04)] grid grid-cols-1 lg:grid-cols-12 items-stretch"
+          >
+            <div className="lg:col-span-7 bg-[#0d0d12]">
+              <div className="relative aspect-video w-full overflow-hidden">
+                <video
+                  src={safeVideoUrl}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  aria-label="Vídeo oficial do CareLink SP para profissionais de enfermagem"
+                  className="h-full w-full object-cover"
+                />
+              </div>
+            </div>
+            <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between gap-5">
+              <div className="space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#820ad1]">
+                  Vídeo oficial
+                </p>
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-[#111111] tracking-tight leading-snug">
+                  Veja como funciona sem comissão por plantão
+                </h2>
+                <p className="text-sm text-[#5e5e66] leading-relaxed">
+                  Radar SP por bairro, proposta direta no chat, Coren conferido e segurança LGPD real.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {onOpenVideo && (
+                  <button
+                    type="button"
+                    onClick={onOpenVideo}
+                    className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#e6e6eb] bg-[#f7f7f9] text-xs font-semibold text-[#111111] hover:border-[#820ad1]/40 hover:bg-[#f2e8fa] hover:text-[#820ad1] active:scale-[0.98] transition-colors cursor-pointer"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    Expandir
+                  </button>
+                )}
+                <a
+                  href={videoShareBundle.whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => onTrackReferralShare?.()}
+                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#15803D] text-white text-xs font-semibold hover:bg-[#166534] active:scale-[0.98] transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  Enviar no WhatsApp
+                </a>
+              </div>
+            </div>
+          </section>
+        ) : onOpenVideo ? (
+          <ExplainerVideoTrigger
+            onClick={onOpenVideo}
+            videoUrl={safeVideoUrl ?? undefined}
+            label="Assista como funciona"
+          />
+        ) : null}
 
         {/* Dynamic CSS-animated 3-Step Motion Reel (zero heavy video file) */}
         <CareLinkMotionCarousel onStartOnboarding={onStartOnboarding} />
@@ -320,14 +421,26 @@ export function NurseLandingView({
             <p className="text-sm text-[#3a3a40] leading-relaxed">
               Envie o convite direto nos grupos de enfermagem com prévia limpa e sem expor seus dados pessoais.
             </p>
-            <button
-              type="button"
-              onClick={handleCopyInviteLink}
-              className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#f5f5f7] border border-[#d4d4dc] text-xs font-semibold text-[#111111] hover:bg-[#ecdcf8] hover:border-[#820ad1] active:scale-[0.98] carelink-spring cursor-pointer"
-            >
-              {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
-              {copiedLink ? 'Link copiado!' : 'Copiar link /sou-enfermeiro'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleCopyInviteLink}
+                className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#f5f5f7] border border-[#d4d4dc] text-xs font-semibold text-[#111111] hover:bg-[#ecdcf8] hover:border-[#820ad1] active:scale-[0.98] carelink-spring cursor-pointer"
+              >
+                {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedLink ? 'Convite copiado!' : 'Copiar link de convite'}
+              </button>
+              <a
+                href={shareBundle.whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => onTrackReferralShare?.()}
+                className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#15803D] text-white text-xs font-semibold hover:bg-[#166534] active:scale-[0.98] carelink-spring"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                Enviar no WhatsApp
+              </a>
+            </div>
           </div>
 
           <div className="lg:col-span-6">

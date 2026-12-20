@@ -3,10 +3,15 @@ import {
   advanceOutboxFailure,
   anonymizeProfileLGPD,
   aplicarEdicaoSeguraPerfil,
+  applyQuickWeeklyAvailability,
+  buildAvailabilityAlert,
+  buildExplainerVideoWhatsAppShareUrl,
   buildLgpdExportPayload,
   buildNfseReceiptPayload,
+  buildReferralCode,
   buildSafeAuditCsvExport,
   buildStructuredShiftProposal,
+  buildWhatsAppReferralShareUrl,
   canAccessMessageContent,
   canReplyOrContestReview,
   canSubmitReviewOnConversation,
@@ -14,35 +19,56 @@ import {
   cancelSubscriptionOneClick,
   checkChatRateLimit,
   classifyAvailabilityShift,
+  COMPARE_MAX_PROFILES,
+  computeAlgorithmicMatchScore,
   computeDeterministicIdentityHash,
   computeMetrics,
+  computeOnboardingProgressAndPreview,
+  computeProactiveEngagementAlerts,
   computeProfileCompletionScore,
   computeRevenueSimulation,
+  computeTopPraiseTags,
+  createDefaultReferralState,
+  DEFAULT_EXPLAINER_VIDEO_URL,
   detectOutboxCycleAnomaly,
   evaluateAdminOperationAccess,
   evaluateContingencyReadiness,
   evaluateEvidenceRetentionPolicy,
   evaluateModerationEscalation,
+  evaluatePjReferralBenefits,
   evaluateSubscriptionGraceLifecycle,
   EVIDENCE_RETENTION_DAYS,
+  EXPLAINER_VIDEO_SCENES,
+  EXPLAINER_VIDEO_TOTAL_SECONDS,
+  filterDirectoryProfessionals,
   formatPublicDisplayName,
   gerarSlugUnico,
+  getAmbassadorTier,
+  getChatNextActionSuggestion,
   GRACE_PERIOD_MAX_DAYS,
+  isNewlyVerifiedBoostEligible,
   isSpecialtyAllowedForCategory,
   maskDocumentLGPD,
   matchesDirectoryShiftFilter,
+  MAX_AVAILABILITY_ALERTS,
+  MAX_PRAISE_TAGS,
   normalizeDirectorySearchTerm,
   parseDirectoryQuery,
   purgeExpiredEvidenceAttachments,
   recomputeBadgeAndRankScore,
+  REFERRAL_MAX_DAILY_EVENTS,
   resolveReviewContestation,
   resolveShiftProposalResponse,
   resolveSuspensionAppeal,
   retirarAvaliacaoAuditada,
   sanitizeCsvCell,
   sanitizarMensagemChat,
+  sanitizeReferralCode,
   sanitizarSlugPerfil,
+  sortProfessionalsByMatch,
   sortProfessionalsFairly,
+  toggleCompareSelection,
+  toggleFavoriteProfileId,
   toPublicDirectoryCard,
   validarArquivoEvidencia,
   validarCNPJ,
@@ -52,7 +78,9 @@ import {
   validarNomeExibicao,
   validarNumeroCorenSP,
   validarWhatsAppE164,
+  validateAndRegisterReferralEvent,
   validateCheckoutTarget,
+  validateExplainerVideoUrl,
   validateLgpdExportIntegrity,
   validateModerationReportInput,
   validateTrialAndDocumentUniqueness,
@@ -1976,6 +2004,738 @@ export function runQaSuite(): QaTestCase[] {
     'false->true (480 bps)',
     `${mBefore.seloRecomendacao}->${mAfter.seloRecomendacao} (${mAfter.notaMediaBps} bps)`,
     !mBefore.seloRecomendacao && mAfter.seloRecomendacao && mAfter.notaMediaBps === 480
+  );
+
+  // Sprint de Crescimento, Engajamento, Match Algorítmico & Vídeo Auto-Vendedor (QA-143..QA-162)
+  const refNowMs = Date.parse('2026-12-19T18:00:00.000Z');
+  const boostEligible = isNewlyVerifiedBoostEligible(
+    makeBasePro({
+      statusVerificacao: 'verificado',
+      publicado: true,
+      verificadoEmIso: '2026-12-12T12:00:00.000Z',
+      tempoRespostaMin: 12,
+      avaliacoes: [
+        { id: 'b1', conversaId: 'cb1', autorNome: 'F1', autorTipo: 'family_pf', nota: 4.8, elogio: 'Excelente.', dataIso: '2026-12-14' },
+      ],
+    }),
+    refNowMs
+  );
+  const boostExpired14d = isNewlyVerifiedBoostEligible(
+    makeBasePro({
+      statusVerificacao: 'verificado',
+      publicado: true,
+      verificadoEmIso: '2026-11-25T12:00:00.000Z',
+      tempoRespostaMin: 10,
+    }),
+    refNowMs
+  );
+  const boostSlowReply = isNewlyVerifiedBoostEligible(
+    makeBasePro({
+      statusVerificacao: 'verificado',
+      publicado: true,
+      verificadoEmIso: '2026-12-15T12:00:00.000Z',
+      tempoRespostaMin: 25,
+    }),
+    refNowMs
+  );
+  const boostLowRating = isNewlyVerifiedBoostEligible(
+    makeBasePro({
+      statusVerificacao: 'verificado',
+      publicado: true,
+      verificadoEmIso: '2026-12-15T12:00:00.000Z',
+      tempoRespostaMin: 10,
+      avaliacoes: [
+        { id: 'b2', conversaId: 'cb2', autorNome: 'F2', autorTipo: 'family_pf', nota: 4.2, elogio: 'Regular.', dataIso: '2026-12-16' },
+      ],
+    }),
+    refNowMs
+  );
+  const boostSusp = isNewlyVerifiedBoostEligible(
+    makeBasePro({
+      statusVerificacao: 'verificado',
+      publicado: true,
+      suspensoPreventivo: true,
+      verificadoEmIso: '2026-12-15T12:00:00.000Z',
+      tempoRespostaMin: 10,
+    }),
+    refNowMs
+  );
+  push(
+    'QA-143',
+    'Implementador',
+    'Match / Boost 14d',
+    'isNewlyVerifiedBoostEligible libera <=14d com resposta <=20 min e bloqueia >14d, lento, nota <4.5 ou suspenso',
+    'true/false/false/false/false',
+    `${boostEligible}/${boostExpired14d}/${boostSlowReply}/${boostLowRating}/${boostSusp}`,
+    boostEligible && !boostExpired14d && !boostSlowReply && !boostLowRating && !boostSusp
+  );
+
+  const proMatchLocal = makeBasePro({
+    id: 'match-local',
+    areaPrincipalId: 'sp-zs-moema',
+    especialidadesIds: ['ilpi_demencias'],
+    turnosAtivos: ['noturno'],
+    disponibilidadeTexto: 'Noturno 19h–07h',
+    tempoRespostaMin: 10,
+    taxaConclusaoPlantoesPct: 98,
+    verificadoEmIso: '2026-12-14T12:00:00.000Z',
+  });
+  const proMatchFar = makeBasePro({
+    id: 'match-far',
+    areaPrincipalId: 'sp-zl-tatuape',
+    especialidadesIds: ['pos_operatorio'],
+    turnosAtivos: ['diurno'],
+    disponibilidadeTexto: 'Diurno 07h–19h',
+    tempoRespostaMin: 40,
+    taxaConclusaoPlantoesPct: 75,
+    verificadoEmIso: '2026-09-01T12:00:00.000Z',
+  });
+  const matchCtx = {
+    zona: 'zona_sul',
+    areaId: 'sp-zs-moema',
+    especialidadeId: 'ilpi_demencias',
+    turno: 'noturno' as const,
+    areasCatalog: AREAS_CATALOG,
+    nowMs: refNowMs,
+  };
+  const scoreLocal = computeAlgorithmicMatchScore(proMatchLocal, matchCtx);
+  const scoreFar = computeAlgorithmicMatchScore(proMatchFar, matchCtx);
+  const sortedMatch = sortProfessionalsByMatch([proMatchFar, proMatchLocal], matchCtx, 'match');
+  push(
+    'QA-144',
+    'Arquiteto & Decompositor',
+    'Match / Ranking',
+    'computeAlgorithmicMatchScore e sortProfessionalsByMatch priorizam proximidade, especialidade, turno, resposta, conclusão e boost 14d sem PII',
+    'match-local/true/true',
+    `${sortedMatch[0].id}/${scoreLocal.totalScore > scoreFar.totalScore}/${scoreLocal.isNewVerifiedBoosted && !('cpf' in scoreLocal)}`,
+    sortedMatch[0].id === 'match-local' &&
+      scoreLocal.totalScore > scoreFar.totalScore &&
+      scoreLocal.newVerifiedBoost === 15 &&
+      !('cpf' in scoreLocal)
+  );
+
+  const parsedNewFilters = parseDirectoryQuery('?zona=abc&disp24h=1&fav=1&fast15=1&ord=match');
+  push(
+    'QA-145',
+    'Arquiteto & Decompositor',
+    'REQ-03 / Query',
+    'parseDirectoryQuery reconhece zona=abc, disp24h=1, fav=1, fast15=1 e ord=match',
+    'grande_abc/true/true/true/match',
+    `${parsedNewFilters.zona}/${parsedNewFilters.disponivel24h}/${parsedNewFilters.apenasFavoritos}/${parsedNewFilters.respostaRapida15}/${parsedNewFilters.ordenacao}`,
+    parsedNewFilters.zona === 'grande_abc' &&
+      parsedNewFilters.disponivel24h &&
+      parsedNewFilters.apenasFavoritos &&
+      parsedNewFilters.respostaRapida15 &&
+      parsedNewFilters.ordenacao === 'match'
+  );
+
+  const safeRefOk = sanitizeReferralCode('pro-mariana-moema');
+  const safeRefCpf = sanitizeReferralCode('52998224725');
+  const safeRefEmail = sanitizeReferralCode('ana@gmail.com');
+  const safeRefCoren = sanitizeReferralCode('coren-12345');
+  push(
+    'QA-146',
+    'Validador Segurança & LGPD',
+    'LGPD / Referral',
+    'sanitizeReferralCode aceita código opaco e bloqueia CPF, e-mail e referência a Coren',
+    'pro-mariana-moema/null/null/null',
+    `${safeRefOk}/${safeRefCpf}/${safeRefEmail}/${safeRefCoren}`,
+    safeRefOk === 'pro-mariana-moema' &&
+      safeRefCpf === null &&
+      safeRefEmail === null &&
+      safeRefCoren === null
+  );
+
+  const builtRef = buildReferralCode('pro', 'Mariana 11988887777');
+  const builtShare = buildWhatsAppReferralShareUrl({
+    code: 'pro-mariana-sp',
+    label: 'Mariana S.',
+    origin: 'https://app.carelinksp.com.br/',
+    kind: 'pro',
+  });
+  push(
+    'QA-147',
+    'Implementador',
+    'Growth / WhatsApp',
+    'buildReferralCode higieniza dígitos e buildWhatsAppReferralShareUrl gera link wa.me com ?ref= opaco',
+    'pro-rede-sp/true/true',
+    `${builtRef}/${builtShare.shareUrl.includes('?ref=pro-mariana-sp')}/${builtShare.whatsappUrl.startsWith('https://wa.me/?text=')}`,
+    builtRef === 'pro-rede-sp' &&
+      builtShare.shareUrl === 'https://app.carelinksp.com.br/?ref=pro-mariana-sp' &&
+      builtShare.whatsappUrl.startsWith('https://wa.me/?text=')
+  );
+
+  const tier0 = getAmbassadorTier(0);
+  const tier3 = getAmbassadorTier(3);
+  const tier5 = getAmbassadorTier(5);
+  const pjOff = evaluatePjReferralBenefits(createDefaultReferralState());
+  const pjOn = evaluatePjReferralBenefits({
+    ...createDefaultReferralState(),
+    pjInvitedInstitutionsCount: 1,
+    pjBonusActive: true,
+  });
+  push(
+    'QA-148',
+    'Implementador',
+    'Growth / Tiers',
+    'getAmbassadorTier e evaluatePjReferralBenefits evoluem níveis e liberam filtro Resposta <=15 min para PJ',
+    'inicial/prata/embaixador/false/true',
+    `${tier0.current.id}/${tier3.current.id}/${tier5.current.id}/${pjOff.fastReply15Unlocked}/${pjOn.fastReply15Unlocked}`,
+    tier0.current.id === 'inicial' &&
+      tier3.current.id === 'prata' &&
+      tier5.current.id === 'embaixador' &&
+      !pjOff.fastReply15Unlocked &&
+      pjOn.fastReply15Unlocked
+  );
+
+  const alertsPro = computeProactiveEngagementAlerts({
+    actor: {
+      id: 'pro-incomplete',
+      role: 'professional',
+      nome: 'Lucas P.',
+      pjAssinaturaAtiva: false,
+      linkedProfessionalId: 'pro-incomplete',
+      sessaoAutenticada: true,
+    },
+    managedPro: makeBasePro({
+      id: 'pro-incomplete',
+      bio: 'Curta',
+      tempoRespostaMin: 22,
+      areaPrincipalId: 'sp-zs-moema',
+    }),
+    professionals: [toPublicDirectoryCard(proMatchLocal)],
+    areasCatalog: AREAS_CATALOG,
+    conversations: [],
+  });
+  const alertsPj = computeProactiveEngagementAlerts({
+    actor: {
+      id: 'pj-1',
+      role: 'company_pj',
+      nome: 'ILPI Sol',
+      pjAssinaturaAtiva: true,
+      linkedProfessionalId: '',
+      sessaoAutenticada: true,
+    },
+    managedPro: null,
+    professionals: [toPublicDirectoryCard(proMatchLocal)],
+    areasCatalog: AREAS_CATALOG,
+    conversations: [],
+  });
+  push(
+    'QA-149',
+    'Implementador',
+    'Engajamento / Alertas',
+    'computeProactiveEngagementAlerts gera gatilhos acionáveis para profissional incompleto e contratante PJ',
+    'true/true/true',
+    `${alertsPro.some((a) => a.kind === 'profile_step')}/${alertsPro.some((a) => a.kind === 'fast_reply')}/${alertsPj.length >= 1}`,
+    alertsPro.some((a) => a.kind === 'profile_step') &&
+      alertsPro.some((a) => a.kind === 'fast_reply') &&
+      alertsPj.length >= 1
+  );
+
+  const sceneDurationSum = EXPLAINER_VIDEO_SCENES.reduce((acc, s) => acc + s.duracaoSeg, 0);
+  const urlOk = validateExplainerVideoUrl('https://www.youtube-nocookie.com/embed/abc123');
+  const urlMp4 = validateExplainerVideoUrl('https://cdn.carelinksp.com.br/video/demo.mp4');
+  const urlHttp = validateExplainerVideoUrl('http://cdn.carelinksp.com.br/video/demo.mp4');
+  const urlJs = validateExplainerVideoUrl('javascript:alert(1)');
+  const urlBadHost = validateExplainerVideoUrl('https://evil.example/video');
+  push(
+    'QA-150',
+    'Validador Segurança & LGPD',
+    'Vídeo 40s / Segurança',
+    'Storyboard tem 4 cenas somando 40s e validateExplainerVideoUrl aceita apenas HTTPS permitido',
+    '4/40/true/null/null/null',
+    `${EXPLAINER_VIDEO_SCENES.length}/${sceneDurationSum}/${Boolean(urlOk && urlMp4)}/${urlHttp}/${urlJs}/${urlBadHost}`,
+    EXPLAINER_VIDEO_TOTAL_SECONDS === 40 &&
+      EXPLAINER_VIDEO_SCENES.length === 4 &&
+      sceneDurationSum === 40 &&
+      Boolean(urlOk && urlMp4) &&
+      urlHttp === null &&
+      urlJs === null &&
+      urlBadHost === null
+  );
+
+  const propWithAla = buildStructuredShiftProposal({
+    areaId: 'sp-zs-moema',
+    janela: 'diurno_12h',
+    dataIso: '2026-12-28',
+    valorCombinadoBrl: 380,
+    perfilAla: 'Demência',
+    observacoes: 'Troca de plantão calma.',
+    areasCatalog: AREAS_CATALOG,
+    todayIso: '2026-12-19',
+  });
+  const propBadDate = buildStructuredShiftProposal({
+    areaId: 'sp-zs-moema',
+    janela: 'diurno_12h',
+    dataIso: '2026-02-30',
+    valorCombinadoBrl: 380,
+    areasCatalog: AREAS_CATALOG,
+    todayIso: '2026-12-19',
+  });
+  const propBadVal = buildStructuredShiftProposal({
+    areaId: 'sp-zs-moema',
+    janela: 'diurno_12h',
+    dataIso: '2026-12-28',
+    valorCombinadoBrl: 20,
+    areasCatalog: AREAS_CATALOG,
+    todayIso: '2026-12-19',
+  });
+  push(
+    'QA-151',
+    'Implementador',
+    'REQ-04 / Proposta',
+    'buildStructuredShiftProposal inclui perfilAla e bloqueia data inexistente e valor fora de R$ 50..5000',
+    'Demência/INVALID_SHIFT_DATE/INVALID_SHIFT_VALUE',
+    `${propWithAla.ok ? propWithAla.proposta.perfilAla : 'err'}/${!propBadDate.ok ? propBadDate.code : 'ok'}/${!propBadVal.ok ? propBadVal.code : 'ok'}`,
+    propWithAla.ok &&
+      propWithAla.proposta.perfilAla === 'Demência' &&
+      !propBadDate.ok &&
+      propBadDate.code === 'INVALID_SHIFT_DATE' &&
+      !propBadVal.ok &&
+      propBadVal.code === 'INVALID_SHIFT_VALUE'
+  );
+
+  const counterResp = resolveShiftProposalResponse({
+    actor: ownerActor,
+    conversation: convWithProp,
+    linkedPro: ownerProProfile,
+    messageId: propMsgId,
+    decision: 'contraproposta',
+    counterProposal: {
+      janela: 'noturno_12h',
+      valorCombinadoBrl: 420,
+      areasCatalog: AREAS_CATALOG,
+      todayIso: '2026-12-19',
+    },
+  });
+  push(
+    'QA-152',
+    'Implementador',
+    'REQ-04 / Contraproposta',
+    'resolveShiftProposalResponse gera contraproposta encadeada ao ID original sem taxa',
+    'true/contraproposta/420',
+    counterResp.ok
+      ? `true/${counterResp.nextStatus}/${counterResp.counterProposal?.valorReferenciaBrl}`
+      : counterResp.code,
+    counterResp.ok &&
+      counterResp.nextStatus === 'contraproposta' &&
+      counterResp.counterProposal?.propostaOrigemId === propMsgId &&
+      counterResp.counterProposal?.valorReferenciaBrl === 420
+  );
+
+  const c1 = toggleCompareSelection([], 'p1');
+  const c2 = toggleCompareSelection(c1.nextIds, 'p2');
+  const c3 = toggleCompareSelection(c2.nextIds, 'p3');
+  const c4 = toggleCompareSelection(c3.nextIds, 'p4');
+  const favAdd = toggleFavoriteProfileId([], 'p1');
+  const favRem = toggleFavoriteProfileId(favAdd.nextIds, 'p1');
+  push(
+    'QA-153',
+    'Implementador',
+    'UX / Comparador & Fav',
+    'toggleCompareSelection trava limite de 3 perfis e toggleFavoriteProfileId alterna estado',
+    'limit_reached/3/true/false',
+    `${c4.status}/${c4.nextIds.length}/${favAdd.favorited}/${favRem.favorited}`,
+    COMPARE_MAX_PROFILES === 3 &&
+      c4.status === 'limit_reached' &&
+      c4.nextIds.length === 3 &&
+      favAdd.favorited &&
+      !favRem.favorited
+  );
+
+  let alertsList: ReturnType<typeof buildAvailabilityAlert>['nextAlerts'] = [];
+  const a1 = buildAvailabilityAlert({ existing: alertsList, zona: 'abc', turno: 'noturno', disponivel24h: true, nowIso: '2026-12-19T12:00:00Z' });
+  const a1Dup = buildAvailabilityAlert({ existing: a1.nextAlerts, zona: 'grande_abc', turno: 'noturno', disponivel24h: true, nowIso: '2026-12-19T12:01:00Z' });
+  alertsList = a1Dup.nextAlerts;
+  const zonesLoop = ['zona_sul', 'zona_oeste', 'centro', 'zona_leste', 'zona_norte'] as const;
+  for (const z of zonesLoop) {
+    alertsList = buildAvailabilityAlert({ existing: alertsList, zona: z, turno: 'diurno', disponivel24h: false }).nextAlerts;
+  }
+  push(
+    'QA-154',
+    'QA Crítico',
+    'UX / Alertas Radar',
+    'buildAvailabilityAlert deduplica abc<->grande_abc e respeita teto máximo de 5 alertas',
+    'true/false/5',
+    `${a1.created}/${a1Dup.created}/${alertsList.length}`,
+    a1.created && !a1Dup.created && alertsList.length === MAX_AVAILABILITY_ALERTS
+  );
+
+  const filteredFast = filterDirectoryProfessionals({
+    professionals: [proMatchLocal, proMatchFar],
+    areasCatalog: AREAS_CATALOG,
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+    fastReply15Only: true,
+  });
+  const filteredExpand = filterDirectoryProfessionals({
+    professionals: [proMatchLocal, proMatchFar],
+    areasCatalog: AREAS_CATALOG,
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+    zona: 'grande_abc',
+    expandToNeighborZones: true,
+  });
+  push(
+    'QA-155',
+    'Implementador',
+    'REQ-03 / Filtros',
+    'filterDirectoryProfessionals aplica fastReply15Only e expandToNeighborZones (grande_abc inclui ZS/ZL)',
+    '1/2',
+    `${filteredFast.length}/${filteredExpand.length}`,
+    filteredFast.length === 1 && filteredFast[0].id === 'match-local' && filteredExpand.length === 2
+  );
+
+  const topPraise = computeTopPraiseTags([
+    { id: 't1', conversaId: 'c1', autorNome: 'A', autorTipo: 'family_pf', nota: 5, elogio: 'Ótima', dataIso: '2026-12-10', tagsElogio: ['pontualidade', 'cuidado_demencia'] },
+    { id: 't2', conversaId: 'c2', autorNome: 'B', autorTipo: 'company_pj', nota: 5, elogio: 'Muito boa', dataIso: '2026-12-11', tagsElogio: ['pontualidade', 'pos_operatorio'] },
+    { id: 't3', conversaId: 'c3', autorNome: 'C', autorTipo: 'family_pf', nota: 5, elogio: 'Retirada', dataIso: '2026-12-12', tagsElogio: ['comunicacao_clara'], retirada: true },
+  ]);
+  const tooManyTags = canSubmitReviewOnConversation({
+    actor: pjActiveActor,
+    conversation: dialogConv,
+    targetPro: rawPro,
+    nota: 5,
+    elogio: 'Excelente cuidado em todo o plantão.',
+    tagsElogio: ['pontualidade', 'cuidado_demencia', 'comunicacao_clara', 'postura_etica'],
+  });
+  push(
+    'QA-156',
+    'QA Crítico',
+    'REQ-06 / Elogios',
+    'computeTopPraiseTags ignora retiradas e canSubmitReviewOnConversation bloqueia >3 tags',
+    'pontualidade:2/TOO_MANY_PRAISE_TAGS',
+    `${topPraise[0]?.id}:${topPraise[0]?.count}/${!tooManyTags.ok ? tooManyTags.code : 'ok'}`,
+    MAX_PRAISE_TAGS === 3 &&
+      topPraise[0]?.id === 'pontualidade' &&
+      topPraise[0]?.count === 2 &&
+      !tooManyTags.ok &&
+      tooManyTags.code === 'TOO_MANY_PRAISE_TAGS'
+  );
+
+  const quickAvail = applyQuickWeeklyAvailability(rawPro, {
+    diurno: false,
+    noturno: true,
+    fimDeSemana: true,
+    disponivelProximas24h: true,
+  });
+  push(
+    'QA-157',
+    'Implementador',
+    'UX / Agenda 24h',
+    'applyQuickWeeklyAvailability atualiza turnosAtivos, flag 24h e texto legível',
+    'true/true/true',
+    `${quickAvail.disponivelProximas24h}/${quickAvail.turnosAtivos?.includes('noturno')}/${quickAvail.disponibilidadeTexto.includes('24h')}`,
+    quickAvail.disponivelProximas24h === true &&
+      Boolean(quickAvail.turnosAtivos?.includes('noturno') && quickAvail.turnosAtivos?.includes('fim_de_semana')) &&
+      quickAvail.disponibilidadeTexto.includes('24h')
+  );
+
+  const previewResult = computeOnboardingProgressAndPreview({
+    nomeCompleto: 'Mariana Souza',
+    cpf: '52998224725',
+    whatsapp: '+5511987654321',
+    categoria: 'enfermeiro',
+    corenNumero: 'SP-1094821',
+    hasEvidenceFile: true,
+    areaPrincipalNome: 'Moema',
+    areaPrincipalZonaLabel: 'Zona Sul',
+    especialidadesLabels: ['UTI Adulto'],
+    bio: 'Enfermeira intensivista com ampla experiência em home care e pós-operatório.',
+    disponibilidadeTexto: 'Diurno e noturno 12x36',
+    aceitouTermos: true,
+  });
+  const previewJson = JSON.stringify(previewResult.publicPreview);
+  push(
+    'QA-158',
+    'Validador Segurança & LGPD',
+    'LGPD / Preview',
+    'computeOnboardingProgressAndPreview atinge 100% sem vazar CPF, WhatsApp ou Coren literal no preview',
+    '100/false/false/false',
+    `${previewResult.percent}/${previewJson.includes('52998224725')}/${previewJson.includes('987654321')}/${previewJson.includes('1094821')}`,
+    previewResult.percent === 100 &&
+      !previewJson.includes('52998224725') &&
+      !previewJson.includes('987654321') &&
+      !previewJson.includes('1094821')
+  );
+
+  const coachPending = getChatNextActionSuggestion({ actor: ownerActor, conversation: convWithProp });
+  const coachAccepted = getChatNextActionSuggestion({ actor: contractorPjActor, conversation: convAlreadyAccepted });
+  push(
+    'QA-159',
+    'Implementador',
+    'UX / Chat Coach',
+    'getChatNextActionSuggestion orienta destinatário a responder proposta e contratante a avaliar pós-aceite',
+    'respond_proposal/leave_review',
+    `${coachPending.kind}/${coachAccepted.kind}`,
+    coachPending.kind === 'respond_proposal' && coachAccepted.kind === 'leave_review'
+  );
+
+  const hydratedNew = verificarIntegridadeEstadoLocal({
+    favoriteProfileIds: ['pro-1', 'pro-1', '', 42],
+    availabilityAlerts: [
+      { id: 'ok-1', zona: 'zona_sul', turno: '12x36', disponivel24h: true, label: 'ZS 12x36', criadoEm: '2026-12-19' },
+      { id: 'bad-1', zona: 'invalida', turno: 'hack', disponivel24h: 'yes' },
+    ],
+    referralState: {
+      inboundRefCode: '52998224725',
+      proSharesCount: -3,
+      proQualifiedCount: 2.7,
+      pjInvitedInstitutionsCount: 1,
+      pjBonusActive: true,
+    },
+  });
+  push(
+    'QA-160',
+    'Validador Segurança & LGPD',
+    'Resiliência / Storage',
+    'verificarIntegridadeEstadoLocal sanitiza favoritos, alertas (12x36) e bloqueia CPF em referralState.inboundRefCode',
+    '1/1/undefined/0/2/true',
+    `${hydratedNew.safeFavoriteIds.length}/${hydratedNew.safeAvailabilityAlerts.length}/${String(hydratedNew.safeReferralState.inboundRefCode)}/${hydratedNew.safeReferralState.proSharesCount}/${hydratedNew.safeReferralState.proQualifiedCount}/${hydratedNew.safeReferralState.pjBonusActive}`,
+    hydratedNew.safeFavoriteIds.length === 1 &&
+      hydratedNew.safeAvailabilityAlerts.length === 1 &&
+      hydratedNew.safeAvailabilityAlerts[0].turno === '12x36' &&
+      hydratedNew.safeReferralState.inboundRefCode === undefined &&
+      hydratedNew.safeReferralState.proSharesCount === 0 &&
+      hydratedNew.safeReferralState.proQualifiedCount === 2 &&
+      hydratedNew.safeReferralState.pjBonusActive === true
+  );
+
+  const strictCard = toPublicDirectoryCard(
+    makeBasePro({
+      nomeCompleto: 'Nome Secreto Completo',
+      corenNumero: 'SP-7654321',
+      evidenciaNomeArquivo: 'carteira-frente.png',
+      cpfHash: 'hash_cpf_123',
+      whatsappHash: 'hash_wa_456',
+      cuidadorDocTipo: 'certificado_curso',
+    })
+  ) as unknown as Record<string, unknown>;
+  const leakedKeys = [
+    'nomeCompleto',
+    'corenNumero',
+    'evidenciaNomeArquivo',
+    'cpfHash',
+    'whatsappHash',
+    'cuidadorDocTipo',
+  ].filter((k) => k in strictCard);
+  push(
+    'QA-161',
+    'Validador Segurança & LGPD',
+    'A8 / Blindagem Total',
+    'toPublicDirectoryCard remove todas as 6 chaves sensíveis (nomeCompleto, corenNumero, evidencia*, hashes, docTipo)',
+    '0',
+    String(leakedKeys.length),
+    leakedKeys.length === 0
+  );
+
+  const cardJson = JSON.stringify(strictCard);
+  push(
+    'QA-162',
+    'Validador Segurança & LGPD',
+    'A8 / Zero Vazamento',
+    'JSON público serializado do card não contém nenhum valor sensível literal',
+    'true',
+    String(
+      !cardJson.includes('Nome Secreto Completo') &&
+        !cardJson.includes('SP-7654321') &&
+        !cardJson.includes('hash_cpf_123') &&
+        !cardJson.includes('hash_wa_456')
+    ),
+    !cardJson.includes('Nome Secreto Completo') &&
+      !cardJson.includes('SP-7654321') &&
+      !cardJson.includes('hash_cpf_123') &&
+      !cardJson.includes('hash_wa_456')
+  );
+
+  // Fatia 14 checks: /api/indicacao/registrar domain invariants (QA-163..QA-167)
+  const refUnauth = validateAndRegisterReferralEvent({
+    actorId: null,
+    refCode: 'pro-mariana-sp',
+    kind: 'pro_share',
+    idempotencyKey: 'ref-evt-0001',
+    currentState: createDefaultReferralState(),
+    nowMs: refNowMs,
+  });
+  push(
+    'QA-163',
+    'Validador Segurança & LGPD',
+    'Referral / Auth',
+    'validateAndRegisterReferralEvent exige sessão autenticada (401 UNAUTHENTICATED)',
+    '401/UNAUTHENTICATED',
+    !refUnauth.ok ? `${refUnauth.httpStatus}/${refUnauth.code}` : 'ok',
+    !refUnauth.ok && refUnauth.httpStatus === 401 && refUnauth.code === 'UNAUTHENTICATED'
+  );
+
+  const refPiiBlocked = validateAndRegisterReferralEvent({
+    actorId: 'u-ref-1',
+    refCode: '52998224725',
+    kind: 'pro_qualified',
+    idempotencyKey: 'ref-evt-0002',
+    currentState: createDefaultReferralState(),
+    nowMs: refNowMs,
+  });
+  const refSelfBlocked = validateAndRegisterReferralEvent({
+    actorId: 'u-ref-1',
+    actorOwnRefCodes: ['pro-ana-moema'],
+    refCode: 'pro-ana-moema',
+    kind: 'pro_qualified',
+    idempotencyKey: 'ref-evt-0003',
+    currentState: createDefaultReferralState(),
+    nowMs: refNowMs,
+  });
+  push(
+    'QA-164',
+    'Validador Segurança & LGPD',
+    'Referral / Anti-Fraude',
+    'validateAndRegisterReferralEvent bloqueia CPF no ?ref= (422) e auto-indicação (403)',
+    '422/403',
+    `${!refPiiBlocked.ok ? refPiiBlocked.httpStatus : 'ok'}/${!refSelfBlocked.ok ? refSelfBlocked.httpStatus : 'ok'}`,
+    !refPiiBlocked.ok &&
+      refPiiBlocked.httpStatus === 422 &&
+      refPiiBlocked.code === 'INVALID_REFERRAL_CODE' &&
+      !refSelfBlocked.ok &&
+      refSelfBlocked.httpStatus === 403 &&
+      refSelfBlocked.code === 'SELF_REFERRAL_FORBIDDEN'
+  );
+
+  const refDup = validateAndRegisterReferralEvent({
+    actorId: 'u-ref-1',
+    refCode: 'pro-colega-sp',
+    kind: 'pro_qualified',
+    idempotencyKey: 'ref-evt-dup-1234',
+    currentState: createDefaultReferralState(),
+    existingIdempotencyKeys: new Set(['ref-evt-dup-1234']),
+    nowMs: refNowMs,
+  });
+  push(
+    'QA-165',
+    'QA Crítico',
+    'Referral / Idempotência',
+    'validateAndRegisterReferralEvent bloqueia chave de idempotência duplicada (409)',
+    '409/DUPLICATE_REFERRAL_EVENT',
+    !refDup.ok ? `${refDup.httpStatus}/${refDup.code}` : 'ok',
+    !refDup.ok && refDup.httpStatus === 409 && refDup.code === 'DUPLICATE_REFERRAL_EVENT'
+  );
+
+  const burst24h = Array.from(
+    { length: REFERRAL_MAX_DAILY_EVENTS },
+    (_, i) => refNowMs - i * 1000
+  );
+  const refQuota = validateAndRegisterReferralEvent({
+    actorId: 'u-ref-1',
+    refCode: 'pro-colega-sp',
+    kind: 'pro_share',
+    idempotencyKey: 'ref-evt-quota-9999',
+    currentState: createDefaultReferralState(),
+    recentTimestampsMs: burst24h,
+    nowMs: refNowMs,
+  });
+  push(
+    'QA-166',
+    'QA Crítico',
+    'Referral / Cota 24h',
+    'validateAndRegisterReferralEvent bloqueia abuso acima de 20 eventos/24h (429)',
+    '429/REFERRAL_RATE_LIMITED',
+    !refQuota.ok ? `${refQuota.httpStatus}/${refQuota.code}` : 'ok',
+    !refQuota.ok && refQuota.httpStatus === 429 && refQuota.code === 'REFERRAL_RATE_LIMITED'
+  );
+
+  const refPjOk = validateAndRegisterReferralEvent({
+    actorId: 'pj-actor-1',
+    actorOwnRefCodes: ['pj-minha-ilpi'],
+    refCode: 'pj-ilpi-parceira',
+    kind: 'pj_invited',
+    idempotencyKey: 'ref-evt-pj-20261219',
+    currentState: createDefaultReferralState(),
+    nowMs: refNowMs,
+  });
+  push(
+    'QA-167',
+    'Implementador',
+    'Referral / Flywheel PJ',
+    'validateAndRegisterReferralEvent ativa bônus PJ e libera filtro Resposta <=15 min no sucesso',
+    'true/1/true',
+    refPjOk.ok
+      ? `true/${refPjOk.nextState.pjInvitedInstitutionsCount}/${refPjOk.pjBenefits.fastReply15Unlocked}`
+      : refPjOk.code,
+    refPjOk.ok &&
+      refPjOk.nextState.pjInvitedInstitutionsCount === 1 &&
+      refPjOk.nextState.pjBonusActive &&
+      refPjOk.pjBenefits.fastReply15Unlocked
+  );
+
+  // Fatia 15 check: local official explainer video asset validation (QA-168)
+  const localDefaultValid = validateExplainerVideoUrl(DEFAULT_EXPLAINER_VIDEO_URL);
+  const localWebmValid = validateExplainerVideoUrl('/assets/aistudio/demo_carelink-1.webm');
+  const blockedTraversal = validateExplainerVideoUrl('/assets/../secret.mp4');
+  const blockedProtocolRel = validateExplainerVideoUrl('//evil.example/video.mp4');
+  const blockedOutsideAssets = validateExplainerVideoUrl('/outro/video.mp4');
+  const blockedQueryLocal = validateExplainerVideoUrl('/assets/aistudio/video.mp4?redirect=1');
+  const blockedBackslash = validateExplainerVideoUrl('/assets/aistudio\\video.mp4');
+  push(
+    'QA-168',
+    'Validador Segurança & LGPD',
+    'Vitrine / Vídeo Oficial',
+    'validateExplainerVideoUrl aceita asset local /assets/*.mp4|webm e bloqueia traversal, //, \\ e querystring',
+    'ok/ok/null/null/null/null/null',
+    `${localDefaultValid === DEFAULT_EXPLAINER_VIDEO_URL ? 'ok' : 'err'}/${localWebmValid ? 'ok' : 'err'}/${String(blockedTraversal)}/${String(blockedProtocolRel)}/${String(blockedOutsideAssets)}/${String(blockedQueryLocal)}/${String(blockedBackslash)}`,
+    localDefaultValid === DEFAULT_EXPLAINER_VIDEO_URL &&
+      localWebmValid === '/assets/aistudio/demo_carelink-1.webm' &&
+      blockedTraversal === null &&
+      blockedProtocolRel === null &&
+      blockedOutsideAssets === null &&
+      blockedQueryLocal === null &&
+      blockedBackslash === null
+  );
+
+  // Fatia 16 checks: viral explainer video WhatsApp share deep-link (QA-169..QA-171)
+  const videoShareClean = buildExplainerVideoWhatsAppShareUrl({
+    origin: 'https://carelink-sp.pages.dev',
+    refCode: 'pro-mariana-sp',
+  });
+  push(
+    'QA-169',
+    'Implementador',
+    'Growth / Vídeo Viral',
+    'buildExplainerVideoWhatsAppShareUrl gera deep-link /?video=1&ref= e URL wa.me pronta',
+    'true/true',
+    `${videoShareClean.shareUrl === 'https://carelink-sp.pages.dev/?video=1&ref=pro-mariana-sp'}/${videoShareClean.whatsappUrl.startsWith('https://wa.me/?text=')}`,
+    videoShareClean.shareUrl === 'https://carelink-sp.pages.dev/?video=1&ref=pro-mariana-sp' &&
+      videoShareClean.whatsappUrl.startsWith('https://wa.me/?text=')
+  );
+
+  const videoSharePii = buildExplainerVideoWhatsAppShareUrl({
+    origin: 'https://carelink-sp.pages.dev',
+    refCode: '52998224725',
+  });
+  push(
+    'QA-170',
+    'Validador Segurança & LGPD',
+    'LGPD / Vídeo Viral',
+    'buildExplainerVideoWhatsAppShareUrl descarta CPF no refCode e mantém /?video=1 limpo',
+    'https://carelink-sp.pages.dev/?video=1',
+    videoSharePii.shareUrl,
+    videoSharePii.shareUrl === 'https://carelink-sp.pages.dev/?video=1' &&
+      !videoSharePii.message.includes('52998224725')
+  );
+
+  const videoShareBadOrigin = buildExplainerVideoWhatsAppShareUrl({
+    origin: 'javascript:alert(1)',
+    refCode: 'pj-ilpi-jardins',
+  });
+  const videoSharePathOrigin = buildExplainerVideoWhatsAppShareUrl({
+    origin: 'https://evil.example/steal?x=1',
+    refCode: 'pro-ana-moema',
+  });
+  push(
+    'QA-171',
+    'Validador Segurança & LGPD',
+    'Segurança / Open Redirect',
+    'buildExplainerVideoWhatsAppShareUrl bloqueia origin javascript: ou com path/query e usa fallback canônico',
+    'true/true',
+    `${videoShareBadOrigin.shareUrl.startsWith('https://carelink-sp.pages.dev/?video=1&ref=')}/${videoSharePathOrigin.shareUrl.startsWith('https://carelink-sp.pages.dev/?video=1&ref=')}`,
+    videoShareBadOrigin.shareUrl === 'https://carelink-sp.pages.dev/?video=1&ref=pj-ilpi-jardins' &&
+      videoSharePathOrigin.shareUrl === 'https://carelink-sp.pages.dev/?video=1&ref=pro-ana-moema'
   );
 
   return results;

@@ -18,13 +18,18 @@ import {
   canSubmitReviewOnConversation,
   CATEGORY_LABELS,
   checkChatRateLimit,
+  getChatNextActionSuggestion,
+  MAX_PRAISE_TAGS,
+  PRAISE_TAGS_CATALOG,
   REPORT_REASONS,
   sanitizarMensagemChat,
+  SHIFT_CARE_PROFILES,
   SHIFT_PROPOSAL_WINDOWS,
 } from '../lib/carelinkRules';
 import type {
   Conversation,
   CurrentActor,
+  PraiseTagId,
   ProfessionalProfile,
   ShiftProposalWindow,
   StructuredShiftProposal,
@@ -45,9 +50,22 @@ interface ChatViewProps {
   onRespondShiftProposal: (
     conversaId: string,
     messageId: string,
-    decision: 'aceita' | 'recusada'
+    decision: 'aceita' | 'recusada' | 'contraproposta',
+    counterProposal?: {
+      areaId?: string;
+      janela?: ShiftProposalWindow;
+      dataIso?: string;
+      valorCombinadoBrl: number;
+      perfilAla?: string;
+      observacoes?: string;
+    }
   ) => void;
-  onSubmitReview: (conversaId: string, nota: number, elogio: string) => void;
+  onSubmitReview: (
+    conversaId: string,
+    nota: number,
+    elogio: string,
+    tagsElogio?: PraiseTagId[]
+  ) => void;
   onReportConversation: (conversa: Conversation, motivo: string) => void;
   pfChatsUsed24h: number;
   chatEnabled: boolean;
@@ -105,12 +123,17 @@ export function ChatView({
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [reviewNota, setReviewNota] = useState(5);
   const [reviewElogio, setReviewElogio] = useState('');
+  const [reviewTags, setReviewTags] = useState<PraiseTagId[]>([]);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [showReportForm, setShowReportForm] = useState(false);
   const [reportReason, setReportReason] = useState<string>(REPORT_REASONS[0]);
   const [showProposalForm, setShowProposalForm] = useState(false);
+  const [counterTargetMessageId, setCounterTargetMessageId] = useState<string | null>(null);
   const [proposalAreaId, setProposalAreaId] = useState<string>(AREAS_CATALOG[0]?.id || 'sp-zs-moema');
   const [proposalWindow, setProposalWindow] = useState<ShiftProposalWindow>('diurno_12h');
+  const [proposalCareProfile, setProposalCareProfile] = useState<string>(
+    SHIFT_CARE_PROFILES[0] || 'ILPI / Demências'
+  );
   const [proposalDateIso, setProposalDateIso] = useState<string>(() => {
     const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
     return d.toISOString().slice(0, 10);
@@ -126,11 +149,26 @@ export function ChatView({
       setMobileShowThread(true);
       setErrorMsg(null);
       setShowReviewForm(false);
+      setReviewTags([]);
       setShowReportForm(false);
       setShowProposalForm(false);
+      setCounterTargetMessageId(null);
       setProposalError(null);
     }
   }, [selectedConversationId]);
+
+  useEffect(() => {
+    if (!showProposalForm) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowProposalForm(false);
+        setCounterTargetMessageId(null);
+        setProposalError(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showProposalForm]);
 
   const linkedPro =
     actor.role === 'professional'
@@ -215,6 +253,18 @@ export function ChatView({
     setDraft('');
   };
 
+  const toggleReviewTag = (tagId: PraiseTagId) => {
+    setReviewTags((prev) => {
+      if (prev.includes(tagId)) return prev.filter((id) => id !== tagId);
+      if (prev.length >= MAX_PRAISE_TAGS) {
+        setReviewError(`Selecione no máximo ${MAX_PRAISE_TAGS} tags de elogio.`);
+        return prev;
+      }
+      setReviewError(null);
+      return [...prev, tagId];
+    });
+  };
+
   const handleReviewSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeConv) return;
@@ -224,15 +274,38 @@ export function ChatView({
       targetPro: activePro,
       nota: reviewNota,
       elogio: reviewElogio,
+      tagsElogio: reviewTags,
     });
     if (!check.ok) {
       setReviewError(check.reason);
       return;
     }
     setReviewError(null);
-    onSubmitReview(activeConv.id, check.safeNota, check.sanitizedElogio);
+    onSubmitReview(activeConv.id, check.safeNota, check.sanitizedElogio, check.sanitizedTagsElogio);
     setReviewElogio('');
+    setReviewTags([]);
     setShowReviewForm(false);
+  };
+
+  const openNewProposalSheet = () => {
+    setCounterTargetMessageId(null);
+    if (activePro?.areaPrincipalId) {
+      setProposalAreaId(activePro.areaPrincipalId);
+    }
+    setProposalError(null);
+    setShowProposalForm(true);
+  };
+
+  const openCounterProposalSheet = (messageId: string, original: StructuredShiftProposal) => {
+    setCounterTargetMessageId(messageId);
+    setProposalAreaId(original.areaId);
+    setProposalWindow(original.janela);
+    setProposalDateIso(original.dataIso);
+    setProposalValue(String(original.valorReferenciaBrl));
+    setProposalCareProfile(original.perfilAla || SHIFT_CARE_PROFILES[0] || 'ILPI / Demências');
+    setProposalNotes('');
+    setProposalError(null);
+    setShowProposalForm(true);
   };
 
   const handleProposalSubmit = (e: React.FormEvent) => {
@@ -252,7 +325,9 @@ export function ChatView({
       janela: proposalWindow,
       dataIso: proposalDateIso,
       valorCombinadoBrl: Number(proposalValue),
+      perfilAla: proposalCareProfile,
       observacoes: proposalNotes,
+      propostaOrigemId: counterTargetMessageId ?? undefined,
       areasCatalog: AREAS_CATALOG,
     });
     if (!res.ok) {
@@ -260,10 +335,26 @@ export function ChatView({
       return;
     }
     setProposalError(null);
-    onSendMessage(activeConv.id, res.formattedText, res.proposta);
+    if (counterTargetMessageId) {
+      onRespondShiftProposal(activeConv.id, counterTargetMessageId, 'contraproposta', {
+        areaId: proposalAreaId,
+        janela: proposalWindow,
+        dataIso: proposalDateIso,
+        valorCombinadoBrl: Number(proposalValue),
+        perfilAla: proposalCareProfile,
+        observacoes: proposalNotes,
+      });
+    } else {
+      onSendMessage(activeConv.id, res.formattedText, res.proposta);
+    }
     setProposalNotes('');
+    setCounterTargetMessageId(null);
     setShowProposalForm(false);
   };
+
+  const nextAction = activeConv
+    ? getChatNextActionSuggestion({ actor, conversation: activeConv })
+    : null;
 
   const pendingCount = activeConv ? Math.max(1, activeConv.mensagens.length) : 1;
 
@@ -346,7 +437,7 @@ export function ChatView({
                 onChange={(e) => setConvSearch(e.target.value)}
                 aria-label="Buscar conversa"
                 placeholder="Buscar contato..."
-                className="w-full min-h-[40px] pl-9 pr-3 py-2 text-xs bg-[#f7f7f9] border border-transparent rounded-full focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white"
+                className="w-full min-h-[44px] pl-9 pr-3 py-2 text-xs bg-[#f7f7f9] border border-transparent rounded-full focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white"
               />
             </div>
           </div>
@@ -435,7 +526,7 @@ export function ChatView({
                     type="button"
                     onClick={() => setMobileShowThread(false)}
                     aria-label="Voltar para lista de conversas"
-                    className="lg:hidden min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full text-[#0d0d12] hover:bg-[#f7f7f9] cursor-pointer shrink-0"
+                    className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#0d0d12] hover:bg-[#f7f7f9] cursor-pointer shrink-0"
                   >
                     <ArrowLeft className="w-4 h-4" />
                   </button>
@@ -464,7 +555,7 @@ export function ChatView({
                       type="button"
                       onClick={() => setShowReviewForm((v) => !v)}
                       aria-expanded={showReviewForm}
-                      className="min-h-[40px] px-4 py-2 rounded-full bg-[#f7f7f9] text-xs font-semibold text-[#0d0d12] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-4 py-2 rounded-full bg-[#f7f7f9] text-xs font-semibold text-[#0d0d12] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Avaliar
                     </button>
@@ -484,7 +575,7 @@ export function ChatView({
                     title="Denunciar conversa"
                     aria-label="Denunciar conversa"
                     aria-expanded={showReportForm}
-                    className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full text-[#5e5e66] hover:text-red-700 hover:bg-[#f7f7f9] transition-colors cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#5e5e66] hover:text-red-700 hover:bg-[#f7f7f9] transition-colors cursor-pointer"
                   >
                     <Flag className="w-4 h-4" />
                   </button>
@@ -500,7 +591,7 @@ export function ChatView({
                     <select
                       value={reportReason}
                       onChange={(e) => setReportReason(e.target.value)}
-                      className="flex-1 min-h-[40px] px-3 py-2 text-xs bg-white border border-red-200 rounded-xl"
+                      className="flex-1 min-h-[44px] px-3 py-2 text-xs bg-white border border-red-200 rounded-xl"
                     >
                       {REPORT_REASONS.map((r) => (
                         <option key={r} value={r}>
@@ -514,14 +605,14 @@ export function ChatView({
                         onReportConversation(activeConv, reportReason);
                         setShowReportForm(false);
                       }}
-                      className="min-h-[40px] px-4 py-2 rounded-full bg-red-700 text-white text-xs font-semibold hover:bg-red-800 whitespace-nowrap cursor-pointer"
+                      className="min-h-[44px] px-4 py-2 rounded-full bg-red-700 text-white text-xs font-semibold hover:bg-red-800 whitespace-nowrap cursor-pointer"
                     >
                       Enviar relato
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowReportForm(false)}
-                      className="min-h-[40px] px-4 py-2 rounded-full bg-white border border-red-200 text-xs text-red-900 whitespace-nowrap cursor-pointer"
+                      className="min-h-[44px] px-4 py-2 rounded-full bg-white border border-red-200 text-xs text-red-900 whitespace-nowrap cursor-pointer"
                     >
                       Cancelar
                     </button>
@@ -545,7 +636,7 @@ export function ChatView({
                           type="button"
                           onClick={() => setReviewNota(n)}
                           aria-label={`Nota ${n}`}
-                          className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full hover:bg-white/70 transition-colors cursor-pointer"
+                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-white/70 transition-colors cursor-pointer"
                         >
                           <Star
                             className={`w-5 h-5 ${
@@ -554,6 +645,34 @@ export function ChatView({
                           />
                         </button>
                       ))}
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-medium text-[#5e5e66]">
+                      <span>Selecione até {MAX_PRAISE_TAGS} elogios rápidos (opcional)</span>
+                      <span className="font-mono tabular-nums">
+                        {reviewTags.length}/{MAX_PRAISE_TAGS}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {PRAISE_TAGS_CATALOG.map((tag) => {
+                        const selected = reviewTags.includes(tag.id);
+                        return (
+                          <button
+                            key={tag.id}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => toggleReviewTag(tag.id)}
+                            className={`min-h-[44px] px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                              selected
+                                ? 'bg-[#820ad1] border-[#820ad1] text-white'
+                                : 'bg-white border-[#d9b8f1] text-[#4e0580] hover:bg-[#ecdcf8]'
+                            }`}
+                          >
+                            {tag.label}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                   <div className="flex flex-col sm:flex-row gap-2">
@@ -565,11 +684,11 @@ export function ChatView({
                         if (reviewError) setReviewError(null);
                       }}
                       placeholder="Conte brevemente sua experiência..."
-                      className="flex-1 min-h-[42px] px-3.5 py-2 text-sm bg-white border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                      className="flex-1 min-h-[44px] px-3.5 py-2 text-sm bg-white border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
                     />
                     <button
                       type="submit"
-                      className="min-h-[42px] px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] whitespace-nowrap cursor-pointer"
+                      className="min-h-[44px] px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] whitespace-nowrap cursor-pointer"
                     >
                       Publicar avaliação
                     </button>
@@ -714,7 +833,9 @@ export function ChatView({
                                   <div className="flex items-center justify-between gap-2 font-semibold">
                                     <span className="inline-flex items-center gap-1.5">
                                       <CalendarClock className="w-3.5 h-3.5" />
-                                      Proposta de plantão
+                                      {msg.propostaPlantao.propostaOrigemId
+                                        ? 'Contraproposta de plantão'
+                                        : 'Proposta de plantão'}
                                     </span>
                                     <span className="font-mono tabular-nums">
                                       R$ {msg.propostaPlantao.valorReferenciaBrl}
@@ -723,10 +844,15 @@ export function ChatView({
                                   <p className="font-medium">
                                     {msg.propostaPlantao.janelaLabel} · {msg.propostaPlantao.areaNome}
                                   </p>
+                                  {msg.propostaPlantao.perfilAla && (
+                                    <p className="text-[11px] font-medium opacity-90">
+                                      Ala / cuidado: {msg.propostaPlantao.perfilAla}
+                                    </p>
+                                  )}
                                   <p className="font-mono text-[11px] tabular-nums opacity-90">
                                     Data:{' '}
                                     {msg.propostaPlantao.dataIso.split('-').reverse().join('/')} ·
-                                    Acerto direto sem taxa
+                                    Acerto direto sem taxa ou vínculo CLT
                                   </p>
                                   {msg.propostaPlantao.observacoes && (
                                     <p className="pt-1 border-t border-current/15 leading-snug">
@@ -744,74 +870,94 @@ export function ChatView({
                                           ? isMine
                                             ? 'text-amber-200'
                                             : 'text-red-700'
+                                          : msg.propostaStatus === 'contraproposta'
+                                          ? isMine
+                                            ? 'text-[#ecdcf8]'
+                                            : 'text-[#820ad1]'
                                           : isMine
                                           ? 'text-white/85'
                                           : 'text-[#6807aa]'
                                       }`}
                                     >
                                       {msg.propostaStatus === 'aceita'
-                                        ? `✓ Disponibilidade confirmada${
+                                        ? `✓ Aceita${
                                             msg.propostaRespondidaPor
                                               ? ` por ${msg.propostaRespondidaPor}`
                                               : ''
                                           }`
                                         : msg.propostaStatus === 'recusada'
-                                        ? `Horário recusado${
+                                        ? `Recusada${
                                             msg.propostaRespondidaPor
                                               ? ` por ${msg.propostaRespondidaPor}`
                                               : ''
                                           }`
-                                        : 'Aguardando retorno'}
+                                        : msg.propostaStatus === 'contraproposta'
+                                        ? `Contraproposta enviada${
+                                            msg.propostaRespondidaPor
+                                              ? ` por ${msg.propostaRespondidaPor}`
+                                              : ''
+                                          }`
+                                        : 'Pendente'}
                                     </span>
-                                      {msg.propostaStatus === 'aceita' &&
-                                        actor.role !== 'professional' &&
-                                        !activeConv.avaliacaoFeita && (
+                                    {msg.propostaStatus === 'aceita' &&
+                                      actor.role !== 'professional' &&
+                                      !activeConv.avaliacaoFeita && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setShowReportForm(false);
+                                            setShowProposalForm(false);
+                                            setShowReviewForm(true);
+                                          }}
+                                          className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
+                                            isMine
+                                              ? 'bg-white text-[#6807aa] hover:bg-[#f6eefc]'
+                                              : 'bg-[#820ad1] text-white hover:bg-[#6807aa]'
+                                          }`}
+                                        >
+                                          Avaliar atendimento
+                                        </button>
+                                      )}
+                                    {!isMine &&
+                                      (!msg.propostaStatus || msg.propostaStatus === 'pendente') && (
+                                        <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
                                           <button
                                             type="button"
-                                            onClick={() => {
-                                              setShowReportForm(false);
-                                              setShowProposalForm(false);
-                                              setShowReviewForm(true);
-                                            }}
-                                            className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
-                                              isMine
-                                                ? 'bg-white text-[#6807aa] hover:bg-[#f6eefc]'
-                                                : 'bg-[#820ad1] text-white hover:bg-[#6807aa]'
-                                            }`}
+                                            disabled={!chatEnabled}
+                                            onClick={() =>
+                                              onRespondShiftProposal(activeConv.id, msg.id, 'aceita')
+                                            }
+                                            className="min-h-[44px] flex-1 sm:flex-initial px-3.5 py-1.5 rounded-full bg-[#820ad1] text-white text-[11px] font-semibold hover:bg-[#6807aa] disabled:opacity-50 whitespace-nowrap cursor-pointer"
                                           >
-                                            Avaliar atendimento
+                                            Confirmar
                                           </button>
-                                        )}
-                                      {!isMine &&
-                                        (!msg.propostaStatus || msg.propostaStatus === 'pendente') && (
-                                          <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
-                                            <button
-                                              type="button"
-                                              disabled={!chatEnabled}
-                                              onClick={() =>
-                                                onRespondShiftProposal(activeConv.id, msg.id, 'aceita')
-                                              }
-                                              className="min-h-[40px] flex-1 sm:flex-initial px-3.5 py-1.5 rounded-full bg-[#820ad1] text-white text-[11px] font-semibold hover:bg-[#6807aa] disabled:opacity-50 whitespace-nowrap cursor-pointer"
-                                            >
-                                              Confirmar disponibilidade
-                                            </button>
-                                            <button
-                                              type="button"
-                                              disabled={!chatEnabled}
-                                              onClick={() =>
-                                                onRespondShiftProposal(
-                                                  activeConv.id,
-                                                  msg.id,
-                                                  'recusada'
-                                                )
-                                              }
-                                              className="min-h-[40px] flex-1 sm:flex-initial px-3.5 py-1.5 rounded-full bg-white border border-black/[0.1] text-[#3a3a40] text-[11px] font-semibold hover:bg-[#f7f7f9] disabled:opacity-50 whitespace-nowrap cursor-pointer"
-                                            >
-                                              Recusar horário
-                                            </button>
-                                          </div>
-                                        )}
-                                    </div>
+                                          <button
+                                            type="button"
+                                            disabled={!chatEnabled}
+                                            onClick={() =>
+                                              openCounterProposalSheet(msg.id, msg.propostaPlantao!)
+                                            }
+                                            className="min-h-[44px] flex-1 sm:flex-initial px-3.5 py-1.5 rounded-full bg-[#EFE2FA] text-[#6807aa] text-[11px] font-semibold hover:bg-[#e5d0f7] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                          >
+                                            Contraproposta
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={!chatEnabled}
+                                            onClick={() =>
+                                              onRespondShiftProposal(
+                                                activeConv.id,
+                                                msg.id,
+                                                'recusada'
+                                              )
+                                            }
+                                            className="min-h-[44px] flex-1 sm:flex-initial px-3.5 py-1.5 rounded-full bg-white border border-black/[0.1] text-[#3a3a40] text-[11px] font-semibold hover:bg-[#f7f7f9] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                          >
+                                            Recusar
+                                          </button>
+                                        </div>
+                                      )}
+                                  </div>
                                 </div>
                               ) : (
                                 <p className="text-sm leading-relaxed">{msg.texto}</p>
@@ -848,118 +994,42 @@ export function ChatView({
                       </div>
                     )}
 
-                    {showProposalForm && (
-                      <form
-                        onSubmit={handleProposalSubmit}
-                        className="rounded-2xl bg-[#f7f7f9] border border-black/[0.08] p-3.5 space-y-3"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-[#0d0d12] inline-flex items-center gap-1.5">
-                            <CalendarClock className="w-4 h-4 text-[#820ad1]" />
-                            Proposta de plantão (sem taxa)
-                          </span>
+                    {nextAction && !errorMsg && !liveSanitizeWarning && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#f7f7f9] border border-black/[0.06] px-3.5 py-2.5 text-xs">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[#111111]">{nextAction.title}</p>
+                          <p className="text-[11px] text-[#5e5e66] line-clamp-1">
+                            {nextAction.description}
+                          </p>
+                        </div>
+                        {nextAction.ctaLabel && (
                           <button
                             type="button"
                             onClick={() => {
-                              setShowProposalForm(false);
-                              setProposalError(null);
-                            }}
-                            aria-label="Fechar formulário de proposta"
-                            className="w-10 h-10 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-white cursor-pointer"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66]">
-                            <span>Bairro</span>
-                            <select
-                              value={proposalAreaId}
-                              onChange={(e) => setProposalAreaId(e.target.value)}
-                              className="w-full min-h-[40px] px-3 py-1.5 text-xs text-[#0d0d12] bg-white border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
-                            >
-                              {AREAS_CATALOG.map((area) => (
-                                <option key={area.id} value={area.id}>
-                                  {area.nome} ({area.zonaLabel})
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-
-                          <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66]">
-                            <span>Modalidade</span>
-                            <select
-                              value={proposalWindow}
-                              onChange={(e) =>
-                                setProposalWindow(e.target.value as ShiftProposalWindow)
+                              if (nextAction.kind === 'leave_review') {
+                                setShowReviewForm(true);
+                              } else if (
+                                nextAction.kind === 'respond_proposal' &&
+                                nextAction.targetProposalMessageId
+                              ) {
+                                const targetMsg = activeConv.mensagens.find(
+                                  (m) => m.id === nextAction.targetProposalMessageId
+                                );
+                                if (targetMsg?.propostaPlantao) {
+                                  openCounterProposalSheet(targetMsg.id, targetMsg.propostaPlantao);
+                                }
+                              } else if (nextAction.kind === 'completed') {
+                                setDraft('Pode confirmar os detalhes finais de rotina e horário de entrada?');
+                              } else {
+                                openNewProposalSheet();
                               }
-                              className="w-full min-h-[40px] px-3 py-1.5 text-xs text-[#0d0d12] bg-white border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
-                            >
-                              {SHIFT_PROPOSAL_WINDOWS.map((win) => (
-                                <option key={win.id} value={win.id}>
-                                  {win.label} · {win.horarioResumo}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-
-                          <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66]">
-                            <span>Data</span>
-                            <input
-                              type="date"
-                              value={proposalDateIso}
-                              onChange={(e) => {
-                                setProposalDateIso(e.target.value);
-                                if (proposalError) setProposalError(null);
-                              }}
-                              className="w-full min-h-[40px] px-3 py-1.5 text-xs text-[#0d0d12] bg-white border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
-                            />
-                          </label>
-
-                          <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66]">
-                            <span>Valor combinado (R$)</span>
-                            <input
-                              type="number"
-                              min={50}
-                              max={5000}
-                              step={10}
-                              value={proposalValue}
-                              onChange={(e) => {
-                                setProposalValue(e.target.value);
-                                if (proposalError) setProposalError(null);
-                              }}
-                              className="w-full min-h-[40px] px-3 py-1.5 text-xs font-mono tabular-nums text-[#0d0d12] bg-white border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
-                            />
-                          </label>
-                        </div>
-
-                        <div className="flex flex-col sm:flex-row gap-2">
-                          <input
-                            type="text"
-                            maxLength={240}
-                            value={proposalNotes}
-                            onChange={(e) => {
-                              setProposalNotes(e.target.value);
-                              if (proposalError) setProposalError(null);
                             }}
-                            placeholder="Rotina ou detalhes clínicos (sem telefone, link ou Pix)..."
-                            className="flex-1 min-h-[40px] px-3.5 py-2 text-xs bg-white border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
-                          />
-                          <button
-                            type="submit"
-                            className="min-h-[44px] px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] whitespace-nowrap cursor-pointer"
+                            className="min-h-[44px] shrink-0 px-3.5 py-1 rounded-full bg-[#EFE2FA] text-[#6807aa] text-[11px] font-semibold hover:bg-[#e5d0f7] whitespace-nowrap cursor-pointer"
                           >
-                            Enviar proposta
+                            {nextAction.ctaLabel}
                           </button>
-                        </div>
-
-                        {proposalError && (
-                          <p role="alert" className="text-xs font-medium text-red-700">
-                            {proposalError}
-                          </p>
                         )}
-                      </form>
+                      </div>
                     )}
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -968,14 +1038,8 @@ export function ChatView({
                           type="button"
                           disabled={!chatEnabled}
                           aria-expanded={showProposalForm}
-                          onClick={() => {
-                            if (activePro?.areaPrincipalId) {
-                              setProposalAreaId(activePro.areaPrincipalId);
-                            }
-                            setShowProposalForm((v) => !v);
-                            setProposalError(null);
-                          }}
-                          className={`min-h-[38px] px-3.5 py-1.5 rounded-full font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                          onClick={openNewProposalSheet}
+                          className={`min-h-[44px] px-3.5 py-1.5 rounded-full font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                             showProposalForm
                               ? 'bg-[#820ad1] text-white'
                               : 'bg-[#f6eefc] text-[#6807aa] hover:bg-[#ecdcf8]'
@@ -992,7 +1056,7 @@ export function ChatView({
                                 setDraft('Tenho disponibilidade no período informado. Qual é o bairro e o horário de entrada?');
                                 setErrorMsg(null);
                               }}
-                              className="min-h-[36px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] text-[#3a3a40] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer"
+                              className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] text-[#3a3a40] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer"
                             >
                               Confirmar disponibilidade
                             </button>
@@ -1002,7 +1066,7 @@ export function ChatView({
                                 setDraft('Pode detalhar a rotina de cuidados e se há necessidade de procedimento técnico?');
                                 setErrorMsg(null);
                               }}
-                              className="min-h-[36px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] text-[#3a3a40] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer"
+                              className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] text-[#3a3a40] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer"
                             >
                               Detalhar rotina
                             </button>
@@ -1015,7 +1079,7 @@ export function ChatView({
                                 setDraft('Olá! Podemos confirmar horário e turno desejado diretamente por aqui?');
                                 setErrorMsg(null);
                               }}
-                              className="min-h-[36px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] text-[#3a3a40] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer"
+                              className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] text-[#3a3a40] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer"
                             >
                               Confirmar horário
                             </button>
@@ -1025,7 +1089,7 @@ export function ChatView({
                                 setDraft('Pode informar detalhes da rotina esperada e perfil do paciente?');
                                 setErrorMsg(null);
                               }}
-                              className="min-h-[36px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] text-[#3a3a40] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer"
+                              className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] text-[#3a3a40] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer"
                             >
                               Detalhes da rotina
                             </button>
@@ -1071,6 +1135,172 @@ export function ChatView({
           )}
         </section>
       </div>
+
+      {/* Dedicated Bottom-Sheet for Structured Shift Proposal & Counter-Proposal */}
+      {showProposalForm && activeConv && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#0D0D12]/55 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={counterTargetMessageId ? 'Enviar contraproposta de plantão' : 'Nova proposta de plantão'}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowProposalForm(false);
+              setCounterTargetMessageId(null);
+              setProposalError(null);
+            }
+          }}
+        >
+          <form
+            onSubmit={handleProposalSubmit}
+            className="w-full max-w-lg rounded-t-[28px] bg-white p-5 sm:p-6 shadow-2xl sm:rounded-[28px] space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
+                  {counterTargetMessageId ? 'Ajuste de condições' : 'Acerto direto · sem comissão'}
+                </p>
+                <h3 className="font-display text-lg font-bold text-[#111111]">
+                  {counterTargetMessageId ? 'Enviar contraproposta' : 'Proposta de plantão'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowProposalForm(false);
+                  setCounterTargetMessageId(null);
+                  setProposalError(null);
+                }}
+                aria-label="Fechar proposta de plantão"
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-[#E6E6EB] bg-white text-[#111111] hover:bg-[#f5f5f7] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+                <span>Bairro</span>
+                <select
+                  value={proposalAreaId}
+                  onChange={(e) => setProposalAreaId(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                >
+                  {AREAS_CATALOG.map((area) => (
+                    <option key={area.id} value={area.id}>
+                      {area.nome} ({area.zonaLabel})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+                <span>Turno / Modalidade</span>
+                <select
+                  value={proposalWindow}
+                  onChange={(e) => setProposalWindow(e.target.value as ShiftProposalWindow)}
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                >
+                  {SHIFT_PROPOSAL_WINDOWS.map((win) => (
+                    <option key={win.id} value={win.id}>
+                      {win.label} · {win.horarioResumo}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+                <span>Perfil / Ala do cuidado</span>
+                <select
+                  value={proposalCareProfile}
+                  onChange={(e) => setProposalCareProfile(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                >
+                  {SHIFT_CARE_PROFILES.map((perfil) => (
+                    <option key={perfil} value={perfil}>
+                      {perfil}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+                <span>Data do plantão</span>
+                <input
+                  type="date"
+                  value={proposalDateIso}
+                  onChange={(e) => {
+                    setProposalDateIso(e.target.value);
+                    if (proposalError) setProposalError(null);
+                  }}
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                />
+              </label>
+
+              <label className="sm:col-span-2 space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+                <span>Valor combinado direto entre as partes (R$)</span>
+                <input
+                  type="number"
+                  min={50}
+                  max={5000}
+                  step={10}
+                  value={proposalValue}
+                  onChange={(e) => {
+                    setProposalValue(e.target.value);
+                    if (proposalError) setProposalError(null);
+                  }}
+                  className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                />
+              </label>
+            </div>
+
+            <label className="block space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+              <span>Detalhes da rotina (sem telefone, link ou Pix)</span>
+              <input
+                type="text"
+                maxLength={240}
+                value={proposalNotes}
+                onChange={(e) => {
+                  setProposalNotes(e.target.value);
+                  if (proposalError) setProposalError(null);
+                }}
+                placeholder="Ex.: paciente acamado, passagem de plantão às 07h..."
+                className="w-full min-h-[44px] px-3.5 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+              />
+            </label>
+
+            {proposalError && (
+              <p role="alert" className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                {proposalError}
+              </p>
+            )}
+
+            <p className="text-[11px] text-[#5e5e66] leading-snug">
+              O CareLink SP não intermedia o pagamento nem estabelece vínculo CLT. A confirmação serve apenas para organizar horário e valor.
+            </p>
+
+            <div className="flex flex-col-reverse sm:flex-row gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowProposalForm(false);
+                  setCounterTargetMessageId(null);
+                  setProposalError(null);
+                }}
+                className="min-h-[44px] flex-1 rounded-full border border-[#E6E6EB] bg-white px-4 text-sm font-semibold text-[#111111] hover:bg-[#f5f5f7] cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="min-h-[44px] flex-1 rounded-full bg-[#820ad1] px-5 text-sm font-semibold text-white hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer"
+              >
+                {counterTargetMessageId ? 'Enviar contraproposta' : 'Enviar proposta'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

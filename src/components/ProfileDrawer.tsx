@@ -4,6 +4,8 @@ import {
   ChevronUp,
   Clock,
   Flag,
+  Heart,
+  Info,
   Lock,
   MapPin,
   MessageSquare,
@@ -14,8 +16,14 @@ import {
 } from 'lucide-react';
 import { AREAS_CATALOG, SPECIALTIES_CATALOG } from '../data/seedData';
 import {
+  buildReferralCode,
+  buildWhatsAppReferralShareUrl,
   CATEGORY_LABELS,
   computeMetrics,
+  computeTopPraiseTags,
+  isNewlyVerifiedBoostEligible,
+  isProfessionalAvailable24h,
+  PRAISE_TAGS_CATALOG,
   REPORT_REASONS,
   sanitizarSlugPerfil,
 } from '../lib/carelinkRules';
@@ -32,6 +40,9 @@ interface ProfileDrawerProps {
   onStartChat: (profile: PublicProfessionalCard) => void;
   onReportProfile: (profile: PublicProfessionalCard, motivo: string) => void;
   remainingPfQuota: number | null;
+  isFavorite?: boolean;
+  onToggleFavorite?: (profileId: string) => void;
+  onTrackShare?: () => void;
 }
 
 export function ProfileDrawer({
@@ -40,12 +51,16 @@ export function ProfileDrawer({
   onStartChat,
   onReportProfile,
   remainingPfQuota,
+  isFavorite = false,
+  onToggleFavorite,
+  onTrackShare,
 }: ProfileDrawerProps) {
   const [expandedSheet, setExpandedSheet] = useState(false);
   const [showOgPreview, setShowOgPreview] = useState(false);
   const [copiedSlug, setCopiedSlug] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [showCredentialInfo, setShowCredentialInfo] = useState(false);
   const [motivo, setMotivo] = useState<string>(REPORT_REASONS[0]);
 
   useEffect(() => {
@@ -54,6 +69,7 @@ export function ProfileDrawer({
     setCopiedSlug(false);
     setCopiedInvite(false);
     setReporting(false);
+    setShowCredentialInfo(false);
   }, [profile?.id]);
 
   useEffect(() => {
@@ -75,6 +91,9 @@ export function ProfileDrawer({
     .map((id) => SPECIALTIES_CATALOG.find((s) => s.id === id))
     .filter((spec): spec is SpecialtyOption => spec !== undefined);
   const metrics = computeMetrics(profile);
+  const topPraiseTags = computeTopPraiseTags(profile.avaliacoes, 3);
+  const available24h = isProfessionalAvailable24h(profile);
+  const newlyVerifiedBoost = isNewlyVerifiedBoostEligible(profile);
   const withdrawnCount = profile.avaliacoes.filter((r) => r.retirada).length;
   const safeSlug = sanitizarSlugPerfil(profile.slug);
   const canonicalSlug = safeSlug.ok ? safeSlug.slug : 'perfil';
@@ -82,7 +101,14 @@ export function ProfileDrawer({
     profile.anonimizadoLgpd || profile.suspensoPreventivo || !profile.publicado
   );
 
-  const shareUrl = `carelinksp.com.br/p/${canonicalSlug}`;
+  const shareRefCode = buildReferralCode('perfil', canonicalSlug);
+  const shareBundle = buildWhatsAppReferralShareUrl({
+    code: shareRefCode,
+    label: profile.nomePublico,
+    origin: typeof window !== 'undefined' ? window.location.origin : 'https://carelinksp.com.br',
+    kind: 'perfil',
+  });
+  const shareUrl = `carelinksp.com.br/p/${canonicalSlug}?ref=${shareRefCode}`;
   const ringStatus = metrics.seloRecomendacao
     ? 'recommended'
     : profile.statusVerificacao === 'verificado'
@@ -96,13 +122,9 @@ export function ProfileDrawer({
   };
 
   const handleCopyWhatsAppInvite = () => {
-    const ratingSnippet =
-      metrics.totalAvaliacoes > 0
-        ? ` (nota ${metrics.notaMedia.toFixed(1)} · ${metrics.totalAvaliacoes} avaliações)`
-        : '';
-    const text = `Veja o perfil de ${profile.nomePublico} (${CATEGORY_LABELS[profile.categoria]} em ${areaPrincipal?.nome || 'São Paulo'})${ratingSnippet} no CareLink SP: https://${shareUrl}`;
-    navigator.clipboard?.writeText(text).catch(() => {});
+    navigator.clipboard?.writeText(shareBundle.message).catch(() => {});
     setCopiedInvite(true);
+    onTrackShare?.();
     setTimeout(() => setCopiedInvite(false), 2000);
   };
 
@@ -127,7 +149,7 @@ export function ProfileDrawer({
             type="button"
             onClick={() => setExpandedSheet((v) => !v)}
             aria-label={expandedSheet ? 'Reduzir altura da ficha' : 'Expandir ficha completa'}
-            className="min-h-[32px] px-4 flex flex-col items-center justify-center gap-1 cursor-pointer"
+            className="min-h-[44px] px-4 flex flex-col items-center justify-center gap-1 cursor-pointer"
           >
             <span className="w-10 h-1.5 rounded-full bg-[#d4d4dc]" aria-hidden="true" />
             <span className="text-[10px] font-semibold text-[#5e5e66] flex items-center gap-0.5">
@@ -173,14 +195,37 @@ export function ProfileDrawer({
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Fechar perfil"
-              className="hidden md:flex min-w-[44px] min-h-[44px] items-center justify-center rounded-full text-[#5e5e66] hover:bg-[#f7f7f9] hover:text-[#0d0d12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              {onToggleFavorite && (
+                <button
+                  type="button"
+                  aria-pressed={isFavorite}
+                  aria-label={
+                    isFavorite
+                      ? `Remover ${profile.nomePublico} dos favoritos`
+                      : `Favoritar ${profile.nomePublico}`
+                  }
+                  onClick={() => onToggleFavorite(profile.id)}
+                  className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full border carelink-spring cursor-pointer ${
+                    isFavorite
+                      ? 'bg-[#f6eefc] border-[#d9b8f1] text-[#820ad1]'
+                      : 'bg-white border-black/[0.08] text-[#5e5e66] hover:text-[#820ad1] hover:border-[#d9b8f1]'
+                  }`}
+                >
+                  <Heart
+                    className={`w-5 h-5 ${isFavorite ? 'fill-[#820ad1] carelink-heart-pop' : ''}`}
+                  />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Fechar perfil"
+                className="hidden md:flex min-w-[44px] min-h-[44px] items-center justify-center rounded-full text-[#5e5e66] hover:bg-[#f7f7f9] hover:text-[#0d0d12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-px bg-black/[0.06] border border-black/[0.06] rounded-[20px] overflow-hidden">
@@ -206,29 +251,63 @@ export function ProfileDrawer({
             </div>
           </div>
 
-          <div className="space-y-1.5 text-xs sm:text-sm">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[#3a3a40]">
+          <div className="space-y-2 text-xs sm:text-sm">
+            <div className="flex flex-wrap items-center gap-2 text-[#3a3a40]">
               {metrics.seloRecomendacao && (
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[#820ad1]">
-                  <ShieldCheck className="w-4 h-4" />
-                  Selo de Recomendação ativo
+                <span className="carelink-selo-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f6eefc] border border-[#d9b8f1] font-semibold text-[#6807aa] text-xs">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#820ad1]" />
+                  Selo de Recomendação
                 </span>
               )}
-              <span className="inline-flex items-center gap-1.5 font-medium text-[#0d0d12]">
+              <button
+                type="button"
+                aria-expanded={showCredentialInfo}
+                onClick={() => setShowCredentialInfo((v) => !v)}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f7f7f9] border border-black/[0.08] font-medium text-[#0d0d12] text-xs hover:border-[#820ad1] transition-colors cursor-pointer"
+              >
                 <CheckCircle2
-                  className={`w-4 h-4 ${
+                  className={`w-3.5 h-3.5 ${
                     profile.statusVerificacao === 'verificado'
                       ? 'text-emerald-700'
                       : 'text-amber-600'
                   }`}
                 />
-                {profile.statusVerificacao === 'verificado'
-                  ? profile.categoria === 'cuidador'
-                    ? 'Documento verificado'
-                    : 'Coren-SP verificado'
-                  : 'Credencial em conferência'}
-              </span>
+                <span>
+                  {profile.statusVerificacao === 'verificado'
+                    ? profile.categoria === 'cuidador'
+                      ? 'Doc. Ativo'
+                      : 'Coren Ativo'
+                    : 'Em conferência'}
+                </span>
+                <Info className="w-3 h-3 text-[#5e5e66]" />
+              </button>
+              {available24h && (
+                <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 text-[11px] font-semibold">
+                  Disponível hoje
+                </span>
+              )}
+              {newlyVerifiedBoost && (
+                <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#EFE2FA] text-[#6807AA] text-[11px] font-semibold">
+                  Novo verificado · 14d
+                </span>
+              )}
             </div>
+
+            {showCredentialInfo && (
+              <div className="bg-[#f6eefc]/75 border border-[#d9b8f1] rounded-2xl p-3.5 text-xs text-[#3a3a40] leading-relaxed space-y-1">
+                <p className="font-semibold text-[#4e0580]">
+                  {profile.categoria === 'cuidador'
+                    ? 'Verificação documental da curadoria'
+                    : 'Conferência Coren-SP pela curadoria'}
+                </p>
+                <p>
+                  {profile.categoria === 'cuidador'
+                    ? 'Certificado de curso ou comprovante de experiência conferido em ambiente privado. O arquivo original não fica público.'
+                    : 'Situação ativa e categoria profissional conferidas junto ao Coren-SP. O número literal do registro e CPF ficam protegidos pela LGPD.'}
+                </p>
+              </div>
+            )}
+
             <p className="text-xs text-[#5e5e66] flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5 shrink-0" />
               Dados pessoais e telefone ficam protegidos até sua conversa direta.
@@ -283,6 +362,28 @@ export function ProfileDrawer({
                 </span>
               )}
             </div>
+
+            {topPraiseTags.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-semibold text-[#5e5e66]">
+                  Principais elogios de famílias e clínicas
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {topPraiseTags.map((tag) => (
+                    <span
+                      key={tag.id}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f6eefc] text-[#4e0580] text-[11px] font-semibold"
+                    >
+                      <span>{tag.label}</span>
+                      <span className="font-mono text-[10px] text-[#820ad1] tabular-nums">
+                        {tag.count}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {metrics.activeReviews.length === 0 ? (
               <p className="text-xs text-[#5e5e66]">
                 Ainda não há avaliações registradas após conversas na plataforma.
@@ -299,6 +400,22 @@ export function ProfileDrawer({
                       </span>
                     </div>
                     <p className="text-sm text-[#3a3a40] leading-relaxed">{rev.elogio}</p>
+                    {rev.tagsElogio && rev.tagsElogio.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {rev.tagsElogio.slice(0, 3).map((tagId) => {
+                          const label =
+                            PRAISE_TAGS_CATALOG.find((t) => t.id === tagId)?.label ?? tagId;
+                          return (
+                            <span
+                              key={tagId}
+                              className="px-2 py-0.5 rounded-md bg-[#f7f7f9] text-[#5e5e66] text-[11px] font-medium"
+                            >
+                              {label}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
                     {rev.contestada && (
                       <p className="text-[11px] text-amber-800 font-medium">
                         Contestação em análise pela moderação
@@ -328,7 +445,7 @@ export function ProfileDrawer({
               <button
                 type="button"
                 onClick={() => setShowOgPreview((v) => !v)}
-                className="min-h-[40px] text-xs font-semibold text-[#820ad1] hover:underline flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] text-xs font-semibold text-[#820ad1] hover:underline flex items-center gap-1.5 cursor-pointer"
               >
                 <Share2 className="w-3.5 h-3.5" />
                 {showOgPreview ? 'Ocultar cartão WhatsApp' : 'Compartilhar no WhatsApp'}
@@ -336,7 +453,7 @@ export function ProfileDrawer({
               <button
                 type="button"
                 onClick={handleCopy}
-                className="min-h-[40px] text-xs font-medium text-[#5e5e66] hover:text-[#0d0d12] cursor-pointer"
+                className="min-h-[44px] text-xs font-medium text-[#5e5e66] hover:text-[#0d0d12] cursor-pointer"
               >
                 {copiedSlug ? '✓ Link copiado' : 'Copiar link público'}
               </button>
@@ -354,13 +471,24 @@ export function ProfileDrawer({
                     : ''}
                   Cartão público protegido sem exposição de telefone ou CPF.
                 </p>
-                <button
-                  type="button"
-                  onClick={handleCopyWhatsAppInvite}
-                  className="min-h-[40px] px-4 py-1.5 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] transition-colors cursor-pointer"
-                >
-                  {copiedInvite ? '✓ Mensagem copiada para WhatsApp' : 'Copiar convite para WhatsApp'}
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyWhatsAppInvite}
+                    className="min-h-[44px] px-4 py-1.5 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] transition-colors cursor-pointer"
+                  >
+                    {copiedInvite ? '✓ Convite copiado' : 'Copiar convite'}
+                  </button>
+                  <a
+                    href={shareBundle.whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => onTrackShare?.()}
+                    className="min-h-[44px] inline-flex items-center px-4 py-1.5 rounded-full bg-[#15803D] text-white text-xs font-semibold hover:bg-[#166534] transition-colors"
+                  >
+                    Abrir WhatsApp
+                  </a>
+                </div>
               </div>
             )}
           </div>
@@ -398,14 +526,14 @@ export function ProfileDrawer({
                       onReportProfile(profile, motivo);
                       setReporting(false);
                     }}
-                    className="min-h-[40px] px-4 py-1.5 rounded-full bg-red-700 text-white text-xs font-semibold hover:bg-red-800 cursor-pointer"
+                    className="min-h-[44px] px-4 py-1.5 rounded-full bg-red-700 text-white text-xs font-semibold hover:bg-red-800 cursor-pointer"
                   >
                     Enviar relato
                   </button>
                   <button
                     type="button"
                     onClick={() => setReporting(false)}
-                    className="min-h-[40px] px-4 py-1.5 rounded-full bg-white border border-black/[0.08] text-xs text-[#3a3a40] cursor-pointer"
+                    className="min-h-[44px] px-4 py-1.5 rounded-full bg-white border border-black/[0.08] text-xs text-[#3a3a40] cursor-pointer"
                   >
                     Cancelar
                   </button>

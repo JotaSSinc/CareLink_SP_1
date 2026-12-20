@@ -1,0 +1,124 @@
+# 03 — Arquitetura, Fluxos e Pontos de Acoplamento (CareLink SP)
+
+> **Arquitetura alvo (definida em `AGENTS.md` e `infra/GO_LIVE_RUNBOOK.md`):** runtime único em **Cloudflare Worker** (SSR de `/p/:slug`, BFF API em `src/server/*` e Cron de Outbox/LGPD) + **Supabase PostgreSQL (`sa-east-1`)** com RLS e bucket privado `evidencias`. Sem Firebase, sem VPS dedicada, sem n8n e sem Redis separado.
+
+---
+
+## 1. Visão Geral das 3 Camadas Separadas (Fatia 17+)
+
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│  CAMADA 1 · Pública e Onboarding (/ , /sou-enfermeiro)               │
+│  • DirectoryView + SaoPauloCoverageMap + ExplainerVideoModal (16:9)  │
+│  • NurseLandingView + Seletor de Jornada (Família / PJ / Pro)        │
+│  • Zero menção a QA, kill switches, agentes, simuladores ou REQ-*    │
+└───────────────────────────────┬──────────────────────────────────────┘
+                                │
+┌───────────────────────────────▼──────────────────────────────────────┐
+│  CAMADA 2 · Área do Usuário (Operação do Produto)                    │
+│  • Header contextual: Minha Clínica (PJ) | Meu Perfil | Criar perfil │
+│  • ProfileOnboardingView (edição segura, turnos, preview LGPD, ref)  │
+│  • ChatView (chat blindado, proposta/contraproposta) + CheckoutModal │
+│  • ProfileDrawer (card público A8, compartilhar link/convite)        │
+└───────────────────────────────┬──────────────────────────────────────┘
+                                │ (Link único discreto no rodapé ou
+                                │  rotas /admin, /dev, /engenharia)
+┌───────────────────────────────▼──────────────────────────────────────┐
+│  CAMADA 3 · Ambiente Técnico · QA & Simulação (Isolada)              │
+│  • Sem header/footer/nav públicos + banner obrigatório de aviso      │
+│  • Abas: Operação & QA | Simulador SaaS | Personas & Estados         │
+│  • OperationsView + SimulatorView + TechPersonasPanel (lazy chunks)  │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 2. Estrutura de Módulos do Repositório
+
+### Frontend (`src/`)
+| Arquivo / Módulo | Responsabilidade Única |
+| :--- | :--- |
+| `src/App.tsx` | Orquestrador de estado global, roteamento client-side (`/`, `/sou-enfermeiro`, `/admin`, `/dev`, `/engenharia`, query params `?ref=`, `?video=1`), persistência em sandbox local (`localStorage`) e renderização isolada das 3 camadas. |
+| `src/types/carelink.ts` | Contratos TypeScript canônicos e projeção pública `PublicProfessionalCard` (`A8`). |
+| `src/lib/carelinkRules.ts` | Motor puro de domínio: validações (CPF/CNPJ/WhatsApp/Coren), `A4`, `A5`, `A8`, `RN-09`, `CL-17`, Match 14d, Billing, Carência, NFSe, LGPD, indicação `?ref=` e vídeo oficial. |
+| `src/data/seedData.ts` | Catálogos (`MACRO_ZONES`, `AREAS_CATALOG`, `SPECIALTIES_CATALOG`), requisitos (`11/11`), controles de segurança e dados sintéticos de demonstração (`C12`). |
+| `src/components/DirectoryView.tsx` | Vitrine pública, seletor de jornada na primeira dobra, filtros, ordenação por Match, favoritos, comparador `A8`, Radar SP e player inline `16:9`. |
+| `src/components/SaoPauloCoverageMap.tsx` | Mapa interativo de regiões de SP e Grande ABC integrado aos filtros da vitrine. |
+| `src/components/NurseLandingView.tsx` | Landing de conversão `/sou-enfermeiro` com player `16:9`, compartilhamento WhatsApp e CTA fixo mobile dentro do teto de 15%. |
+| `src/components/ExplainerVideoModal.tsx` | Modal do vídeo oficial `16:9` (com fallback storyboard `9:16` caso não haja URL de vídeo) e compartilhamento `?video=1&ref=`. *(Sem aba/prompt interno.)* |
+| `src/components/ProfileDrawer.tsx` | Gaveta pública do profissional (`A8`) com reputação, tags de elogio, ações de contato/favorito e atribuição de compartilhamento (`onTrackShare`). |
+| `src/components/ProfileOnboardingView.tsx` | Cadastro/edição de perfil profissional e conta PJ, envio de evidência Coren/cuidador, preview ao vivo LGPD, turnos semanais, assinatura/cancelamento e link de indicação `?ref=`. |
+| `src/components/ChatView.tsx` | Chat blindado (`A4`), cota PF (`5/24h`), envio e resposta de propostas estruturadas (`aceita/recusada/contraproposta`), bottom-sheet de contraproposta, avaliações e denúncias. |
+| `src/components/CheckoutModal.tsx` | Checkout em bottom-sheet para assinatura fixa (`R$ 25` Pro / `R$ 100` PJ) e exibição/cópia do protocolo RPS/NFSe. |
+| `src/components/OperationsView.tsx` | Console interno: Kill Switches & QA (`171/171`), Fila Coren, Denúncias, LGPD, Outbox e matriz `REQ & A1–A18`. *(Chunk lazy)* |
+| `src/components/SimulatorView.tsx` | Simulador financeiro SaaS (receita PJ + Pro, break-even de infraestrutura). *(Chunk lazy)* |
+| `src/components/TechPersonasPanel.tsx` | Troca rápida de personas (`Empresa PJ`, `Família PF`, `Pro ativa`, `Pro expirada`), status de assinatura, sessão demo, inadimplência PJ e avanço de carência (`+6 dias`). *(Chunk lazy)* |
+| `src/components/ErrorBoundary.tsx` | Barreira de erro global para evitar tela branca em falhas inesperadas de renderização. |
+| `src/components/Avatar.tsx` | Renderização resiliente de avatares com fallback tipográfico. |
+| `src/components/marketing/CareLinkMotionCarousel.tsx` | Carrossel editorial animado respeitando `prefers-reduced-motion`. |
+
+### Camada de Servidor / BFF Alvo (`src/server/`)
+| Arquivo | Responsabilidade |
+| :--- | :--- |
+| `src/server/workerRouter.ts` | Roteador HTTP Web Standard (`dispatchWorkerHttpRequest`): CORS, `OPTIONS`, `405 Allow`, `/p/:slug` SSR, todos os endpoints `/api/*`, `/webhooks/*`, `/api/cron/outbox` e telemetria sem PII. |
+| `src/server/workerAdapter.ts` | Handlers BFF com paridade completa das regras de domínio, SSR OG/CSP com nonce, cache de borda e validação server-side de preços/cotas/RBAC. |
+| `src/server/webhooks.ts` | Processamento idempotente de webhooks de pagamento e WhatsApp, FSM de assinatura, fila Outbox/DLQ, circuit breaker e payload NFSe. |
+| `src/server/security.ts` | Primitivas de segurança: HMAC em tempo constante (com rotação), anti-replay, magic bytes de upload, CSP nonce, rate limit deslizante, anti-poluição JSON, redação de PII em logs e `isDemoResetAllowed`. |
+| `src/server/cloudOps.test.ts` | Suíte automatizada com **108 asserções** validando roteador, BFF, webhooks, segurança e invariantes Edge. |
+
+### Infraestrutura SQL & CI (`infra/` e `.github/`)
+- `infra/supabase/migrations/0001_carelink_sp_init.sql` — Schema base.
+- `infra/supabase/migrations/0002_carelink_edicao3_unified.sql` — Schema unificado Edição 3 (com RLS e funções `SECURITY DEFINER` com `SET search_path = ''`).
+- `infra/supabase/seed/0001_catalogos_edicao3.sql` — Catálogos oficiais.
+- `infra/supabase/checks/tabela_aberta.sql` — Invariantes de auditoria de exposição/RLS.
+- `infra/supabase/tests/0001_matriz_acesso.test.sql` — Testes `pgTAP` de matriz de acesso.
+- `infra/scripts/backup-verify.sh` e `infra/scripts/guard-destino.sh` — Scripts operacionais de verificação e proteção de destino.
+- `.github/workflows/carelink-ci-cd.yml` — Pipeline de CI/CD *(ver achado aberto em `docs/05-qa-e-criterios-de-qualidade.md`)*.
+
+---
+
+## 3. Gerenciamento de Estado e Persistência Atual
+
+- Hoje o app opera como **SPA client-side** com estado centralizado em `src/App.tsx`.
+- Persistência em sandbox local usa `localStorage` sob a chave **`carelink_sp_state_v2`** (com leitura de migração para `carelink_sp_state_v1`).
+- Em produção, o reset de dados demo é travado pelas variáveis `ALLOW_DEMO_RESET="false"` e `VITE_ALLOW_DEMO_RESET="false"` (`isDemoResetAllowed`).
+- Lazy loading (code splitting) mantém os componentes da Camada 3 (`OperationsView`, `SimulatorView`, `TechPersonasPanel`) fora do bundle inicial do visitante.
+- Ergonomia mobile-first (`360px–430px`): alvos de toque padronizados em `>= 44×44px` e teto de altura agregada de barras fixas `<= 15%` da viewport (cabeçalho `h-14` + barra inferior compacta).
+
+---
+
+## 4. Console Operacional / Ambiente Técnico (Camada 3)
+
+Acessível **apenas** via link discreto **`Ambiente Técnico · QA & Simulação`** no rodapé ou pelas rotas `/admin`, `/dev` e `/engenharia`. Quando ativo, oculta toda a navegação pública e exibe o banner obrigatório:
+> *"Área Técnica de Engenharia — Controles internos de desenvolvimento e auditoria (não visível para usuários finais)."*
+
+Composto por 3 áreas:
+1. **Operação & QA (`OperationsView.tsx`):**
+   - **Kill Switches (`FeatureFlags`):** liga/desliga `Disparos WhatsApp`, `Envio no Chat` e `Checkout PIX/Cartão`.
+   - **Testes QA:** execução interativa e filtro (`Todos`, `Aprovados`, `Falhas`) das **171 asserções** em tempo real.
+   - **Fila Coren:** aprovação/rejeição de credenciais pendentes com motivo auditável.
+   - **Denúncias:** triagem (`Todas`, `Abertas`, `Resolvidas`), retirada auditada de avaliação (`CL-17`) e decisão de recurso de suspensão.
+   - **LGPD:** visualização de `consentLogs` e ações de auditoria/exportação/anonimização.
+   - **Outbox:** acompanhamento da fila de notificações WhatsApp (`Todos`, `Pendentes`, `Enviados`, `Falhas`).
+   - **REQ & A1–A18:** rastreabilidade dos `11/11` requisitos e controles de segurança.
+2. **Simulador SaaS (`SimulatorView.tsx`):** projeções financeiras com os planos fixos (`R$ 25` Pro / `R$ 100` PJ) e cálculo de break-even de infraestrutura.
+3. **Personas & Estados (`TechPersonasPanel.tsx`):** troca entre `Empresa PJ`, `Família PF (N/5)`, `Pro ativa (Mariana)` e `Pro expirada (Camila)`, mudança de status de assinatura (`trial`, `ativo`, `past_due`, `expirado`), simulação de inadimplência PJ e avanço de carência (`+6 dias`).
+
+---
+
+## 5. Pontos de Acoplamento para o Backend Real (`src/server/workerRouter.ts`)
+
+Quando o Cloudflare Worker e o Supabase forem provisionados, o frontend deixará de gravar apenas em `localStorage` e passará a consumir os endpoints já mapeados em `ROUTE_ALLOWED_METHODS`:
+
+| Domínio | Rotas Já Modeladas no Roteador BFF | Serviço Externo / Camada Alvo |
+| :--- | :--- | :--- |
+| **Saúde & SSR** | `GET /healthz`, `GET /p/:slug` | Cloudflare Worker (SSR + CSP nonce + OG) |
+| **Vitrine Pública** | `GET /api/vitrine`, `GET /api/vitrine/buscar` | Supabase (`api` views com `A8`, cursor assinado) |
+| **Onboarding & Perfil** | `POST /api/onboarding/concluir`, `POST /api/perfil/editar` | Supabase Auth + Turnstile + PostgreSQL RLS |
+| **Evidências Privadas** | `POST /api/evidencias/upload-intent`, `GET /api/evidencias/signed-download` | Bucket privado `evidencias` (URL assinada `TTL <= 180s`) |
+| **Chat & Propostas** | `POST /api/chat/enviar`, `POST /api/chat/proposta`, `POST /api/chat/proposta-resposta` | PostgreSQL + filtro `A4` + rate limit `5/24h` |
+| **Avaliação & Moderação** | `POST /api/avaliacao/submeter`, `POST /api/avaliacao/replica-ou-contestacao`, `POST /api/denuncia/submeter`, `POST /api/moderacao/recurso`, `POST /api/moderacao/retirar-avaliacao` | PostgreSQL + auditoria imutável + escalonamento S2 |
+| **Billing & Assinatura** | `POST /api/checkout/criar`, `POST /api/assinatura/ciclo`, `POST /webhooks/pagamento` (`/api/webhooks/asaas`) | Gateway PIX/cartão (HMAC + idempotência) + NFSe SP |
+| **Mensageria WhatsApp** | `GET/POST /webhooks/whatsapp` (`/api/webhooks/meta`), `POST /api/cron/outbox` | Meta WhatsApp Cloud API + Cron Trigger (`*/5 * * * *`) |
+| **LGPD & Crescimento** | `POST /api/lgpd/privacidade`, `POST /api/indicacao/registrar` | PostgreSQL + expurgo de anexos + hashes determinísticos |
+| **Admin & Contingência** | `GET /api/admin/resumo`, `GET /api/admin/contingencia`, `POST /api/admin/evidencias/expurgar` | RBAC `admin` (`ADMIN_EMAIL_ALLOWLIST`) + PITR |

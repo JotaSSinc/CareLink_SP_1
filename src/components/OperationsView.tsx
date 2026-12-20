@@ -286,12 +286,15 @@ export function OperationsView({
     },
   ];
 
+  const activeKillSwitches = Object.values(featureFlags).filter(Boolean).length;
+  const totalKillSwitches = Object.keys(featureFlags).length;
+
   const sectionTabs: { id: OpSection; label: string }[] = [
-    { id: 'enxame', label: `Enxame & QA (${qaPassedCount}/${qaResults.length})` },
-    { id: 'coren', label: `Coren (${pendingPros.length})` },
-    { id: 'outbox', label: `Outbox (${pendingOutbox})` },
+    { id: 'enxame', label: `Kill Switches & QA (${qaPassedCount}/${qaResults.length})` },
+    { id: 'coren', label: `Fila Coren (${pendingPros.length})` },
     { id: 'denuncias', label: `Denúncias (${openReports})` },
     { id: 'auditoria', label: `LGPD (${consentLogs.length})` },
+    { id: 'outbox', label: `Outbox (${pendingOutbox})` },
     { id: 'requisitos', label: 'REQ & A1–A18' },
   ];
 
@@ -342,14 +345,14 @@ export function OperationsView({
         </div>
       </div>
 
-      {/* Live Operational KPI Bento Strip */}
+      {/* Live Operational KPI Bento Strip (2x2 first fold mobile -> 6 cols desktop) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {[
-          { label: 'Publicados', value: String(kpis.publishedCount), hint: 'Ativos na vitrine' },
-          { label: 'Com Selo', value: String(kpis.seloCount), hint: 'Recomendação >= 4,8' },
+          { label: 'Kill Switches', value: `${activeKillSwitches}/${totalKillSwitches}`, hint: 'Módulos ativos' },
           { label: 'Fila Coren', value: String(pendingPros.length), hint: 'Aguardando conferência' },
-          { label: 'Conversas', value: String(conversations.length), hint: 'Canais seguros' },
           { label: 'Denúncias', value: String(openReports), hint: 'Em aberto na fila' },
+          { label: 'Testes QA', value: `${qaPassedCount}/${qaResults.length}`, hint: qaFailedCount === 0 ? 'Sem falhas' : `${qaFailedCount} falha(s)` },
+          { label: 'Com Selo', value: String(kpis.seloCount), hint: 'CL-17 ≥ 4,70' },
         ].map((item) => (
           <div key={item.label} className="bg-white carelink-surface rounded-[22px] px-4 py-3.5">
             <p className="text-[11px] font-medium text-[#5e5e66] truncate">{item.label}</p>
@@ -364,7 +367,9 @@ export function OperationsView({
           <p className="font-mono text-2xl font-bold text-white tabular-nums mt-1">
             {formatBRL(kpis.mrrSimulado)}
           </p>
-          <p className="text-[11px] text-[#a6a6b2] truncate mt-0.5">Base recorrente ativa</p>
+          <p className="text-[11px] text-[#a6a6b2] truncate mt-0.5">
+            {kpis.publishedCount} ativos · {conversations.length} chats
+          </p>
         </div>
       </div>
 

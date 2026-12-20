@@ -6,6 +6,7 @@ import type {
   ModerationReport,
   ProfessionalCategory,
   ProfessionalProfile,
+  ReferralState,
   SpecialtyOption,
 } from '../types/carelink';
 import {
@@ -34,6 +35,7 @@ import {
   handleOnboardingCredentialRequest,
   handleProfileSafeUpdateRequest,
   handlePublicProfileSsrRequest,
+  handleReferralRegisterRequest,
   handleReviewReplyOrContestRequest,
   handleScheduledOutboxTick,
   handleSubmitReviewRequest,
@@ -85,6 +87,10 @@ export interface WorkerRouterContext {
     outboxRows?: OutboxRow[];
     reports?: ModerationReport[];
     alreadyProcessedIdempotencyKeys?: ReadonlySet<string>;
+    alreadyProcessedReferralKeys?: ReadonlySet<string>;
+    recentReferralTimestampsMs?: number[];
+    referralState?: ReferralState;
+    actorOwnRefCodes?: string[];
     blockedHashes?: ReadonlySet<string>;
     webhookStore: WebhookEventStore;
     recentChatTimestampsMs?: number[];
@@ -211,6 +217,7 @@ const ROUTE_ALLOWED_METHODS: Record<string, readonly string[]> = {
   '/api/evidencias/upload-intent': ['POST'],
   '/api/evidencias/signed-download': ['GET'],
   '/api/lgpd/privacidade': ['POST'],
+  '/api/indicacao/registrar': ['POST'],
   '/webhooks/pagamento': ['POST'],
   '/api/webhooks/asaas': ['POST'],
   '/webhooks/whatsapp': ['GET', 'POST'],
@@ -262,6 +269,7 @@ export async function dispatchWorkerHttpRequest(
       rawSlug,
       profiles: ctx.data.profiles,
       areas: ctx.data.areas,
+      nowMs,
     });
     const policy = handleEdgeAssetCachePolicy({ pathname, method });
     if (ssr.httpStatus !== 200) {
@@ -273,6 +281,9 @@ export async function dispatchWorkerHttpRequest(
         allowOrigin,
       });
     }
+    const praiseItemsHtml = ssr.topPraiseTags
+      .map((tag) => `<li>${escapeHtmlText(tag.label)} (${tag.count})</li>`)
+      .join('');
     const html = `<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -283,6 +294,12 @@ ${ssr.metaHtml}
 <body>
 <main id="carelink-ssr-profile" data-slug="${escapeHtmlText(ssr.publicCard.slug)}">
   <h1>${escapeHtmlText(ssr.publicCard.nomePublico)}</h1>
+  ${ssr.isNewVerifiedBoosted ? '<p data-badge="novo-verificado-14d">Novo verificado · 14 dias</p>' : ''}
+  ${praiseItemsHtml ? `<ul aria-label="Principais elogios">${praiseItemsHtml}</ul>` : ''}
+  <nav aria-label="Ações de compartilhamento">
+    <a href="${escapeHtmlText(ssr.whatsappShareUrl)}" rel="noopener noreferrer">Compartilhar no WhatsApp</a>
+    <a href="${escapeHtmlText(ssr.explainerVideoUrl)}">Ver vídeo explicativo (40s)</a>
+  </nav>
 </main>
 <script nonce="${escapeHtmlText(policy.cspNonce ?? 'carelink-ssr-nonce')}" type="application/json" id="carelink-public-card">${escapeJsonForInlineHtmlScript(ssr.publicCard)}</script>
 </body>
@@ -342,6 +359,7 @@ ${ssr.metaHtml}
       queryString: url.search,
       profiles: ctx.data.profiles,
       areas: ctx.data.areas,
+      specialties: ctx.data.specialties,
       cursorToken,
       cursorSecret: ctx.env.cursorSecret,
       pageSize: Number.isFinite(rawPageSize) ? rawPageSize : 12,
@@ -607,7 +625,10 @@ ${ssr.metaHtml}
       janela: payload.janela,
       dataIso: payload.dataIso,
       valorCombinadoBrl: payload.valorCombinadoBrl,
+      perfilAla: typeof payload.perfilAla === 'string' ? payload.perfilAla : undefined,
       observacoes: typeof payload.observacoes === 'string' ? payload.observacoes : undefined,
+      propostaOrigemId:
+        typeof payload.propostaOrigemId === 'string' ? payload.propostaOrigemId : undefined,
       areasCatalog: ctx.data.areas,
       todayIso: refTodayIso,
       recentTimestampsMs: ctx.data.recentChatTimestampsMs,
@@ -638,6 +659,28 @@ ${ssr.metaHtml}
       ctx.auth.actor.role === 'professional'
         ? ctx.data.profiles.find((p) => p.id === ctx.auth.actor.linkedProfessionalId) ?? null
         : null;
+    const refTodayIso = ctx.runtime.nowIso
+      ? ctx.runtime.nowIso.slice(0, 10)
+      : new Date(nowMs).toISOString().slice(0, 10);
+    const rawCounter =
+      payload.counterProposal && typeof payload.counterProposal === 'object'
+        ? (payload.counterProposal as Record<string, unknown>)
+        : null;
+    const counterProposal =
+      rawCounter && typeof rawCounter.valorCombinadoBrl === 'number'
+        ? {
+            areaId: typeof rawCounter.areaId === 'string' ? rawCounter.areaId : undefined,
+            janela: typeof rawCounter.janela === 'string' ? rawCounter.janela : undefined,
+            dataIso: typeof rawCounter.dataIso === 'string' ? rawCounter.dataIso : undefined,
+            valorCombinadoBrl: rawCounter.valorCombinadoBrl,
+            perfilAla: typeof rawCounter.perfilAla === 'string' ? rawCounter.perfilAla : undefined,
+            observacoes:
+              typeof rawCounter.observacoes === 'string' ? rawCounter.observacoes : undefined,
+            areasCatalog: ctx.data.areas,
+            todayIso: refTodayIso,
+          }
+        : undefined;
+
     const res = handleChatProposalResponseRequest({
       authenticatedUserId: ctx.auth.authenticatedUserId,
       chatEnabled: ctx.runtime.featureFlags.chatEnabled,
@@ -647,6 +690,7 @@ ${ssr.metaHtml}
       messageId: payload.messageId,
       decision: payload.decision,
       observacao: typeof payload.observacao === 'string' ? payload.observacao : undefined,
+      counterProposal,
       nowIso: ctx.runtime.nowIso,
     });
     emitTelemetry(ctx, request, '/api/chat/proposta-resposta', res.httpStatus, res.code, startedAtMs);
@@ -657,6 +701,7 @@ ${ssr.metaHtml}
         nextStatus: res.nextStatus,
         confirmationText: res.confirmationText,
         responderName: res.responderName,
+        counterProposal: res.counterProposal,
         updatedConversation: res.updatedConversation,
         reason: res.reason,
       },
@@ -770,12 +815,16 @@ ${ssr.metaHtml}
     const targetPro = conversation
       ? ctx.data.profiles.find((p) => p.id === conversation.profissionalId) ?? null
       : null;
+    const tagsElogio = Array.isArray(payload.tagsElogio)
+      ? payload.tagsElogio.filter((t): t is string => typeof t === 'string')
+      : undefined;
     const res = handleSubmitReviewRequest({
       actor: ctx.auth.actor,
       conversation,
       targetPro,
       nota: payload.nota,
       elogio: payload.elogio,
+      tagsElogio,
       nowIso: ctx.runtime.nowIso,
     });
     emitTelemetry(ctx, request, '/api/avaliacao/submeter', res.httpStatus, res.code, startedAtMs);
@@ -786,6 +835,7 @@ ${ssr.metaHtml}
         reason: res.reason,
         review: res.review,
         metrics: res.metrics,
+        topPraiseTags: res.topPraiseTags,
         publicCard: res.publicCard,
       },
       headers: res.headers,
@@ -1065,6 +1115,38 @@ ${ssr.metaHtml}
     });
     emitTelemetry(ctx, request, '/api/lgpd/privacidade', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({ status: res.httpStatus, body: res, allowOrigin });
+  }
+
+  // POST /api/indicacao/registrar
+  if (pathname === '/api/indicacao/registrar') {
+    const idempotencyKey =
+      request.headers.get('X-Idempotency-Key') ??
+      (typeof payload.idempotencyKey === 'string' ? payload.idempotencyKey : undefined);
+    const res = handleReferralRegisterRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actorOwnRefCodes: ctx.data.actorOwnRefCodes,
+      refCode: payload.refCode,
+      kind: payload.kind,
+      idempotencyKey,
+      currentState: ctx.data.referralState,
+      existingIdempotencyKeys: ctx.data.alreadyProcessedReferralKeys,
+      recentTimestampsMs: ctx.data.recentReferralTimestampsMs,
+      nowMs,
+    });
+    emitTelemetry(ctx, request, '/api/indicacao/registrar', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        code: res.code,
+        reason: res.reason,
+        referralEvent: res.referralEvent,
+        nextState: res.nextState,
+        ambassadorTier: res.ambassadorTier,
+        pjBenefits: res.pjBenefits,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
   }
 
   return buildJsonResponse({ status: 404, body: { code: 'ROUTE_NOT_FOUND' }, allowOrigin });

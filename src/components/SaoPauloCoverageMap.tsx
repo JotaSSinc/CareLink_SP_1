@@ -1,13 +1,22 @@
-import { useMemo, useState } from 'react';
-import { ArrowUpRight, Building2, MapPin, RotateCcw, ShieldCheck, Users } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowUpRight,
+  BellPlus,
+  MapPin,
+  Moon,
+  RotateCcw,
+  ShieldCheck,
+  Sun,
+} from 'lucide-react';
 import { AREAS_CATALOG } from '../data/seedData';
-import { computeMetrics } from '../lib/carelinkRules';
+import { computeMetrics, getWeeklyShiftFlags } from '../lib/carelinkRules';
 import type { MacroZoneId, PublicProfessionalCard } from '../types/carelink';
 
 interface SaoPauloCoverageMapProps {
   professionals: PublicProfessionalCard[];
   selectedZone: 'todas' | MacroZoneId;
   onSelectZone: (zone: 'todas' | MacroZoneId) => void;
+  onSaveRegionAlert?: (zone: MacroZoneId) => void;
 }
 
 interface RegionMeta {
@@ -107,13 +116,30 @@ export function SaoPauloCoverageMap({
   professionals,
   selectedZone,
   onSelectZone,
+  onSaveRegionAlert,
 }: SaoPauloCoverageMapProps) {
+  const [inspectedZone, setInspectedZone] = useState<MacroZoneId>(
+    selectedZone !== 'todas' ? selectedZone : 'zona_sul'
+  );
   const [hoveredZone, setHoveredZone] = useState<MacroZoneId | null>(null);
+
+  useEffect(() => {
+    if (selectedZone !== 'todas') {
+      setInspectedZone(selectedZone);
+    }
+  }, [selectedZone]);
 
   const zoneStats = useMemo(() => {
     const map = new Map<
       MacroZoneId,
-      { totalPros: number; verificados: number; comSelo: number; bairros: string[] }
+      {
+        totalPros: number;
+        verificados: number;
+        comSelo: number;
+        diurno: number;
+        noturno: number;
+        bairros: string[];
+      }
     >();
 
     for (const region of REGION_META) {
@@ -123,12 +149,22 @@ export function SaoPauloCoverageMap({
         (p) =>
           p.publicado &&
           !p.suspensoPreventivo &&
+          !p.anonimizadoLgpd &&
           (areaIds.has(p.areaPrincipalId) || p.areasSecundariasIds.some((id) => areaIds.has(id)))
       );
+      let diurno = 0;
+      let noturno = 0;
+      for (const p of matched) {
+        const flags = getWeeklyShiftFlags(p);
+        if (flags.diurno) diurno += 1;
+        if (flags.noturno) noturno += 1;
+      }
       map.set(region.id, {
         totalPros: matched.length,
         verificados: matched.filter((p) => p.statusVerificacao === 'verificado').length,
         comSelo: matched.filter((p) => computeMetrics(p).seloRecomendacao).length,
+        diurno,
+        noturno,
         bairros: areas.map((a) => a.nome),
       });
     }
@@ -136,33 +172,38 @@ export function SaoPauloCoverageMap({
     return map;
   }, [professionals]);
 
-  const activeRegionId: MacroZoneId =
-    hoveredZone || (selectedZone !== 'todas' ? selectedZone : 'zona_sul');
+  const activeRegionId: MacroZoneId = hoveredZone ?? inspectedZone;
   const activeMeta = REGION_META.find((r) => r.id === activeRegionId) || REGION_META[4];
   const activeStats = zoneStats.get(activeRegionId) || {
     totalPros: 0,
     verificados: 0,
     comSelo: 0,
+    diurno: 0,
+    noturno: 0,
     bairros: [],
   };
 
   const getDarkFill = (id: MacroZoneId, verificados: number): string => {
-    if (selectedZone === id) return '#820AD1';
+    if (inspectedZone === id || selectedZone === id) return '#820AD1';
     if (hoveredZone === id) return '#9D35E8';
     if (verificados >= 4) return '#3E1B5E';
     if (verificados >= 2) return '#2B183E';
     return '#1C1C24';
   };
 
-  const handleZoneClick = (id: MacroZoneId) => {
-    const next = selectedZone === id ? 'todas' : id;
-    onSelectZone(next);
+  const handleInspectRegion = (id: MacroZoneId) => {
+    setInspectedZone(id);
   };
 
-  const handleFilterAndScroll = (id: MacroZoneId) => {
+  const handleApplyAndScroll = (id: MacroZoneId) => {
+    setInspectedZone(id);
     onSelectZone(id);
-    const dirEl = document.getElementById('diretorio');
-    dirEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (typeof document !== 'undefined') {
+      document.getElementById('diretorio')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    }
   };
 
   const metropolitanRegions = REGION_META.filter((r) => Boolean(r.path));
@@ -177,10 +218,10 @@ export function SaoPauloCoverageMap({
         <div className="space-y-1">
           <p className="text-xs font-semibold text-[#c88df5]">Radar SP</p>
           <h2 className="font-display text-xl sm:text-2xl font-bold text-white tracking-[-0.02em]">
-            Cobertura regional em tempo real
+            Cobertura por região e turno
           </h2>
           <p className="text-xs sm:text-sm text-[#a1a1ad]">
-            Toque em uma região do mapa para filtrar profissionais verificados próximos a você.
+            Toque em uma região para ver disponibilidade Diurna, Noturna e Selos ativos antes de filtrar.
           </p>
         </div>
 
@@ -188,7 +229,7 @@ export function SaoPauloCoverageMap({
           <button
             type="button"
             onClick={() => onSelectZone('todas')}
-            className="min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold text-[#d9b8f1] hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[44px] inline-flex items-center gap-1.5 text-xs font-semibold text-[#d9b8f1] hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Mostrar toda SP
@@ -197,7 +238,7 @@ export function SaoPauloCoverageMap({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* Dark Interactive SVG Map */}
+        {/* Interactive SVG Map */}
         <div className="lg:col-span-7 bg-[#181820] border border-white/[0.06] rounded-[22px] p-4 sm:p-6 flex flex-col justify-between gap-4">
           <div className="w-full overflow-hidden">
             <svg
@@ -212,22 +253,23 @@ export function SaoPauloCoverageMap({
                     totalPros: 0,
                     verificados: 0,
                     comSelo: 0,
+                    diurno: 0,
+                    noturno: 0,
                     bairros: [],
                   };
-                  const isSelected = selectedZone === region.id;
+                  const isActive = inspectedZone === region.id;
                   const isHovered = hoveredZone === region.id;
                   const fill = getDarkFill(region.id, stats.verificados);
-                  const textColor = '#ffffff';
-                  const subTextColor = isSelected || isHovered ? '#f6eefc' : '#c88df5';
+                  const subTextColor = isActive || isHovered ? '#f6eefc' : '#c88df5';
 
                   return (
                     <g
                       key={region.id}
                       role="button"
                       tabIndex={0}
-                      aria-pressed={isSelected}
-                      aria-label={`${region.label}: ${stats.verificados} profissionais verificados`}
-                      onClick={() => handleZoneClick(region.id)}
+                      aria-pressed={isActive}
+                      aria-label={`${region.label}: ${stats.diurno} diurno, ${stats.noturno} noturno, ${stats.comSelo} com selo`}
+                      onClick={() => handleInspectRegion(region.id)}
                       onMouseEnter={() => setHoveredZone(region.id)}
                       onMouseLeave={() => setHoveredZone(null)}
                       onFocus={() => setHoveredZone(region.id)}
@@ -235,7 +277,7 @@ export function SaoPauloCoverageMap({
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
-                          handleZoneClick(region.id);
+                          handleInspectRegion(region.id);
                         }
                       }}
                       className="cursor-pointer outline-none focus-visible:[&>path]:stroke-white focus-visible:[&>path]:stroke-[3]"
@@ -243,16 +285,16 @@ export function SaoPauloCoverageMap({
                       <path
                         d={region.path}
                         fill={fill}
-                        stroke={isSelected ? '#d9b8f1' : '#111116'}
-                        strokeWidth={isSelected ? 2.5 : 2}
+                        stroke={isActive ? '#d9b8f1' : '#111116'}
+                        strokeWidth={isActive ? 2.5 : 2}
                         strokeLinejoin="round"
-                        className="transition-colors duration-150"
+                        className="transition-colors duration-200"
                       />
                       <text
                         x={region.labelX}
                         y={region.labelY}
                         textAnchor="middle"
-                        fill={textColor}
+                        fill="#ffffff"
                         fontSize="13"
                         fontWeight="700"
                         className="font-display pointer-events-none select-none"
@@ -268,7 +310,7 @@ export function SaoPauloCoverageMap({
                         fontWeight="600"
                         className="font-mono pointer-events-none select-none tabular-nums"
                       >
-                        {stats.verificados} verif. · {region.ilpisEstimadas} ILPIs
+                        {stats.totalPros} ativos · {stats.comSelo} selo
                       </text>
                     </g>
                   );
@@ -289,58 +331,66 @@ export function SaoPauloCoverageMap({
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#820AD1]" aria-hidden="true" />
-                Região ativa
+                Em visualização
               </span>
             </div>
             <span className="font-mono">Capital e Grande ABC</span>
           </div>
         </div>
 
-        {/* Regional Summary & Expansion Cards */}
+        {/* Regional Summary & One-Tap Filter CTA */}
         <div className="lg:col-span-5 flex flex-col justify-between gap-4">
-          <div className="bg-[#181820] border border-white/[0.06] rounded-[22px] p-5 sm:p-6 space-y-5 flex-1 flex flex-col justify-between">
+          <div
+            aria-live="polite"
+            className="bg-[#181820] border border-white/[0.08] rounded-[22px] p-5 sm:p-6 space-y-5 flex-1 flex flex-col justify-between"
+          >
             <div className="space-y-1.5">
-              <p className="text-xs font-semibold text-[#c88df5] flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5" />
-                {selectedZone === activeRegionId ? 'Região filtrada' : 'Panorama da região'}
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#c88df5] flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5" />
+                  {selectedZone === activeRegionId ? 'Filtro aplicado na vitrine' : 'Resumo da região'}
+                </p>
+                <span className="text-[11px] font-mono text-[#a1a1ad] tabular-nums">
+                  {activeStats.verificados} verif.
+                </span>
+              </div>
               <h3 className="font-display text-2xl font-bold tracking-[-0.02em] text-white">
                 {activeMeta.label}
               </h3>
               <p className="text-xs text-[#a1a1ad] leading-relaxed">{activeMeta.destaque}</p>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 pt-4 border-t border-white/[0.08]">
-              <div>
+            <div className="grid grid-cols-3 gap-2.5 pt-4 border-t border-white/[0.08]">
+              <div className="rounded-2xl bg-white/[0.04] p-3">
                 <div className="flex items-center gap-1 text-[11px] text-[#a1a1ad]">
-                  <Users className="w-3 h-3 text-[#c88df5]" />
-                  <span>Verificados</span>
+                  <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span>Diurno</span>
                 </div>
-                <div className="font-mono text-2xl font-bold text-white tabular-nums mt-0.5">
-                  {activeStats.verificados}
+                <div className="font-mono text-2xl font-bold text-white tabular-nums mt-1">
+                  {activeStats.diurno}
                 </div>
               </div>
-              <div>
+              <div className="rounded-2xl bg-white/[0.04] p-3">
                 <div className="flex items-center gap-1 text-[11px] text-[#a1a1ad]">
-                  <ShieldCheck className="w-3 h-3 text-[#c88df5]" />
-                  <span>Com Selo</span>
+                  <Moon className="w-3.5 h-3.5 text-[#d9b8f1] shrink-0" />
+                  <span>Noturno</span>
                 </div>
-                <div className="font-mono text-2xl font-bold text-white tabular-nums mt-0.5">
+                <div className="font-mono text-2xl font-bold text-white tabular-nums mt-1">
+                  {activeStats.noturno}
+                </div>
+              </div>
+              <div className="rounded-2xl bg-white/[0.04] p-3">
+                <div className="flex items-center gap-1 text-[11px] text-[#a1a1ad]">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#c88df5] shrink-0" />
+                  <span>Selo ativo</span>
+                </div>
+                <div className="font-mono text-2xl font-bold text-white tabular-nums mt-1">
                   {activeStats.comSelo}
-                </div>
-              </div>
-              <div>
-                <div className="flex items-center gap-1 text-[11px] text-[#a1a1ad]">
-                  <Building2 className="w-3 h-3 text-[#c88df5]" />
-                  <span>ILPIs locais</span>
-                </div>
-                <div className="font-mono text-2xl font-bold text-white tabular-nums mt-0.5">
-                  {activeMeta.ilpisEstimadas}
                 </div>
               </div>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <p className="text-xs text-[#a1a1ad] leading-relaxed">
                 Bairros:{' '}
                 <span className="text-white font-medium">
@@ -349,19 +399,29 @@ export function SaoPauloCoverageMap({
               </p>
               <button
                 type="button"
-                onClick={() => handleFilterAndScroll(activeMeta.id)}
+                onClick={() => handleApplyAndScroll(activeMeta.id)}
                 className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#820ad1] text-white text-xs sm:text-sm font-semibold hover:bg-[#9D35E8] active:scale-[0.98] carelink-spring cursor-pointer"
               >
-                Filtrar {activeMeta.label} ({activeStats.totalPros})
+                Ver profissionais desta região ({activeStats.totalPros})
                 <ArrowUpRight className="w-4 h-4" />
               </button>
+              {onSaveRegionAlert && (
+                <button
+                  type="button"
+                  onClick={() => onSaveRegionAlert(activeMeta.id)}
+                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.06] border border-white/[0.1] text-[#e4d4f4] text-xs font-semibold hover:bg-white/[0.12] active:scale-[0.98] carelink-spring cursor-pointer"
+                >
+                  <BellPlus className="w-3.5 h-3.5" />
+                  Salvar alerta de disponibilidade para {activeMeta.label}
+                </button>
+              )}
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             {expansionRegions.map((region) => {
               const stats = zoneStats.get(region.id);
-              const isSelected = selectedZone === region.id;
+              const isSelected = inspectedZone === region.id;
               return (
                 <button
                   key={region.id}
@@ -369,7 +429,7 @@ export function SaoPauloCoverageMap({
                   aria-pressed={isSelected}
                   onMouseEnter={() => setHoveredZone(region.id)}
                   onMouseLeave={() => setHoveredZone(null)}
-                  onClick={() => handleZoneClick(region.id)}
+                  onClick={() => handleInspectRegion(region.id)}
                   className={`min-h-[60px] text-left rounded-[18px] p-4 border active:scale-[0.98] carelink-spring cursor-pointer ${
                     isSelected
                       ? 'bg-[#820ad1]/20 border-[#9D35E8]'
@@ -378,7 +438,7 @@ export function SaoPauloCoverageMap({
                 >
                   <p className="text-xs font-bold text-white truncate">{region.label}</p>
                   <p className="text-[11px] font-mono text-[#a1a1ad] tabular-nums mt-1">
-                    {stats?.verificados ?? 0} verif. · {region.ilpisEstimadas} ILPIs
+                    {stats?.totalPros ?? 0} ativos · {stats?.comSelo ?? 0} selo
                   </p>
                 </button>
               );
@@ -389,3 +449,4 @@ export function SaoPauloCoverageMap({
     </section>
   );
 }
+

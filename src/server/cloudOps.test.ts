@@ -64,6 +64,7 @@ import {
   handleOnboardingCredentialRequest,
   handleProfileSafeUpdateRequest,
   handlePublicProfileSsrRequest,
+  handleReferralRegisterRequest,
   handleReviewReplyOrContestRequest,
   handleScheduledOutboxTick,
   handleSubmitReviewRequest,
@@ -3480,6 +3481,307 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.equal(body.code, 'REPORT_SUBMITTED');
         assert.equal(body.escalation?.openReportsForTarget, 1);
         assert.equal(body.escalation?.pjDisguisedRisk, true);
+      },
+    },
+    {
+      name: 'R-125a: handleVitrineSearchRequest supports ?fast15=1, ?ord=match, ?disp24h=1 and ?zona=abc with A8 stripping',
+      fn: () => {
+        const resFast = handleVitrineSearchRequest({
+          queryString: 'fast15=1&ord=match&disp24h=1',
+          profiles: SEED_PROFESSIONALS,
+          areas: AREAS_CATALOG,
+          cursorSecret: 'match-cursor-secret-2026',
+          pageSize: 10,
+          nowMs: Date.parse('2026-12-19T18:00:00.000Z'),
+        });
+        assert.equal(resFast.httpStatus, 200);
+        assert.ok(resFast.items.length >= 1);
+        for (const item of resFast.items) {
+          assert.ok(item.tempoRespostaMin <= 15);
+          assert.equal('corenNumero' in item, false);
+          assert.equal('nomeCompleto' in item, false);
+          assert.equal('cpfHash' in item, false);
+          assert.equal('whatsappHash' in item, false);
+          assert.equal('evidenciaNomeArquivo' in item, false);
+        }
+
+        const resAbc = handleVitrineSearchRequest({
+          queryString: 'zona=abc&ord=match',
+          profiles: SEED_PROFESSIONALS,
+          areas: AREAS_CATALOG,
+          cursorSecret: 'match-cursor-secret-2026',
+          pageSize: 10,
+          nowMs: Date.parse('2026-12-19T18:00:00.000Z'),
+        });
+        assert.equal(resAbc.httpStatus, 200);
+        assert.ok(resAbc.items.length >= 1);
+      },
+    },
+    {
+      name: 'R-125b: Edge HTTP router GET /api/vitrine?fast15=1&ord=match&disp24h=1&zona=abc returns clean A8 JSON',
+      fn: async () => {
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'router-cursor-secret-key-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowIso: '2026-12-19T18:00:00.000Z',
+          },
+          auth: {
+            authenticatedUserId: null,
+            isAdmin: false,
+            actor: {
+              id: 'anon',
+              role: 'family_pf',
+              nome: 'Visitante',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: false,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            reports: [],
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const httpRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/vitrine?fast15=1&ord=match&disp24h=1'),
+          ctx
+        );
+        assert.equal(httpRes.status, 200);
+        const json = (await httpRes.json()) as { items: Array<Record<string, unknown>> };
+        assert.ok(Array.isArray(json.items) && json.items.length >= 1);
+        for (const item of json.items) {
+          assert.ok(Number(item.tempoRespostaMin) <= 15);
+          assert.equal('corenNumero' in item, false);
+          assert.equal('nomeCompleto' in item, false);
+          assert.equal('evidenciaNomeArquivo' in item, false);
+        }
+      },
+    },
+    {
+      name: 'R-126a: handleReferralRegisterRequest enforces auth, anti-self-referral, PII block, idempotency and PJ bonus',
+      fn: () => {
+        const now = Date.parse('2026-12-19T18:00:00.000Z');
+        const unauth = handleReferralRegisterRequest({
+          authenticatedUserId: null,
+          refCode: 'pro-colega-sp',
+          kind: 'pro_share',
+          idempotencyKey: 'idem-ref-unauth-1',
+          nowMs: now,
+        });
+        assert.equal(unauth.httpStatus, 401);
+
+        const selfBlock = handleReferralRegisterRequest({
+          authenticatedUserId: 'pro-1',
+          actorOwnRefCodes: ['pro-mariana-moema'],
+          refCode: 'pro-mariana-moema',
+          kind: 'pro_qualified',
+          idempotencyKey: 'idem-ref-self-1',
+          nowMs: now,
+        });
+        assert.equal(selfBlock.httpStatus, 403);
+
+        const piiBlock = handleReferralRegisterRequest({
+          authenticatedUserId: 'pro-1',
+          refCode: '52998224725',
+          kind: 'pro_qualified',
+          idempotencyKey: 'idem-ref-pii-1',
+          nowMs: now,
+        });
+        assert.equal(piiBlock.httpStatus, 422);
+
+        const dupBlock = handleReferralRegisterRequest({
+          authenticatedUserId: 'pro-1',
+          refCode: 'pro-colega-sp',
+          kind: 'pro_qualified',
+          idempotencyKey: 'idem-ref-dup-1',
+          existingIdempotencyKeys: new Set(['idem-ref-dup-1']),
+          nowMs: now,
+        });
+        assert.equal(dupBlock.httpStatus, 409);
+
+        const okPj = handleReferralRegisterRequest({
+          authenticatedUserId: 'pj-1',
+          actorOwnRefCodes: ['pj-minha'],
+          refCode: 'pj-outra-ilpi',
+          kind: 'pj_invited',
+          idempotencyKey: 'idem-ref-pj-ok-1',
+          nowMs: now,
+        });
+        assert.equal(okPj.httpStatus, 201);
+        assert.equal(okPj.code, 'REFERRAL_REGISTERED');
+        assert.equal(okPj.pjBenefits?.fastReply15Unlocked, true);
+      },
+    },
+    {
+      name: 'R-126b: Edge HTTP router POST /api/indicacao/registrar validates 405, 403 self-referral and 201 ok',
+      fn: async () => {
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'router-cursor-secret-key-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: Date.parse('2026-12-19T18:00:00.000Z'),
+            nowIso: '2026-12-19T18:00:00.000Z',
+          },
+          auth: {
+            authenticatedUserId: 'pro-ref-http',
+            isAdmin: false,
+            actor: {
+              id: 'pro-ref-http',
+              role: 'professional',
+              nome: 'Ana R.',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: 'pro-1',
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            reports: [],
+            actorOwnRefCodes: ['pro-ana-moema'],
+            alreadyProcessedReferralKeys: new Set(['idem-used-http-1']),
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const wrongMethod = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/indicacao/registrar'),
+          ctx
+        );
+        assert.equal(wrongMethod.status, 405);
+
+        const selfRef = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/indicacao/registrar', {
+            method: 'POST',
+            headers: { 'X-Idempotency-Key': 'idem-self-http-1' },
+            body: JSON.stringify({ refCode: 'pro-ana-moema', kind: 'pro_qualified' }),
+          }),
+          ctx
+        );
+        assert.equal(selfRef.status, 403);
+
+        const dupRef = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/indicacao/registrar', {
+            method: 'POST',
+            headers: { 'X-Idempotency-Key': 'idem-used-http-1' },
+            body: JSON.stringify({ refCode: 'pro-colega-zs', kind: 'pro_qualified' }),
+          }),
+          ctx
+        );
+        assert.equal(dupRef.status, 409);
+
+        const okRef = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/indicacao/registrar', {
+            method: 'POST',
+            headers: { 'X-Idempotency-Key': 'idem-ok-http-2026' },
+            body: JSON.stringify({ refCode: 'pro-colega-zs', kind: 'pro_qualified' }),
+          }),
+          ctx
+        );
+        assert.equal(okRef.status, 201);
+        const body = (await okRef.json()) as {
+          code: string;
+          nextState?: { proQualifiedCount: number };
+        };
+        assert.equal(body.code, 'REFERRAL_REGISTERED');
+        assert.equal(body.nextState?.proQualifiedCount, 1);
+      },
+    },
+    {
+      name: 'R-126c: handlePublicProfileSsrRequest includes topPraiseTags, WhatsApp share and ?video=1 deep-link without A8 leaks',
+      fn: () => {
+        const target = SEED_PROFESSIONALS[0];
+        const res = handlePublicProfileSsrRequest({
+          origin: 'https://app.carelinksp.com.br',
+          rawSlug: target.slug,
+          profiles: SEED_PROFESSIONALS,
+          areas: AREAS_CATALOG,
+          nowMs: Date.parse('2026-12-19T18:00:00.000Z'),
+        });
+        assert.equal(res.httpStatus, 200);
+        if (res.httpStatus === 200) {
+          assert.ok(res.whatsappShareUrl.startsWith('https://wa.me/?text='));
+          assert.ok(res.explainerVideoUrl.includes('/?video=1&ref=perfil-'));
+          assert.ok(res.topPraiseTags.length <= 3);
+          assert.equal('corenNumero' in res.publicCard, false);
+          assert.equal('nomeCompleto' in res.publicCard, false);
+          assert.equal('cpfHash' in res.publicCard, false);
+        }
+      },
+    },
+    {
+      name: 'R-126d: Edge HTTP router GET /p/:slug renders praise tags, WhatsApp link, 40s video link and zero PII',
+      fn: async () => {
+        const target = SEED_PROFESSIONALS[1];
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'router-cursor-secret-key-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: Date.parse('2026-12-19T18:00:00.000Z'),
+            nowIso: '2026-12-19T18:00:00.000Z',
+          },
+          auth: {
+            authenticatedUserId: null,
+            isAdmin: false,
+            actor: {
+              id: 'anon',
+              role: 'family_pf',
+              nome: 'Visitante',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: false,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            reports: [],
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const httpRes = await dispatchWorkerHttpRequest(
+          new Request(`https://app.carelinksp.com.br/p/${target.slug}`),
+          ctx
+        );
+        assert.equal(httpRes.status, 200);
+        const html = await httpRes.text();
+        assert.ok(html.includes('Compartilhar no WhatsApp'));
+        assert.ok(html.includes('/?video=1&amp;ref=perfil-'));
+        assert.equal(html.includes('corenNumero'), false);
+        assert.equal(html.includes('cpfHash'), false);
+        assert.equal(html.includes('whatsappHash'), false);
       },
     },
   ];

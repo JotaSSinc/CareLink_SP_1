@@ -1,9 +1,9 @@
 # HANDOFF — CareLink SP (CMF v3.1.0)
 
-- **Atualizado em:** `2026-12-19T17:33:10-08:00` (Checkpoint de retomada salvo em disco)
+- **Atualizado em:** `2026-12-19T19:48:00-08:00` (Fatia 18 — Limpeza de Assets e Polimento Mobile)
 - **Responsável:** `J. Strass` (`Jstracci.inc@gmail.com`)
 - **Applet ID:** `e0939842-c6b4-40a7-9f1d-a530969e965f`
-- **Etapa atual:** `E6` (Fatia 12 — Paridade BFF/HTTP `POST /api/avaliacao/submeter` e `POST /api/denuncia/submeter` + Escalonamento S2 Automático + Atalho Pós-Aceite no Chat concluída e verificada; **`11/11` requisitos em `'detalhado'`**)
+- **Etapa atual:** `E6` (Fatia 18 concluída; **`11/11` requisitos em `'detalhado'`**)
 - **Trilha ativa:** `Padrão` (`src/**`, `docs/**`, `HANDOFF.md`, `AGENTS.md`) — arquivos de `Trilha Crítica` (`.github/**`, `infra/supabase/migrations/**`, `infra/scripts/**`, `metadata.json`) permanecem travados até autorização explícita.
 - **Arquitetura alvo (inegociável):** Cloudflare Worker único (SSR + BFF + Cron) + Supabase PostgreSQL (`api`/`app` com RLS). Sem Firebase, sem VPS dedicada, sem n8n e sem Redis separado (`infra/GO_LIVE_RUNBOOK.md`).
 
@@ -36,47 +36,51 @@ Todo agente ou nova instância DEVE ler antes de editar qualquer arquivo:
 - **Fatia 7 (Faxina Editorial & Top Bar Contract — Trilha Padrão):**
   - `src/App.tsx` e `src/components/NurseLandingView.tsx`: wordmark limpa (`CareLink SP`), remoção do botão `Operação` do cabeçalho mobile público e remoção de links de QA/Simulador do rodapé público (mantendo acesso operacional via `/admin` e drawer discreto em `Perfil`).
   - `src/components/ChatView.tsx` e `src/components/ProfileOnboardingView.tsx`: remoção de siglas internas (`A4`, `REQ-07`) da cópia voltada ao cliente final.
-
 - **Fatia 8 (`AGENTS.md` Canônico + Roteador HTTP Edge Web Standard — Trilha Padrão):**
-  - `/AGENTS.md`: criado na raiz do projeto com ordem de boot `E0`, Single Source of Truth, lock arquitetural (Cloudflare + Supabase), fronteira de trilhas e comandos de verificação.
+  - `/AGENTS.md`: ordem de boot `E0`, Single Source of Truth, lock arquitetural (Cloudflare + Supabase), fronteira de trilhas e comandos de verificação.
   - `/src/server/workerRouter.ts`: roteador HTTP Web Standard (`dispatchWorkerHttpRequest`) conectando `OPTIONS`, `/healthz`, `/api/vitrine`, `/p/:slug` SSR com escape HTML/OG/CSP nonce, todas as rotas `/api/*`, `/webhooks/*` e `/api/cron/outbox` com `405 Allow`, stripping anti-poluição e telemetria sem PII.
-  - `/src/server/cloudOps.test.ts`: adicionados casos `R-121a..R-121f` (`90/90` passando).
-- **Fatia 9 (Faxina Final de Mensagens & Touch-Zone 44px — Trilha Padrão):**
-  - `src/lib/carelinkRules.ts`, `src/App.tsx` e `src/components/ProfileOnboardingView.tsx`: removidos códigos internos (`REQ-02/06/09/10`, `A2`, `A10`, `CL-17`, `paywall`) das mensagens/toasts visíveis ao usuário final e ajustado alvo de toque `min-h-[44px]` no cancelamento PJ de 1 clique.
-- **Fatia 10 (Extra Mile Funcional: Turno + Comparador `A8` + Proposta Estruturada no Chat — Trilha Padrão):**
-  - **Domínio & Contratos (`src/types/carelink.ts`, `src/lib/carelinkRules.ts`):** classificação e filtro por turno (`classifyAvailabilityShift`, `matchesDirectoryShiftFilter`, `?turno=` em `parseDirectoryQuery`) + construtor/validador `buildStructuredShiftProposal` (bairro oficial, turno `12h/6h/visita`, data calendário válida `>= hoje`, referência `R$ 50–5.000` sem taxa e sanitização `A4` nas observações).
-  - **Paridade BFF & HTTP (`src/server/workerAdapter.ts`, `src/server/workerRouter.ts`):** suporte a `?turno=` em `handleVitrineSearchRequest` (`GET /api/vitrine`), handler `handleChatProposalRequest` e rota `POST /api/chat/proposta` (auth, kill switch, rate limit e bloqueio `A4`).
-  - **UI (`DirectoryView.tsx`, `ChatView.tsx`, `App.tsx`):** filtro de turno sincronizado na URL, barra flutuante e modal **Comparar selecionados** (até 3 perfis públicos `A8` antes de abrir chat) e compositor/card **Proposta de plantão (sem taxa)** no chat blindado.
-- **Fatia 11 (Extra Mile Funcional: Fechamento de Proposta em 1 Toque + Onboarding de Turno + Paridade `/api/perfil/editar` — Trilha Padrão):**
-  - **Domínio & Contratos (`src/types/carelink.ts`, `src/lib/carelinkRules.ts`):** status `ShiftProposalStatus` (`'pendente' | 'aceita' | 'recusada'`), evento `'proposta_plantao_respondida'` no log de consentimento e função `resolveShiftProposalResponse` (bloqueio de autoaceite `SELF_RESPONSE_FORBIDDEN`, dupla resolução `PROPOSAL_ALREADY_RESOLVED`, paywall/não-participante e sanitização `A4` na observação).
-  - **Paridade BFF & HTTP (`src/server/workerAdapter.ts`, `src/server/workerRouter.ts`):** `handleChatProposalResponseRequest` (`POST /api/chat/proposta-resposta`) e `handleProfileSafeUpdateRequest` (`POST /api/perfil/editar` com travas `RN-09`, `A4`, `anonimizadoLgpd`, limite de 4 áreas e retorno público `A8`).
-  - **UI (`ChatView.tsx`, `ProfileOnboardingView.tsx`, `App.tsx`):** confirmação/recusa em 1 toque (`min-h-[40px]`) exclusiva para o destinatário da proposta pendente, bolha automática de confirmação + Outbox idempotente, e presets de disponibilidade/turno no Step 2 do onboarding (alvos `min-h-[36px..44px]`).
-- **Fatia 12 (Paridade Completa Avaliação & Denúncia + Escalonamento S2 Automático — Trilha Padrão):**
-  - **Paridade BFF & HTTP (`src/server/workerAdapter.ts`, `src/server/workerRouter.ts`):** `handleSubmitReviewRequest` (`POST /api/avaliacao/submeter` com diálogo prévio, unicidade `409`, `A4`, recálculo de nota/Selo `CL-17` e projeção `A8`) e `handleModerationReportRequest` (`POST /api/denuncia/submeter` com anti-autodenúncia `403`, cota `429` e cálculo automático de suspensão preventiva S2 `>= 3` relatos).
-  - **App & Chat (`src/App.tsx`, `src/components/ChatView.tsx`):** `handleReportProfile` e `handleReportConversation` passam a acionar `evaluateModerationEscalation` (suspensão preventiva automática em acúmulo de relatos) com copy limpa sem jargão interno; bolha de proposta aceita ganha botão direto **Avaliar atendimento** para o contratante e botão **Avaliar** sobe para `min-h-[40px]`.
+- **Fatia 9 (Faxina Final de Mensagens & Touch-Zone 44px — Trilha Padrão):** remoção de códigos internos das mensagens visíveis ao cliente e `min-h-[44px]` no cancelamento PJ.
+- **Fatia 10 (Turno + Comparador `A8` + Proposta Estruturada no Chat — Trilha Padrão):** `?turno=`, `buildStructuredShiftProposal`, `POST /api/chat/proposta`, comparador de até 3 perfis públicos `A8`.
+- **Fatia 11 (Fechamento de Proposta em 1 Toque + Onboarding de Turno + `/api/perfil/editar` — Trilha Padrão):** `resolveShiftProposalResponse`, `POST /api/chat/proposta-resposta` e `POST /api/perfil/editar`.
+- **Fatia 12 (Avaliação & Denúncia + Escalonamento S2 Automático — Trilha Padrão):** `POST /api/avaliacao/submeter`, `POST /api/denuncia/submeter` e suspensão preventiva automática S2 (`>= 3` relatos).
+- **Fatia 13 (Match Algorítmico 14d, Flywheel `?ref=`, Alertas Proativos, Vídeo 40s, Contraproposta & LGPD Preview — Trilha Padrão):** `computeAlgorithmicMatchScore`, `isNewlyVerifiedBoostEligible` (`14d`), `sanitizeReferralCode`, `AMBASSADOR_TIERS`, `evaluatePjReferralBenefits`, `computeProactiveEngagementAlerts`, storyboard `9:16`, bottom-sheet de contraproposta, tags de elogio (máx. 3), preview LGPD `0–100%`, atalho `Vitrine ⇄ Operação` e KPI `CL-17 ≥ 4,70`.
+- **Fatia 14 (Paridade BFF `/api/indicacao/registrar` + SSR `/p/:slug` Enriquecido + Deep-link `?video=1` — Trilha Padrão):** `validateAndRegisterReferralEvent` (`REFERRAL_MAX_DAILY_EVENTS = 20`), `POST /api/indicacao/registrar`, SSR `/p/:slug` com top 3 tags, badge 14d, link WhatsApp `?ref=perfil-...` e `?video=1`.
+- **Fatia 15 (Integração do Vídeo Oficial 16:9 na Vitrine — Trilha Padrão):** `DEFAULT_EXPLAINER_VIDEO_URL = '/assets/aistudio/gemini_generated_video_733b87ca_679182d8.mp4'`, `validateExplainerVideoUrl` aceitando `/assets/*.mp4|webm` seguros (bloqueando `..`, `//`, `\`, query string), player `16:9` inline na Vitrine e modal amplo `16:9` (mantendo aba **Roteiro & Prompt** `9:16` e storyboard fallback).
+- **Fatia 16 (Flywheel Viral do Vídeo Oficial `?video=1&ref=` + Landing `Sou Enfermeiro` 16:9 + Atribuição em `ProfileDrawer` — Trilha Padrão):** `buildExplainerVideoWhatsAppShareUrl` (zero PII e validação estrita de `origin`), player `16:9` inline na landing `Sou Enfermeiro` com **Expandir** e **Enviar no WhatsApp**, compartilhamento na Vitrine e no modal, e `onTrackShare` em `ProfileDrawer`.
+- **Fatia 17 (Arquitetura de 3 Camadas & Separação de Contextos — Trilha Padrão):**
+  - **Camada 1 (Pública e Onboarding — `DirectoryView.tsx`):** adicionado seletor de jornada claro de 3 caminhos (**Sou Família**, **Sou Clínica / ILPI (PJ)**, **Sou Profissional**) logo na primeira dobra da Vitrine, com zero menção a QA/kill switches/agentes/simuladores.
+  - **Camada 2 (Operação do Produto / Área do Usuário — `App.tsx`, `ProfileOnboardingView.tsx`):** header limpo com CTA contextual real (**Minha Clínica (PJ)** / **Meu Perfil** / **Criar perfil**); removidos totalmente o botão `Operação` do header e o ícone de engrenagem + modal **`Ferramentas de teste e operação`** da aba `Perfil` (reduzindo `ProfileOnboardingView` de `73,65 kB` para `65,55 kB`).
+  - **Camada 3 (Engenharia, QA e IA — `App.tsx`, `TechPersonasPanel.tsx`, `OperationsView.tsx`, `SimulatorView.tsx`):** isolada em tela dedicada sem header/footer públicos, acessível via **1 único link discreto no rodapé** (`Ambiente Técnico · QA & Simulação`) ou rotas `/admin`, `/dev`, `/engenharia`, com banner obrigatório *"Área Técnica de Engenharia — Controles internos de desenvolvimento e auditoria (não visível para usuários finais)."*, botão **`← Voltar ao CareLink SP`** e 3 abas (**Operação & QA**, **Simulador SaaS**, **Personas & Estados**).
+- **Fatia 18 (Limpeza de Prompt Interno + Remoção de Assets Órfãos + Polimento Mobile 44px — Trilha Padrão):**
+  - `src/components/ExplainerVideoModal.tsx`: removidos aba **Roteiro & Prompt**, botões **Copiar roteiro** / **Copiar prompt de vídeo** e bloco de prompt interno (`UI_PROMPT_HITS=0`, `DIST_PROMPT_HITS=0`).
+  - `public/assets/aistudio/`: removidos os **7 screenshots antigos não referenciados** (`Screenshot_20261219_*.jpg`), reduzindo `public/assets/aistudio` e `dist/assets/aistudio` de **`7.4M` → `3.1M`** (mantendo intacto o vídeo oficial `.mp4`).
+  - Ergonomia mobile-first (`360px–430px`): **81 upgrades de alvos de toque para `>= 44×44px`** em `App.tsx` (4), `DirectoryView.tsx` (25, mantendo o selo sobre a foto compacto com `after:-inset-2`), `ChatView.tsx` (24), `ProfileOnboardingView.tsx` (16), `ProfileDrawer.tsx` (8), `ExplainerVideoModal.tsx` (3 botões de cena + `flex-wrap`) e `NurseLandingView.tsx` (1 CTA + topo `h-14 md:h-16` mantendo teto sticky `<= 15%`).
 
 ---
 
-## 2. Evidências Verificadas na Última Execução (Fatia 12)
+## 2. Evidências Verificadas na Auditoria Atual (`2026-12-19T19:48:00-08:00`)
 
-Todos os comandos abaixo foram executados sobre o estado atual em disco após a última edição de código:
+Todos os itens abaixo foram executados/observados sobre o estado atual em disco:
+- `LAYER_1_2_HITS=0` | `UI_PROMPT_HITS=0` | `DIST_PROMPT_HITS=0`
+- `PUBLIC_ASSETS_SIZE=3.1M` (`7.4M` → `3.1M`) | `DIST_ASSETS_SIZE=3.1M` | `ORPHAN_SCREENSHOTS_PUBLIC=0` | `ORPHAN_SCREENSHOTS_DIST=0`
+- `npx tsc --noEmit` / `lint_applet`: `Linting completed successfully` (`0` erros)
 - `compile_applet`: `Build succeeded - the applet is compiled`
-- `lint_applet` (`tsc --noEmit`): `Linting completed successfully` (`0` erros)
-- `runQaSuite()` (`src/lib/qaSuite.ts`): `QA_TOTAL=142 PASS=142 FAIL=0`
-- `npx tsx src/server/cloudOps.test.ts`: `CLOUDOPS_TOTAL=102 PASS=102 FAIL=0`
-- `ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build`: build Vite concluído em `769ms`
-- Varredura de segredos no bundle (`dist/`): `FILES_SCANNED=10 SERVER_SECRETS_IN_BUNDLE=0`
-- `restart_dev_server` + `curl -s -o /dev/null -w "LOCAL_ROOT=%{http_code}\n" http://localhost:3000/`: `LOCAL_ROOT=200` (reconfirmado no checkpoint `17:33:10-08:00`)
-- **Preferência operacional salva:** manter respostas e raciocínio em português (`pt-BR`), comunicação curta sem textão e retomar a partir da **Fatia 13** (ou **Trilha Crítica** se autorizada).
+- `runQaSuite()` (`src/lib/qaSuite.ts`): `QA_TOTAL=171 PASS=171 FAIL=0`
+- `npx tsx src/server/cloudOps.test.ts`: `CLOUDOPS_TOTAL=108 PASS=108 FAIL=0`
+- `ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build`: `built in 804ms` (`ProfileOnboardingView` `65.55 kB`)
+- Varredura de segredos em `dist/`: `FILES_SCANNED=22 SERVER_SECRETS_IN_BUNDLE=0`
+- Smoke test HTTP local (`http://localhost:3000`): `/`, `/sou-enfermeiro`, `/admin`, `/dev`, `/engenharia` → `200 text/html`; `/assets/aistudio/gemini_generated_video_733b87ca_679182d8.mp4` → `200 video/mp4`
+- Achado aberto em CI (confirmado em disco): `CI_SQL_MATCH_1=0` (`escrita_anon_exposta`), `CI_SQL_MATCH_2=0` (`auditoria_sem_trigger_imutabilidade`), `CI_SQL_MATCH_3=1` (`PRIVILEGIO_SERVICE_ROLE_EXPOSTO_AUTHENTICATED`)
 
-### NÃO EXECUTADO / Travas Abertas
-- **Workspace sem `.git`:** ambiente local não possui repositório Git inicializado (`git status` retorna erro `not a git repository`).
-- **Infraestrutura externa:** Cloudflare Worker real, Supabase PostgreSQL remoto, webhooks Asaas/Meta em produção e emissão fiscal real **NÃO EXECUTADOS**.
-- **Achado aberto (Trilha Crítica — NÃO EDITADO):** `.github/workflows/carelink-ci-cd.yml:59-60` busca `escrita_anon_exposta` e `auditoria_sem_trigger_imutabilidade` em `infra/supabase/checks/tabela_aberta.sql` (strings ausentes no SQL de checagem). Requer autorização explícita de Trilha Crítica antes de corrigir.
+### Achados Abertos & `NÃO EXECUTADO`
+1. **Achado aberto (Trilha Crítica — mantido travado por decisão do responsável):** `.github/workflows/carelink-ci-cd.yml:59-60` busca `escrita_anon_exposta` e `auditoria_sem_trigger_imutabilidade` em `infra/supabase/checks/tabela_aberta.sql` (`SQL_MATCHES=0` confirmado; linha `61` `PRIVILEGIO_SERVICE_ROLE_EXPOSTO_AUTHENTICATED` tem `1` match).
+2. **NÃO EXECUTADO (sem runtime conectado):** repositório Git local (`.git`), Cloudflare Worker remoto, Supabase PostgreSQL (`sa-east-1`), testes `pgTAP` (`0001_matriz_acesso.test.sql`), webhooks reais Asaas/Meta, emissão NFSe real e verificação visual autenticada em dispositivo físico/URL pública `ais-pre`.
+3. **Pendências Humanas de Go-Live (`D1–D5`):** `D1` Git privado + Docker/Supabase CLI | `D2` Gateway PIX/cartão + WhatsApp Cloud API | `D3` Critério editorial Cuidador vs. Coren-SP | `D4` Revisão jurídica Termos/LGPD | `D5` Provisionamento Cloudflare + Supabase Pro SP + Secrets + DNS/TLS/Turnstile + RPO/RTO.
 
 ---
 
 ## 3. Próximos Passos Autorizáveis
 
-1. **Autorizar Corte Cloud (Trilha Crítica):** responda exatamente **`"Autorizo Trilha Crítica"`** para corrigirmos `.github/workflows/carelink-ci-cd.yml:59-60` e montarmos `worker/index.ts` + `wrangler.toml` sobre `src/server/workerRouter.ts` e `src/server/workerAdapter.ts`.
-2. **Ou ajuste pontual em Trilha Padrão:** informe qualquer mudança específica de copy ou fluxo na interface antes do corte.
+1. **Autorizar Corte Cloud (Trilha Crítica):** responda exatamente **`"Autorizo Trilha Crítica"`** para corrigir `.github/workflows/carelink-ci-cd.yml:59-60` e criar `worker/index.ts` + `wrangler.toml` sobre `src/server/workerRouter.ts` e `src/server/workerAdapter.ts`.
+2. **Publicação no link público (`ais-pre`):** usar o botão **Publish** para subir as Fatias 17 e 18 do ambiente de desenvolvimento para o link compartilhado.
+3. **Ou nova fatia na Trilha Padrão:** informe o próximo ajuste desejado em UI, conversão ou regras de negócio.

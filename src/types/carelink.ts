@@ -18,17 +18,28 @@ export type VerificationStatus = 'verificado' | 'pendente' | 'rejeitado';
 
 export type SubscriptionStatus = 'trial' | 'ativo' | 'past_due' | 'expirado';
 
-export type DirectorySortMode = 'ranking' | 'avaliacoes' | 'resposta';
+export type DirectorySortMode = 'ranking' | 'match' | 'avaliacoes' | 'resposta';
 
 export type DirectoryShiftFilter = 'todos' | 'diurno' | 'noturno' | '12x36' | 'fim_de_semana';
 
 export type ShiftProposalWindow =
   | 'diurno_12h'
   | 'noturno_12h'
+  | 'plantao_24h'
+  | 'avulso'
   | 'acompanhamento_6h'
   | 'visita_pontual';
 
-export type ShiftProposalStatus = 'pendente' | 'aceita' | 'recusada';
+export type ShiftProposalStatus = 'pendente' | 'aceita' | 'recusada' | 'contraproposta';
+
+export type WeeklyShiftKey = 'diurno' | 'noturno' | 'fim_de_semana';
+
+export type PraiseTagId =
+  | 'pontualidade'
+  | 'cuidado_demencia'
+  | 'pos_operatorio'
+  | 'comunicacao_clara'
+  | 'postura_etica';
 
 export interface StructuredShiftProposal {
   areaId: string;
@@ -37,7 +48,9 @@ export interface StructuredShiftProposal {
   janelaLabel: string;
   dataIso: string;
   valorReferenciaBrl: number;
+  perfilAla?: string;
   observacoes?: string;
+  propostaOrigemId?: string;
 }
 
 export interface AreaOption {
@@ -62,6 +75,7 @@ export interface ReviewItem {
   autorTipo: 'company_pj' | 'family_pf';
   nota: number;
   elogio: string;
+  tagsElogio?: PraiseTagId[];
   dataIso: string;
   replicaProfissional?: string;
   replicaEm?: string;
@@ -93,7 +107,12 @@ export interface ProfessionalProfile {
   anonimizadoLgpd?: boolean;
   suspensoPreventivo?: boolean;
   disponibilidadeTexto: string;
+  disponivelProximas24h?: boolean;
+  turnosAtivos?: WeeklyShiftKey[];
   tempoRespostaMin: number;
+  verificadoEmIso?: string;
+  taxaConclusaoPlantoesPct?: number;
+  indicacoesValidadasCount?: number;
   avaliacoes: ReviewItem[];
   evidenciaNomeArquivo?: string;
   evidenciaVerificadaEmIso?: string;
@@ -200,7 +219,11 @@ export interface ConsentLogEntry {
     | 'evidencia_descartada_lgpd'
     | 'contingencia_s1_s2_acionada'
     | 'feature_flag_alterada'
-    | 'proposta_plantao_respondida';
+    | 'proposta_plantao_respondida'
+    | 'proposta_contraproposta'
+    | 'disponibilidade_atualizada'
+    | 'indicacao_profissional_gerada'
+    | 'indicacao_pj_validada';
   titular: string;
   versaoTermo: string;
   detalhe: string;
@@ -251,4 +274,48 @@ export interface SecurityItem {
   id: string;
   risco: string;
   mitigacao: string;
+}
+
+export interface AvailabilityAlert {
+  id: string;
+  zona: 'todas' | MacroZoneId;
+  turno: DirectoryShiftFilter;
+  disponivel24h: boolean;
+  label: string;
+  criadoEm: string;
+}
+
+export interface AmbassadorTier {
+  id: 'inicial' | 'bronze' | 'prata' | 'embaixador';
+  label: string;
+  minIndicacoes: number;
+  beneficioResumo: string;
+}
+
+export interface ReferralState {
+  inboundRefCode?: string;
+  proSharesCount: number;
+  proQualifiedCount: number;
+  pjInvitedInstitutionsCount: number;
+  pjBonusActive: boolean;
+  pjBonusUpdatedEm?: string;
+}
+
+export interface ProactiveEngagementAlert {
+  id: string;
+  kind: 'profile_step' | 'local_demand' | 'fast_reply';
+  title: string;
+  description: string;
+  ctaLabel?: string;
+}
+
+export interface ExplainerVideoScene {
+  id: string;
+  ordem: number;
+  titulo: string;
+  tempoLabel: string;
+  duracaoSeg: number;
+  narracao: string;
+  destaqueVisual: string;
+  badge: string;
 }

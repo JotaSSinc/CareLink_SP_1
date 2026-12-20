@@ -1,15 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Bell,
+  BellPlus,
   Building2,
   Check,
   Clock,
   Columns3,
+  Heart,
   HeartHandshake,
+  Info,
+  MapPin,
+  Maximize2,
+  MessageCircle,
   MessageSquare,
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Star,
   X,
 } from 'lucide-react';
@@ -20,29 +28,58 @@ import {
   SPECIALTIES_CATALOG,
 } from '../data/seedData';
 import {
+  buildExplainerVideoWhatsAppShareUrl,
   CATEGORY_LABELS,
+  COMPARE_MAX_PROFILES,
   computeMetrics,
-  matchesDirectoryShiftFilter,
-  normalizeDirectorySearchTerm,
+  filterDirectoryProfessionals,
+  getNeighboringZones,
+  getWeeklyShiftFlags,
+  isNewlyVerifiedBoostEligible,
+  isProfessionalAvailable24h,
   parseDirectoryQuery,
   SHIFT_FILTER_OPTIONS,
-  sortProfessionalsFairly,
+  sortProfessionalsByMatch,
+  toggleCompareSelection,
+  validateExplainerVideoUrl,
 } from '../lib/carelinkRules';
 import type {
+  AvailabilityAlert,
   DirectoryShiftFilter,
   DirectorySortMode,
   MacroZoneId,
+  ProactiveEngagementAlert,
   ProfessionalCategory,
   PublicProfessionalCard,
 } from '../types/carelink';
+import { ExplainerVideoTrigger } from './ExplainerVideoModal';
 import { SaoPauloCoverageMap } from './SaoPauloCoverageMap';
 
 interface DirectoryViewProps {
   professionals: PublicProfessionalCard[];
+  favoriteIds?: string[];
+  onToggleFavorite?: (profileId: string) => void;
+  availabilityAlerts?: AvailabilityAlert[];
+  onSaveAvailabilityAlert?: (input: {
+    zona: 'todas' | MacroZoneId;
+    turno: DirectoryShiftFilter;
+    disponivel24h: boolean;
+  }) => void;
+  onRemoveAvailabilityAlert?: (alertId: string) => void;
+  onNotify?: (message: string) => void;
   onSelectProfile: (profile: PublicProfessionalCard) => void;
   onStartChat?: (profile: PublicProfessionalCard) => void;
   onOpenNurseLanding: () => void;
   onGoToOnboarding: () => void;
+  onSelectJourney?: (journey: 'familia' | 'instituicao' | 'profissional') => void;
+  onOpenVideo?: () => void;
+  explainerVideoUrl?: string;
+  referralCode?: string;
+  onTrackReferralShare?: () => void;
+  pjReferralBonusActive?: boolean;
+  isCompanyPj?: boolean;
+  engagementAlerts?: ProactiveEngagementAlert[];
+  onActivatePjReferralBonus?: () => void;
 }
 
 type CareContext = 'familia' | 'instituicao';
@@ -57,18 +94,33 @@ const HERO_QUICK_ZONES: { id: 'todas' | MacroZoneId; label: string }[] = [
   { id: 'grande_abc', label: 'Grande ABC' },
 ];
 
+const QUICK_SHIFT_OPTIONS: { id: DirectoryShiftFilter; label: string }[] = [
+  { id: 'todos', label: 'Todos' },
+  { id: 'diurno', label: 'Diurno' },
+  { id: 'noturno', label: 'Noturno' },
+  { id: 'fim_de_semana', label: 'Fim de semana' },
+];
+
 function EditorialCardMedia({
   pro,
-  isRecommended,
   notaMedia,
   totalAvaliacoes,
+  isFavorite,
+  onToggleFavorite,
+  credentialPopoverOpen,
+  onToggleCredentialPopover,
 }: {
   pro: PublicProfessionalCard;
-  isRecommended: boolean;
   notaMedia: number;
   totalAvaliacoes: number;
+  isFavorite: boolean;
+  onToggleFavorite?: () => void;
+  credentialPopoverOpen: boolean;
+  onToggleCredentialPopover: () => void;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
+  const availableToday = isProfessionalAvailable24h(pro);
+  const fastReply = pro.tempoRespostaMin <= 20;
 
   return (
     <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#14141c]">
@@ -95,11 +147,15 @@ function EditorialCardMedia({
 
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/35 via-black/10 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/40 via-black/10 to-transparent"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/45 via-black/15 to-transparent"
       />
 
-      {/* Frosted corner badge: Rating */}
-      <div className="absolute top-3.5 left-3.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full backdrop-blur-md bg-white/90 text-[#0d0d12] text-xs font-semibold tabular-nums shadow-[0_2px_10px_rgba(13,13,18,0.12)]">
+      {/* Top-left: Rating */}
+      <div className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full backdrop-blur-md bg-white/92 text-[#0d0d12] text-xs font-semibold tabular-nums shadow-[0_2px_10px_rgba(13,13,18,0.12)]">
         {totalAvaliacoes > 0 ? (
           <>
             <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
@@ -111,9 +167,52 @@ function EditorialCardMedia({
         )}
       </div>
 
-      {/* Frosted corner badge: Coren / Verification */}
-      <div className="absolute top-3.5 right-3.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full backdrop-blur-md bg-[#0d0d12]/75 text-white text-[11px] font-semibold shadow-[0_2px_10px_rgba(13,13,18,0.18)]">
-        {isRecommended && <ShieldCheck className="w-3.5 h-3.5 text-[#d9b8f1]" />}
+      {/* Top-right: Favorite Heart (44x44 touch target) */}
+      {onToggleFavorite && (
+        <button
+          type="button"
+          aria-pressed={isFavorite}
+          aria-label={
+            isFavorite
+              ? `Remover ${pro.nomePublico} dos favoritos`
+              : `Favoritar ${pro.nomePublico}`
+          }
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite();
+          }}
+          className={`absolute top-2 right-2 w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-md shadow-[0_2px_10px_rgba(13,13,18,0.16)] active:scale-[0.92] carelink-spring cursor-pointer ${
+            isFavorite
+              ? 'bg-white text-[#820ad1]'
+              : 'bg-[#0d0d12]/60 text-white hover:bg-[#0d0d12]/80'
+          }`}
+        >
+          <Heart className={`w-4 h-4 ${isFavorite ? 'fill-[#820ad1] carelink-heart-pop' : ''}`} />
+        </button>
+      )}
+
+      {/* Bottom-left: Subtle activity indicator (zero decorative pulsing dot) */}
+      {(availableToday || fastReply) && (
+        <div className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full backdrop-blur-md bg-white/92 text-[#0d0d12] text-[11px] font-semibold shadow-[0_2px_10px_rgba(13,13,18,0.12)]">
+          <span
+            aria-hidden="true"
+            className={`w-2 h-2 rounded-full ${availableToday ? 'bg-emerald-600' : 'bg-[#820ad1]'}`}
+          />
+          <span>{availableToday ? 'Disponível hoje' : 'Resposta rápida'}</span>
+        </div>
+      )}
+
+      {/* Bottom-right: Clickable Credential Badge with Popover */}
+      <button
+        type="button"
+        aria-expanded={credentialPopoverOpen}
+        aria-label={`Ver detalhes da credencial de ${pro.nomePublico}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleCredentialPopover();
+        }}
+        className="absolute bottom-2.5 right-3 min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full backdrop-blur-md bg-[#0d0d12]/80 text-white text-[11px] font-semibold hover:bg-[#0d0d12] transition-colors cursor-pointer after:content-[''] after:absolute after:-inset-2"
+      >
         <span>
           {pro.statusVerificacao === 'verificado'
             ? pro.categoria === 'cuidador'
@@ -121,7 +220,38 @@ function EditorialCardMedia({
               : 'Coren Ativo'
             : 'Em conferência'}
         </span>
-      </div>
+        <Info className="w-3 h-3 text-[#d9b8f1]" />
+      </button>
+
+      {credentialPopoverOpen && (
+        <div
+          role="dialog"
+          aria-label="Explicação da verificação"
+          onClick={(e) => e.stopPropagation()}
+          className="absolute inset-x-3 bottom-12 z-20 rounded-2xl bg-white/98 backdrop-blur-md border border-[#d9b8f1] p-3 shadow-[0_12px_30px_rgba(13,13,18,0.24)] text-[11px] text-[#3a3a40] space-y-1"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-[#4e0580]">
+              {pro.categoria === 'cuidador'
+                ? 'Documento conferido pela curadoria'
+                : 'Coren-SP conferido pela curadoria'}
+            </span>
+            <button
+              type="button"
+              onClick={onToggleCredentialPopover}
+              aria-label="Fechar explicação"
+              className="w-6 h-6 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f7f7f9] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <p className="leading-snug">
+            {pro.categoria === 'cuidador'
+              ? 'Certificado de curso ou experiência validado em cofre privado. Nenhum documento pessoal fica público.'
+              : 'Registro profissional ativo conferido pela curadoria. O número literal do Coren e CPF ficam ocultos pela LGPD.'}
+          </p>
+        </div>
+      )}
     </div>
   );
 }
@@ -152,11 +282,41 @@ function StoryAvatar({ pro }: { pro: PublicProfessionalCard }) {
 
 export function DirectoryView({
   professionals,
+  favoriteIds = [],
+  onToggleFavorite,
+  availabilityAlerts = [],
+  onSaveAvailabilityAlert,
+  onRemoveAvailabilityAlert,
+  onNotify,
   onSelectProfile,
   onStartChat,
   onOpenNurseLanding,
   onGoToOnboarding,
+  onSelectJourney,
+  onOpenVideo,
+  explainerVideoUrl,
+  referralCode,
+  onTrackReferralShare,
+  pjReferralBonusActive = false,
+  isCompanyPj = false,
+  engagementAlerts = [],
+  onActivatePjReferralBonus,
 }: DirectoryViewProps) {
+  const safeExplainerVideoUrl = useMemo(
+    () => validateExplainerVideoUrl(explainerVideoUrl),
+    [explainerVideoUrl]
+  );
+  const videoShareBundle = useMemo(
+    () =>
+      buildExplainerVideoWhatsAppShareUrl({
+        origin: typeof window !== 'undefined' ? window.location.origin : undefined,
+        refCode: referralCode,
+      }),
+    [referralCode]
+  );
+  const isDirectExplainerVideo = Boolean(
+    safeExplainerVideoUrl && /\.(mp4|webm)(\?.*)?$/i.test(safeExplainerVideoUrl)
+  );
   const initialQuery = useMemo(
     () => parseDirectoryQuery(typeof window !== 'undefined' ? window.location.search : ''),
     []
@@ -167,13 +327,20 @@ export function DirectoryView({
   const [categoria, setCategoria] = useState<'todas' | ProfessionalCategory>(initialQuery.categoria);
   const [especialidadeId, setEspecialidadeId] = useState<string>(initialQuery.especialidadeId);
   const [turno, setTurno] = useState<DirectoryShiftFilter>(initialQuery.turno);
+  const [disponivel24h, setDisponivel24h] = useState(initialQuery.disponivel24h);
   const [apenasSelo, setApenasSelo] = useState(initialQuery.apenasSelo);
+  const [apenasFavoritos, setApenasFavoritos] = useState(initialQuery.apenasFavoritos);
+  const [fastReply15Only, setFastReply15Only] = useState(
+    initialQuery.respostaRapida15 && pjReferralBonusActive
+  );
+  const [expandNeighbors, setExpandNeighbors] = useState(false);
   const [ordenacao, setOrdenacao] = useState<DirectorySortMode>(initialQuery.ordenacao);
   const [busca, setBusca] = useState('');
   const [showFilterSheet, setShowFilterSheet] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showCompareSheet, setShowCompareSheet] = useState(false);
   const [compareLimitNotice, setCompareLimitNotice] = useState(false);
+  const [openCredentialPopoverId, setOpenCredentialPopoverId] = useState<string | null>(null);
   const [isShuffling, setIsShuffling] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(6);
   const [heroError, setHeroError] = useState(false);
@@ -186,7 +353,7 @@ export function DirectoryView({
     setIsShuffling(true);
     shuffleTimerRef.current = window.setTimeout(() => {
       setIsShuffling(false);
-    }, 170);
+    }, 160);
   };
 
   useEffect(() => {
@@ -196,16 +363,17 @@ export function DirectoryView({
   }, []);
 
   useEffect(() => {
-    if (!showFilterSheet && !showCompareSheet) return;
+    if (!showFilterSheet && !showCompareSheet && !openCredentialPopoverId) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setShowFilterSheet(false);
         setShowCompareSheet(false);
+        setOpenCredentialPopoverId(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showFilterSheet, showCompareSheet]);
+  }, [showFilterSheet, showCompareSheet, openCredentialPopoverId]);
 
   // Sync directory filters to URL query string while preserving ?p= deep-link
   useEffect(() => {
@@ -221,19 +389,45 @@ export function DirectoryView({
     else params.delete('esp');
     if (turno !== 'todos') params.set('turno', turno);
     else params.delete('turno');
+    if (disponivel24h) params.set('disp24h', '1');
+    else params.delete('disp24h');
     if (apenasSelo) params.set('selo', '1');
     else params.delete('selo');
+    if (apenasFavoritos) params.set('fav', '1');
+    else params.delete('fav');
     if (ordenacao !== 'ranking') params.set('ord', ordenacao);
     else params.delete('ord');
 
     const qs = params.toString();
     const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
     window.history.replaceState(null, '', nextUrl);
-  }, [zona, areaId, categoria, especialidadeId, turno, apenasSelo, ordenacao]);
+  }, [
+    zona,
+    areaId,
+    categoria,
+    especialidadeId,
+    turno,
+    disponivel24h,
+    apenasSelo,
+    apenasFavoritos,
+    ordenacao,
+  ]);
 
   useEffect(() => {
     setVisibleLimit(6);
-  }, [zona, areaId, categoria, especialidadeId, turno, apenasSelo, ordenacao, busca]);
+  }, [
+    zona,
+    areaId,
+    categoria,
+    especialidadeId,
+    turno,
+    disponivel24h,
+    apenasSelo,
+    apenasFavoritos,
+    expandNeighbors,
+    ordenacao,
+    busca,
+  ]);
 
   const areasForZone = useMemo(() => {
     if (zona === 'todas') return AREAS_CATALOG;
@@ -241,64 +435,57 @@ export function DirectoryView({
   }, [zona]);
 
   const publishedPros = useMemo(
-    () => professionals.filter((p) => p.publicado && !p.suspensoPreventivo),
+    () => professionals.filter((p) => p.publicado && !p.suspensoPreventivo && !p.anonimizadoLgpd),
     [professionals]
   );
 
-  // Deduplicated by ID (multi-area pros appear strictly once, mirroring SQL EXISTS)
+  // Unified deterministic filter + Algorithmic Match (14-day newly verified boost, zero paid auction)
   const filteredPros = useMemo(() => {
-    const query = normalizeDirectorySearchTerm(busca);
-    const seen = new Set<string>();
-    const list = publishedPros.filter((pro) => {
-      if (seen.has(pro.id)) return false;
-      const coveredAreaIds = [pro.areaPrincipalId, ...pro.areasSecundariasIds];
-      const coveredAreas = coveredAreaIds
-        .map((id) => AREAS_CATALOG.find((a) => a.id === id))
-        .filter(Boolean);
-
-      if (zona !== 'todas' && !coveredAreas.some((a) => a?.zonaMacro === zona)) {
-        return false;
-      }
-      if (areaId !== 'todas' && !coveredAreaIds.includes(areaId)) {
-        return false;
-      }
-      if (categoria !== 'todas' && pro.categoria !== categoria) {
-        return false;
-      }
-      if (especialidadeId !== 'todas' && !pro.especialidadesIds.includes(especialidadeId)) {
-        return false;
-      }
-      if (turno !== 'todos' && !matchesDirectoryShiftFilter(pro.disponibilidadeTexto, turno)) {
-        return false;
-      }
-
-      const metrics = computeMetrics(pro);
-      if (apenasSelo && !metrics.seloRecomendacao) {
-        return false;
-      }
-
-      if (query) {
-        const hay = [
-          pro.nomePublico,
-          CATEGORY_LABELS[pro.categoria],
-          pro.bio,
-          pro.disponibilidadeTexto,
-          ...coveredAreas.map((a) => a?.nome || ''),
-          ...pro.especialidadesIds.map(
-            (sid) => SPECIALTIES_CATALOG.find((s) => s.id === sid)?.label || ''
-          ),
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!hay.includes(query)) return false;
-      }
-
-      seen.add(pro.id);
-      return true;
+    const matched = filterDirectoryProfessionals({
+      professionals: publishedPros,
+      areasCatalog: AREAS_CATALOG,
+      specialtiesCatalog: SPECIALTIES_CATALOG,
+      zona,
+      areaId,
+      categoria,
+      especialidadeId,
+      turno,
+      disponivel24h,
+      apenasSelo,
+      apenasFavoritos,
+      fastReply15Only: fastReply15Only && pjReferralBonusActive,
+      favoriteIds,
+      busca,
+      expandToNeighborZones: expandNeighbors,
     });
-
-    return sortProfessionalsFairly(list, ordenacao);
-  }, [publishedPros, zona, areaId, categoria, especialidadeId, turno, apenasSelo, ordenacao, busca]);
+    return sortProfessionalsByMatch(
+      matched,
+      {
+        zona,
+        areaId,
+        especialidadeId,
+        turno,
+        areasCatalog: AREAS_CATALOG,
+      },
+      ordenacao === 'ranking' ? 'match' : ordenacao
+    );
+  }, [
+    publishedPros,
+    zona,
+    areaId,
+    categoria,
+    especialidadeId,
+    turno,
+    disponivel24h,
+    apenasSelo,
+    apenasFavoritos,
+    fastReply15Only,
+    pjReferralBonusActive,
+    favoriteIds,
+    busca,
+    expandNeighbors,
+    ordenacao,
+  ]);
 
   const comparedPros = useMemo(
     () =>
@@ -308,19 +495,20 @@ export function DirectoryView({
     [compareIds, publishedPros]
   );
 
-  const toggleCompareProfile = (proId: string) => {
-    setCompareIds((prev) => {
-      if (prev.includes(proId)) {
-        setCompareLimitNotice(false);
-        return prev.filter((id) => id !== proId);
-      }
-      if (prev.length >= 3) {
-        setCompareLimitNotice(true);
-        return prev;
-      }
-      setCompareLimitNotice(false);
-      return [...prev, proId];
-    });
+  const toggleCompareProfile = (pro: PublicProfessionalCard) => {
+    const res = toggleCompareSelection(compareIds, pro.id, COMPARE_MAX_PROFILES);
+    if (res.status === 'limit_reached') {
+      setCompareLimitNotice(true);
+      onNotify?.('Limite de 3 profissionais no comparador. Remova um para incluir outro.');
+      return;
+    }
+    setCompareLimitNotice(false);
+    setCompareIds(res.nextIds);
+    onNotify?.(
+      res.status === 'added'
+        ? `${pro.nomePublico} adicionado ao comparador (${res.nextIds.length}/3).`
+        : `${pro.nomePublico} removido do comparador.`
+    );
   };
 
   const pagedPros = useMemo(
@@ -342,13 +530,21 @@ export function DirectoryView({
     [filteredPros]
   );
 
+  const activeFavoriteCount = useMemo(
+    () => favoriteIds.filter((id) => publishedPros.some((p) => p.id === id)).length,
+    [favoriteIds, publishedPros]
+  );
+
   const hasActiveFilters =
     zona !== 'todas' ||
     areaId !== 'todas' ||
     categoria !== 'todas' ||
     especialidadeId !== 'todas' ||
     turno !== 'todos' ||
+    disponivel24h ||
     apenasSelo ||
+    apenasFavoritos ||
+    expandNeighbors ||
     ordenacao !== 'ranking' ||
     busca.trim().length > 0;
 
@@ -358,8 +554,10 @@ export function DirectoryView({
     (categoria !== 'todas' ? 1 : 0) +
     (especialidadeId !== 'todas' ? 1 : 0) +
     (turno !== 'todos' ? 1 : 0) +
+    (disponivel24h ? 1 : 0) +
     (ordenacao !== 'ranking' ? 1 : 0) +
-    (apenasSelo ? 1 : 0);
+    (apenasSelo ? 1 : 0) +
+    (apenasFavoritos ? 1 : 0);
 
   const resetFilters = () => {
     triggerFilterShimmer();
@@ -368,10 +566,42 @@ export function DirectoryView({
     setCategoria('todas');
     setEspecialidadeId('todas');
     setTurno('todos');
+    setDisponivel24h(false);
     setApenasSelo(false);
+    setApenasFavoritos(false);
+    setFastReply15Only(false);
+    setExpandNeighbors(false);
     setOrdenacao('ranking');
     setBusca('');
     setVisibleLimit(6);
+  };
+
+  const clearShiftAndBadgeFilters = () => {
+    triggerFilterShimmer();
+    setTurno('todos');
+    setApenasSelo(false);
+    setDisponivel24h(false);
+    setApenasFavoritos(false);
+    onNotify?.('Filtros de turno, selo e disponibilidade limpos.');
+  };
+
+  const handleExpandToNeighborZones = () => {
+    triggerFilterShimmer();
+    if (areaId !== 'todas') {
+      const currentArea = AREAS_CATALOG.find((a) => a.id === areaId);
+      if (currentArea && zona === 'todas') {
+        setZona(currentArea.zonaMacro);
+      }
+      setAreaId('todas');
+    }
+    setExpandNeighbors(true);
+    const neighborCount =
+      zona !== 'todas' ? getNeighboringZones(zona).length : 0;
+    onNotify?.(
+      neighborCount > 0
+        ? `Busca expandida para +${neighborCount} regiões vizinhas.`
+        : 'Busca expandida para bairros próximos.'
+    );
   };
 
   const handleSelectCareContext = (next: CareContext) => {
@@ -389,6 +619,7 @@ export function DirectoryView({
     triggerFilterShimmer();
     setZona(nextZone);
     setAreaId('todas');
+    setExpandNeighbors(false);
   };
 
   return (
@@ -422,7 +653,7 @@ export function DirectoryView({
               onChange={(e) => setBusca(e.target.value)}
               aria-label="Qual bairro ou especialidade?"
               placeholder="Qual bairro ou especialidade?"
-              className="w-full min-h-[40px] bg-transparent text-sm text-[#0d0d12] placeholder:text-[#73737c] focus:outline-none"
+              className="w-full min-h-[44px] bg-transparent text-sm text-[#0d0d12] placeholder:text-[#73737c] focus:outline-none"
             />
             {busca && (
               <button
@@ -462,7 +693,7 @@ export function DirectoryView({
                   type="button"
                   aria-pressed={careContext === 'familia'}
                   onClick={() => handleSelectCareContext('familia')}
-                  className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
                     careContext === 'familia'
                       ? 'bg-[#0d0d12] text-white'
                       : 'text-[#5e5e66] hover:text-[#0d0d12]'
@@ -475,7 +706,7 @@ export function DirectoryView({
                   type="button"
                   aria-pressed={careContext === 'instituicao'}
                   onClick={() => handleSelectCareContext('instituicao')}
-                  className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
                     careContext === 'instituicao'
                       ? 'bg-[#0d0d12] text-white'
                       : 'text-[#5e5e66] hover:text-[#0d0d12]'
@@ -488,12 +719,29 @@ export function DirectoryView({
 
               <button
                 type="button"
+                aria-pressed={disponivel24h}
+                onClick={() => {
+                  triggerFilterShimmer();
+                  setDisponivel24h((v) => !v);
+                }}
+                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap ${
+                  disponivel24h
+                    ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
+                    : 'bg-white border-black/[0.06] text-[#3a3a40] hover:border-black/15'
+                }`}
+              >
+                {disponivel24h && <Check className="w-3.5 h-3.5" />}
+                <span>Livre nas próximas 24h</span>
+              </button>
+
+              <button
+                type="button"
                 aria-pressed={apenasSelo}
                 onClick={() => {
                   triggerFilterShimmer();
                   setApenasSelo((v) => !v);
                 }}
-                className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap ${
                   apenasSelo
                     ? 'bg-[#820ad1]/10 border-[#820ad1] text-[#6807aa]'
                     : 'bg-white border-black/[0.06] text-[#3a3a40] hover:border-black/15'
@@ -502,6 +750,58 @@ export function DirectoryView({
                 {apenasSelo && <Check className="w-3.5 h-3.5" />}
                 <span>Apenas Selo</span>
               </button>
+
+              <button
+                type="button"
+                aria-pressed={apenasFavoritos}
+                onClick={() => {
+                  triggerFilterShimmer();
+                  setApenasFavoritos((v) => !v);
+                }}
+                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap ${
+                  apenasFavoritos
+                    ? 'bg-[#f6eefc] border-[#820ad1] text-[#6807aa]'
+                    : 'bg-white border-black/[0.06] text-[#3a3a40] hover:border-black/15'
+                }`}
+              >
+                <Heart
+                  className={`w-3.5 h-3.5 ${apenasFavoritos ? 'fill-[#820ad1] text-[#820ad1]' : ''}`}
+                />
+                <span>
+                  Favoritos{activeFavoriteCount > 0 ? ` (${activeFavoriteCount})` : ''}
+                </span>
+              </button>
+
+              {pjReferralBonusActive ? (
+                <button
+                  type="button"
+                  aria-pressed={fastReply15Only}
+                  onClick={() => {
+                    triggerFilterShimmer();
+                    setFastReply15Only((v) => !v);
+                  }}
+                  className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap ${
+                    fastReply15Only
+                      ? 'bg-[#0d0d12] border-[#0d0d12] text-white'
+                      : 'bg-white border-black/[0.06] text-[#3a3a40] hover:border-[#820ad1]'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5 text-[#820ad1]" />
+                  <span>Resposta ≤ 15 min</span>
+                </button>
+              ) : (
+                isCompanyPj &&
+                onActivatePjReferralBonus && (
+                  <button
+                    type="button"
+                    onClick={onActivatePjReferralBonus}
+                    className="min-h-[44px] px-3.5 rounded-full text-xs font-semibold border border-[#d9b8f1] bg-[#f6eefc] text-[#6807aa] inline-flex items-center gap-1.5 hover:bg-[#ecdcf8] active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Liberar filtro ≤ 15 min</span>
+                  </button>
+                )
+              )}
             </div>
 
             <div
@@ -517,7 +817,7 @@ export function DirectoryView({
                     type="button"
                     aria-pressed={active}
                     onClick={() => handleQuickZoneTap(item.id)}
-                    className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.97] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] ${
+                    className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.97] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] ${
                       active
                         ? 'bg-[#820ad1] text-white shadow-[0_4px_12px_rgba(130,10,209,0.22)]'
                         : 'bg-white border border-black/[0.06] text-[#3a3a40] hover:border-black/15'
@@ -570,6 +870,216 @@ export function DirectoryView({
         </div>
       </section>
 
+      {/* Camada 1 — Seletor de Jornada Claro (3 caminhos explícitos) */}
+      <section aria-label="Escolha como deseja usar o CareLink SP" className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        {[
+          {
+            id: 'familia' as const,
+            title: 'Sou Família',
+            subtitle: 'Busco cuidado para alguém com segurança e contato direto.',
+            action: 'Ver profissionais',
+            icon: HeartHandshake,
+            active: careContext === 'familia',
+            highlight: false,
+          },
+          {
+            id: 'instituicao' as const,
+            title: 'Sou Clínica / ILPI (PJ)',
+            subtitle: 'Quero contratar e gerenciar equipe por bairro e turno.',
+            action: 'Explorar perfis PJ',
+            icon: Building2,
+            active: careContext === 'instituicao',
+            highlight: false,
+          },
+          {
+            id: 'profissional' as const,
+            title: 'Sou Profissional',
+            subtitle: 'Criar perfil verificado e receber contatos sem comissão.',
+            action: 'Criar perfil (60d grátis)',
+            icon: ShieldCheck,
+            active: false,
+            highlight: true,
+          },
+        ].map((journey) => {
+          const Icon = journey.icon;
+          return (
+            <button
+              key={journey.id}
+              type="button"
+              onClick={() => {
+                if (journey.id === 'familia') {
+                  handleSelectCareContext('familia');
+                  onSelectJourney?.('familia');
+                  document.getElementById('diretorio')?.scrollIntoView({ behavior: 'smooth' });
+                } else if (journey.id === 'instituicao') {
+                  handleSelectCareContext('instituicao');
+                  onSelectJourney?.('instituicao');
+                  document.getElementById('diretorio')?.scrollIntoView({ behavior: 'smooth' });
+                } else {
+                  if (onSelectJourney) {
+                    onSelectJourney('profissional');
+                  } else {
+                    onOpenNurseLanding();
+                  }
+                }
+              }}
+              className={`group text-left rounded-[24px] p-4 sm:p-5 border transition-all min-h-[104px] flex flex-col justify-between gap-3 cursor-pointer active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] ${
+                journey.highlight
+                  ? 'bg-[#820ad1] border-[#820ad1] text-white shadow-[0_10px_28px_rgba(130,10,209,0.20)] hover:bg-[#6d08b0]'
+                  : journey.active
+                  ? 'bg-white border-[#820ad1]/50 text-[#0d0d12] shadow-[0_6px_20px_rgba(130,10,209,0.08)]'
+                  : 'bg-white border-black/[0.06] text-[#0d0d12] shadow-[0_2px_12px_rgba(17,17,17,0.04)] hover:border-[#820ad1]/35'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <p className="font-display text-sm sm:text-base font-bold leading-snug">
+                    {journey.title}
+                  </p>
+                  <p
+                    className={`text-xs leading-relaxed ${
+                      journey.highlight ? 'text-[#f3e8fc]' : 'text-[#5e5e66]'
+                    }`}
+                  >
+                    {journey.subtitle}
+                  </p>
+                </div>
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl ${
+                    journey.highlight
+                      ? 'bg-white/15 text-white'
+                      : journey.active
+                      ? 'bg-[#f6eefc] text-[#820ad1]'
+                      : 'bg-[#f7f7f9] text-[#3a3a40] group-hover:bg-[#f6eefc] group-hover:text-[#820ad1]'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                </span>
+              </div>
+              <span
+                className={`inline-flex items-center gap-1 text-xs font-semibold ${
+                  journey.highlight ? 'text-white' : 'text-[#820ad1]'
+                }`}
+              >
+                {journey.action}
+                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </button>
+          );
+        })}
+      </section>
+
+      {/* Official Explainer Video Showcase (inline 16:9) + Proactive Insight */}
+      {(onOpenVideo || safeExplainerVideoUrl || engagementAlerts.length > 0) && (
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
+          {(onOpenVideo || safeExplainerVideoUrl) && (
+            <div className={engagementAlerts.length > 0 ? 'lg:col-span-7 min-w-0' : 'lg:col-span-12 min-w-0'}>
+              {safeExplainerVideoUrl && isDirectExplainerVideo ? (
+                <div className="flex h-full flex-col overflow-hidden rounded-[24px] border border-[#e6e6eb] bg-white shadow-[0_2px_12px_rgba(17,17,17,0.04)]">
+                  <div className="relative aspect-video w-full overflow-hidden bg-[#0d0d12]">
+                    <video
+                      src={safeExplainerVideoUrl}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      aria-label="Vídeo oficial do CareLink SP: zero comissão por plantão, Radar SP e segurança LGPD"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5 sm:py-3.5">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#820ad1]">
+                        Vídeo oficial
+                      </p>
+                      <p className="mt-0.5 truncate font-display text-sm font-bold text-[#111111] sm:text-base">
+                        Como funciona sem comissão por plantão
+                      </p>
+                      <p className="mt-0.5 line-clamp-1 text-xs text-[#6E6E6B]">
+                        Radar SP, proposta direta, Coren conferido e segurança LGPD.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <a
+                        href={videoShareBundle.whatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => {
+                          onTrackReferralShare?.();
+                          onNotify?.('Abrindo vídeo oficial para compartilhar no WhatsApp.');
+                        }}
+                        aria-label="Compartilhar vídeo oficial no WhatsApp"
+                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-[#15803D] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#166534] active:scale-[0.98] whitespace-nowrap"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">Compartilhar</span>
+                      </a>
+                      {onOpenVideo && (
+                        <button
+                          type="button"
+                          onClick={onOpenVideo}
+                          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-[#e6e6eb] bg-[#f7f7f9] px-3.5 text-xs font-semibold text-[#111111] transition-colors hover:border-[#820ad1]/40 hover:bg-[#f2e8fa] hover:text-[#820ad1] active:scale-[0.98] cursor-pointer whitespace-nowrap"
+                          aria-label="Expandir vídeo oficial e ver roteiro"
+                        >
+                          <Maximize2 className="h-3.5 w-3.5" />
+                          <span className="hidden sm:inline">Expandir</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : onOpenVideo ? (
+                <ExplainerVideoTrigger
+                  onClick={onOpenVideo}
+                  videoUrl={safeExplainerVideoUrl ?? undefined}
+                  label="Assista como funciona"
+                />
+              ) : null}
+            </div>
+          )}
+          {engagementAlerts.length > 0 && (
+            <div
+              className={`${
+                onOpenVideo || safeExplainerVideoUrl ? 'lg:col-span-5' : 'lg:col-span-12'
+              } min-w-0 rounded-[24px] border border-[#e6e6eb] bg-white p-5 sm:p-6 flex flex-col justify-between gap-4 shadow-[0_2px_12px_rgba(17,17,17,0.04)]`}
+            >
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
+                  {pjReferralBonusActive ? 'Bônus institucional ativo' : 'Movimento em SP hoje'}
+                </p>
+                <p className="font-display text-base sm:text-lg font-bold text-[#111111] leading-snug">
+                  {engagementAlerts[0].title}
+                </p>
+                <p className="text-xs sm:text-sm text-[#6E6E6B] leading-relaxed">
+                  {engagementAlerts[0].description}
+                </p>
+              </div>
+              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#f0f0f4]">
+                <div>
+                  <p className="font-display text-sm font-bold text-[#111111] tabular-nums">R$ 0</p>
+                  <p className="text-[11px] text-[#6E6E6B]">Comissão</p>
+                </div>
+                <div>
+                  <p className="font-display text-sm font-bold text-[#111111] tabular-nums">60 dias</p>
+                  <p className="text-[11px] text-[#6E6E6B]">Grátis pro</p>
+                </div>
+                <div>
+                  <p className="font-display text-sm font-bold text-[#820ad1]">LGPD</p>
+                  <p className="text-[11px] text-[#6E6E6B]">CPF oculto</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onGoToOnboarding}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#820ad1] px-4 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#6d08b0] active:scale-[0.98] cursor-pointer"
+              >
+                Criar perfil grátis (60d)
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* "Resposta Rápida" Horizontal Stories Carousel */}
       {fastResponders.length > 0 && (
         <section className="space-y-3" aria-label="Profissionais com resposta rápida">
@@ -610,36 +1120,21 @@ export function DirectoryView({
 
       {/* Editorial Portrait Cards Directory */}
       <section id="diretorio" className="space-y-5 scroll-mt-20">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
             <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] tracking-[-0.02em]">
               Profissionais em São Paulo
             </h2>
             <p className="text-xs sm:text-sm text-[#5e5e66] mt-0.5">
-              Especialistas selecionados por bairro, credencial e elogios verificados.
+              Especialistas selecionados por bairro, turno, credencial e elogios verificados.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-            <select
-              value={turno}
-              onChange={(e) => {
-                triggerFilterShimmer();
-                setTurno(e.target.value as DirectoryShiftFilter);
-              }}
-              aria-label="Filtrar por turno"
-              className="min-h-[38px] px-3 py-1.5 rounded-full bg-white border border-black/[0.08] text-xs font-semibold text-[#0d0d12] focus:outline-none focus:ring-2 focus:ring-[#820ad1] cursor-pointer"
-            >
-              {SHIFT_FILTER_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.id === 'todos' ? 'Turno: Todos' : opt.label}
-                </option>
-              ))}
-            </select>
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={resetFilters}
-                className="text-xs font-semibold text-[#820ad1] hover:underline cursor-pointer"
+                className="min-h-[44px] text-xs font-semibold text-[#820ad1] hover:underline cursor-pointer"
               >
                 Limpar filtros
               </button>
@@ -650,9 +1145,70 @@ export function DirectoryView({
           </div>
         </div>
 
+        {/* One-tap Shift Segmented Control */}
+        <div
+          className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1"
+          role="group"
+          aria-label="Filtrar por turno"
+        >
+          {QUICK_SHIFT_OPTIONS.map((opt) => {
+            const active = turno === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  triggerFilterShimmer();
+                  setTurno(opt.id);
+                }}
+                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.97] carelink-spring cursor-pointer ${
+                  active
+                    ? 'bg-[#0d0d12] text-white'
+                    : 'bg-white border border-black/[0.06] text-[#3a3a40] hover:border-black/15'
+                }`}
+              >
+                {opt.id === 'todos' ? 'Turno: Todos' : opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Saved Availability Alerts Bar */}
+        {availabilityAlerts.length > 0 && (
+          <div
+            className="flex flex-wrap items-center gap-2 bg-[#f6eefc]/70 border border-[#d9b8f1] rounded-2xl px-3.5 py-2.5"
+            role="region"
+            aria-label="Alertas de disponibilidade salvos"
+          >
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#4e0580]">
+              <Bell className="w-3.5 h-3.5 text-[#820ad1]" />
+              Alertas ativos:
+            </span>
+            {availabilityAlerts.map((alert) => (
+              <span
+                key={alert.id}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white text-[#4e0580] text-[11px] font-medium border border-[#d9b8f1]"
+              >
+                <span>{alert.label}</span>
+                {onRemoveAvailabilityAlert && (
+                  <button
+                    type="button"
+                    onClick={() => onRemoveAvailabilityAlert(alert.id)}
+                    aria-label={`Remover alerta ${alert.label}`}
+                    className="w-5 h-5 rounded-full inline-flex items-center justify-center text-[#5e5e66] hover:bg-[#f6eefc] cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </span>
+            ))}
+          </div>
+        )}
+
         {hasActiveFilters && (
           <div
-            className="flex flex-wrap items-center gap-2 pt-1"
+            className="flex flex-wrap items-center gap-2 pt-0.5"
             role="region"
             aria-label="Filtros ativos"
           >
@@ -663,11 +1219,13 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setZona('todas');
                   setAreaId('todas');
+                  setExpandNeighbors(false);
                 }}
-                className="min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
               >
                 <span>
                   Região: {MACRO_ZONES.find((z) => z.id === zona)?.label || zona}
+                  {expandNeighbors ? ' + vizinhas' : ''}
                 </span>
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -679,7 +1237,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setAreaId('todas');
                 }}
-                className="min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
               >
                 <span>
                   Bairro: {AREAS_CATALOG.find((a) => a.id === areaId)?.nome || areaId}
@@ -694,7 +1252,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setCategoria('todas');
                 }}
-                className="min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
               >
                 <span>Categoria: {CATEGORY_LABELS[categoria]}</span>
                 <X className="w-3.5 h-3.5" />
@@ -708,13 +1266,26 @@ export function DirectoryView({
                   setEspecialidadeId('todas');
                   if (especialidadeId === 'ilpi_demencias') setCareContext('familia');
                 }}
-                className="min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
               >
                 <span>
                   Especialidade:{' '}
                   {SPECIALTIES_CATALOG.find((s) => s.id === especialidadeId)?.label ||
                     especialidadeId}
                 </span>
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {disponivel24h && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerFilterShimmer();
+                  setDisponivel24h(false);
+                }}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition-colors cursor-pointer"
+              >
+                <span>Livre 24h</span>
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
@@ -725,9 +1296,22 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setApenasSelo(false);
                 }}
-                className="min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
               >
                 <span>Apenas Selo ativo</span>
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {apenasFavoritos && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerFilterShimmer();
+                  setApenasFavoritos(false);
+                }}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+              >
+                <span>Favoritos</span>
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
@@ -738,7 +1322,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setOrdenacao('ranking');
                 }}
-                className="min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
               >
                 <span>
                   Ordem: {ordenacao === 'avaliacoes' ? 'Mais avaliações' : 'Resposta mais rápida'}
@@ -753,7 +1337,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setTurno('todos');
                 }}
-                className="min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
               >
                 <span>
                   Turno:{' '}
@@ -766,7 +1350,7 @@ export function DirectoryView({
               <button
                 type="button"
                 onClick={() => setBusca('')}
-                className="min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
               >
                 <span>Busca: “{busca.trim()}”</span>
                 <X className="w-3.5 h-3.5" />
@@ -795,20 +1379,64 @@ export function DirectoryView({
             ))}
           </div>
         ) : filteredPros.length === 0 ? (
-          <div className="bg-white rounded-[28px] p-10 text-center space-y-3 carelink-surface">
-            <h3 className="font-display text-lg font-bold text-[#0d0d12]">
-              Nenhum profissional para esse filtro
-            </h3>
-            <p className="text-sm text-[#5e5e66] max-w-md mx-auto">
-              Amplie para toda São Paulo ou remova a especialidade selecionada.
-            </p>
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="mt-2 min-h-[44px] inline-flex items-center px-6 py-2.5 rounded-full bg-[#820ad1] text-white text-sm font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer"
-            >
-              Limpar filtros
-            </button>
+          <div className="bg-white rounded-[28px] p-6 sm:p-10 text-center space-y-4 carelink-surface">
+            <div className="w-12 h-12 rounded-2xl bg-[#f6eefc] text-[#820ad1] mx-auto flex items-center justify-center">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="font-display text-lg font-bold text-[#0d0d12]">
+                Nenhum profissional encontrado com essa combinação
+              </h3>
+              <p className="text-sm text-[#5e5e66] max-w-md mx-auto">
+                {apenasFavoritos && activeFavoriteCount === 0
+                  ? 'Você ainda não favoritou nenhum perfil. Toque no coração nos cards para montar sua lista.'
+                  : 'Você pode ampliar para bairros vizinhos, flexibilizar turno/selo ou salvar um alerta para esta região.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              {(zona !== 'todas' || areaId !== 'todas') && !expandNeighbors && (
+                <button
+                  type="button"
+                  onClick={handleExpandToNeighborZones}
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#820ad1] text-white text-xs sm:text-sm font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer"
+                >
+                  <MapPin className="w-4 h-4" />
+                  Expandir para bairros vizinhos
+                </button>
+              )}
+              {(turno !== 'todos' || apenasSelo || disponivel24h || apenasFavoritos) && (
+                <button
+                  type="button"
+                  onClick={clearShiftAndBadgeFilters}
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs sm:text-sm font-semibold hover:bg-[#ecdcf8] active:scale-[0.98] carelink-spring cursor-pointer"
+                >
+                  Limpar filtro de turno/selo
+                </button>
+              )}
+              {onSaveAvailabilityAlert && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSaveAvailabilityAlert({
+                      zona,
+                      turno,
+                      disponivel24h,
+                    })
+                  }
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white border border-black/[0.1] text-[#0d0d12] text-xs sm:text-sm font-semibold hover:border-[#820ad1] hover:text-[#820ad1] active:scale-[0.98] carelink-spring cursor-pointer"
+                >
+                  <BellPlus className="w-4 h-4" />
+                  Salvar alerta de disponibilidade
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="min-h-[44px] inline-flex items-center px-5 py-2.5 rounded-full text-[#5e5e66] hover:text-[#0d0d12] text-xs sm:text-sm font-semibold cursor-pointer"
+              >
+                Ver toda São Paulo
+              </button>
+            </div>
           </div>
         ) : (
           <div className="space-y-6">
@@ -816,47 +1444,95 @@ export function DirectoryView({
               {pagedPros.map((pro) => {
                 const areaPrincipal = AREAS_CATALOG.find((a) => a.id === pro.areaPrincipalId);
                 const metrics = computeMetrics(pro);
-                const primarySpec = SPECIALTIES_CATALOG.find(
-                  (s) => s.id === pro.especialidadesIds[0]
-                )?.label;
+                const specLabels = pro.especialidadesIds
+                  .map((sid) => SPECIALTIES_CATALOG.find((s) => s.id === sid)?.label)
+                  .filter((label): label is string => Boolean(label));
+                const visibleSpecs = specLabels.slice(0, 3);
+                const extraSpecsCount = Math.max(0, specLabels.length - 3);
                 const latestReview = metrics.activeReviews[metrics.activeReviews.length - 1];
+                const isFavorite = favoriteIds.includes(pro.id);
+                const isCompared = compareIds.includes(pro.id);
 
                 return (
                   <article
                     key={pro.id}
-                    onClick={() => onSelectProfile(pro)}
+                    onClick={() => {
+                      setOpenCredentialPopoverId(null);
+                      onSelectProfile(pro);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
+                        setOpenCredentialPopoverId(null);
                         onSelectProfile(pro);
                       }
                     }}
                     tabIndex={0}
                     role="button"
                     aria-label={`Abrir perfil de ${pro.nomePublico}`}
-                    className="bg-white rounded-[28px] overflow-hidden carelink-surface hover:shadow-[0_12px_32px_rgba(13,13,18,0.08)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] carelink-spring cursor-pointer flex flex-col justify-between group"
+                    className="bg-white rounded-[28px] overflow-hidden carelink-surface hover:shadow-[0_12px_32px_rgba(13,13,18,0.08)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] carelink-spring cursor-pointer flex flex-col justify-between group"
                   >
                     <div>
                       <EditorialCardMedia
                         pro={pro}
-                        isRecommended={metrics.seloRecomendacao}
                         notaMedia={metrics.notaMedia}
                         totalAvaliacoes={metrics.totalAvaliacoes}
+                        isFavorite={isFavorite}
+                        onToggleFavorite={
+                          onToggleFavorite ? () => onToggleFavorite(pro.id) : undefined
+                        }
+                        credentialPopoverOpen={openCredentialPopoverId === pro.id}
+                        onToggleCredentialPopover={() =>
+                          setOpenCredentialPopoverId((curr) => (curr === pro.id ? null : pro.id))
+                        }
                       />
 
-                      <div className="p-5 space-y-2.5">
-                        <div className="space-y-0.5">
-                          <h3 className="font-display text-lg font-bold text-[#0d0d12] tracking-[-0.02em] group-hover:text-[#820ad1] transition-colors truncate">
-                            {pro.nomePublico}{' '}
-                            <span className="font-sans font-normal text-sm text-[#5e5e66]">
-                              · {areaPrincipal?.nome || 'SP'}
-                            </span>
-                          </h3>
-                          <p className="text-xs sm:text-sm text-[#5e5e66] truncate">
-                            {CATEGORY_LABELS[pro.categoria]}
-                            {primarySpec ? ` · ${primarySpec}` : ''}
-                          </p>
+                      <div className="p-5 space-y-3">
+                        <div className="space-y-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="font-display text-lg font-bold text-[#0d0d12] tracking-[-0.02em] group-hover:text-[#820ad1] transition-colors truncate">
+                              {pro.nomePublico}{' '}
+                              <span className="font-sans font-normal text-sm text-[#5e5e66]">
+                                · {areaPrincipal?.nome || 'SP'}
+                              </span>
+                            </h3>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-xs sm:text-sm text-[#5e5e66] truncate">
+                              {CATEGORY_LABELS[pro.categoria]}
+                            </p>
+                            {metrics.seloRecomendacao && (
+                              <span className="carelink-selo-badge inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#f6eefc] border border-[#d9b8f1] text-[#6807aa] text-[11px] font-semibold">
+                                <ShieldCheck className="w-3 h-3 text-[#820ad1]" />
+                                Selo Recomendado
+                              </span>
+                            )}
+                            {!metrics.seloRecomendacao && isNewlyVerifiedBoostEligible(pro) && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#EFE2FA] text-[#6807AA] text-[11px] font-semibold">
+                                Novo verificado
+                              </span>
+                            )}
+                          </div>
                         </div>
+
+                        {/* Max 3 Specialty Micro-tags + +N indicator */}
+                        {visibleSpecs.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {visibleSpecs.map((label) => (
+                              <span
+                                key={label}
+                                className="px-2 py-0.5 rounded-md bg-[#f7f7f9] text-[#3a3a40] text-[11px] font-medium max-w-[160px] truncate"
+                              >
+                                {label}
+                              </span>
+                            ))}
+                            {extraSpecsCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-md bg-[#f6eefc] text-[#6807aa] font-mono text-[11px] font-semibold tabular-nums">
+                                +{extraSpecsCount}
+                              </span>
+                            )}
+                          </div>
+                        )}
 
                         {latestReview ? (
                           <p className="text-xs italic text-[#4a4a55] line-clamp-1">
@@ -869,34 +1545,40 @@ export function DirectoryView({
                     </div>
 
                     <div className="px-5 pb-4 pt-3 border-t border-black/[0.05] flex items-center justify-between gap-2 text-xs">
-                      <span className="text-[#5e5e66] font-mono tabular-nums truncate">
-                        ~{pro.tempoRespostaMin} min
+                      <span className="text-[#5e5e66] font-mono tabular-nums inline-flex items-center gap-1.5 truncate">
+                        <Clock className="w-3.5 h-3.5 text-[#820ad1] shrink-0" />
+                        <span>~{pro.tempoRespostaMin} min</span>
+                        {typeof pro.taxaConclusaoPlantoesPct === 'number' && (
+                          <span className="hidden sm:inline text-[#6E6E6B]">
+                            · {pro.taxaConclusaoPlantoesPct}% concluídos
+                          </span>
+                        )}
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
-                          aria-pressed={compareIds.includes(pro.id)}
+                          aria-pressed={isCompared}
                           aria-label={
-                            compareIds.includes(pro.id)
+                            isCompared
                               ? `Remover ${pro.nomePublico} da comparação`
                               : `Comparar ${pro.nomePublico}`
                           }
                           onClick={(e) => {
                             e.stopPropagation();
-                            toggleCompareProfile(pro.id);
+                            toggleCompareProfile(pro);
                           }}
-                          className={`min-h-[34px] px-2.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
-                            compareIds.includes(pro.id)
+                          className={`min-h-[44px] px-3 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 active:scale-[0.96] carelink-spring cursor-pointer whitespace-nowrap ${
+                            isCompared
                               ? 'bg-[#820ad1] text-white'
                               : 'bg-[#f7f7f9] text-[#3a3a40] hover:bg-[#ecdcf8] hover:text-[#6807aa]'
                           }`}
                         >
-                          {compareIds.includes(pro.id) ? (
+                          {isCompared ? (
                             <Check className="w-3 h-3" />
                           ) : (
                             <Columns3 className="w-3 h-3" />
                           )}
-                          <span>{compareIds.includes(pro.id) ? 'Selecionado' : 'Comparar'}</span>
+                          <span>{isCompared ? 'No comparador' : 'Comparar'}</span>
                         </button>
                         <span className="font-semibold text-[#820ad1] inline-flex items-center gap-1 whitespace-nowrap">
                           Ver perfil
@@ -937,13 +1619,18 @@ export function DirectoryView({
           triggerFilterShimmer();
           setZona(nextZone);
           setAreaId('todas');
-          if (typeof document !== 'undefined') {
-            document.getElementById('diretorio')?.scrollIntoView({
-              behavior: 'smooth',
-              block: 'start',
-            });
-          }
+          setExpandNeighbors(false);
         }}
+        onSaveRegionAlert={
+          onSaveAvailabilityAlert
+            ? (regionId) =>
+                onSaveAvailabilityAlert({
+                  zona: regionId,
+                  turno,
+                  disponivel24h,
+                })
+            : undefined
+        }
       />
 
       {/* Quiet Nurse CTA Strip */}
@@ -1113,6 +1800,21 @@ export function DirectoryView({
 
               <label className="flex items-center justify-between gap-3 bg-[#f7f7f9] rounded-2xl px-4 py-3 cursor-pointer">
                 <span className="text-xs font-semibold text-[#0d0d12]">
+                  Disponível nas próximas 24h
+                </span>
+                <input
+                  type="checkbox"
+                  checked={disponivel24h}
+                  onChange={(e) => {
+                    triggerFilterShimmer();
+                    setDisponivel24h(e.target.checked);
+                  }}
+                  className="w-4 h-4 accent-[#820ad1]"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 bg-[#f7f7f9] rounded-2xl px-4 py-3 cursor-pointer">
+                <span className="text-xs font-semibold text-[#0d0d12]">
                   Apenas profissionais com Selo ativo
                 </span>
                 <input
@@ -1121,6 +1823,21 @@ export function DirectoryView({
                   onChange={(e) => {
                     triggerFilterShimmer();
                     setApenasSelo(e.target.checked);
+                  }}
+                  className="w-4 h-4 accent-[#820ad1]"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 bg-[#f7f7f9] rounded-2xl px-4 py-3 cursor-pointer">
+                <span className="text-xs font-semibold text-[#0d0d12]">
+                  Apenas meus Favoritos ({activeFavoriteCount})
+                </span>
+                <input
+                  type="checkbox"
+                  checked={apenasFavoritos}
+                  onChange={(e) => {
+                    triggerFilterShimmer();
+                    setApenasFavoritos(e.target.checked);
                   }}
                   className="w-4 h-4 accent-[#820ad1]"
                 />
@@ -1147,35 +1864,57 @@ export function DirectoryView({
         </div>
       )}
 
-      {/* Floating Shortlist Comparator Bar */}
+      {/* Floating Shortlist Comparator Bar with Stacked Avatars */}
       {comparedPros.length > 0 && !showCompareSheet && (
-        <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[min(94vw,540px)] rounded-full bg-[#0d0d12] text-white px-4 py-2.5 shadow-[0_14px_36px_rgba(13,13,18,0.28)] flex items-center justify-between gap-3">
+        <div
+          role="region"
+          aria-label="Barra do comparador de profissionais"
+          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[min(94vw,540px)] rounded-full bg-[#0d0d12] text-white px-3.5 py-2 shadow-[0_14px_36px_rgba(13,13,18,0.28)] flex items-center justify-between gap-3"
+        >
           <div className="min-w-0 flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-full bg-[#820ad1] text-white font-mono text-xs font-bold tabular-nums flex items-center justify-center shrink-0">
-              {comparedPros.length}/3
-            </span>
-            <p className="text-xs font-medium truncate">
-              {comparedPros.map((p) => p.nomePublico).join(' · ')}
+            <div className="flex items-center -space-x-2 shrink-0">
+              {comparedPros.map((pro) =>
+                pro.avatarUrl ? (
+                  <img
+                    key={pro.id}
+                    src={pro.avatarUrl}
+                    alt={pro.nomePublico}
+                    referrerPolicy="no-referrer"
+                    className="w-9 h-9 rounded-full object-cover object-top ring-2 ring-[#0d0d12] bg-[#2a2a36]"
+                  />
+                ) : (
+                  <span
+                    key={pro.id}
+                    className="w-9 h-9 rounded-full bg-[#820ad1] text-white text-xs font-bold ring-2 ring-[#0d0d12] flex items-center justify-center"
+                  >
+                    {pro.iniciais}
+                  </span>
+                )
+              )}
+            </div>
+            <p className="text-xs font-medium truncate text-white/90">
+              {comparedPros.map((p) => p.nomePublico.split(' ')[0]).join(' · ')}
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => {
                 setCompareIds([]);
                 setCompareLimitNotice(false);
+                onNotify?.('Seleção do comparador limpa.');
               }}
               aria-label="Limpar seleção de comparação"
-              className="min-h-[36px] px-2.5 text-xs text-white/75 hover:text-white cursor-pointer"
+              className="min-h-[44px] px-2.5 text-xs text-white/75 hover:text-white cursor-pointer"
             >
               Limpar
             </button>
             <button
               type="button"
               onClick={() => setShowCompareSheet(true)}
-              className="min-h-[38px] px-4 py-1.5 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#9b22ec] active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] px-4 py-1.5 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#9b22ec] active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap tabular-nums"
             >
-              Comparar ({comparedPros.length})
+              Comparar ({comparedPros.length}/3)
             </button>
           </div>
         </div>
@@ -1197,10 +1936,10 @@ export function DirectoryView({
             <div className="px-6 py-4 border-b border-black/[0.06] flex items-center justify-between gap-3">
               <div>
                 <h3 className="font-display text-lg font-bold text-[#0d0d12] tracking-[-0.02em]">
-                  Comparar selecionados
+                  Comparar lado a lado ({comparedPros.length}/3)
                 </h3>
                 <p className="text-xs text-[#5e5e66]">
-                  Compare credencial, bairro, turno e avaliações antes de iniciar conversa.
+                  Credencial, Selo CL-17, tempo de resposta, turnos e bairros atendidos — sem exposição de dados pessoais.
                 </p>
               </div>
               <button
@@ -1215,12 +1954,16 @@ export function DirectoryView({
 
             <div className="p-5 sm:p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-3 gap-4">
               {comparedPros.map((pro) => {
-                const area = AREAS_CATALOG.find((a) => a.id === pro.areaPrincipalId);
+                const allAreas = [pro.areaPrincipalId, ...pro.areasSecundariasIds]
+                  .map((id) => AREAS_CATALOG.find((a) => a.id === id)?.nome)
+                  .filter((name): name is string => Boolean(name));
                 const metrics = computeMetrics(pro);
-                const specLabels = pro.especialidadesIds
-                  .slice(0, 2)
-                  .map((id) => SPECIALTIES_CATALOG.find((s) => s.id === id)?.label)
-                  .filter(Boolean);
+                const shifts = getWeeklyShiftFlags(pro);
+                const shiftLabels = [
+                  shifts.diurno ? 'Diurno' : null,
+                  shifts.noturno ? 'Noturno' : null,
+                  shifts.fim_de_semana ? 'Fim de semana' : null,
+                ].filter((s): s is string => Boolean(s));
 
                 return (
                   <div
@@ -1243,7 +1986,7 @@ export function DirectoryView({
                             if (remaining.length === 0) setShowCompareSheet(false);
                           }}
                           aria-label={`Remover ${pro.nomePublico} do comparador`}
-                          className="w-8 h-8 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-white cursor-pointer shrink-0"
+                          className="w-9 h-9 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-white cursor-pointer shrink-0"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -1251,7 +1994,17 @@ export function DirectoryView({
 
                       <dl className="space-y-2 text-xs border-t border-black/[0.06] pt-3">
                         <div className="flex items-center justify-between gap-2">
-                          <dt className="text-[#5e5e66]">Avaliação</dt>
+                          <dt className="text-[#5e5e66]">Credencial</dt>
+                          <dd className="font-semibold text-[#0d0d12]">
+                            {pro.statusVerificacao === 'verificado'
+                              ? pro.categoria === 'cuidador'
+                                ? 'Doc. Ativo'
+                                : 'Coren Ativo'
+                              : 'Em conferência'}
+                          </dd>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <dt className="text-[#5e5e66]">Nota & avaliações</dt>
                           <dd className="font-semibold text-[#0d0d12] tabular-nums inline-flex items-center gap-1">
                             {metrics.totalAvaliacoes > 0 ? (
                               <>
@@ -1264,24 +2017,17 @@ export function DirectoryView({
                           </dd>
                         </div>
                         <div className="flex items-center justify-between gap-2">
-                          <dt className="text-[#5e5e66]">Credencial</dt>
-                          <dd className="font-semibold text-[#0d0d12]">
-                            {pro.statusVerificacao === 'verificado'
-                              ? pro.categoria === 'cuidador'
-                                ? 'Doc. conferido'
-                                : 'Coren verificado'
-                              : 'Em conferência'}
+                          <dt className="text-[#5e5e66]">Selo Recomendado</dt>
+                          <dd
+                            className={`font-semibold ${
+                              metrics.seloRecomendacao ? 'text-[#820ad1]' : 'text-[#5e5e66]'
+                            }`}
+                          >
+                            {metrics.seloRecomendacao ? 'Ativo' : 'Em formação'}
                           </dd>
                         </div>
                         <div className="flex items-center justify-between gap-2">
-                          <dt className="text-[#5e5e66]">Bairro principal</dt>
-                          <dd className="font-medium text-[#0d0d12] text-right">
-                            {area?.nome || 'São Paulo'}
-                            {pro.areasSecundariasIds.length > 0 && ` (+${pro.areasSecundariasIds.length})`}
-                          </dd>
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <dt className="text-[#5e5e66]">Resposta</dt>
+                          <dt className="text-[#5e5e66]">Tempo de resposta</dt>
                           <dd className="font-mono tabular-nums text-[#0d0d12]">
                             ~{pro.tempoRespostaMin} min
                           </dd>
@@ -1289,18 +2035,22 @@ export function DirectoryView({
                         <div className="pt-1">
                           <dt className="text-[#5e5e66] mb-0.5 flex items-center gap-1">
                             <Clock className="w-3.5 h-3.5 text-[#820ad1]" />
-                            Disponibilidade
+                            Turnos disponíveis
                           </dt>
                           <dd className="text-[#0d0d12] font-medium leading-snug">
-                            {pro.disponibilidadeTexto}
+                            {shiftLabels.length > 0 ? shiftLabels.join(' · ') : pro.disponibilidadeTexto}
+                            {shifts.disponivelProximas24h ? ' · Livre 24h' : ''}
                           </dd>
                         </div>
-                        {specLabels.length > 0 && (
-                          <div className="pt-1">
-                            <dt className="text-[#5e5e66] mb-0.5">Foco</dt>
-                            <dd className="text-[#3a3a40] leading-snug">{specLabels.join(' · ')}</dd>
-                          </div>
-                        )}
+                        <div className="pt-1">
+                          <dt className="text-[#5e5e66] mb-0.5 flex items-center gap-1">
+                            <MapPin className="w-3.5 h-3.5 text-[#820ad1]" />
+                            Bairros atendidos
+                          </dt>
+                          <dd className="text-[#3a3a40] leading-snug">
+                            {allAreas.join(' · ') || 'São Paulo'}
+                          </dd>
+                        </div>
                       </dl>
                     </div>
 
@@ -1312,7 +2062,7 @@ export function DirectoryView({
                             setShowCompareSheet(false);
                             onStartChat(pro);
                           }}
-                          className="w-full min-h-[44px] px-4 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="w-full min-h-[44px] px-4 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
                           Iniciar conversa

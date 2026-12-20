@@ -3,17 +3,23 @@ import {
   aplicarEdicaoSeguraPerfil,
   buildLgpdExportPayload,
   buildNfseReceiptPayload,
+  buildReferralCode,
   buildStructuredShiftProposal,
+  buildWhatsAppReferralShareUrl,
   canReplyOrContestReview,
   canSubmitReviewOnConversation,
   canSubmitSuspensionAppeal,
   cancelSubscriptionOneClick,
   checkChatRateLimit,
+  computeTopPraiseTags,
+  createDefaultReferralState,
   detectOutboxCycleAnomaly,
   evaluateAdminOperationAccess,
   evaluateContingencyReadiness,
   evaluateModerationEscalation,
   evaluateSubscriptionGraceLifecycle,
+  isNewlyVerifiedBoostEligible,
+  isProfessionalAvailable24h,
   matchesDirectoryShiftFilter,
   normalizeUnicodeForSecurity,
   parseDirectoryQuery,
@@ -23,9 +29,11 @@ import {
   resolveSuspensionAppeal,
   sanitizarMensagemChat,
   sanitizarSlugPerfil,
+  sortProfessionalsByMatch,
   sortProfessionalsFairly,
   toPublicDirectoryCard,
   validarCredencialOnboarding,
+  validateAndRegisterReferralEvent,
   validateLgpdExportIntegrity,
   validateModerationReportInput,
   validateTrialAndDocumentUniqueness,
@@ -41,6 +49,7 @@ import type {
   ProfessionalCategory,
   ProfessionalProfile,
   PublicProfessionalCard,
+  ReferralState,
   ReviewItem,
   ShiftProposalStatus,
   ShiftProposalWindow,
@@ -189,7 +198,9 @@ export interface ChatProposalRequest {
   janela: ShiftProposalWindow | string;
   dataIso: string;
   valorCombinadoBrl: number;
+  perfilAla?: string;
   observacoes?: string;
+  propostaOrigemId?: string;
   areasCatalog: AreaOption[];
   todayIso?: string;
   recentTimestampsMs?: number[];
@@ -248,7 +259,9 @@ export function handleChatProposalRequest(req: ChatProposalRequest): ChatProposa
     janela: req.janela,
     dataIso: req.dataIso,
     valorCombinadoBrl: req.valorCombinadoBrl,
+    perfilAla: req.perfilAla,
     observacoes: req.observacoes,
+    propostaOrigemId: req.propostaOrigemId,
     areasCatalog: req.areasCatalog,
     todayIso: req.todayIso,
   });
@@ -289,6 +302,16 @@ export interface ChatProposalResponseRequest {
   messageId: string;
   decision: Exclude<ShiftProposalStatus, 'pendente'> | string;
   observacao?: string;
+  counterProposal?: {
+    areaId?: string;
+    janela?: ShiftProposalWindow | string;
+    dataIso?: string;
+    valorCombinadoBrl: number;
+    perfilAla?: string;
+    observacoes?: string;
+    areasCatalog: AreaOption[];
+    todayIso?: string;
+  };
   nowIso?: string;
 }
 
@@ -305,19 +328,26 @@ export interface ChatProposalResponseResult {
     | 'SELF_RESPONSE_FORBIDDEN'
     | 'PROPOSAL_ALREADY_RESOLVED'
     | 'INVALID_DECISION'
+    | 'INVALID_AREA'
+    | 'INVALID_SHIFT_WINDOW'
+    | 'INVALID_SHIFT_DATE'
+    | 'INVALID_SHIFT_VALUE'
+    | 'OBSERVATION_TOO_LONG'
     | 'EVASION_BLOCKED'
     | 'PROPOSAL_RESPONDED';
   headers: Record<string, string>;
   nextStatus?: Exclude<ShiftProposalStatus, 'pendente'>;
   confirmationText?: string;
   responderName?: string;
+  counterProposal?: StructuredShiftProposal;
   updatedConversation?: Conversation;
   reason?: string;
 }
 
 /**
  * BFF handler contract for POST /api/chat/proposta-resposta.
- * Validates session, chat kill-switch, conversation access, recipient-only response, single resolution & A4 guard.
+ * Validates session, chat kill-switch, conversation access, recipient-only response,
+ * single resolution, counter-proposal validation & A4 guard.
  */
 export function handleChatProposalResponseRequest(
   req: ChatProposalResponseRequest
@@ -344,6 +374,7 @@ export function handleChatProposalResponseRequest(
     messageId: req.messageId,
     decision: req.decision,
     observacao: req.observacao,
+    counterProposal: req.counterProposal,
   });
   if (!res.ok) {
     const httpStatus =
@@ -353,7 +384,13 @@ export function handleChatProposalResponseRequest(
         ? 404
         : res.code === 'PROPOSAL_ALREADY_RESOLVED'
         ? 409
-        : res.code === 'INVALID_DECISION' || res.code === 'EVASION_BLOCKED'
+        : res.code === 'INVALID_DECISION' ||
+          res.code === 'INVALID_AREA' ||
+          res.code === 'INVALID_SHIFT_WINDOW' ||
+          res.code === 'INVALID_SHIFT_DATE' ||
+          res.code === 'INVALID_SHIFT_VALUE' ||
+          res.code === 'OBSERVATION_TOO_LONG' ||
+          res.code === 'EVASION_BLOCKED'
         ? 422
         : 403;
     return { httpStatus, code: res.code, headers, reason: res.reason };
@@ -378,6 +415,12 @@ export function handleChatProposalResponseRequest(
         autorNome: res.responderName,
         texto: res.confirmationText,
         criadoEm: stamp,
+        ...(res.counterProposal
+          ? {
+              propostaPlantao: res.counterProposal,
+              propostaStatus: 'pendente' as const,
+            }
+          : {}),
       },
     ],
   };
@@ -389,6 +432,7 @@ export function handleChatProposalResponseRequest(
     nextStatus: res.nextStatus,
     confirmationText: res.confirmationText,
     responderName: res.responderName,
+    counterProposal: res.counterProposal,
     updatedConversation,
   };
 }
@@ -489,6 +533,8 @@ export interface PublicSsrProfileInput {
   corenVerificado: boolean;
   notaMedia: number;
   totalAvaliacoes: number;
+  topPraiseTags?: string[];
+  isNewVerifiedBoosted?: boolean;
 }
 
 const CATEGORY_LABEL_PT: Record<ProfessionalCategory, string> = {
@@ -512,11 +558,18 @@ export function buildSsrOgMetaForSlug(
   const title = `${profile.nomeExibicao} — ${CATEGORY_LABEL_PT[profile.categoria]} em ${profile.areaNome} | CareLink SP`;
   const seloTag = profile.seloRecomendacao ? 'Selo de Recomendação regional · ' : '';
   const corenTag = profile.corenVerificado ? 'Coren verificado · ' : '';
+  const boostTag =
+    !profile.seloRecomendacao && profile.isNewVerifiedBoosted ? 'Novo verificado (14d) · ' : '';
+  const praiseList = (profile.topPraiseTags ?? [])
+    .map((t) => t.replace(/[\r\n\0]+/g, ' ').trim())
+    .filter(Boolean)
+    .slice(0, 3);
+  const praiseTag = praiseList.length > 0 ? ` · Elogios: ${praiseList.join(', ')}` : '';
   const ratingTag =
     profile.totalAvaliacoes > 0
       ? `Nota ${profile.notaMedia.toFixed(1).replace('.', ',')} (${profile.totalAvaliacoes} avaliações)`
       : 'Disponível para contato direto no chat blindado';
-  const description = `${seloTag}${corenTag}${ratingTag}.`;
+  const description = `${seloTag}${corenTag}${boostTag}${ratingTag}${praiseTag}.`;
 
   const metaHtml = [
     `<title>${escapeHtmlAttr(title)}</title>`,
@@ -746,6 +799,7 @@ export function handleVitrineSearchRequest(params: {
   queryString: string;
   profiles: ProfessionalProfile[];
   areas: AreaOption[];
+  specialties?: SpecialtyOption[];
   cursorToken?: string;
   cursorSecret: string;
   pageSize?: number;
@@ -796,11 +850,17 @@ export function handleVitrineSearchRequest(params: {
   }
 
   const areaById = new Map(params.areas.map((a) => [a.id, a]));
+  const selectedSpecialty =
+    filters.especialidadeId !== 'todas'
+      ? params.specialties?.find((s) => s.id === filters.especialidadeId) ?? null
+      : null;
+
   const filtered = params.profiles.filter((p) => {
     if (!p.publicado || p.anonimizadoLgpd || p.suspensoPreventivo) return false;
     if (filters.categoria !== 'todas' && p.categoria !== filters.categoria) return false;
-    if (filters.especialidadeId !== 'todas' && !p.especialidadesIds.includes(filters.especialidadeId)) {
-      return false;
+    if (filters.especialidadeId !== 'todas') {
+      if (selectedSpecialty?.exigeCoren && p.categoria === 'cuidador') return false;
+      if (!p.especialidadesIds.includes(filters.especialidadeId)) return false;
     }
     if (filters.areaId !== 'todas') {
       const coversArea =
@@ -822,13 +882,40 @@ export function handleVitrineSearchRequest(params: {
     if (filters.apenasSelo && !recomputeBadgeAndRankScore(p).seloRecomendacao) {
       return false;
     }
-    if (filters.turno !== 'todos' && !matchesDirectoryShiftFilter(p.disponibilidadeTexto, filters.turno)) {
+    if (filters.turno !== 'todos') {
+      const explicitShiftMatch =
+        Array.isArray(p.turnosAtivos) &&
+        p.turnosAtivos.length > 0 &&
+        (filters.turno === 'diurno' || filters.turno === 'noturno' || filters.turno === 'fim_de_semana')
+          ? p.turnosAtivos.includes(filters.turno)
+          : false;
+      const textShiftMatch = matchesDirectoryShiftFilter(p.disponibilidadeTexto, filters.turno);
+      if (!explicitShiftMatch && !textShiftMatch) return false;
+    }
+    if (filters.disponivel24h && !isProfessionalAvailable24h(p)) {
+      return false;
+    }
+    if (filters.respostaRapida15 && p.tempoRespostaMin > 15) {
       return false;
     }
     return true;
   });
 
-  const sorted = sortProfessionalsFairly(filtered, filters.ordenacao);
+  const sorted =
+    filters.ordenacao === 'avaliacoes' || filters.ordenacao === 'resposta'
+      ? sortProfessionalsFairly(filtered, filters.ordenacao)
+      : sortProfessionalsByMatch(
+          filtered,
+          {
+            zona: filters.zona,
+            areaId: filters.areaId,
+            especialidadeId: filters.especialidadeId,
+            turno: filters.turno,
+            areasCatalog: params.areas,
+            nowMs: params.nowMs,
+          },
+          filters.ordenacao === 'match' ? 'match' : 'ranking'
+        );
   const projected = sorted.map((p) => toPublicDirectoryCard(p));
   const pageItems = projected.slice(offset, offset + safePageSize);
   const hasMore = offset + safePageSize < projected.length;
@@ -860,12 +947,17 @@ export function handlePublicProfileSsrRequest(params: {
   rawSlug: string;
   profiles: ProfessionalProfile[];
   areas: AreaOption[];
+  nowMs?: number;
 }):
   | {
       httpStatus: 200;
       headers: Record<string, string>;
       metaHtml: string;
       publicCard: PublicProfessionalCard;
+      topPraiseTags: { id: string; label: string; count: number }[];
+      whatsappShareUrl: string;
+      explainerVideoUrl: string;
+      isNewVerifiedBoosted: boolean;
     }
   | { httpStatus: 400 | 404; code: string; headers: Record<string, string> } {
   const slugCheck = sanitizarSlugPerfil(params.rawSlug);
@@ -886,8 +978,18 @@ export function handlePublicProfileSsrRequest(params: {
   }
 
   const metrics = recomputeBadgeAndRankScore(found);
+  const topPraiseTags = computeTopPraiseTags(found.avaliacoes, 3);
+  const isNewVerifiedBoosted = isNewlyVerifiedBoostEligible(found, params.nowMs);
   const area = params.areas.find((a) => a.id === found.areaPrincipalId);
-  const og = buildSsrOgMetaForSlug(params.origin, {
+  const safeOrigin = sanitizeOrigin(params.origin);
+  const refCode = buildReferralCode('perfil', found.slug);
+  const share = buildWhatsAppReferralShareUrl({
+    code: refCode,
+    label: found.nomePublico,
+    origin: safeOrigin,
+    kind: 'perfil',
+  });
+  const og = buildSsrOgMetaForSlug(safeOrigin, {
     slug: found.slug,
     nomeExibicao: found.nomePublico,
     categoria: found.categoria,
@@ -896,6 +998,8 @@ export function handlePublicProfileSsrRequest(params: {
     corenVerificado: found.statusVerificacao === 'verificado',
     notaMedia: metrics.notaMedia,
     totalAvaliacoes: metrics.totalAvaliacoes,
+    topPraiseTags: topPraiseTags.map((t) => t.label),
+    isNewVerifiedBoosted,
   });
 
   return {
@@ -906,6 +1010,82 @@ export function handlePublicProfileSsrRequest(params: {
     },
     metaHtml: og.metaHtml,
     publicCard: toPublicDirectoryCard(found),
+    topPraiseTags,
+    whatsappShareUrl: share.whatsappUrl,
+    explainerVideoUrl: `${safeOrigin}/?video=1&ref=${encodeURIComponent(refCode)}`,
+    isNewVerifiedBoosted,
+  };
+}
+
+/**
+ * BFF handler contract for POST /api/indicacao/registrar.
+ * Persists opaque referral events with idempotency, anti-self-referral check, 24h cap and zero PII.
+ */
+export function handleReferralRegisterRequest(params: {
+  authenticatedUserId: string | null;
+  actorOwnRefCodes?: ReadonlyArray<string>;
+  refCode: unknown;
+  kind: unknown;
+  idempotencyKey: unknown;
+  currentState?: ReferralState;
+  existingIdempotencyKeys?: ReadonlySet<string>;
+  recentTimestampsMs?: ReadonlyArray<number>;
+  nowMs?: number;
+}): {
+  httpStatus: 201 | 400 | 401 | 403 | 409 | 422 | 429;
+  code: string;
+  headers: Record<string, string>;
+  reason?: string;
+  referralEvent?: {
+    refCode: string;
+    kind: string;
+    idempotencyKey: string;
+  };
+  nextState?: ReferralState;
+  ambassadorTier?: ReturnType<typeof validateAndRegisterReferralEvent> extends infer R
+    ? R extends { ok: true; ambassadorTier: infer T }
+      ? T
+      : never
+    : never;
+  pjBenefits?: ReturnType<typeof validateAndRegisterReferralEvent> extends infer R
+    ? R extends { ok: true; pjBenefits: infer B }
+      ? B
+      : never
+    : never;
+} {
+  const result = validateAndRegisterReferralEvent({
+    actorId: params.authenticatedUserId,
+    actorOwnRefCodes: params.actorOwnRefCodes,
+    refCode: params.refCode,
+    kind: params.kind,
+    idempotencyKey: params.idempotencyKey,
+    currentState: params.currentState ?? createDefaultReferralState(),
+    existingIdempotencyKeys: params.existingIdempotencyKeys,
+    recentTimestampsMs: params.recentTimestampsMs,
+    nowMs: params.nowMs,
+  });
+
+  if (!result.ok) {
+    return {
+      httpStatus: result.httpStatus,
+      code: result.code,
+      reason: result.reason,
+      headers: buildEdgeSecurityHeaders({ isJsonApi: true }),
+    };
+  }
+
+  return {
+    httpStatus: 201,
+    code: 'REFERRAL_REGISTERED',
+    headers: buildEdgeSecurityHeaders({ isJsonApi: true }),
+    referralEvent: {
+      refCode: result.sanitizedRefCode,
+      kind: result.eventKind,
+      idempotencyKey: result.idempotencyKey,
+    },
+    nextState: result.nextState,
+    ambassadorTier: result.ambassadorTier,
+    pjBenefits: result.pjBenefits,
   };
 }
 
@@ -1709,6 +1889,7 @@ export function handleSubmitReviewRequest(params: {
   targetPro: ProfessionalProfile | null;
   nota: number;
   elogio: string;
+  tagsElogio?: string[];
   nowIso?: string;
 }): {
   httpStatus: 201 | 401 | 403 | 404 | 409 | 422;
@@ -1717,6 +1898,7 @@ export function handleSubmitReviewRequest(params: {
   reason?: string;
   review?: ReviewItem;
   metrics?: ReturnType<typeof recomputeBadgeAndRankScore>;
+  topPraiseTags?: ReturnType<typeof computeTopPraiseTags>;
   publicCard?: PublicProfessionalCard;
 } {
   const headers: Record<string, string> = {
@@ -1755,6 +1937,7 @@ export function handleSubmitReviewRequest(params: {
     targetPro: params.targetPro,
     nota: params.nota,
     elogio: params.elogio,
+    tagsElogio: params.tagsElogio,
   });
 
   if (!check.ok) {
@@ -1777,6 +1960,7 @@ export function handleSubmitReviewRequest(params: {
     autorTipo: params.conversation.contratanteTipo,
     nota: check.safeNota,
     elogio: check.sanitizedElogio,
+    tagsElogio: check.sanitizedTagsElogio.length > 0 ? check.sanitizedTagsElogio : undefined,
     dataIso: nowDateIso,
   };
   const updatedPro: ProfessionalProfile = {
@@ -1790,6 +1974,7 @@ export function handleSubmitReviewRequest(params: {
     headers,
     review,
     metrics: recomputeBadgeAndRankScore(updatedPro),
+    topPraiseTags: computeTopPraiseTags(updatedPro.avaliacoes, 3),
     publicCard: toPublicDirectoryCard(updatedPro),
   };
 }
