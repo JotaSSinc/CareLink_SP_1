@@ -1,0 +1,50 @@
+# ==============================================================================
+# CareLink SP — Cloudflare Worker Configuration
+# Target architecture: Single Worker (SSR /p/:slug + BFF /api/* + Webhooks + Cron)
+# Static SPA served from ./dist via Workers Static Assets binding.
+#
+# IMPORTANT: Never store secrets in this file. Provision secrets via CLI:
+#   wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+#   wrangler secret put JWT_SECRET
+#   wrangler secret put CURSOR_SECRET
+#   wrangler secret put PAYMENT_WEBHOOK_HMAC_SECRET
+#   wrangler secret put PAYMENT_GATEWAY_SECRET_KEY
+#   wrangler secret put WHATSAPP_CLOUD_API_TOKEN
+#   wrangler secret put WHATSAPP_APP_SECRET
+#   wrangler secret put WHATSAPP_WEBHOOK_VERIFY_TOKEN
+#   wrangler secret put OUTBOX_CRON_SECRET
+#   wrangler secret put LGPD_HASH_SALT
+# ==============================================================================
+
+name = "carelink-sp"
+main = "worker/index.ts"
+compatibility_date = "2025-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/webhooks/*", "/healthz", "/p/*"]
+not_found_handling = "single-page-application"
+
+[vars]
+NODE_ENV = "production"
+ALLOW_DEMO_RESET = "false"
+ALLOWED_ORIGINS = "https://app.carelinksp.com.br,https://carelinksp.com.br"
+FEATURE_WHATSAPP_ENABLED = "true"
+FEATURE_CHAT_ENABLED = "true"
+FEATURE_CHECKOUT_ENABLED = "true"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[env.staging]
+name = "carelink-sp-staging"
+
+[env.staging.vars]
+NODE_ENV = "staging"
+ALLOW_DEMO_RESET = "true"
+ALLOWED_ORIGINS = "https://staging.carelinksp.com.br"
+FEATURE_WHATSAPP_ENABLED = "true"
+FEATURE_CHAT_ENABLED = "true"
+FEATURE_CHECKOUT_ENABLED = "true"

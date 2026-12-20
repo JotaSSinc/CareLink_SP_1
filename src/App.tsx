@@ -33,6 +33,9 @@ const SimulatorView = lazy(() =>
 const TechPersonasPanel = lazy(() =>
   import('./components/TechPersonasPanel').then((m) => ({ default: m.TechPersonasPanel }))
 );
+const DocsPortalView = lazy(() =>
+  import('./components/DocsPortalView').then((m) => ({ default: m.DocsPortalView }))
+);
 import {
   AREAS_CATALOG,
   SEED_CONVERSATIONS,
@@ -215,9 +218,22 @@ function isAdminUrl(): boolean {
   );
 }
 
+function isDocsUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+  const pageParam = new URLSearchParams(window.location.search).get('page')?.toLowerCase();
+  return (
+    path === '/docs' ||
+    path === '/documentacao' ||
+    pageParam === 'docs' ||
+    pageParam === 'documentacao'
+  );
+}
+
 export default function App() {
   const initial = useMemo(() => loadInitialState(), []);
   const [showNurseLanding, setShowNurseLanding] = useState<boolean>(() => isNurseLandingUrl());
+  const [showDocsPortal, setShowDocsPortal] = useState<boolean>(() => isDocsUrl());
   const [adminMode, setAdminMode] = useState<boolean>(() => isAdminUrl());
   const [activeTab, setActiveTab] = useState<AppTab>(() => (isAdminUrl() ? 'operacao' : 'explorar'));
   const [techSection, setTechSection] = useState<'operacao' | 'simulador' | 'personas'>('operacao');
@@ -228,6 +244,7 @@ export default function App() {
   useEffect(() => {
     const onPopState = () => {
       setShowNurseLanding(isNurseLandingUrl());
+      setShowDocsPortal(isDocsUrl());
       const nextAdmin = isAdminUrl();
       setAdminMode(nextAdmin);
       if (nextAdmin) {
@@ -1712,9 +1729,29 @@ export default function App() {
     handleNavClick('perfil');
   };
 
+  const openDocsPortal = () => {
+    setAdminMode(false);
+    setShowNurseLanding(false);
+    setShowDocsPortal(true);
+    if (typeof window !== 'undefined' && !isDocsUrl()) {
+      window.history.pushState(null, '', '/docs');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const exitDocsPortal = () => {
+    setShowDocsPortal(false);
+    if (typeof window !== 'undefined' && isDocsUrl()) {
+      window.history.pushState(null, '', '/');
+    }
+    setActiveTab('explorar');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const openAdminTool = (tab: 'operacao' | 'simulador' | 'personas') => {
     setAdminMode(true);
     setShowNurseLanding(false);
+    setShowDocsPortal(false);
     setTechSection(tab);
     setActiveTab(tab === 'simulador' ? 'simulador' : 'operacao');
     if (typeof window !== 'undefined' && !isAdminUrl()) {
@@ -1738,6 +1775,7 @@ export default function App() {
     if (typeof window !== 'undefined') {
       window.history.pushState(null, '', '/sou-enfermeiro');
     }
+    setShowDocsPortal(false);
     setShowNurseLanding(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1747,12 +1785,14 @@ export default function App() {
       window.history.pushState(null, '', '/');
     }
     setShowNurseLanding(false);
+    setShowDocsPortal(false);
     setActiveTab(targetTab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleNavClick = (tab: AppTab) => {
     setShowNurseLanding(false);
+    setShowDocsPortal(false);
     if (tab === 'operacao' || tab === 'simulador') {
       setAdminMode(true);
     }
@@ -1785,6 +1825,14 @@ export default function App() {
     actor.role === 'company_pj' ? 'pj' : 'pro',
     actor.id || 'sou-enfermeiro'
   );
+
+  if (showDocsPortal) {
+    return (
+      <Suspense fallback={routeFallback}>
+        <DocsPortalView onBack={exitDocsPortal} />
+      </Suspense>
+    );
+  }
 
   if (showNurseLanding) {
     return (
@@ -2146,6 +2194,13 @@ export default function App() {
               className="font-medium text-[#0d0d12] hover:text-[#820ad1] hover:underline cursor-pointer"
             >
               Privacidade LGPD
+            </button>
+            <button
+              type="button"
+              onClick={openDocsPortal}
+              className="font-medium text-[#0d0d12] hover:text-[#820ad1] hover:underline cursor-pointer"
+            >
+              Documentação
             </button>
             <button
               type="button"

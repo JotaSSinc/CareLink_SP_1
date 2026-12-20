@@ -1,10 +1,10 @@
 # HANDOFF — CareLink SP (CMF v3.1.0)
 
-- **Atualizado em:** `2026-12-19T19:48:00-08:00` (Fatia 18 — Limpeza de Assets e Polimento Mobile)
+- **Atualizado em:** `2026-12-19T20:10:00-08:00` (Fatia 19 — Portal Web `/docs` + CI & Worker Entrypoint)
 - **Responsável:** `J. Strass` (`Jstracci.inc@gmail.com`)
 - **Applet ID:** `e0939842-c6b4-40a7-9f1d-a530969e965f`
-- **Etapa atual:** `E6` (Fatia 18 concluída; **`11/11` requisitos em `'detalhado'`**)
-- **Trilha ativa:** `Padrão` (`src/**`, `docs/**`, `HANDOFF.md`, `AGENTS.md`) — arquivos de `Trilha Crítica` (`.github/**`, `infra/supabase/migrations/**`, `infra/scripts/**`, `metadata.json`) permanecem travados até autorização explícita.
+- **Etapa atual:** `E6` (Fatia 19 concluída; **`11/11` requisitos em `'detalhado'`**)
+- **Trilha ativa:** `Padrão` + recorte **autorizado** de `Trilha Crítica` (`.github/workflows/carelink-ci-cd.yml`, `worker/index.ts`, `wrangler.toml`). Demais arquivos críticos (`infra/supabase/migrations/**`, `infra/scripts/**`, `metadata.json`, `package.json`) permanecem travados.
 - **Arquitetura alvo (inegociável):** Cloudflare Worker único (SSR + BFF + Cron) + Supabase PostgreSQL (`api`/`app` com RLS). Sem Firebase, sem VPS dedicada, sem n8n e sem Redis separado (`infra/GO_LIVE_RUNBOOK.md`).
 
 ---
@@ -55,32 +55,23 @@ Todo agente ou nova instância DEVE ler antes de editar qualquer arquivo:
   - `src/components/ExplainerVideoModal.tsx`: removidos aba **Roteiro & Prompt**, botões **Copiar roteiro** / **Copiar prompt de vídeo** e bloco de prompt interno (`UI_PROMPT_HITS=0`, `DIST_PROMPT_HITS=0`).
   - `public/assets/aistudio/`: removidos os **7 screenshots antigos não referenciados** (`Screenshot_20261219_*.jpg`), reduzindo `public/assets/aistudio` e `dist/assets/aistudio` de **`7.4M` → `3.1M`** (mantendo intacto o vídeo oficial `.mp4`).
   - Ergonomia mobile-first (`360px–430px`): **81 upgrades de alvos de toque para `>= 44×44px`** em `App.tsx` (4), `DirectoryView.tsx` (25, mantendo o selo sobre a foto compacto com `after:-inset-2`), `ChatView.tsx` (24), `ProfileOnboardingView.tsx` (16), `ProfileDrawer.tsx` (8), `ExplainerVideoModal.tsx` (3 botões de cena + `flex-wrap`) e `NurseLandingView.tsx` (1 CTA + topo `h-14 md:h-16` mantendo teto sticky `<= 15%`).
+- **Fatia 19 (Portal Web `/docs` + Trilha Crítica Autorizada: CI & Worker Entrypoint):**
+  - Documentação executiva web: `docs/index.html` + `docs/.nojekyll` (GitHub Pages) e rota in-app `/docs` / `/documentacao` (`src/components/DocsPortalView.tsx`, chunk lazy sem importar `.md` crus com `?raw`, zero segredos no bundle).
+  - `.github/workflows/carelink-ci-cd.yml`: alinhados os greps SQL de `tabela_aberta.sql` (`grantee = 'anon'`, `'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'`, `TRIGGER_APPEND_ONLY_AUSENTE`, `trg_auditoria_append_only`, `trg_termo_aceite_append_only`, `PRIVILEGIO_SERVICE_ROLE_EXPOSTO_AUTHENTICATED`) e atualizada a meta mínima de QA/CloudOps (`171/171` e `108/108`).
+  - `worker/index.ts` e `wrangler.toml`: entrypoint Cloudflare Worker único (`fetch` + `scheduled` cron `*/5 * * * *`) conectado ao `dispatchWorkerHttpRequest` (`src/server/workerRouter.ts`), `compatibility_flags = ["nodejs_compat"]`, `ASSETS` fallback SPA, fail-closed (`authenticatedUserId: null`, `isAdmin: false` até plugar JWT Supabase em `D5`) e zero segredos hardcoded.
 
 ---
 
-## 2. Evidências Verificadas na Auditoria Atual (`2026-12-19T19:48:00-08:00`)
+## 2. Estado de Verificação & Próximos Passos
 
-Todos os itens abaixo foram executados/observados sobre o estado atual em disco:
-- `LAYER_1_2_HITS=0` | `UI_PROMPT_HITS=0` | `DIST_PROMPT_HITS=0`
-- `PUBLIC_ASSETS_SIZE=3.1M` (`7.4M` → `3.1M`) | `DIST_ASSETS_SIZE=3.1M` | `ORPHAN_SCREENSHOTS_PUBLIC=0` | `ORPHAN_SCREENSHOTS_DIST=0`
-- `npx tsc --noEmit` / `lint_applet`: `Linting completed successfully` (`0` erros)
-- `compile_applet`: `Build succeeded - the applet is compiled`
-- `runQaSuite()` (`src/lib/qaSuite.ts`): `QA_TOTAL=171 PASS=171 FAIL=0`
-- `npx tsx src/server/cloudOps.test.ts`: `CLOUDOPS_TOTAL=108 PASS=108 FAIL=0`
-- `ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build`: `built in 804ms` (`ProfileOnboardingView` `65.55 kB`)
-- Varredura de segredos em `dist/`: `FILES_SCANNED=22 SERVER_SECRETS_IN_BUNDLE=0`
-- Smoke test HTTP local (`http://localhost:3000`): `/`, `/sou-enfermeiro`, `/admin`, `/dev`, `/engenharia` → `200 text/html`; `/assets/aistudio/gemini_generated_video_733b87ca_679182d8.mp4` → `200 video/mp4`
-- Achado aberto em CI (confirmado em disco): `CI_SQL_MATCH_1=0` (`escrita_anon_exposta`), `CI_SQL_MATCH_2=0` (`auditoria_sem_trigger_imutabilidade`), `CI_SQL_MATCH_3=1` (`PRIVILEGIO_SERVICE_ROLE_EXPOSTO_AUTHENTICATED`)
-
-### Achados Abertos & `NÃO EXECUTADO`
-1. **Achado aberto (Trilha Crítica — mantido travado por decisão do responsável):** `.github/workflows/carelink-ci-cd.yml:59-60` busca `escrita_anon_exposta` e `auditoria_sem_trigger_imutabilidade` em `infra/supabase/checks/tabela_aberta.sql` (`SQL_MATCHES=0` confirmado; linha `61` `PRIVILEGIO_SERVICE_ROLE_EXPOSTO_AUTHENTICATED` tem `1` match).
-2. **NÃO EXECUTADO (sem runtime conectado):** repositório Git local (`.git`), Cloudflare Worker remoto, Supabase PostgreSQL (`sa-east-1`), testes `pgTAP` (`0001_matriz_acesso.test.sql`), webhooks reais Asaas/Meta, emissão NFSe real e verificação visual autenticada em dispositivo físico/URL pública `ais-pre`.
-3. **Pendências Humanas de Go-Live (`D1–D5`):** `D1` Git privado + Docker/Supabase CLI | `D2` Gateway PIX/cartão + WhatsApp Cloud API | `D3` Critério editorial Cuidador vs. Coren-SP | `D4` Revisão jurídica Termos/LGPD | `D5` Provisionamento Cloudflare + Supabase Pro SP + Secrets + DNS/TLS/Turnstile + RPO/RTO.
+- **Resolvido neste ciclo:** achado aberto em `.github/workflows/carelink-ci-cd.yml:59-60` corrigido; `worker/index.ts` e `wrangler.toml` criados.
+- **NÃO EXECUTADO (sem runtime conectado):** repositório Git local (`.git`), GitHub Actions remoto, ativação do GitHub Pages, `wrangler deploy` / Cloudflare Worker remoto, Supabase PostgreSQL (`sa-east-1`), testes `pgTAP` (`0001_matriz_acesso.test.sql`), verificação real de JWT Supabase no Worker, webhooks reais Asaas/Meta e emissão NFSe real.
+- **Pendências Humanas de Go-Live (`D1–D5`):** `D1` Git privado + Docker/Supabase CLI | `D2` Gateway PIX/cartão + WhatsApp Cloud API | `D3` Critério editorial Cuidador vs. Coren-SP | `D4` Revisão jurídica Termos/LGPD | `D5` Provisionamento Cloudflare + Supabase Pro SP + Secrets + DNS/TLS/Turnstile + RPO/RTO + adapter JWT Supabase em `worker/index.ts`.
 
 ---
 
-## 3. Próximos Passos Autorizáveis
+## 3. Próximos Passos
 
-1. **Autorizar Corte Cloud (Trilha Crítica):** responda exatamente **`"Autorizo Trilha Crítica"`** para corrigir `.github/workflows/carelink-ci-cd.yml:59-60` e criar `worker/index.ts` + `wrangler.toml` sobre `src/server/workerRouter.ts` e `src/server/workerAdapter.ts`.
-2. **Publicação no link público (`ais-pre`):** usar o botão **Publish** para subir as Fatias 17 e 18 do ambiente de desenvolvimento para o link compartilhado.
-3. **Ou nova fatia na Trilha Padrão:** informe o próximo ajuste desejado em UI, conversão ou regras de negócio.
+1. **Sincronizar com GitHub & ativar GitHub Pages:** subir alterações e ativar `Settings → Pages → main / /docs`.
+2. **Publicação no link público (`ais-pre`):** usar o botão **Publish** para subir as Fatias 17–19.
+3. **Go-Live Cloud (`D1–D5`):** provisionar secrets via `wrangler secret put` e conectar o cliente/JWT real do Supabase em `worker/index.ts`.

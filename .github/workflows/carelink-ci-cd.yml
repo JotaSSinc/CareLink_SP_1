@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   ci-gate:
-    name: CI Gate (Typecheck, Static, SQL Security, QA 96/96, Cloud Ops 72/72, Build)
+    name: CI Gate (Typecheck, Static, SQL Security, QA 171/171, Cloud Ops 108/108, Build)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -56,13 +56,16 @@ jobs:
       - name: SQL tabela_aberta check presence & invariants
         run: |
           test -s infra/supabase/checks/tabela_aberta.sql
-          grep -q 'escrita_anon_exposta' infra/supabase/checks/tabela_aberta.sql
-          grep -q 'auditoria_sem_trigger_imutabilidade' infra/supabase/checks/tabela_aberta.sql
+          grep -q "grantee = 'anon'" infra/supabase/checks/tabela_aberta.sql
+          grep -q "'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'" infra/supabase/checks/tabela_aberta.sql
+          grep -q 'TRIGGER_APPEND_ONLY_AUSENTE' infra/supabase/checks/tabela_aberta.sql
+          grep -q 'trg_auditoria_append_only' infra/supabase/checks/tabela_aberta.sql
+          grep -q 'trg_termo_aceite_append_only' infra/supabase/checks/tabela_aberta.sql
           grep -q 'PRIVILEGIO_SERVICE_ROLE_EXPOSTO_AUTHENTICATED' infra/supabase/checks/tabela_aberta.sql
 
-      - name: Domain QA suite (minimum 96/96)
+      - name: Domain QA suite (minimum 171/171)
         run: |
-          npx tsx -e "import { runQaSuite } from './src/lib/qaSuite.ts'; const r = runQaSuite(); const failed = r.filter(x => !x.passou); console.log('QA_TOTAL=' + r.length + ' PASS=' + (r.length - failed.length) + ' FAIL=' + failed.length); if (r.length < 96 || failed.length > 0) process.exit(1);"
+          npx tsx -e "import { runQaSuite } from './src/lib/qaSuite.ts'; const r = runQaSuite(); const failed = r.filter(x => !x.passou); console.log('QA_TOTAL=' + r.length + ' PASS=' + (r.length - failed.length) + ' FAIL=' + failed.length); if (r.length < 171 || failed.length > 0) process.exit(1);"
 
       - name: Cloud Ops security & Edição 3 adapter suite
         run: npx tsx src/server/cloudOps.test.ts

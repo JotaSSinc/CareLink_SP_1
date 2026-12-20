@@ -16,10 +16,21 @@ Diretório SaaS B2B2C que conecta **Famílias (PF)**, **Clínicas e ILPIs (PJ)**
 
 ---
 
+## Portal Web da Documentação (GitHub Pages & `/docs`)
+
+Para leitura executiva pelo CEO (sem abrir arquivos `.md` crus), a documentação agora possui **duas portas web prontas**:
+
+1. **No GitHub Pages (página pública do repositório):** [`docs/index.html`](docs/index.html) (+ `docs/.nojekyll`) — portal standalone com KPIs executivos, busca instantânea, gráfico de QA (`171/171` + `108/108`), diagrama visual das 3 camadas, checklist interativo de deploy e botão **Imprimir / PDF**.
+   - **Como ativar em 3 cliques no GitHub:** abra **Settings → Pages → Build and deployment**, selecione **Deploy from a branch**, branch **`main`** e pasta **`/docs`**. O GitHub publicará automaticamente a página web em `https://<usuario>.github.io/<repo>/`.
+2. **Direto dentro do app CareLink SP:** acesse a rota **`/docs`** (ou clique em **Documentação** no rodapé) — lê diretamente os arquivos `docs/01..06-*.md` sem duplicação de texto.
+
+---
+
 ## Índice de Documentação (`docs/`)
 
 | Documento | Descrição |
 | :--- | :--- |
+| [`docs/index.html`](docs/index.html) | **Portal Web Executivo & Técnico** pronto para **GitHub Pages** (navegação visual, busca, checklist e PDF). |
 | [`docs/01-visao-executiva-ceo.md`](docs/01-visao-executiva-ceo.md) | Resumo executivo para o CEO: problema, modelo de negócio, diferenciais, jornadas e prontidão atual vs. fase de backend. |
 | [`docs/02-regras-de-negocio.md`](docs/02-regras-de-negocio.md) | Mapeamento exaustivo das regras implementadas: onboarding/Coren, busca/Radar SP, chat blindado, planos/trial/carência/paywall e personas. |
 | [`docs/03-arquitetura-e-fluxos.md`](docs/03-arquitetura-e-fluxos.md) | Estrutura de módulos, gerenciamento de estado, separação em 3 camadas, Ambiente Técnico/QA e pontos de acoplamento do backend real. |
