@@ -15,6 +15,7 @@ import {
   EXPLAINER_VIDEO_TOTAL_SECONDS,
   validateExplainerVideoUrl,
 } from '../lib/carelinkRules';
+import { BrandLogoMark } from './BrandLogo';
 
 interface ExplainerVideoTriggerProps {
   onClick: () => void;
@@ -235,17 +236,20 @@ export function ExplainerVideoModal({
       }}
     >
       <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[28px] bg-white shadow-2xl sm:rounded-[28px]">
-        <div className="flex items-center justify-between border-b border-[#E6E6EB] px-5 py-4">
-          <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#820AD1]">
-              {safeExternalUrl ? 'Apresentação oficial CareLink SP' : 'CareLink SP em 40 segundos'}
-            </p>
-            <h2
-              id="explainer-video-title"
-              className="truncate font-display text-lg font-bold text-[#111111]"
-            >
-              Como funciona sem comissão por plantão
-            </h2>
+        <div className="flex items-center justify-between gap-3 border-b border-[#E6E6EB] px-5 py-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <BrandLogoMark size="sm" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#820AD1]">
+                {safeExternalUrl ? 'Apresentação oficial CareLink SP' : 'CareLink SP em 40 segundos'}
+              </p>
+              <h2
+                id="explainer-video-title"
+                className="truncate font-display text-lg font-bold text-[#111111]"
+              >
+                Como funciona sem comissão por plantão
+              </h2>
+            </div>
           </div>
           <button
             type="button"

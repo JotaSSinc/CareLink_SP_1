@@ -15,6 +15,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { computeRevenueSimulation, formatBRL, formatNumberBR } from '../lib/carelinkRules';
+import { BrandLogoMark } from './BrandLogo';
 
 interface DocsPortalViewProps {
   onBack: () => void;
@@ -464,8 +465,11 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
               <span className="hidden sm:inline">Voltar ao CareLink SP</span>
               <span className="sm:hidden">Voltar</span>
             </button>
-            <span className="truncate font-display text-sm sm:text-base font-extrabold tracking-tight text-[#0d0d12]">
-              CareLink SP · Documentação
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <BrandLogoMark size="xs" />
+              <span className="truncate font-display text-sm sm:text-base font-extrabold tracking-tight text-[#0d0d12]">
+                CareLink SP · Documentação
+              </span>
             </span>
           </div>
 

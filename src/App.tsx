@@ -6,6 +6,7 @@ import {
   ShieldCheck,
   UserRound,
 } from 'lucide-react';
+import { BrandLogoMark, BrandWordmark } from './components/BrandLogo';
 import {
   CheckoutModal,
   type CheckoutResult,
@@ -2221,6 +2222,7 @@ export default function App() {
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs text-[#3a3a40]">
+              <BrandLogoMark size="xs" />
               <ShieldCheck className="w-4 h-4 text-[#820ad1] shrink-0" />
               <span>
                 <strong className="text-[#0d0d12]">Área Técnica de Engenharia</strong> — Controles internos de desenvolvimento e auditoria (não visível para usuários finais).
@@ -2349,9 +2351,10 @@ export default function App() {
           <button
             type="button"
             onClick={() => handleNavClick('explorar')}
-            className="font-display text-lg font-extrabold tracking-[-0.03em] text-[#0d0d12] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] rounded-lg min-h-[44px] flex items-center"
+            aria-label="CareLink SP — Voltar para Explorar"
+            className="whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] rounded-xl min-h-[44px] flex items-center"
           >
-            CareLink <span className="text-[#820ad1] ml-1">SP</span>
+            <BrandWordmark size="md" priority />
           </button>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#5e5e66]" aria-label="Navegação principal">
@@ -2526,7 +2529,12 @@ export default function App() {
 
       <footer className="border-t border-black/[0.06] bg-white/70 mt-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#5e5e66]">
-          <span>CareLink SP · Enfermagem e cuidados em São Paulo</span>
+          <span className="inline-flex items-center gap-2.5">
+            <BrandLogoMark size="xs" />
+            <span className="font-medium text-[#0d0d12]">
+              CareLink SP <span className="font-normal text-[#5e5e66]">· Enfermagem e cuidados em São Paulo</span>
+            </span>
+          </span>
           <div className="flex flex-wrap items-center justify-center gap-5">
             <button
               type="button"

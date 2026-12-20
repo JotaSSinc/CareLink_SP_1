@@ -6,6 +6,7 @@ import {
   renderPassportToCanvas,
 } from '../lib/shiftPassport';
 import type { PublicProfessionalCard } from '../types/carelink';
+import { BrandLogoMark, CARELINK_BRAND_LOGO_SRC } from './BrandLogo';
 
 interface ShiftPassportModalProps {
   profile: PublicProfessionalCard | null;
@@ -37,10 +38,26 @@ export function ShiftPassportModal({
     [payload]
   );
 
+  const [brandLogoImg, setBrandLogoImg] = useState<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    if (!open || brandLogoImg) return;
+    let active = true;
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      if (active) setBrandLogoImg(img);
+    };
+    img.src = CARELINK_BRAND_LOGO_SRC;
+    return () => {
+      active = false;
+    };
+  }, [open, brandLogoImg]);
+
   useEffect(() => {
     if (!open || !payload || !canvasRef.current) return;
-    renderPassportToCanvas(canvasRef.current, payload);
-  }, [open, payload]);
+    renderPassportToCanvas(canvasRef.current, payload, brandLogoImg);
+  }, [open, payload, brandLogoImg]);
 
   useEffect(() => {
     if (!open) return;
@@ -58,7 +75,7 @@ export function ShiftPassportModal({
     if (!canvas) return;
     setDownloading(true);
     setDownloadStatus(null);
-    renderPassportToCanvas(canvas, payload);
+    renderPassportToCanvas(canvas, payload, brandLogoImg);
     canvas.toBlob(
       (blob) => {
         setDownloading(false);
@@ -102,13 +119,16 @@ export function ShiftPassportModal({
         className="carelink-sheet-enter w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white border border-black/[0.08] shadow-[0_24px_64px_rgba(13,13,18,0.28)]"
       >
         <div className="px-5 sm:px-7 py-4 border-b border-black/[0.06] flex items-center justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
-              Cartão Digital Verificável · 1080×1350
-            </p>
-            <h2 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] tracking-tight">
-              Passaporte CareLink
-            </h2>
+          <div className="flex items-center gap-3 min-w-0">
+            <BrandLogoMark size="sm" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
+                Cartão Digital Verificável · 1080×1350
+              </p>
+              <h2 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] tracking-tight truncate">
+                Passaporte CareLink
+              </h2>
+            </div>
           </div>
           <button
             type="button"

@@ -16,6 +16,7 @@ import {
   PROFESSIONAL_ECONOMY_PROOF,
   validateExplainerVideoUrl,
 } from '../lib/carelinkRules';
+import { BrandLogoMark, BrandWordmark } from './BrandLogo';
 import { EconomyCalculatorCard } from './EconomyCalculatorCard';
 import { ExplainerVideoTrigger } from './ExplainerVideoModal';
 import { CareLinkMotionCarousel } from './marketing/CareLinkMotionCarousel';
@@ -147,9 +148,10 @@ export function NurseLandingView({
           <button
             type="button"
             onClick={onExploreDirectory}
-            className="font-display text-lg font-extrabold tracking-[-0.03em] text-[#0d0d12] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] rounded-lg min-h-[44px] flex items-center"
+            aria-label="CareLink SP — Voltar ao Diretório"
+            className="whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] rounded-xl min-h-[44px] flex items-center"
           >
-            CareLink <span className="text-[#820ad1] ml-1">SP</span>
+            <BrandWordmark size="md" priority />
           </button>
 
           <nav className="hidden sm:flex items-center gap-6 text-sm font-medium text-[#5e5e66]" aria-label="Links da página">
@@ -491,7 +493,7 @@ export function NurseLandingView({
 
           <div className="lg:col-span-6">
             <div className="border border-[#e6e6eb] rounded-2xl overflow-hidden bg-[#f5f5f7] max-w-md lg:ml-auto">
-              <div className="aspect-[16/9] bg-[#2d0449] overflow-hidden">
+              <div className="relative aspect-[16/9] bg-[#2d0449] overflow-hidden">
                 {!ogImgFailed ? (
                   <img
                     src={OG_PREVIEW_URL}
@@ -503,10 +505,16 @@ export function NurseLandingView({
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-white font-display font-bold">
-                    CareLink SP
+                  <div className="w-full h-full flex items-center justify-center">
+                    <BrandWordmark size="lg" dark />
                   </div>
                 )}
+                <div className="absolute top-3 left-3 inline-flex items-center gap-2 rounded-full bg-[#0d0d12]/75 backdrop-blur-md px-2.5 py-1.5 ring-1 ring-white/15">
+                  <BrandLogoMark size="xs" className="!w-5 !h-5 !rounded-[6px] ring-white/20 shadow-none" />
+                  <span className="font-display text-[11px] font-bold text-white tracking-tight">
+                    CareLink SP
+                  </span>
+                </div>
               </div>
               <div className="p-4 space-y-1 bg-white">
                 <p className="text-[11px] font-mono text-[#5e5e66] truncate">
@@ -564,6 +572,9 @@ export function NurseLandingView({
 
         {/* Closing High-Conversion CTA */}
         <section className="bg-[#820ad1] text-white rounded-3xl p-8 sm:p-12 text-center space-y-5">
+          <div className="flex justify-center">
+            <BrandLogoMark size="lg" className="ring-2 ring-white/30 shadow-[0_8px_24px_rgba(13,13,18,0.28)]" />
+          </div>
           <h2 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-balance max-w-2xl mx-auto">
             Ative seu perfil profissional agora — 60 dias grátis
           </h2>

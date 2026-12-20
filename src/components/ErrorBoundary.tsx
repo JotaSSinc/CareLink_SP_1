@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { BrandLogoMark } from './BrandLogo';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -44,7 +45,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             aria-live="assertive"
             className="max-w-md w-full bg-white border border-[#e6e6eb] rounded-3xl p-8 space-y-5 text-center"
           >
-            <p className="text-xs font-semibold text-[#820ad1]">CareLink SP</p>
+            <div className="flex flex-col items-center gap-2.5">
+              <BrandLogoMark size="lg" />
+              <p className="text-xs font-semibold text-[#820ad1]">CareLink SP</p>
+            </div>
             <h1 className="font-display text-2xl font-bold tracking-tight">
               Algo inesperado aconteceu
             </h1>

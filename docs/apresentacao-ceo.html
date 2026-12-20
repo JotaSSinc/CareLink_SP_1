@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>CareLink SP — Apresentação Executiva para o CEO</title>
   <meta name="description" content="Apresentação executiva standalone do CareLink SP: tese de mercado, modelo comercial zero comissão, CareMatch, Radar 10 polos SP/ABC, governança 308/308, simulador MRR/ARR e decisões D1-D5." />
+  <link rel="icon" type="image/jpeg" href="./assets/carelink-logo.jpeg" />
+  <link rel="apple-touch-icon" href="./assets/carelink-logo.jpeg" />
   <style>
     :root {
       --bg: #f7f7f9;
@@ -90,16 +92,14 @@
       min-height: 44px;
     }
     .brand-mark {
-      width: 30px;
-      height: 30px;
+      width: 32px;
+      height: 32px;
       border-radius: 10px;
-      background: var(--accent);
-      color: #fff;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 14px;
-      font-weight: 800;
+      object-fit: cover;
+      display: block;
+      flex-shrink: 0;
+      box-shadow: 0 2px 8px rgba(130, 10, 209, 0.24);
+      border: 1px solid rgba(13, 13, 18, 0.08);
     }
     .bar-actions {
       display: flex;
@@ -439,7 +439,7 @@
   <header class="deck-bar">
     <div class="deck-bar-inner">
       <a class="brand" href="./index.html" aria-label="Voltar ao Portal de Documentação CareLink SP">
-        <span class="brand-mark" aria-hidden="true">C</span>
+        <img class="brand-mark" src="./assets/carelink-logo.jpeg" alt="" aria-hidden="true" width="32" height="32" />
         <span>CareLink SP · Deck CEO</span>
       </a>
       <div class="bar-actions">
@@ -468,7 +468,10 @@
       </div>
 
       <div class="dark-panel" style="margin-bottom:20px;">
-        <p class="mono" style="font-size:12px;color:#d9b8f1;margin-bottom:10px;">SÃO PAULO &amp; GRANDE ABC · SAAS B2B2C DE ENFERMAGEM E CUIDADOS</p>
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+          <img src="./assets/carelink-logo.jpeg" alt="CareLink SP" width="44" height="44" style="border-radius:12px;object-fit:cover;border:1px solid rgba(255,255,255,0.22);box-shadow:0 6px 20px rgba(130,10,209,0.35);" />
+          <p class="mono" style="font-size:12px;color:#d9b8f1;margin:0;">SÃO PAULO &amp; GRANDE ABC · SAAS B2B2C DE ENFERMAGEM E CUIDADOS</p>
+        </div>
         <h1 class="hero-title" style="color:#ffffff;">Infraestrutura confiável de plantões com zero comissão por atendimento.</h1>
         <p style="font-size:16px;max-width:66ch;margin-bottom:20px;">
           Conectamos <strong>Famílias (PF)</strong>, <strong>Clínicas &amp; ILPIs (PJ)</strong> e <strong>Profissionais de Enfermagem e Cuidados</strong> via busca explicável (CareMatch), Radar Vivo em 10 polos SP/ABC, Passaporte verificável (PNG) e Protocolo de Acordo protegido pela LGPD.

@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { buildNfseReceiptPayload, formatBRL, validateCheckoutTarget } from '../lib/carelinkRules';
+import { BrandLogoMark } from './BrandLogo';
 
 export interface CheckoutTarget {
   tipo: 'professional' | 'company_pj';
@@ -122,20 +123,23 @@ export function CheckoutModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold text-[#820ad1]">
-              Assinatura recorrente · Sem vínculo CLT
-            </p>
-            <h2 className="font-display text-xl font-extrabold text-[#0d0d12] tracking-[-0.02em]">
-              {phase === 'success'
-                ? 'Assinatura confirmada'
-                : target.tipo === 'company_pj'
-                ? 'Ativar Plano Empresa PJ'
-                : 'Ativar Plano Profissional'}
-            </h2>
-            <p className="text-xs text-[#5e5e66]">
-              {target.nome} · Protocolo <span className="font-mono">{idempKey.slice(0, 18)}</span>
-            </p>
+          <div className="flex items-start gap-3 min-w-0">
+            <BrandLogoMark size="sm" className="mt-0.5" />
+            <div className="space-y-1 min-w-0">
+              <p className="text-xs font-semibold text-[#820ad1]">
+                Assinatura recorrente · Sem vínculo CLT
+              </p>
+              <h2 className="font-display text-xl font-extrabold text-[#0d0d12] tracking-[-0.02em]">
+                {phase === 'success'
+                  ? 'Assinatura confirmada'
+                  : target.tipo === 'company_pj'
+                  ? 'Ativar Plano Empresa PJ'
+                  : 'Ativar Plano Profissional'}
+              </h2>
+              <p className="text-xs text-[#5e5e66]">
+                {target.nome} · Protocolo <span className="font-mono">{idempKey.slice(0, 18)}</span>
+              </p>
+            </div>
           </div>
           <button
             type="button"

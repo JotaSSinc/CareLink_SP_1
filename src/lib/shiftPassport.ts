@@ -207,7 +207,8 @@ function wrapTextLines(
  */
 export function renderPassportToCanvas(
   canvas: HTMLCanvasElement,
-  payload: ShiftPassportPayload
+  payload: ShiftPassportPayload,
+  brandLogoImg?: HTMLImageElement | null
 ): void {
   const width = 1080;
   const height = 1350;
@@ -251,18 +252,36 @@ export function renderPassportToCanvas(
   ctx.fillRect(88, 88, 904, 290);
   ctx.restore();
 
-  // Brand Wordmark
+  // Official Brand Logo Mark (if preloaded) + Brand Wordmark
+  const hasLogo = Boolean(
+    brandLogoImg && brandLogoImg.complete && brandLogoImg.naturalWidth > 0
+  );
+  let brandTextX = 132;
+  if (hasLogo && brandLogoImg) {
+    ctx.save();
+    drawRoundedRect(ctx, 132, 122, 62, 62, 16);
+    ctx.clip();
+    ctx.drawImage(brandLogoImg, 132, 122, 62, 62);
+    ctx.restore();
+
+    drawRoundedRect(ctx, 132, 122, 62, 62, 16);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    brandTextX = 212;
+  }
+
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '800 32px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('CareLink', 132, 152);
+  ctx.fillText('CareLink', brandTextX, 152);
   const brandW = ctx.measureText('CareLink ').width;
   ctx.fillStyle = '#C88DF5';
-  ctx.fillText('SP', 132 + brandW, 152);
+  ctx.fillText('SP', brandTextX + brandW, 152);
 
   // Header Subtitle (Passaporte Oficial)
   ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
   ctx.font = '600 21px "DM Sans", system-ui, sans-serif';
-  ctx.fillText('PASSAPORTE PROFISSIONAL VERIFICÁVEL', 132, 186);
+  ctx.fillText('PASSAPORTE PROFISSIONAL VERIFICÁVEL', brandTextX, 186);
 
   // Monogram Avatar Circle
   ctx.beginPath();

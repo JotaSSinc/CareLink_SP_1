@@ -21,6 +21,7 @@ import {
   Star,
   X,
 } from 'lucide-react';
+import { BrandLogoMark } from './BrandLogo';
 import {
   AREAS_CATALOG,
   HERO_IMAGE_URL,
@@ -1090,6 +1091,12 @@ export function DirectoryView({
               </p>
             </div>
           )}
+          <div className="absolute top-4 left-4 inline-flex items-center gap-2 rounded-full bg-[#0d0d12]/70 backdrop-blur-md px-3 py-1.5 ring-1 ring-white/15">
+            <BrandLogoMark size="xs" className="!w-5 !h-5 !rounded-[6px] ring-white/25 shadow-none" />
+            <span className="font-display text-xs font-bold text-white tracking-tight">
+              CareLink SP
+            </span>
+          </div>
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-6 flex items-end justify-between gap-4">
             <div>
               <p className="text-xs font-semibold text-[#ecdcf8]">
