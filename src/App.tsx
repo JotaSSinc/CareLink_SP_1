@@ -80,12 +80,14 @@ import {
 } from './lib/carelinkRules';
 import {
   applyMutualShiftConfirmation,
+  clearChatMessageDraft,
   createDefaultPjRosters,
   getPublicProfileUrl,
   parsePublicSlugFromLocation,
   recomputeLiveReputationWithReview,
   toggleProfileInPjRoster,
 } from './lib/cycleAndOpsEngine';
+import type { ShiftAgreementStatus } from './lib/shiftProtocol';
 import type {
   AppTab,
   AvailabilityAlert,
@@ -355,6 +357,9 @@ export default function App() {
     initial.conversations[0]?.id || null
   );
   const [checkoutTarget, setCheckoutTarget] = useState<CheckoutTarget | null>(null);
+  const [pjFiscalContext, setPjFiscalContext] = useState<{ nome: string; cnpjRaw?: string } | null>(
+    null
+  );
   const [toast, setToast] = useState<string | null>(null);
 
   const [entryMode, setEntryMode] = useState<CareLinkEntryMode | null>(() => loadEntryMode());
@@ -736,6 +741,24 @@ export default function App() {
       };
       setConversations((prev) => [newConv, ...prev]);
       setSelectedConversationId(newConvId);
+    }
+
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .sendShiftProposal({
+          profissionalId: profile.id,
+          areaId,
+          janela,
+          dataIso: tomorrowIso,
+          valorCombinadoBrl: 280,
+          perfilAla: specialty?.label ?? 'Acompanhamento de cuidados',
+          observacoes:
+            'Convite rápido enviado pela vitrine. Valor e horários finais a combinar direto sem comissão.',
+          propostaPlantao: proposalRes.proposta,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
     }
 
     setRateLimitTimestamps((prev) => [...prev, nowMs]);
@@ -1136,6 +1159,16 @@ export default function App() {
   const handleConfirmShiftCompleted = (conversaId: string) => {
     const conv = conversations.find((c) => c.id === conversaId);
     if (!conv) return;
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .confirmShiftCompleted({
+          conversaId,
+          agreementConfirmedLocally: conv.acordoStatus === 'confirmado',
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
+    }
     const stamp = nowStamp();
     const res = applyMutualShiftConfirmation({
       conversation: conv,
@@ -1159,6 +1192,12 @@ export default function App() {
     );
   };
 
+  const handleUpdateAgreementStatus = (conversaId: string, status: ShiftAgreementStatus) => {
+    setConversations((prev) =>
+      prev.map((c) => (c.id === conversaId ? { ...c, acordoStatus: status } : c))
+    );
+  };
+
   const handleToggleRosterMember = (listId: PjRosterListId, profileId: string) => {
     setPjRosters((prev) => toggleProfileInPjRoster(prev, listId, profileId));
   };
@@ -1173,6 +1212,22 @@ export default function App() {
     if (!actor.sessaoAutenticada || actor.role !== 'company_pj' || !actor.pjAssinaturaAtiva) {
       showToast('Ative o plano institucional (R$ 100/mês) para disparar convites em lote.');
       return;
+    }
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .sendPjBatchInvite({
+          targetProfileIds: params.targets.map((t) => t.id),
+          areaId: params.proposal.areaId,
+          janela: params.proposal.janela,
+          dataIso: params.proposal.dataIso,
+          valorCombinadoBrl: params.proposal.valorReferenciaBrl,
+          perfilAla: params.proposal.perfilAla,
+          observacoes: params.proposal.observacoes,
+          requiresCoren: params.excludedCaregiversCount > 0,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
     }
     const stamp = nowStamp();
     const nowIso = new Date().toISOString();
@@ -1317,6 +1372,10 @@ export default function App() {
         return res.ok ? res.data.updated : p;
       })
     );
+    conversations
+      .filter((c) => c.profissionalId === proId)
+      .forEach((c) => clearChatMessageDraft(c.id));
+    setFavoriteProfileIds((prev) => prev.filter((id) => id !== proId));
     if (target) {
       appendConsentLog(
         'anonimizacao_lgpd',
@@ -1386,6 +1445,16 @@ export default function App() {
     if (actor.pjAssinaturaStatus === 'past_due') {
       showToast('Recorrência PJ já cancelada e em período de carência.');
       return;
+    }
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .runSubscriptionLifecycle({
+          mode: 'cancel_pj_one_click',
+          actorId: actor.id,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
     }
     setActor((prev) => ({
       ...prev,
@@ -1546,8 +1615,24 @@ export default function App() {
             tomadorNome: target.nome,
             valorMensal: target.valorMensal,
             chaveIdempotencia: result.chaveIdempotencia,
+            tomadorDocRaw: target.tomadorDocRaw,
           })
         : null;
+
+    if (carelinkApi.isApiMode() && result.status === 'confirmado') {
+      void carelinkApi
+        .runSubscriptionLifecycle({
+          mode: 'build_nfse',
+          tipo: target.tipo,
+          tomadorNome: target.nome,
+          valorMensal: target.valorMensal,
+          chaveIdempotencia: result.chaveIdempotencia,
+          tomadorDocRaw: target.tomadorDocRaw,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
+    }
 
     setTransactions((prev) => [
       {
@@ -1579,6 +1664,7 @@ export default function App() {
     if (target.tipo === 'company_pj') {
       setActor((prev) => ({
         ...prev,
+        nome: target.nome.trim() ? target.nome.trim() : prev.nome,
         pjAssinaturaAtiva: true,
         pjAssinaturaStatus: 'ativo',
       }));
@@ -1626,6 +1712,16 @@ export default function App() {
       showToast('Conta anonimizada não pode ter credencial alterada.');
       return;
     }
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .reviewCredentialAdmin({
+          profileId: proId,
+          decision: 'verified',
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
+    }
     setProfessionals((prev) =>
       prev.map((p) =>
         p.id === proId && !p.anonimizadoLgpd
@@ -1663,6 +1759,17 @@ export default function App() {
     const pro = professionals.find((p) => p.id === proId);
     if (!pro || pro.anonimizadoLgpd) return;
     const cleanMotivo = normalizeUnicodeForSecurity(motivo).replace(/[\r\n\0]+/g, ' ').trim();
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .reviewCredentialAdmin({
+          profileId: proId,
+          decision: 'rejected',
+          motivo: cleanMotivo,
+        })
+        .then((remote) => {
+          if (!remote.ok) showToast(remote.userMessage);
+        });
+    }
     setProfessionals((prev) =>
       prev.map((p) =>
         p.id === proId && !p.anonimizadoLgpd
@@ -1696,7 +1803,11 @@ export default function App() {
     showToast(`Reenvio solicitado para ${pro.nomePublico}: ${cleanMotivo}`);
   };
 
-  const handleResubmitEvidence = (proId: string, fileName: string) => {
+  const handleResubmitEvidence = (
+    proId: string,
+    fileName: string,
+    fileMeta?: { declaredMime: string; sizeBytes: number; bytesBase64: string }
+  ) => {
     const pro = professionals.find((p) => p.id === proId);
     if (!pro || pro.anonimizadoLgpd) return;
     const intent = carelinkApi.sandbox.createEvidenceUploadIntent({ fileName });
@@ -1708,11 +1819,14 @@ export default function App() {
       void carelinkApi
         .createEvidenceUploadIntent({
           objectPath: `${proId}/${intent.data.fileName}`,
-          declaredMime: intent.data.fileName.toLowerCase().endsWith('.pdf')
-            ? 'application/pdf'
-            : 'image/jpeg',
-          bytesBase64: '',
+          declaredMime:
+            fileMeta?.declaredMime ??
+            (intent.data.fileName.toLowerCase().endsWith('.pdf')
+              ? 'application/pdf'
+              : 'image/jpeg'),
+          bytesBase64: fileMeta?.bytesBase64 ?? '',
           fileName: intent.data.fileName,
+          sizeBytes: fileMeta?.sizeBytes,
         })
         .then((remote) => {
           if (!remote.ok) showToast(remote.userMessage);
@@ -2192,6 +2306,11 @@ export default function App() {
   };
 
   const handlePurgeExpiredEvidence = () => {
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi.purgeExpiredEvidenceAdmin().then((remote) => {
+        if (!remote.ok) showToast(remote.userMessage);
+      });
+    }
     const res = purgeExpiredEvidenceAttachments(professionals);
     if (res.purgedIds.length === 0) {
       showToast('Nenhum anexo vencido (>30d verificado ou >7d rejeitado) para descarte.');
@@ -2204,6 +2323,19 @@ export default function App() {
       `Expurgo automático LGPD descartou ${res.purgedIds.length} anexo(s) do bucket privado evidencias.`
     );
     showToast(`${res.purgedIds.length} anexo(s) descartado(s) pela política LGPD de retenção.`);
+  };
+
+  const openCheckoutPj = (pjContext?: { nome: string; cnpjRaw?: string }) => {
+    const resolved = pjContext ?? pjFiscalContext;
+    if (pjContext) {
+      setPjFiscalContext(pjContext);
+    }
+    setCheckoutTarget({
+      tipo: 'company_pj',
+      nome: resolved?.nome?.trim() || actor.nome,
+      valorMensal: 100,
+      tomadorDocRaw: resolved?.cnpjRaw,
+    });
   };
 
   const handleActivateContingencyS1 = () => {
@@ -2604,13 +2736,7 @@ export default function App() {
                   }));
                   showToast('Assinatura PJ colocada em pendência.');
                 }}
-                onOpenCheckoutPj={() =>
-                  setCheckoutTarget({
-                    tipo: 'company_pj',
-                    nome: actor.nome,
-                    valorMensal: 100,
-                  })
-                }
+                onOpenCheckoutPj={() => openCheckoutPj()}
                 onAdvanceBillingCycle={handleAdvanceBillingCycle}
                 onPreviewInApp={exitAdminMode}
               />
@@ -2766,13 +2892,7 @@ export default function App() {
               setSelectedConversationId(convId);
               handleNavClick('conversas');
             }}
-            onOpenCheckoutPj={() =>
-              setCheckoutTarget({
-                tipo: 'company_pj',
-                nome: actor.nome,
-                valorMensal: 100,
-              })
-            }
+            onOpenCheckoutPj={() => openCheckoutPj()}
           />
         )}
         <Suspense fallback={routeFallback}>
@@ -2798,13 +2918,7 @@ export default function App() {
                   valorMensal: 25,
                 })
               }
-              onOpenCheckoutPj={() =>
-                setCheckoutTarget({
-                  tipo: 'company_pj',
-                  nome: actor.nome,
-                  valorMensal: 100,
-                })
-              }
+              onOpenCheckoutPj={() => openCheckoutPj()}
               onRestoreSession={() => {
                 setActor((prev) => ({ ...prev, sessaoAutenticada: true }));
                 showToast('Sessão restaurada.');
@@ -2812,6 +2926,7 @@ export default function App() {
               favoriteIds={favoriteProfileIds}
               onStartBackupChat={handleStartChat}
               onConfirmShiftCompleted={handleConfirmShiftCompleted}
+              onUpdateAgreementStatus={handleUpdateAgreementStatus}
             />
           )}
           {activeTab === 'perfil' && (
@@ -2840,13 +2955,7 @@ export default function App() {
                   valorMensal: 25,
                 })
               }
-              onOpenCheckoutPj={() =>
-                setCheckoutTarget({
-                  tipo: 'company_pj',
-                  nome: actor.nome,
-                  valorMensal: 100,
-                })
-              }
+              onOpenCheckoutPj={(pjContext) => openCheckoutPj(pjContext)}
               onQuickUpdateAvailability={handleQuickUpdateAvailability}
               referralState={referralState}
               onTrackReferralShare={handleTrackReferralShare}

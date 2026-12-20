@@ -27,6 +27,7 @@ import {
   applyMutualShiftConfirmation,
   buildPjBatchInvitePlan,
   buildPublicSlugPageModel,
+  buildSafePublicProfileMeta,
   clearChatMessageDraft,
   clearSafeOnboardingDraft,
   createDefaultPjRosters,
@@ -45,6 +46,7 @@ import {
   toggleProfileInPjRoster,
   type StorageLike,
 } from './cycleAndOpsEngine';
+import { buildCareLinkApiRequestSpec, carelinkApi } from './carelinkApi';
 import {
   advanceOutboxFailure,
   anonymizeProfileLGPD,
@@ -77,6 +79,7 @@ import {
   createDefaultReferralState,
   DEFAULT_EXPLAINER_VIDEO_URL,
   detectOutboxCycleAnomaly,
+  encodeUint8ArrayToBase64,
   evaluateAcceptedProposalReviewShortcut,
   evaluateAdminOperationAccess,
   evaluateContingencyReadiness,
@@ -134,6 +137,7 @@ import {
   validarWhatsAppE164,
   validateAndRegisterReferralEvent,
   validateCheckoutTarget,
+  validateEvidenceFileBytes,
   validateExplainerVideoUrl,
   validateLgpdExportIntegrity,
   validateModerationReportInput,
@@ -4647,10 +4651,11 @@ export function runQaSuite(): QaTestCase[] {
     pjAssinaturaAtiva: true,
   });
   const d1d5PendingPillar = execCharts.pillarHealth.pillars.find((p) => p.isPendingCloud);
+  const lastMilestone = execCharts.maturityMilestones[execCharts.maturityMilestones.length - 1];
   const chartsContractOk =
-    execCharts.maturityMilestones.length === 5 &&
-    execCharts.maturityMilestones[4].label === 'Fatia 27' &&
-    execCharts.maturityMilestones[4].isCurrent &&
+    execCharts.maturityMilestones.length === 6 &&
+    lastMilestone?.label === 'Fatia 30' &&
+    lastMilestone?.isCurrent &&
     execCharts.spRadarLiquidity.poles.length === 10 &&
     Boolean(d1d5PendingPillar && d1d5PendingPillar.statusBadge === 'D1–D5: Nuvem pendente · NÃO EXECUTADO') &&
     execCharts.syntheticAccountMix.badgeLabel === 'Simulação Local / Dados Sintéticos' &&
@@ -4659,7 +4664,7 @@ export function runQaSuite(): QaTestCase[] {
     'QA-219',
     'Arquiteto & Decompositor',
     'Gráficos Executivos & Transparência C6',
-    'buildExecutiveDashboardCharts retorna 5 marcos até Fatia 27, 10 polos SP/ABC, badge explícito D1–D5 NÃO EXECUTADO e Simulação Local no Mix',
+    'buildExecutiveDashboardCharts retorna 6 marcos até Fatia 30, 10 polos SP/ABC, badge explícito D1–D5 NÃO EXECUTADO e Simulação Local no Mix',
     'true',
     String(chartsContractOk),
     chartsContractOk
@@ -4692,6 +4697,191 @@ export function runQaSuite(): QaTestCase[] {
     'true',
     String(zeroPublicJargonOk),
     zeroPublicJargonOk
+  );
+
+  // QA-221: Validação browser de magic bytes & PDFs ativos espelha security.ts
+  const validPdfBytes = new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF');
+  const activePdfBytes = new TextEncoder().encode('%PDF-1.7\n<< /OpenAction << /JS (app.alert(1)) >> >>');
+  const spoofedExeBytes = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00]);
+  const validPdfCheck = validateEvidenceFileBytes(validPdfBytes, 'application/pdf', 'coren.pdf');
+  const activePdfCheck = validateEvidenceFileBytes(activePdfBytes, 'application/pdf', 'evil.pdf');
+  const spoofCheck = validateEvidenceFileBytes(spoofedExeBytes, 'image/jpeg', 'fake.jpg');
+  const b64Sample = encodeUint8ArrayToBase64(validPdfBytes);
+  const clientMagicOk =
+    validPdfCheck.ok &&
+    validPdfCheck.detectedMime === 'application/pdf' &&
+    !activePdfCheck.ok &&
+    !spoofCheck.ok &&
+    b64Sample.startsWith('JVBERi0');
+  push(
+    'QA-221',
+    'Validador Segurança & LGPD',
+    'Upload Seguro / Magic Bytes Browser',
+    'validateEvidenceFileBytes valida cabeçalho PDF/JPEG/PNG real, bloqueia executável disfarçado e PDF com /OpenAction|/JS',
+    'true',
+    String(clientMagicOk),
+    clientMagicOk
+  );
+
+  // QA-222: Recibo NFSe LC 116 item 01.05 preserva CNPJ mascarado para empresa PJ
+  const pjNfse222 = buildNfseReceiptPayload({
+    tipo: 'company_pj',
+    tomadorNome: 'ILPI Vila Nova (PJ)',
+    valorMensal: 100,
+    chaveIdempotencia: 'idem-pj-nfse-2026',
+    tomadorDocRaw: '11.222.333/0001-81',
+  });
+  const pjBadNfse222 = buildNfseReceiptPayload({
+    tipo: 'company_pj',
+    tomadorNome: 'ILPI Teste',
+    valorMensal: 100,
+    chaveIdempotencia: 'idem-pj-bad',
+    tomadorDocRaw: '11.222.333/0001-00',
+  });
+  const pjNfseOk =
+    pjNfse222.ok &&
+    pjNfse222.codigoServicoLC116 === '01.05' &&
+    pjNfse222.tomadorDocMascarado.includes('**/') &&
+    !pjNfse222.tomadorDocMascarado.includes('11.222.333') &&
+    !pjBadNfse222.ok;
+  push(
+    'QA-222',
+    'Implementador',
+    'NFSe LC 116 01.05 / CNPJ PJ Mascarado',
+    'Checkout PJ propaga CNPJ validado para NFSe mascarada (LGPD) e rejeita CNPJ com DV inválido',
+    'true',
+    String(pjNfseOk),
+    pjNfseOk
+  );
+
+  // QA-223: Acordo persistido libera confirmação mútua de plantão + anonimização LGPD limpa rascunho de chat
+  const convAgreed: Conversation = {
+    id: 'conv-acordo-qa223',
+    profissionalId: SEED_PROFESSIONALS[0].id,
+    contratanteId: 'pf-demo',
+    contratanteNome: 'Família Oliveira (PF)',
+    contratanteTipo: 'family_pf',
+    criadaEmIso: '2026-12-20T09:00:00.000Z',
+    criadaNasUltimas24h: true,
+    acordoStatus: 'confirmado',
+    mensagens: [
+      { id: 'm1', remetente: 'contratante', autorNome: 'Família', texto: 'Combinado às 07h.', criadoEm: '09:00' },
+      { id: 'm2', remetente: 'profissional', autorNome: 'Profissional', texto: 'Confirmado!', criadoEm: '09:05' },
+    ],
+  };
+  const agreeEligibility = evaluateShiftCompletionEligibility({
+    actor: {
+      id: 'pf-demo',
+      role: 'family_pf',
+      nome: 'Família Oliveira (PF)',
+      linkedProfessionalId: '',
+      pjAssinaturaAtiva: false,
+      sessaoAutenticada: true,
+    },
+    conversation: convAgreed,
+    targetPro: SEED_PROFESSIONALS[0],
+  });
+  const draftMemData = new Map<string, string>();
+  const draftMemStore: StorageLike = {
+    getItem: (k) => draftMemData.get(k) ?? null,
+    setItem: (k, v) => {
+      draftMemData.set(k, v);
+    },
+    removeItem: (k) => {
+      draftMemData.delete(k);
+    },
+  };
+  saveChatMessageDraft(convAgreed.id, 'Rascunho pendente', draftMemStore);
+  clearChatMessageDraft(convAgreed.id, draftMemStore);
+  const draftErased = loadChatMessageDraft(convAgreed.id, draftMemStore) === '';
+  push(
+    'QA-223',
+    'QA Crítico',
+    'Acordo Persistido & Limpeza LGPD',
+    'conversation.acordoStatus=confirmado habilita confirmação mútua de plantão e clearChatMessageDraft remove rascunho na anonimização',
+    'true/true',
+    `${agreeEligibility.hasAcceptedAgreement && agreeEligibility.eligible}/${draftErased}`,
+    agreeEligibility.hasAcceptedAgreement && agreeEligibility.eligible && draftErased
+  );
+
+  // QA-224: Metadados SEO seguros de /p/:slug usam apenas projeção pública A8 sem PII
+  const samplePro224 = SEED_PROFESSIONALS[0];
+  const slugModel224 = buildPublicSlugPageModel(samplePro224);
+  const safeMeta224 = buildSafePublicProfileMeta(slugModel224);
+  const serializedMeta = `${safeMeta224.title} ${safeMeta224.description}`;
+  const seoMetaSafeOk =
+    slugModel224.publicCard.slug === samplePro224.slug &&
+    safeMeta224.title.includes(samplePro224.nomePublico) &&
+    (!samplePro224.corenNumero || !serializedMeta.includes(samplePro224.corenNumero)) &&
+    (!samplePro224.cpfHash || !serializedMeta.includes(samplePro224.cpfHash));
+  push(
+    'QA-224',
+    'Validador Segurança & LGPD',
+    'A8 / Metadados Dinâmicos /p/:slug',
+    'buildSafePublicProfileMeta gera title/description com projeção A8 sem expor Coren literal ou hash de CPF',
+    'true',
+    String(seoMetaSafeOk),
+    seoMetaSafeOk
+  );
+
+  // QA-225: Contratos CareLink API Client para Lote PJ, Confirmação de Plantão, Revisão Admin e Expurgo
+  const batchSpec = buildCareLinkApiRequestSpec({
+    route: '/api/pj/convite-lote',
+    method: 'POST',
+    body: { targetProfileIds: ['pro-1'] },
+    bearerToken: 'token-demo-pj',
+  });
+  const confirmSpec = buildCareLinkApiRequestSpec({
+    route: '/api/chat/confirmar-plantao',
+    method: 'POST',
+    body: { conversaId: 'conv-1' },
+  });
+  const adminSpec = buildCareLinkApiRequestSpec({
+    route: '/api/admin/credencial/revisar',
+    method: 'POST',
+    body: { profileId: 'pro-1', decision: 'verified' },
+  });
+  const purgeSpec = buildCareLinkApiRequestSpec({
+    route: '/api/admin/evidencias/expurgar',
+    method: 'POST',
+    body: {},
+  });
+  const apiSpecsOk =
+    batchSpec.url === '/api/pj/convite-lote' &&
+    batchSpec.headers.Authorization === 'Bearer token-demo-pj' &&
+    confirmSpec.url === '/api/chat/confirmar-plantao' &&
+    adminSpec.url === '/api/admin/credencial/revisar' &&
+    purgeSpec.url === '/api/admin/evidencias/expurgar' &&
+    typeof carelinkApi.sendPjBatchInvite === 'function' &&
+    typeof carelinkApi.confirmShiftCompleted === 'function' &&
+    typeof carelinkApi.reviewCredentialAdmin === 'function' &&
+    typeof carelinkApi.purgeExpiredEvidenceAdmin === 'function';
+  push(
+    'QA-225',
+    'Arquiteto & Decompositor',
+    'Paridade Client↔BFF Fatia 29',
+    'carelinkApi expõe specs e métodos assíncronos para lote PJ, confirmação mútua, revisão admin e expurgo LGPD',
+    'true',
+    String(apiSpecsOk),
+    apiSpecsOk
+  );
+
+  // QA-226: Coerência final Single Source of Truth na Fatia 30 (qaSuite + 124 CloudOps)
+  const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
+  const fatia30SsoOk =
+    CLOUDOPS_TOTAL_COUNT === 124 &&
+    post225Metrics.qaTotal === results.length &&
+    post225Metrics.qaPassed === results.length &&
+    post225Metrics.combinedPassed === results.length + 124 &&
+    post225Metrics.combinedFailed === 0;
+  push(
+    'QA-226',
+    'Implementador',
+    'Single Source / Coerência Fatia 30',
+    'qualityMetrics reflete exatos 124 testes CloudOps + suíte QA ao vivo sem drift',
+    'true',
+    String(fatia30SsoOk),
+    fatia30SsoOk
   );
 
   return results;

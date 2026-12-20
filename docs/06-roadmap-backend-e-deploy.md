@@ -10,7 +10,7 @@
   ```bash
   git init
   git add .
-  git commit -m "chore: baseline CareLink SP (338/338 testes + Fatia 27 Onboarding & Graficos CSS)"
+  git commit -m "chore: baseline CareLink SP (350/350 testes + Fatia 30 Mestre Central)"
   git branch -M main
   git remote add origin <URL_REPO_PRIVADO>
   git push -u origin main

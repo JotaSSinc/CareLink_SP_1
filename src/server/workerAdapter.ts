@@ -71,10 +71,15 @@ import {
   verifyMetaWebhookPostSignature,
 } from './security';
 import {
+  applyMutualShiftConfirmation,
+  evaluateShiftCompletionEligibility,
+} from '../lib/cycleAndOpsEngine';
+import {
   authorizeOutboxCron,
   handleWhatsAppWebhookChallenge,
   parseMetaStatusEvents,
   processPaymentWebhook,
+  resolveCredentialReviewTransition,
   runOutboxWorkerBatch,
   type DispatchResponse,
   type MetaStatusEvent,
@@ -1705,6 +1710,11 @@ export function handleSubscriptionLifecycleRequest(
         remainingPaidDays?: number;
       }
     | {
+        mode: 'cancel_pj_one_click';
+        authenticatedUserId: string | null;
+        actor: CurrentActor;
+      }
+    | {
         mode: 'evaluate_grace';
         profile: ProfessionalProfile;
         elapsedDays: number;
@@ -1724,6 +1734,8 @@ export function handleSubscriptionLifecycleRequest(
   code: string;
   headers: Record<string, string>;
   updatedProfile?: ProfessionalProfile;
+  pjNextStatus?: 'past_due';
+  graceDays?: number;
   graceResult?: ReturnType<typeof evaluateSubscriptionGraceLifecycle>;
   nfseReceipt?: Extract<ReturnType<typeof buildNfseReceiptPayload>, { ok: true }>;
 } {
@@ -1745,6 +1757,32 @@ export function handleSubscriptionLifecycleRequest(
       return { httpStatus: 409, code: res.code, headers };
     }
     return { httpStatus: 200, code: 'SUBSCRIPTION_CANCELED_GRACE', headers, updatedProfile: res.updated };
+  }
+
+  if (params.mode === 'cancel_pj_one_click') {
+    if (!params.authenticatedUserId || !params.actor.sessaoAutenticada) {
+      return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+    }
+    if (
+      params.actor.role !== 'company_pj' ||
+      params.authenticatedUserId.trim() !== params.actor.id.trim()
+    ) {
+      return { httpStatus: 403, code: 'PJ_ROLE_REQUIRED', headers };
+    }
+    if (
+      !params.actor.pjAssinaturaAtiva ||
+      params.actor.pjAssinaturaStatus === 'past_due' ||
+      params.actor.pjAssinaturaStatus === 'expirado'
+    ) {
+      return { httpStatus: 409, code: 'PJ_ALREADY_INACTIVE_OR_GRACE', headers };
+    }
+    return {
+      httpStatus: 200,
+      code: 'PJ_SUBSCRIPTION_CANCELED_GRACE',
+      headers,
+      pjNextStatus: 'past_due',
+      graceDays: 5,
+    };
   }
 
   if (params.mode === 'evaluate_grace') {
@@ -2159,4 +2197,335 @@ export function handleModerationReportRequest(params: {
     autoSuspendedProfileId: shouldSuspendPro ? params.targetProfile!.id : undefined,
   };
 }
+
+/**
+ * BFF handler contract for POST /api/pj/convite-lote.
+ * Enforces PJ paywall (R$ 100/mês), RN-09 Coren-SP filtering on technical shifts, A4 anti-contact
+ * validation, rate limiting, and returns A8 zero-PII eligible targets.
+ */
+export function handlePjBatchInviteRequest(params: {
+  authenticatedUserId: string | null;
+  chatEnabled: boolean;
+  actor: CurrentActor;
+  targetProfileIds: string[];
+  profiles: ProfessionalProfile[];
+  areasCatalog: AreaOption[];
+  areaId: string;
+  janela: ShiftProposalWindow;
+  dataIso: string;
+  valorCombinadoBrl: number;
+  perfilAla?: string;
+  observacoes?: string;
+  requiresCoren?: boolean;
+  recentTimestampsMs?: number[];
+  nowMs?: number;
+  todayIso?: string;
+}): {
+  httpStatus: 200 | 401 | 403 | 422 | 429 | 503;
+  code: string;
+  headers: Record<string, string>;
+  reason?: string;
+  eligibleTargets?: PublicProfessionalCard[];
+  excludedCaregiversCount?: number;
+  proposal?: StructuredShiftProposal;
+  formattedText?: string;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  if (!params.authenticatedUserId || !params.actor.sessaoAutenticada) {
+    return {
+      httpStatus: 401,
+      code: 'UNAUTHENTICATED',
+      headers,
+      reason: 'Sessão obrigatória para enviar convites em lote.',
+    };
+  }
+  if (params.actor.role !== 'company_pj' || !params.actor.pjAssinaturaAtiva) {
+    return {
+      httpStatus: 403,
+      code: 'PJ_PAYWALL_REQUIRED',
+      headers,
+      reason: 'Assinatura institucional ativa (R$ 100/mês) necessária para escala em lote.',
+    };
+  }
+  if (!params.chatEnabled) {
+    return {
+      httpStatus: 503,
+      code: 'CHAT_PAUSED',
+      headers,
+      reason: 'Envio temporariamente pausado.',
+    };
+  }
+  const nowMs = params.nowMs ?? Date.now();
+  const rate = checkChatRateLimit(params.recentTimestampsMs ?? [], nowMs, 30);
+  if (!rate.allowed) {
+    return {
+      httpStatus: 429,
+      code: 'RATE_LIMIT_EXCEEDED',
+      headers,
+      reason: 'Limite de envios por minuto atingido.',
+    };
+  }
+
+  const propRes = buildStructuredShiftProposal({
+    areaId: params.areaId,
+    janela: params.janela,
+    dataIso: params.dataIso,
+    valorCombinadoBrl: params.valorCombinadoBrl,
+    perfilAla: params.perfilAla,
+    observacoes: params.observacoes,
+    areasCatalog: params.areasCatalog,
+    todayIso: params.todayIso,
+  });
+  if (!propRes.ok) {
+    return {
+      httpStatus: 422,
+      code: 'INVALID_BATCH_PROPOSAL',
+      headers,
+      reason: propRes.reason,
+    };
+  }
+
+  const cleanMsg = sanitizarMensagemChat(propRes.formattedText);
+  if (!cleanMsg.ok) {
+    return {
+      httpStatus: 422,
+      code: 'A4_BLOCKED_CONTENT',
+      headers,
+      reason: cleanMsg.motivo ?? 'Conteúdo bloqueado por segurança.',
+    };
+  }
+
+  const requestedIds = Array.from(new Set(params.targetProfileIds.map((id) => id.trim()).filter(Boolean)));
+  if (requestedIds.length === 0 || requestedIds.length > 50) {
+    return {
+      httpStatus: 422,
+      code: 'INVALID_TARGET_LIST',
+      headers,
+      reason: 'Selecione entre 1 e 50 profissionais elegíveis para o convite em lote.',
+    };
+  }
+
+  const profileById = new Map(params.profiles.map((p) => [p.id, p]));
+  const publishedMatches = requestedIds
+    .map((id) => profileById.get(id))
+    .filter(
+      (p): p is ProfessionalProfile =>
+        Boolean(p && p.publicado && !p.anonimizadoLgpd && !p.suspensoPreventivo)
+    );
+
+  const requiresCoren = params.requiresCoren === true;
+  let excludedCaregiversCount = 0;
+  const filtered = publishedMatches.filter((p) => {
+    if (requiresCoren && p.categoria === 'cuidador') {
+      excludedCaregiversCount += 1;
+      return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    return {
+      httpStatus: 422,
+      code: requiresCoren ? 'RN09_NO_ELIGIBLE_TARGETS' : 'NO_ELIGIBLE_TARGETS',
+      headers,
+      reason: requiresCoren
+        ? 'Nenhum profissional com Coren-SP ativo disponível nos selecionados (RN-09).'
+        : 'Nenhum profissional publicado disponível nos selecionados.',
+    };
+  }
+
+  return {
+    httpStatus: 200,
+    code: 'PJ_BATCH_INVITE_READY',
+    headers,
+    eligibleTargets: filtered.map((p) => toPublicDirectoryCard(p)),
+    excludedCaregiversCount,
+    proposal: propRes.proposta,
+    formattedText: propRes.formattedText,
+  };
+}
+
+/**
+ * BFF handler contract for POST /api/chat/confirmar-plantao.
+ * Enforces participant ownership, prior accepted proposal or confirmed agreement,
+ * mutual dialogue, and applies mutual shift confirmation without duplicates.
+ */
+export function handleMutualShiftConfirmRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  conversation: Conversation | null;
+  targetPro: ProfessionalProfile | null;
+  agreementConfirmedLocally?: boolean;
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 403 | 404 | 409 | 422;
+  code: string;
+  headers: Record<string, string>;
+  reason?: string;
+  updatedConversation?: Conversation;
+  bothConfirmed?: boolean;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  if (!params.authenticatedUserId || !params.actor.sessaoAutenticada) {
+    return {
+      httpStatus: 401,
+      code: 'UNAUTHENTICATED',
+      headers,
+      reason: 'Sessão obrigatória para confirmar plantão.',
+    };
+  }
+  if (!params.conversation) {
+    return {
+      httpStatus: 404,
+      code: 'CONVERSATION_NOT_FOUND',
+      headers,
+      reason: 'Conversa não encontrada.',
+    };
+  }
+
+  const isProParticipant =
+    params.actor.role === 'professional' &&
+    params.actor.linkedProfessionalId === params.conversation.profissionalId;
+  const isContractorParticipant =
+    params.actor.role === params.conversation.contratanteTipo &&
+    params.actor.id === params.conversation.contratanteId;
+
+  if (!isProParticipant && !isContractorParticipant) {
+    return {
+      httpStatus: 403,
+      code: 'NOT_PARTICIPANT',
+      headers,
+      reason: 'Apenas os participantes da conversa podem confirmar o plantão.',
+    };
+  }
+
+  const eligibility = evaluateShiftCompletionEligibility({
+    actor: params.actor,
+    conversation: params.conversation,
+    targetPro: params.targetPro,
+    agreementConfirmedLocally: params.agreementConfirmedLocally,
+  });
+
+  if (eligibility.actorAlreadyConfirmed) {
+    return {
+      httpStatus: 409,
+      code: 'ALREADY_CONFIRMED',
+      headers,
+      reason: 'Sua confirmação já foi registrada nesta conversa.',
+    };
+  }
+  if (!eligibility.hasAcceptedAgreement) {
+    return {
+      httpStatus: 422,
+      code: 'AGREEMENT_REQUIRED',
+      headers,
+      reason: eligibility.statusMessage,
+    };
+  }
+  if (!eligibility.hasMutualDialogue) {
+    return {
+      httpStatus: 422,
+      code: 'DIALOGUE_REQUIRED',
+      headers,
+      reason: eligibility.statusMessage,
+    };
+  }
+
+  const stamp = (params.nowIso ?? new Date().toISOString()).slice(11, 16) || '09:00';
+  const confirmed = applyMutualShiftConfirmation({
+    conversation: params.conversation,
+    actorRole: params.actor.role,
+    timestampLabel: stamp,
+  });
+
+  return {
+    httpStatus: 200,
+    code: confirmed.bothConfirmed ? 'SHIFT_CONFIRMED_BOTH' : 'SHIFT_CONFIRMED_PARTIAL',
+    headers,
+    updatedConversation: confirmed.updatedConversation,
+    bothConfirmed: confirmed.bothConfirmed,
+  };
+}
+
+/**
+ * BFF handler contract for POST /api/admin/credencial/revisar.
+ * Enforces admin RBAC, rejects anonymized accounts, validates rejection reason length (10-300 chars),
+ * and emits an A8 Coren-free outbox notification intent via `resolveCredentialReviewTransition`.
+ */
+export function handleAdminCredentialReviewRequest(params: {
+  authenticatedUserId: string | null;
+  isAdmin: boolean;
+  targetProfile: ProfessionalProfile | null;
+  decision: 'verified' | 'rejected';
+  motivo?: string;
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 403 | 404 | 409 | 422;
+  code: string;
+  headers: Record<string, string>;
+  updatedProfile?: ProfessionalProfile;
+  outboxIntent?: {
+    evento: 'coren_status';
+    pessoaId: string;
+    idempotencyKey: string;
+    payload: { resultado: 'verified' | 'rejected'; motivo?: string };
+  };
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  if (!params.targetProfile) {
+    return { httpStatus: 404, code: 'PROFILE_NOT_FOUND', headers };
+  }
+
+  const transition = resolveCredentialReviewTransition({
+    adminUserId: params.authenticatedUserId,
+    isAdmin: params.isAdmin,
+    pessoaId: params.targetProfile.id,
+    anonimizadoLgpd: params.targetProfile.anonimizadoLgpd,
+    decision: params.decision,
+    motivo: params.motivo,
+  });
+  if (!transition.ok) {
+    return { httpStatus: transition.httpStatus, code: transition.reason, headers };
+  }
+
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const updatedProfile: ProfessionalProfile =
+    transition.nextVerificationStatus === 'verified'
+      ? {
+          ...params.targetProfile,
+          statusVerificacao: 'verificado',
+          ultimoMotivoRejeicao: undefined,
+          evidenciaVerificadaEmIso: nowIso,
+        }
+      : {
+          ...params.targetProfile,
+          statusVerificacao: 'rejeitado',
+          ultimoMotivoRejeicao: transition.outboxIntent.payload.motivo,
+          evidenciaVerificadaEmIso: nowIso,
+        };
+
+  return {
+    httpStatus: 200,
+    code:
+      transition.nextVerificationStatus === 'verified'
+        ? 'CREDENTIAL_APPROVED'
+        : 'CREDENTIAL_REJECTED',
+    headers,
+    updatedProfile,
+    outboxIntent: transition.outboxIntent,
+  };
+}
+
 

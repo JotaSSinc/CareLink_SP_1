@@ -53,6 +53,7 @@ import {
   validarDisponibilidadeTexto,
   validarNomeExibicao,
   validarWhatsAppE164,
+  validateEvidenceFileBytes,
   validateTrialAndDocumentUniqueness,
   VERIFICATION_LABELS,
 } from '../lib/carelinkRules';
@@ -104,7 +105,11 @@ interface ProfileOnboardingViewProps {
   transactions: PaymentTransaction[];
   onCreateProfile: (newPro: ProfessionalProfile) => void;
   onSafeUpdateProfile: (updated: ProfessionalProfile) => void;
-  onResubmitEvidence: (proId: string, fileName: string) => void;
+  onResubmitEvidence: (
+    proId: string,
+    fileName: string,
+    fileMeta?: { declaredMime: string; sizeBytes: number; bytesBase64: string }
+  ) => void;
   onReplyReview: (proId: string, reviewId: string, replicaTexto: string) => void;
   onContestReview: (proId: string, reviewId: string, motivo: string) => void;
   onAnonymizeProfile: (proId: string) => void;
@@ -114,7 +119,7 @@ interface ProfileOnboardingViewProps {
   onTogglePauseProfile: (proId: string) => void;
   onSubmitSuspensionAppeal: (proId: string, motivo: string) => void;
   onOpenCheckoutPro: (pro: ProfessionalProfile) => void;
-  onOpenCheckoutPj: () => void;
+  onOpenCheckoutPj: (pjContext?: { nome: string; cnpjRaw?: string }) => void;
   onQuickUpdateAvailability?: (
     proId: string,
     input: {
@@ -376,7 +381,7 @@ export function ProfileOnboardingView({
       return;
     }
     setPjValidatedDoc(maskDocumentLGPD(cnpj));
-    onOpenCheckoutPj();
+    onOpenCheckoutPj({ nome: razaoSocial.trim(), cnpjRaw: cnpj });
   };
 
   const handleFinishOnboarding = (e: React.FormEvent) => {
@@ -527,19 +532,36 @@ export function ProfileOnboardingView({
     setEditMode(false);
   };
 
-  const handleEvidenceFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleEvidenceFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!myManagedPro) return;
     setEvidenceError(null);
-    const file = e.target.files?.[0];
+    const inputEl = e.currentTarget;
+    const file = inputEl.files?.[0];
     if (!file) return;
     const check = validarArquivoEvidencia({ name: file.name, type: file.type, size: file.size });
     if (!check.ok) {
       setEvidenceError(check.motivo || 'Arquivo inválido.');
-      e.target.value = '';
+      inputEl.value = '';
       return;
     }
-    onResubmitEvidence(myManagedPro.id, file.name);
-    e.target.value = '';
+    try {
+      const buffer = await file.arrayBuffer();
+      const byteCheck = validateEvidenceFileBytes(new Uint8Array(buffer), file.type, file.name);
+      if (!byteCheck.ok) {
+        setEvidenceError(byteCheck.reason);
+        inputEl.value = '';
+        return;
+      }
+      onResubmitEvidence(myManagedPro.id, file.name, {
+        declaredMime: byteCheck.detectedMime,
+        sizeBytes: file.size,
+        bytesBase64: byteCheck.bytesBase64,
+      });
+    } catch {
+      setEvidenceError('Não foi possível ler o arquivo selecionado.');
+    } finally {
+      inputEl.value = '';
+    }
   };
 
   const handleSubmitReplyOrContest = (e: React.FormEvent) => {
@@ -1153,8 +1175,9 @@ export function ProfileOnboardingView({
                               <input
                                 type="file"
                                 accept=".pdf,.jpg,.jpeg,.png"
-                                onChange={(e) => {
-                                  const file = e.target.files?.[0];
+                                onChange={async (e) => {
+                                  const inputEl = e.currentTarget;
+                                  const file = inputEl.files?.[0];
                                   if (!file) return;
                                   const fileMeta = {
                                     name: file.name,
@@ -1164,11 +1187,31 @@ export function ProfileOnboardingView({
                                   const check = validarArquivoEvidencia(fileMeta);
                                   if (!check.ok) {
                                     setFormError(check.motivo || 'Arquivo de documento inválido.');
-                                    e.target.value = '';
+                                    inputEl.value = '';
                                     return;
                                   }
-                                  setFormError(null);
-                                  setOnboardingEvidenceFile(fileMeta);
+                                  try {
+                                    const buffer = await file.arrayBuffer();
+                                    const byteCheck = validateEvidenceFileBytes(
+                                      new Uint8Array(buffer),
+                                      file.type,
+                                      file.name
+                                    );
+                                    if (!byteCheck.ok) {
+                                      setFormError(byteCheck.reason);
+                                      inputEl.value = '';
+                                      return;
+                                    }
+                                    setFormError(null);
+                                    setOnboardingEvidenceFile({
+                                      name: file.name,
+                                      type: byteCheck.detectedMime,
+                                      size: file.size,
+                                    });
+                                  } catch {
+                                    setFormError('Não foi possível ler o arquivo selecionado.');
+                                    inputEl.value = '';
+                                  }
                                 }}
                                 className="sr-only"
                               />
@@ -1230,8 +1273,9 @@ export function ProfileOnboardingView({
                               <input
                                 type="file"
                                 accept=".pdf,.jpg,.jpeg,.png"
-                                onChange={(e) => {
-                                  const file = e.target.files?.[0];
+                                onChange={async (e) => {
+                                  const inputEl = e.currentTarget;
+                                  const file = inputEl.files?.[0];
                                   if (!file) return;
                                   const fileMeta = {
                                     name: file.name,
@@ -1241,11 +1285,31 @@ export function ProfileOnboardingView({
                                   const check = validarArquivoEvidencia(fileMeta);
                                   if (!check.ok) {
                                     setFormError(check.motivo || 'Arquivo de comprovação inválido.');
-                                    e.target.value = '';
+                                    inputEl.value = '';
                                     return;
                                   }
-                                  setFormError(null);
-                                  setOnboardingEvidenceFile(fileMeta);
+                                  try {
+                                    const buffer = await file.arrayBuffer();
+                                    const byteCheck = validateEvidenceFileBytes(
+                                      new Uint8Array(buffer),
+                                      file.type,
+                                      file.name
+                                    );
+                                    if (!byteCheck.ok) {
+                                      setFormError(byteCheck.reason);
+                                      inputEl.value = '';
+                                      return;
+                                    }
+                                    setFormError(null);
+                                    setOnboardingEvidenceFile({
+                                      name: file.name,
+                                      type: byteCheck.detectedMime,
+                                      size: file.size,
+                                    });
+                                  } catch {
+                                    setFormError('Não foi possível ler o arquivo selecionado.');
+                                    inputEl.value = '';
+                                  }
                                 }}
                                 className="sr-only"
                               />
@@ -1588,7 +1652,13 @@ export function ProfileOnboardingView({
                     pjAssinaturaAtiva: actor.pjAssinaturaAtiva,
                   })}
                   compact
-                  onPrimaryAction={onOpenCheckoutPj}
+                  onPrimaryAction={() =>
+                    onOpenCheckoutPj(
+                      razaoSocial.trim() || cnpj.trim()
+                        ? { nome: razaoSocial.trim() || actor.nome, cnpjRaw: cnpj || undefined }
+                        : undefined
+                    )
+                  }
                   onSecondaryAction={
                     actor.pjAssinaturaAtiva && actor.pjAssinaturaStatus !== 'past_due'
                       ? onCancelPjSubscription
@@ -1633,7 +1703,13 @@ export function ProfileOnboardingView({
                   </ul>
                   <button
                     type="button"
-                    onClick={onOpenCheckoutPj}
+                    onClick={() =>
+                      onOpenCheckoutPj(
+                        razaoSocial.trim() || cnpj.trim()
+                          ? { nome: razaoSocial.trim() || actor.nome, cnpjRaw: cnpj || undefined }
+                          : undefined
+                      )
+                    }
                     className="w-full min-h-[44px] rounded-full bg-[#820AD1] px-4 text-xs font-semibold text-white hover:bg-[#6807AA] transition-colors cursor-pointer"
                   >
                     {actor.pjAssinaturaAtiva ? 'Gerenciar pagamento PJ (R$ 100/mês)' : 'Ativar conta PJ agora'}

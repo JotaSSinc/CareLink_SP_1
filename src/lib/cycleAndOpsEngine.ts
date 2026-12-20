@@ -68,7 +68,10 @@ export function evaluateShiftCompletionEligibility(params: {
   const hasAcceptedProposal = conversation.mensagens.some(
     (m) => Boolean(m.propostaPlantao) && m.propostaStatus === 'aceita'
   );
-  const hasAcceptedAgreement = hasAcceptedProposal || agreementConfirmedLocally;
+  const hasAcceptedAgreement =
+    hasAcceptedProposal ||
+    agreementConfirmedLocally ||
+    conversation.acordoStatus === 'confirmado';
 
   const hasHirerMsg = conversation.mensagens.some((m) => m.remetente === 'contratante');
   const hasProMsg = conversation.mensagens.some((m) => m.remetente === 'profissional');
@@ -743,6 +746,34 @@ export function buildPublicSlugPageModel(
     topPraiseTags,
     avaliacoesPublicas,
     canonicalPath: `/p/${publicCard.slug}`,
+  };
+}
+
+export interface SafePublicProfileMeta {
+  title: string;
+  description: string;
+  ogTitle: string;
+  ogDescription: string;
+}
+
+/**
+ * Builds A8-safe SPA SEO/OpenGraph metadata for /p/:slug without exposing phone, email, CPF or Coren.
+ */
+export function buildSafePublicProfileMeta(
+  model: PublicSlugPageModel
+): SafePublicProfileMeta {
+  const safeName = model.publicCard.nomePublico;
+  const ratingText =
+    model.totalAvaliacoes > 0
+      ? `Nota ${model.notaMedia.toFixed(1).replace('.', ',')} (${model.totalAvaliacoes} avaliações)`
+      : 'Perfil publicado';
+  const title = `${safeName} · ${model.categoriaLabel} em ${model.areaPrincipalNome} | CareLink SP`;
+  const description = `${model.verificacaoLabel} · ${model.areaPrincipalNome} (${model.zonaPrincipalLabel}) · ${ratingText}. Acerto direto sem comissão no CareLink SP.`;
+  return {
+    title,
+    description: description.slice(0, 160),
+    ogTitle: title,
+    ogDescription: description.slice(0, 160),
   };
 }
 

@@ -59,6 +59,7 @@ import {
   buildEdgeSecurityHeaders,
   buildSsrOgMetaForSlug,
   handleAdminContingencyRequest,
+  handleAdminCredentialReviewRequest,
   handleAdminOperationSummaryRequest,
   handleChatProposalRequest,
   handleChatProposalResponseRequest,
@@ -73,7 +74,9 @@ import {
   handleLgpdPrivacyRequest,
   handleModerationReportRequest,
   handleModerationWithdrawalRequest,
+  handleMutualShiftConfirmRequest,
   handleOnboardingCredentialRequest,
+  handlePjBatchInviteRequest,
   handleProfileSafeUpdateRequest,
   handlePublicProfileSsrRequest,
   handleReferralRegisterRequest,
@@ -4501,6 +4504,433 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         const serialized = JSON.stringify(body.items);
         assert.equal(serialized.includes('corenNumero'), false);
         assert.equal(serialized.includes('cpfHash'), false);
+      },
+    },
+    {
+      name: 'R-129a: BFF handlePjBatchInviteRequest enforces PJ paywall (403) and RN-09 Coren-SP caregiver filtering (422)',
+      fn: () => {
+        const tomorrowIso = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+        const pfRes = handlePjBatchInviteRequest({
+          authenticatedUserId: 'pf-user-1',
+          chatEnabled: true,
+          actor: {
+            id: 'pf-user-1',
+            role: 'family_pf',
+            nome: 'Família Teste',
+            linkedProfessionalId: '',
+            pjAssinaturaAtiva: false,
+            sessaoAutenticada: true,
+          },
+          targetProfileIds: ['pro-1'],
+          profiles: SEED_PROFESSIONALS,
+          areasCatalog: AREAS_CATALOG,
+          areaId: AREAS_CATALOG[0].id,
+          janela: 'diurno_12h',
+          dataIso: tomorrowIso,
+          valorCombinadoBrl: 320,
+          requiresCoren: true,
+        });
+        assert.equal(pfRes.httpStatus, 403);
+        assert.equal(pfRes.code, 'PJ_PAYWALL_REQUIRED');
+
+        const caregiverIds = SEED_PROFESSIONALS.filter((p) => p.categoria === 'cuidador' && p.publicado).map(
+          (p) => p.id
+        );
+        const nurseIds = SEED_PROFESSIONALS.filter(
+          (p) => p.categoria === 'enfermeiro' && p.publicado && !p.anonimizadoLgpd && !p.suspensoPreventivo
+        ).map((p) => p.id);
+
+        const onlyCaregiversRes = handlePjBatchInviteRequest({
+          authenticatedUserId: 'pj-demo',
+          chatEnabled: true,
+          actor: {
+            id: 'pj-demo',
+            role: 'company_pj',
+            nome: 'ILPI Vila Nova (PJ)',
+            linkedProfessionalId: '',
+            pjAssinaturaAtiva: true,
+            pjAssinaturaStatus: 'ativo',
+            sessaoAutenticada: true,
+          },
+          targetProfileIds: caregiverIds.slice(0, 2),
+          profiles: SEED_PROFESSIONALS,
+          areasCatalog: AREAS_CATALOG,
+          areaId: AREAS_CATALOG[0].id,
+          janela: 'diurno_12h',
+          dataIso: tomorrowIso,
+          valorCombinadoBrl: 340,
+          requiresCoren: true,
+        });
+        assert.equal(onlyCaregiversRes.httpStatus, 422);
+        assert.equal(onlyCaregiversRes.code, 'RN09_NO_ELIGIBLE_TARGETS');
+
+        const mixedRes = handlePjBatchInviteRequest({
+          authenticatedUserId: 'pj-demo',
+          chatEnabled: true,
+          actor: {
+            id: 'pj-demo',
+            role: 'company_pj',
+            nome: 'ILPI Vila Nova (PJ)',
+            linkedProfessionalId: '',
+            pjAssinaturaAtiva: true,
+            pjAssinaturaStatus: 'ativo',
+            sessaoAutenticada: true,
+          },
+          targetProfileIds: [...nurseIds.slice(0, 2), ...caregiverIds.slice(0, 1)],
+          profiles: SEED_PROFESSIONALS,
+          areasCatalog: AREAS_CATALOG,
+          areaId: AREAS_CATALOG[0].id,
+          janela: 'noturno_12h',
+          dataIso: tomorrowIso,
+          valorCombinadoBrl: 360,
+          requiresCoren: true,
+        });
+        assert.equal(mixedRes.httpStatus, 200);
+        assert.equal(mixedRes.code, 'PJ_BATCH_INVITE_READY');
+        assert.equal((mixedRes.excludedCaregiversCount ?? 0) >= 1, true);
+        assert.equal(mixedRes.eligibleTargets?.every((p) => p.categoria !== 'cuidador'), true);
+      },
+    },
+    {
+      name: 'R-129b: BFF handleMutualShiftConfirmRequest enforces participant RBAC, agreement gate, and mutual idempotency',
+      fn: () => {
+        const targetPro = SEED_PROFESSIONALS[0];
+        const baseConv = {
+          id: 'conv-confirm-test',
+          profissionalId: targetPro.id,
+          contratanteId: 'pf-demo',
+          contratanteNome: 'Família Oliveira (PF)',
+          contratanteTipo: 'family_pf' as const,
+          criadaEmIso: '2026-12-20T09:00:00.000Z',
+          criadaNasUltimas24h: true,
+          mensagens: [
+            { id: 'm1', remetente: 'contratante' as const, autorNome: 'Família', texto: 'Olá!', criadoEm: '09:00' },
+            { id: 'm2', remetente: 'profissional' as const, autorNome: targetPro.nomePublico, texto: 'Disponível!', criadoEm: '09:02' },
+          ],
+        };
+        const pfActor = {
+          id: 'pf-demo',
+          role: 'family_pf' as const,
+          nome: 'Família Oliveira (PF)',
+          linkedProfessionalId: '',
+          pjAssinaturaAtiva: false,
+          sessaoAutenticada: true,
+        };
+        const intruder = { ...pfActor, id: 'other-user' };
+        assert.equal(
+          handleMutualShiftConfirmRequest({
+            authenticatedUserId: 'other-user',
+            actor: intruder,
+            conversation: baseConv,
+            targetPro,
+          }).httpStatus,
+          403
+        );
+        const noAgreement = handleMutualShiftConfirmRequest({
+          authenticatedUserId: 'pf-demo',
+          actor: pfActor,
+          conversation: baseConv,
+          targetPro,
+        });
+        assert.equal(noAgreement.httpStatus, 422);
+        assert.equal(noAgreement.code, 'AGREEMENT_REQUIRED');
+
+        const convWithAgreement = { ...baseConv, acordoStatus: 'confirmado' as const };
+        const firstConfirm = handleMutualShiftConfirmRequest({
+          authenticatedUserId: 'pf-demo',
+          actor: pfActor,
+          conversation: convWithAgreement,
+          targetPro,
+          nowIso: '2026-12-20T10:15:00.000Z',
+        });
+        assert.equal(firstConfirm.httpStatus, 200);
+        assert.equal(firstConfirm.code, 'SHIFT_CONFIRMED_PARTIAL');
+        assert.equal(firstConfirm.bothConfirmed, false);
+
+        const dupConfirm = handleMutualShiftConfirmRequest({
+          authenticatedUserId: 'pf-demo',
+          actor: pfActor,
+          conversation: firstConfirm.updatedConversation!,
+          targetPro,
+        });
+        assert.equal(dupConfirm.httpStatus, 409);
+
+        const proActor = {
+          id: targetPro.id,
+          role: 'professional' as const,
+          nome: targetPro.nomePublico,
+          linkedProfessionalId: targetPro.id,
+          pjAssinaturaAtiva: false,
+          sessaoAutenticada: true,
+        };
+        const secondConfirm = handleMutualShiftConfirmRequest({
+          authenticatedUserId: targetPro.id,
+          actor: proActor,
+          conversation: firstConfirm.updatedConversation!,
+          targetPro,
+          nowIso: '2026-12-20T10:20:00.000Z',
+        });
+        assert.equal(secondConfirm.httpStatus, 200);
+        assert.equal(secondConfirm.code, 'SHIFT_CONFIRMED_BOTH');
+        assert.equal(secondConfirm.bothConfirmed, true);
+      },
+    },
+    {
+      name: 'R-129c: BFF handleAdminCredentialReviewRequest enforces admin RBAC, rejection reason validation, and Coren-free outbox intent',
+      fn: () => {
+        const pro = SEED_PROFESSIONALS[0];
+        const nonAdmin = handleAdminCredentialReviewRequest({
+          authenticatedUserId: 'user-1',
+          isAdmin: false,
+          targetProfile: pro,
+          decision: 'verified',
+        });
+        assert.equal(nonAdmin.httpStatus, 403);
+
+        const shortReason = handleAdminCredentialReviewRequest({
+          authenticatedUserId: 'admin-1',
+          isAdmin: true,
+          targetProfile: pro,
+          decision: 'rejected',
+          motivo: 'Curto',
+        });
+        assert.equal(shortReason.httpStatus, 422);
+
+        const approved = handleAdminCredentialReviewRequest({
+          authenticatedUserId: 'admin-1',
+          isAdmin: true,
+          targetProfile: pro,
+          decision: 'verified',
+          nowIso: '2026-12-20T11:00:00.000Z',
+        });
+        assert.equal(approved.httpStatus, 200);
+        assert.equal(approved.code, 'CREDENTIAL_APPROVED');
+        assert.equal(approved.updatedProfile?.statusVerificacao, 'verificado');
+        assert.equal(approved.outboxIntent?.evento, 'coren_status');
+        if (pro.corenNumero) {
+          assert.equal(JSON.stringify(approved.outboxIntent).includes(pro.corenNumero), false);
+        }
+      },
+    },
+    {
+      name: 'R-129d: BFF handleSubscriptionLifecycleRequest cancel_pj_one_click preserves 5-day grace & rejects non-PJ',
+      fn: () => {
+        const pfDenied = handleSubscriptionLifecycleRequest({
+          mode: 'cancel_pj_one_click',
+          authenticatedUserId: 'pf-demo',
+          actor: {
+            id: 'pf-demo',
+            role: 'family_pf',
+            nome: 'Família PF',
+            linkedProfessionalId: '',
+            pjAssinaturaAtiva: false,
+            sessaoAutenticada: true,
+          },
+        });
+        assert.equal(pfDenied.httpStatus, 403);
+
+        const pjOk = handleSubscriptionLifecycleRequest({
+          mode: 'cancel_pj_one_click',
+          authenticatedUserId: 'pj-demo',
+          actor: {
+            id: 'pj-demo',
+            role: 'company_pj',
+            nome: 'ILPI Vila Nova (PJ)',
+            linkedProfessionalId: '',
+            pjAssinaturaAtiva: true,
+            pjAssinaturaStatus: 'ativo',
+            sessaoAutenticada: true,
+          },
+        });
+        assert.equal(pjOk.httpStatus, 200);
+        assert.equal(pjOk.pjNextStatus, 'past_due');
+        assert.equal(pjOk.graceDays, 5);
+
+        const pjAlreadyPastDue = handleSubscriptionLifecycleRequest({
+          mode: 'cancel_pj_one_click',
+          authenticatedUserId: 'pj-demo',
+          actor: {
+            id: 'pj-demo',
+            role: 'company_pj',
+            nome: 'ILPI Vila Nova (PJ)',
+            linkedProfessionalId: '',
+            pjAssinaturaAtiva: true,
+            pjAssinaturaStatus: 'past_due',
+            sessaoAutenticada: true,
+          },
+        });
+        assert.equal(pjAlreadyPastDue.httpStatus, 409);
+      },
+    },
+    {
+      name: 'R-129e: Worker HTTP router exposes /api/pj/convite-lote, /api/chat/confirmar-plantao, and /api/admin/credencial/revisar',
+      fn: async () => {
+        const env: CareLinkWorkerEnv = {
+          CURSOR_SECRET: 'router-cursor-secret-2026',
+          ALLOW_DEMO_RESET: 'true',
+          NODE_ENV: 'test',
+        };
+        const testNowMs = 1_800_000_000_000;
+        const tomorrowIso = new Date(testNowMs + 86_400_000).toISOString().slice(0, 10);
+        const nurseIds = SEED_PROFESSIONALS.filter((p) => p.categoria === 'enfermeiro' && p.publicado).map(
+          (p) => p.id
+        );
+        const pjBuilt = buildWorkerRouterContext({
+          env,
+          nowMs: testNowMs,
+          auth: {
+            authenticatedUserId: 'pj-demo',
+            email: 'pj@carelink.example',
+            role: 'company_pj',
+            isAdmin: false,
+            userJwt: 'jwt-pj',
+            actor: {
+              id: 'pj-demo',
+              role: 'company_pj',
+              nome: 'ILPI Vila Nova (PJ)',
+              linkedProfessionalId: '',
+              pjAssinaturaAtiva: true,
+              pjAssinaturaStatus: 'ativo',
+              sessaoAutenticada: true,
+            },
+          },
+        });
+        const batchRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/pj/convite-lote', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              targetProfileIds: nurseIds.slice(0, 2),
+              areaId: AREAS_CATALOG[0].id,
+              janela: 'diurno_12h',
+              dataIso: tomorrowIso,
+              valorCombinadoBrl: 350,
+              requiresCoren: true,
+            }),
+          }),
+          pjBuilt.context
+        );
+        assert.equal(batchRes.status, 200);
+
+        const targetConv = SEED_CONVERSATIONS.find(
+          (c) =>
+            c.mensagens.some((m) => m.propostaStatus === 'aceita') &&
+            c.mensagens.some((m) => m.remetente === 'contratante') &&
+            c.mensagens.some((m) => m.remetente === 'profissional')
+        );
+        if (targetConv) {
+          const proId = targetConv.profissionalId;
+          const proBuilt = buildWorkerRouterContext({
+            env,
+            nowMs: 1_800_000_000_000,
+            auth: {
+              authenticatedUserId: proId,
+              email: 'pro@carelink.example',
+              role: 'professional',
+              isAdmin: false,
+              userJwt: 'jwt-pro',
+              actor: {
+                id: proId,
+                role: 'professional',
+                nome: 'Profissional',
+                linkedProfessionalId: proId,
+                pjAssinaturaAtiva: false,
+                sessaoAutenticada: true,
+              },
+            },
+          });
+          const confirmRes = await dispatchWorkerHttpRequest(
+            new Request('https://app.carelinksp.com.br/api/chat/confirmar-plantao', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ conversaId: targetConv.id }),
+            }),
+            proBuilt.context
+          );
+          assert.equal([200, 409].includes(confirmRes.status), true);
+        }
+
+        const adminBuilt = buildWorkerRouterContext({
+          env,
+          nowMs: 1_800_000_000_000,
+          auth: {
+            authenticatedUserId: 'admin-1',
+            email: 'admin@carelink.example',
+            role: 'admin',
+            isAdmin: true,
+            userJwt: 'jwt-admin',
+            actor: {
+              id: 'admin-1',
+              role: 'family_pf',
+              nome: 'Admin',
+              linkedProfessionalId: '',
+              pjAssinaturaAtiva: false,
+              sessaoAutenticada: true,
+            },
+          },
+        });
+        const reviewRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/admin/credencial/revisar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              profileId: SEED_PROFESSIONALS[0].id,
+              decision: 'verified',
+            }),
+          }),
+          adminBuilt.context
+        );
+        assert.equal(reviewRes.status, 200);
+      },
+    },
+    {
+      name: 'R-129f: Worker HTTP router exposes cancel_pj_one_click on /api/assinatura/ciclo & admin RBAC on /api/admin/evidencias/expurgar',
+      fn: async () => {
+        const env: CareLinkWorkerEnv = {
+          CURSOR_SECRET: 'router-cursor-secret-2026',
+          ALLOW_DEMO_RESET: 'true',
+          NODE_ENV: 'test',
+        };
+        const pjBuilt = buildWorkerRouterContext({
+          env,
+          nowMs: 1_800_000_000_000,
+          auth: {
+            authenticatedUserId: 'pj-demo',
+            email: 'pj@carelink.example',
+            role: 'company_pj',
+            isAdmin: false,
+            userJwt: 'jwt-pj',
+            actor: {
+              id: 'pj-demo',
+              role: 'company_pj',
+              nome: 'ILPI Vila Nova (PJ)',
+              linkedProfessionalId: '',
+              pjAssinaturaAtiva: true,
+              pjAssinaturaStatus: 'ativo',
+              sessaoAutenticada: true,
+            },
+          },
+        });
+        const cancelPjRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/assinatura/ciclo', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode: 'cancel_pj_one_click', actorId: 'pj-demo' }),
+          }),
+          pjBuilt.context
+        );
+        assert.equal(cancelPjRes.status, 200);
+        const cancelBody = (await cancelPjRes.json()) as { pjNextStatus: string; graceDays: number };
+        assert.equal(cancelBody.pjNextStatus, 'past_due');
+        assert.equal(cancelBody.graceDays, 5);
+
+        const nonAdminPurge = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/admin/evidencias/expurgar', {
+            method: 'POST',
+          }),
+          pjBuilt.context
+        );
+        assert.equal(nonAdminPurge.status, 403);
       },
     },
   ];

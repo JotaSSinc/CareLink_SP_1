@@ -18,6 +18,7 @@ export interface CheckoutTarget {
   nome: string;
   proId?: string;
   valorMensal: number;
+  tomadorDocRaw?: string;
 }
 
 export interface CheckoutResult {
@@ -73,6 +74,7 @@ export function CheckoutModal({
     tomadorNome: target.nome,
     valorMensal: target.valorMensal,
     chaveIdempotencia: idempKey || `idem-${target.tipo}`,
+    tomadorDocRaw: target.tomadorDocRaw,
   });
 
   const pixPayload = `00020126580014BR.GOV.BCB.PIX0136carelinksp-demo-${target.tipo}-${target.valorMensal}5204000053039865802BR5913CARELINK SP6009SAO PAULO62070503***6304DEMO`;
@@ -187,13 +189,21 @@ export function CheckoutModal({
                 </span>
               </div>
               {nfsePreview.ok && (
-                <div className="flex justify-between gap-2 text-[#3a3a40]">
-                  <span>LC 116 / ISS</span>
-                  <span className="font-mono text-[#0d0d12]">
-                    {nfsePreview.codigoServicoLC116} · ISS {nfsePreview.aliquotaIssPct}% (R${' '}
-                    {nfsePreview.valorIssBrl.toFixed(2).replace('.', ',')})
-                  </span>
-                </div>
+                <>
+                  <div className="flex justify-between gap-2 text-[#3a3a40]">
+                    <span>Documento</span>
+                    <span className="font-mono text-[#0d0d12]">
+                      {nfsePreview.tomadorDocMascarado}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2 text-[#3a3a40]">
+                    <span>LC 116 / ISS</span>
+                    <span className="font-mono text-[#0d0d12]">
+                      {nfsePreview.codigoServicoLC116} · ISS {nfsePreview.aliquotaIssPct}% (R${' '}
+                      {nfsePreview.valorIssBrl.toFixed(2).replace('.', ',')})
+                    </span>
+                  </div>
+                </>
               )}
               <div className="flex justify-between gap-2 text-[#3a3a40]">
                 <span>Descrição</span>

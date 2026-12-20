@@ -92,6 +92,7 @@ interface ChatViewProps {
   favoriteIds?: string[];
   onStartBackupChat?: (profile: PublicProfessionalCard) => void;
   onConfirmShiftCompleted?: (conversaId: string) => void;
+  onUpdateAgreementStatus?: (conversaId: string, status: ShiftAgreementStatus) => void;
 }
 
 const SYNTHETIC_BLUR_PREVIEW = [
@@ -137,6 +138,7 @@ export function ChatView({
   favoriteIds = [],
   onStartBackupChat,
   onConfirmShiftCompleted,
+  onUpdateAgreementStatus,
 }: ChatViewProps) {
   const [draft, setDraft] = useState('');
   const [draftRestoredNotice, setDraftRestoredNotice] = useState(false);
@@ -402,12 +404,16 @@ export function ChatView({
     ? getChatNextActionSuggestion({ actor, conversation: activeConv })
     : null;
 
+  const activeAgreementStatus: ShiftAgreementStatus = activeConv
+    ? activeConv.acordoStatus ?? agreementStatusByConv[activeConv.id] ?? 'rascunho'
+    : 'rascunho';
+
   const shiftCompletion = activeConv
     ? evaluateShiftCompletionEligibility({
         actor,
         conversation: activeConv,
         targetPro: activePro,
-        agreementConfirmedLocally: agreementStatusByConv[activeConv.id] === 'confirmado',
+        agreementConfirmedLocally: activeAgreementStatus === 'confirmado',
       })
     : null;
 
@@ -1144,8 +1150,7 @@ export function ChatView({
                           >
                             <ClipboardCheck className="w-3.5 h-3.5 text-[#820ad1]" />
                             <span>
-                              Acordo (
-                              {agreementStatusByConv[activeConv.id] ?? 'rascunho'})
+                              Acordo ({activeAgreementStatus})
                             </span>
                           </button>
                         )}
@@ -1559,10 +1564,11 @@ export function ChatView({
           allConversations={conversations}
           favoriteIds={favoriteIds}
           pfChatsUsed24h={pfChatsUsed24h}
-          agreementStatus={agreementStatusByConv[activeConv.id] ?? 'rascunho'}
-          onUpdateAgreementStatus={(nextStatus) =>
-            setAgreementStatusByConv((prev) => ({ ...prev, [activeConv.id]: nextStatus }))
-          }
+          agreementStatus={activeAgreementStatus}
+          onUpdateAgreementStatus={(nextStatus) => {
+            setAgreementStatusByConv((prev) => ({ ...prev, [activeConv.id]: nextStatus }));
+            onUpdateAgreementStatus?.(activeConv.id, nextStatus);
+          }}
           onSendAgreementToChat={(summaryText) => onSendMessage(activeConv.id, summaryText)}
           onStartBackupChat={onStartBackupChat}
         />

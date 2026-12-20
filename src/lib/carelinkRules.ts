@@ -429,6 +429,132 @@ export function validarArquivoEvidencia(file: {
   return { ok: true };
 }
 
+export function encodeUint8ArrayToBase64(bytes: Uint8Array): string {
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(bytes).toString('base64');
+  }
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...chunk);
+  }
+  return btoa(binary);
+}
+
+/**
+ * Pure-JS browser magic-bytes + active-PDF payload validator (PDF / JPEG / PNG <= 5 MB).
+ * Mirrors server-side `validateEvidenceMagicBytes` so spoofed executables or active PDFs are blocked immediately.
+ */
+export function validateEvidenceFileBytes(
+  bytes: Uint8Array,
+  declaredMime: string,
+  fileName?: string
+):
+  | {
+      ok: true;
+      detectedMime: 'application/pdf' | 'image/jpeg' | 'image/png';
+      bytesBase64: string;
+    }
+  | { ok: false; code: string; reason: string } {
+  if (bytes.byteLength <= 0 || bytes.byteLength > 5 * 1024 * 1024) {
+    return {
+      ok: false,
+      code: 'SIZE_OUT_OF_RANGE',
+      reason: 'O arquivo deve ter entre 1 byte e 5 MB.',
+    };
+  }
+
+  let expectedMime = (declaredMime || '').trim().toLowerCase();
+  if (!expectedMime && fileName) {
+    const ext = fileName.trim().toLowerCase().match(/\.(pdf|jpg|jpeg|png)$/)?.[1];
+    expectedMime =
+      ext === 'pdf' ? 'application/pdf' : ext === 'png' ? 'image/png' : ext ? 'image/jpeg' : '';
+  }
+
+  if (
+    expectedMime !== 'application/pdf' &&
+    expectedMime !== 'image/jpeg' &&
+    expectedMime !== 'image/png'
+  ) {
+    return {
+      ok: false,
+      code: 'MIME_NOT_ALLOWED',
+      reason: 'Envie apenas PDF, JPG ou PNG válidos.',
+    };
+  }
+
+  const isPdf =
+    bytes.byteLength >= 5 &&
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46 &&
+    bytes[4] === 0x2d;
+
+  const isJpeg =
+    bytes.byteLength >= 4 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff &&
+    bytes[3] >= 0xc0;
+
+  const isPng =
+    bytes.byteLength >= 24 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a &&
+    bytes[12] === 0x49 &&
+    bytes[13] === 0x48 &&
+    bytes[14] === 0x44 &&
+    bytes[15] === 0x52;
+
+  const detected: 'application/pdf' | 'image/jpeg' | 'image/png' | null = isPdf
+    ? 'application/pdf'
+    : isJpeg
+    ? 'image/jpeg'
+    : isPng
+    ? 'image/png'
+    : null;
+
+  if (!detected || detected !== expectedMime) {
+    return {
+      ok: false,
+      code: 'MAGIC_BYTES_MISMATCH',
+      reason: 'O conteúdo binário do arquivo não corresponde a um PDF, JPG ou PNG legítimo.',
+    };
+  }
+
+  if (detected === 'application/pdf') {
+    let sample = '';
+    if (typeof TextDecoder !== 'undefined') {
+      sample = new TextDecoder('latin1').decode(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i += 1) {
+        sample += String.fromCharCode(bytes[i]);
+      }
+    }
+    if (/\/(?:JavaScript|JS|Launch|OpenAction|RichMedia|EmbeddedFile|AA)\b/i.test(sample)) {
+      return {
+        ok: false,
+        code: 'ACTIVE_PDF_CONTENT_REJECTED',
+        reason: 'PDF rejeitado por conter scripts ou ações automáticas incorporadas.',
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    detectedMime: detected,
+    bytesBase64: encodeUint8ArrayToBase64(bytes),
+  };
+}
+
 /**
  * REQ-03 Safe Query String Parser for deep-linked directory filters.
  */

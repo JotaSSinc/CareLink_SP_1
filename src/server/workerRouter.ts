@@ -7,6 +7,7 @@ import type {
   ProfessionalCategory,
   ProfessionalProfile,
   ReferralState,
+  ShiftProposalWindow,
   SpecialtyOption,
 } from '../types/carelink';
 import {
@@ -19,6 +20,7 @@ import type { OutboxRow, WebhookEventStore } from './webhooks';
 import {
   buildEdgeSecurityHeaders,
   handleAdminContingencyRequest,
+  handleAdminCredentialReviewRequest,
   handleAdminOperationSummaryRequest,
   handleChatProposalRequest,
   handleChatProposalResponseRequest,
@@ -33,7 +35,9 @@ import {
   handleLgpdPrivacyRequest,
   handleModerationReportRequest,
   handleModerationWithdrawalRequest,
+  handleMutualShiftConfirmRequest,
   handleOnboardingCredentialRequest,
+  handlePjBatchInviteRequest,
   handleProfileSafeUpdateRequest,
   handlePublicProfileSsrRequest,
   handleReferralRegisterRequest,
@@ -223,6 +227,8 @@ const ROUTE_ALLOWED_METHODS: Record<string, readonly string[]> = {
   '/api/chat/enviar': ['POST'],
   '/api/chat/proposta': ['POST'],
   '/api/chat/proposta-resposta': ['POST'],
+  '/api/chat/confirmar-plantao': ['POST'],
+  '/api/pj/convite-lote': ['POST'],
   '/api/onboarding/concluir': ['POST'],
   '/api/perfil/editar': ['POST'],
   '/api/avaliacao/submeter': ['POST'],
@@ -241,6 +247,7 @@ const ROUTE_ALLOWED_METHODS: Record<string, readonly string[]> = {
   '/webhooks/whatsapp': ['GET', 'POST'],
   '/api/webhooks/meta': ['GET', 'POST'],
   '/api/admin/resumo': ['GET'],
+  '/api/admin/credencial/revisar': ['POST'],
   '/api/admin/evidencias/expurgar': ['POST'],
   '/api/admin/contingencia': ['GET'],
   '/api/cron/outbox': ['POST'],
@@ -1045,6 +1052,24 @@ ${ssr.metaHtml}
         allowOrigin,
       });
     }
+    if (payload.mode === 'cancel_pj_one_click') {
+      const res = handleSubscriptionLifecycleRequest({
+        mode: 'cancel_pj_one_click',
+        authenticatedUserId: ctx.auth.authenticatedUserId,
+        actor: ctx.auth.actor,
+      });
+      emitTelemetry(ctx, request, '/api/assinatura/ciclo', res.httpStatus, res.code, startedAtMs);
+      return buildJsonResponse({
+        status: res.httpStatus,
+        body: {
+          code: res.code,
+          pjNextStatus: res.pjNextStatus,
+          graceDays: res.graceDays,
+        },
+        headers: res.headers,
+        allowOrigin,
+      });
+    }
     if (payload.mode === 'evaluate_grace' && typeof payload.elapsedDays === 'number') {
       const profileId = typeof payload.profileId === 'string' ? payload.profileId : '';
       const profile = ctx.data.profiles.find((p) => p.id === profileId);
@@ -1204,6 +1229,129 @@ ${ssr.metaHtml}
         nextState: res.nextState,
         ambassadorTier: res.ambassadorTier,
         pjBenefits: res.pjBenefits,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/pj/convite-lote
+  if (pathname === '/api/pj/convite-lote') {
+    if (
+      !Array.isArray(payload.targetProfileIds) ||
+      !payload.targetProfileIds.every((id) => typeof id === 'string') ||
+      typeof payload.areaId !== 'string' ||
+      typeof payload.janela !== 'string' ||
+      typeof payload.dataIso !== 'string' ||
+      typeof payload.valorCombinadoBrl !== 'number' ||
+      !Number.isFinite(payload.valorCombinadoBrl)
+    ) {
+      return buildJsonResponse({
+        status: 400,
+        body: { code: 'INVALID_PJ_BATCH_PAYLOAD' },
+        allowOrigin,
+      });
+    }
+    const res = handlePjBatchInviteRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      chatEnabled: ctx.runtime.featureFlags.chatEnabled,
+      actor: ctx.auth.actor,
+      targetProfileIds: payload.targetProfileIds,
+      profiles: ctx.data.profiles,
+      areasCatalog: ctx.data.areas,
+      areaId: payload.areaId,
+      janela: payload.janela as ShiftProposalWindow,
+      dataIso: payload.dataIso,
+      valorCombinadoBrl: payload.valorCombinadoBrl,
+      perfilAla: typeof payload.perfilAla === 'string' ? payload.perfilAla : undefined,
+      observacoes: typeof payload.observacoes === 'string' ? payload.observacoes : undefined,
+      requiresCoren: typeof payload.requiresCoren === 'boolean' ? payload.requiresCoren : false,
+      recentTimestampsMs: ctx.data.recentChatTimestampsMs,
+      nowMs,
+      todayIso: ctx.runtime.nowIso?.slice(0, 10),
+    });
+    emitTelemetry(ctx, request, '/api/pj/convite-lote', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        code: res.code,
+        reason: res.reason,
+        eligibleTargets: res.eligibleTargets,
+        excludedCaregiversCount: res.excludedCaregiversCount,
+        proposal: res.proposal,
+        formattedText: res.formattedText,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/chat/confirmar-plantao
+  if (pathname === '/api/chat/confirmar-plantao') {
+    if (typeof payload.conversaId !== 'string' || !payload.conversaId.trim()) {
+      return buildJsonResponse({
+        status: 400,
+        body: { code: 'INVALID_CONFIRM_SHIFT_PAYLOAD' },
+        allowOrigin,
+      });
+    }
+    const conv = ctx.data.conversations.find((c) => c.id === payload.conversaId) ?? null;
+    const targetPro = conv
+      ? ctx.data.profiles.find((p) => p.id === conv.profissionalId) ?? null
+      : null;
+    const res = handleMutualShiftConfirmRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      conversation: conv,
+      targetPro,
+      agreementConfirmedLocally:
+        typeof payload.agreementConfirmedLocally === 'boolean'
+          ? payload.agreementConfirmedLocally
+          : undefined,
+      nowIso: ctx.runtime.nowIso,
+    });
+    emitTelemetry(ctx, request, '/api/chat/confirmar-plantao', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        code: res.code,
+        reason: res.reason,
+        updatedConversation: res.updatedConversation,
+        bothConfirmed: res.bothConfirmed,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/admin/credencial/revisar
+  if (pathname === '/api/admin/credencial/revisar') {
+    if (
+      typeof payload.profileId !== 'string' ||
+      (payload.decision !== 'verified' && payload.decision !== 'rejected')
+    ) {
+      return buildJsonResponse({
+        status: 400,
+        body: { code: 'INVALID_CREDENTIAL_REVIEW_PAYLOAD' },
+        allowOrigin,
+      });
+    }
+    const targetProfile = ctx.data.profiles.find((p) => p.id === payload.profileId) ?? null;
+    const res = handleAdminCredentialReviewRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      isAdmin: ctx.auth.isAdmin,
+      targetProfile,
+      decision: payload.decision,
+      motivo: typeof payload.motivo === 'string' ? payload.motivo : undefined,
+      nowIso: ctx.runtime.nowIso,
+    });
+    emitTelemetry(ctx, request, '/api/admin/credencial/revisar', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        code: res.code,
+        updatedProfile: res.updatedProfile,
+        outboxIntent: res.outboxIntent,
       },
       headers: res.headers,
       allowOrigin,

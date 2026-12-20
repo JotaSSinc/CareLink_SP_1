@@ -1,10 +1,10 @@
 # HANDOFF — CareLink SP (CMF v3.1.0)
 
-- **Atualizado em:** `2026-12-20` (Fatia 27 — Onboarding Progressivo, Vitrine Limpa & Gráficos Executivos CSS Puros)
+- **Atualizado em:** `2026-12-20` (Fatia 30 — Fechamento Mestre Central: Validação de Bytes/NFSe PJ/LGPD, Paridade Client↔BFF & 350/350)
 - **Responsável:** `J. Strass` (`Jstracci.inc@gmail.com`)
 - **Applet ID:** `e0939842-c6b4-40a7-9f1d-a530969e965f`
-- **Etapa atual:** `E6` (Fatia 27 concluída; **`11/11` requisitos em `'detalhado'`** · **`338/338` testes verdes: `220/220` QA + `118/118` CloudOps, `FAIL=0`**)
-- **Trilha ativa:** `Padrão` (`index.html`, `src/types/carelink.ts`, `src/data/seedData.ts`, `src/lib/{carelinkRules,careMatchEngine,shiftPassport,shiftProtocol,cycleAndOpsEngine,qualityMetrics,qaSuite}.ts`, `src/server/{workerAdapter,cloudOps.test}.ts`, `src/components/{WelcomeGateView,ExecutiveChartsSection,OperationsView,AccountStatusBanner,NetworkResilienceBar,PjRosterBatchPanel,PublicSlugProfileView,BrandLogo,CareMatchPanel,ChatView,DirectoryView,NurseLandingView,ProfileDrawer,ProfileOnboardingView,ShiftPassportModal,DocsPortalView}.tsx`, `src/App.tsx`, `docs/apresentacao-ceo.html`, `docs/index.html`, `docs/01,03,05,06-*.md`, `README.md`, `AGENTS.md`, `HANDOFF.md`). Todos os arquivos de `Trilha Crítica` permanecem **TRAVADOS**.
+- **Etapa atual:** `E6` (Fatia 30 concluída; **`11/11` requisitos em `'detalhado'`** · **`350/350` testes verdes: `226/226` QA + `124/124` CloudOps, `FAIL=0`**)
+- **Trilha ativa:** `Padrão` (`src/types/carelink.ts`, `src/lib/{carelinkRules,cycleAndOpsEngine,carelinkApi,qualityMetrics,qaSuite}.ts`, `src/server/{workerAdapter,workerRouter,cloudOps.test}.ts`, `src/components/{CheckoutModal,ProfileOnboardingView,ChatView,PublicSlugProfileView}.tsx`, `src/App.tsx`, `docs/apresentacao-ceo.html`, `docs/index.html`, `docs/01,03,05,06-*.md`, `README.md`, `HANDOFF.md`). Todos os arquivos de `Trilha Crítica` (incluindo `AGENTS.md`, `worker/index.ts`, `wrangler.toml`, `.github/**`, `infra/**`, `metadata.json` e `package.json`) permanecem **TRAVADOS**.
 - **Arquitetura alvo (inegociável):** Cloudflare Worker único (SSR + BFF + Cron) + Supabase PostgreSQL (`api`/`app` com RLS). Sem Firebase, sem VPS dedicada, sem n8n e sem Redis separado (`infra/GO_LIVE_RUNBOOK.md`).
 
 ---
@@ -110,11 +110,16 @@ Todo agente ou nova instância DEVE ler antes de editar qualquer arquivo:
   - **Frente 3 (`src/lib/qualityMetrics.ts`, `src/components/{ExecutiveChartsSection,OperationsView,DocsPortalView}.tsx`, `docs/index.html`, `docs/apresentacao-ceo.html`):** fonte única `computeUnifiedQualityMetrics` para eliminar drift, 4 gráficos executivos 100% HTML/CSS puros (Evolução Fatias 17–27, Saúde por Pilar com badge honesto `D1–D5: Nuvem pendente · NÃO EXECUTADO`, Radar 10 polos SP/ABC e Mix/MRR Sintético), `DocsPortalView` + `docs/index.html` convertidos para Donut CSS + barras CSS sem `<svg>` e tabela de auditoria QA em `OperationsView` dentro de accordion fechado por padrão.
   - **QA & Documentação (`src/lib/qaSuite.ts`, `docs/**`, `README.md`, `AGENTS.md`):** +8 testes determinísticos (`QA-213`..`QA-220`) -> **`220/220` QA** + **`118/118` CloudOps** = **`338/338` (`FAIL=0`)**.
 
+- **Fatias 28–30 (Fechamento Mestre Central — Regras Finais, Paridade Client↔BFF & 350/350 — Trilha Padrão · Hard Stops preservados):**
+  - **Fatia 28 (`src/lib/{carelinkRules,cycleAndOpsEngine}.ts`, `src/types/carelink.ts`, `src/components/{CheckoutModal,ProfileOnboardingView,ChatView,PublicSlugProfileView}.tsx`, `src/App.tsx`):** validação real de *magic bytes* no navegador (`validateEvidenceFileBytes` + `encodeUint8ArrayToBase64`, bloqueando executáveis disfarçados e PDFs com `/OpenAction|/JS`), propagação do CNPJ validado PJ para recibo NFSe mascarado (LC 116 `01.05`, `tomadorDocRaw`), persistência de `conversation.acordoStatus` (`rascunho`/`enviado`/`confirmado`), limpeza automática de rascunho de chat + favoritos na anonimização LGPD e metadados dinâmicos seguros `A8` em `/p/:slug` (`buildSafePublicProfileMeta`).
+  - **Fatia 29 (`src/server/{workerAdapter,workerRouter}.ts`, `src/lib/carelinkApi.ts`, `src/App.tsx`):** novos contratos BFF & rotas HTTP Edge (`POST /api/pj/convite-lote`, `POST /api/chat/confirmar-plantao`, `POST /api/admin/credencial/revisar` e `mode: 'cancel_pj_one_click'` em `POST /api/assinatura/ciclo`, todas registradas em `ROUTE_ALLOWED_METHODS`), métodos assíncronos espelhados em `carelinkApi.ts` (incluindo `purgeExpiredEvidenceAdmin`) e hooks `isApiMode()` conectados no `App.tsx`.
+  - **Fatia 30 (`src/lib/{qualityMetrics,qaSuite}.ts`, `src/server/cloudOps.test.ts`, `HANDOFF.md`, `README.md`, `docs/**`):** +6 testes QA (`QA-221..QA-226` -> **`226/226`**) + +6 testes CloudOps (`R-129a..R-129f` -> **`124/124`**) = **`350/350` (`FAIL=0`)**, com `R-129e` usando relógio determinístico e atualização completa de `qualityMetrics.ts` + documentação.
+
 ---
 
 ## 2. Estado de Verificação & Próximos Passos
 
-- **Verificado localmente (Gate E5):** `npx tsc --noEmit` (`0 erros`), `qaSuite` (**`220/220`**, `FAIL=0`), `cloudOps.test.ts` (**`118/118`**, `FAIL=0`), total combinado **`338/338`**, `ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build` verde, `SERVER_SECRETS_IN_BUNDLE=0` (`dist/` e `docs/`), `JARGON_HITS=0` nas Camadas 1–2 e `NEW_VISUALS_SVG_MERMAID=0` (`ExecutiveChartsSection.tsx`, `WelcomeGateView.tsx`, `DocsPortalView.tsx`, `docs/index.html` e `docs/apresentacao-ceo.html`).
+- **Verificado localmente (Gate E5):** `npx tsc --noEmit` (`0 erros`), `qaSuite` (**`226/226`**, `FAIL=0`), `cloudOps.test.ts` (**`124/124`**, `FAIL=0`), total combinado **`350/350`**, `ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build` verde, `SERVER_SECRETS_IN_BUNDLE=0` (`dist/` e `docs/`), `JARGON_HITS=0` nas Camadas 1–2 e `NEW_VISUALS_SVG_MERMAID=0` (`ExecutiveChartsSection.tsx`, `WelcomeGateView.tsx`, `DocsPortalView.tsx`, `docs/index.html` e `docs/apresentacao-ceo.html`).
 - **NÃO EXECUTADO (sem runtime/git remoto conectado):** `git push` remoto no GitHub, execução remota do GitHub Actions em `JotaSSInc/CareLink_SP_1`, verificação ao vivo em `jotassinc.github.io/CareLink_SP_1/docs/apresentacao-ceo.html`, `wrangler deploy` / Cloudflare Worker remoto, Supabase PostgreSQL remoto (`sa-east-1`), testes `pgTAP` (`0001_matriz_acesso.test.sql`), webhooks reais Asaas/Meta e emissão NFSe real.
 - **Pendências Humanas de Go-Live (`D1–D5`):** `D1` Migração p/ repo privado + Docker/Supabase CLI | `D2` Gateway PIX/cartão + WhatsApp Cloud API | `D3` Critério editorial Cuidador vs. Coren-SP | `D4` Revisão jurídica Termos/LGPD + marca INPI | `D5` Provisionamento Cloudflare + Supabase Pro SP + Secrets + DNS/TLS/Turnstile + RPO/RTO.
 
@@ -122,6 +127,6 @@ Todo agente ou nova instância DEVE ler antes de editar qualquer arquivo:
 
 ## 3. Próximos Passos
 
-1. **Sincronizar com GitHub & ativar GitHub Pages:** usar o botão **GitHub** no AI Studio para subir o baseline **`338/338`** e conferir `jotassinc.github.io/CareLink_SP_1/docs/` e `apresentacao-ceo.html` no celular.
-2. **Publicação no link público (`ais-pre`):** usar o botão **Publish** no AI Studio para publicar o app atualizado com Onboarding Progressivo, Vitrine limpa, gráficos CSS e `/p/:slug` dinâmico.
+1. **Sincronizar com GitHub & ativar GitHub Pages:** usar o botão **GitHub** no AI Studio para subir o baseline **`350/350`** e conferir `jotassinc.github.io/CareLink_SP_1/docs/` e `apresentacao-ceo.html` no celular.
+2. **Publicação no link público (`ais-pre`):** usar o botão **Publish** no AI Studio para publicar o app atualizado com Fatias 28–30, gráficos CSS e `/p/:slug` dinâmico.
 3. **Go-Live Cloud (`D1–D5`):** provisionar secrets via `wrangler secret put`, rodar `0001`/`0002` + `pgTAP` no Supabase Pro SP e executar `wrangler deploy`.

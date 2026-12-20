@@ -175,6 +175,7 @@ export interface Conversation {
   plantaoConfirmadoContratante?: boolean;
   plantaoConfirmadoProfissional?: boolean;
   plantaoConcluidoEm?: string;
+  acordoStatus?: 'rascunho' | 'enviado' | 'confirmado';
 }
 
 export type PjRosterListId = 'plantao_noturno' | 'urgencia_24h' | 'pos_operatorio';

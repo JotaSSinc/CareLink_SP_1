@@ -48,6 +48,10 @@ export type CareLinkApiRoute =
   | '/api/chat/enviar'
   | '/api/chat/proposta'
   | '/api/chat/proposta-resposta'
+  | '/api/chat/confirmar-plantao'
+  | '/api/pj/convite-lote'
+  | '/api/admin/credencial/revisar'
+  | '/api/admin/evidencias/expurgar'
   | '/api/avaliacao/submeter'
   | '/api/avaliacao/replica-ou-contestacao'
   | '/api/denuncia/submeter'
@@ -223,6 +227,10 @@ export type SubscriptionLifecyclePayload =
       remainingPaidDays?: number;
     }
   | {
+      mode: 'cancel_pj_one_click';
+      actorId: string;
+    }
+  | {
       mode: 'evaluate_grace';
       profileId: string;
       elapsedDays: number;
@@ -236,6 +244,28 @@ export type SubscriptionLifecyclePayload =
       tomadorDocRaw?: string;
       competenciaIso?: string;
     };
+
+export interface PjBatchInvitePayload {
+  targetProfileIds: string[];
+  areaId: string;
+  janela: ShiftProposalWindow;
+  dataIso: string;
+  valorCombinadoBrl: number;
+  perfilAla?: string;
+  observacoes?: string;
+  requiresCoren?: boolean;
+}
+
+export interface MutualShiftConfirmPayload {
+  conversaId: string;
+  agreementConfirmedLocally?: boolean;
+}
+
+export interface AdminCredentialReviewPayload {
+  profileId: string;
+  decision: 'verified' | 'rejected';
+  motivo?: string;
+}
 
 export interface LgpdPrivacyPayload {
   action: 'exportar' | 'anonimizar';
@@ -1436,6 +1466,80 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
           kind: payload.kind,
           idempotencyKey: payload.idempotencyKey,
         },
+      });
+    },
+
+    async sendPjBatchInvite(
+      payload: PjBatchInvitePayload
+    ): Promise<CareLinkApiResult<Record<string, unknown>>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'PJ_BATCH_INVITE_SANDBOX_SYNC',
+          data: { count: payload.targetProfileIds.length },
+        };
+      }
+      return requestJson({
+        route: '/api/pj/convite-lote',
+        method: 'POST',
+        body: payload,
+      });
+    },
+
+    async confirmShiftCompleted(
+      payload: MutualShiftConfirmPayload
+    ): Promise<CareLinkApiResult<Record<string, unknown>>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'SHIFT_CONFIRM_SANDBOX_SYNC',
+          data: { conversaId: payload.conversaId },
+        };
+      }
+      return requestJson({
+        route: '/api/chat/confirmar-plantao',
+        method: 'POST',
+        body: payload,
+      });
+    },
+
+    async reviewCredentialAdmin(
+      payload: AdminCredentialReviewPayload
+    ): Promise<CareLinkApiResult<Record<string, unknown>>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'CREDENTIAL_REVIEW_SANDBOX_SYNC',
+          data: { profileId: payload.profileId, decision: payload.decision },
+        };
+      }
+      return requestJson({
+        route: '/api/admin/credencial/revisar',
+        method: 'POST',
+        body: payload,
+      });
+    },
+
+    async purgeExpiredEvidenceAdmin(): Promise<CareLinkApiResult<Record<string, unknown>>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'EVIDENCE_PURGE_SANDBOX_SYNC',
+          data: {},
+        };
+      }
+      return requestJson({
+        route: '/api/admin/evidencias/expurgar',
+        method: 'POST',
+        body: {},
       });
     },
   };

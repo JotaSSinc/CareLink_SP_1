@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   CalendarClock,
@@ -11,7 +11,11 @@ import {
   Sparkles,
   Star,
 } from 'lucide-react';
-import { buildPublicSlugPageModel, getPublicProfileUrl } from '../lib/cycleAndOpsEngine';
+import {
+  buildPublicSlugPageModel,
+  buildSafePublicProfileMeta,
+  getPublicProfileUrl,
+} from '../lib/cycleAndOpsEngine';
 import type { PublicProfessionalCard } from '../types/carelink';
 import { Avatar } from './Avatar';
 import { BrandLogoMark, BrandWordmark } from './BrandLogo';
@@ -46,6 +50,32 @@ export function PublicSlugProfileView({
     () => (model ? getPublicProfileUrl(model.publicCard.slug) : null),
     [model]
   );
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || !model || !profile?.publicado || profile.anonimizadoLgpd || profile.suspensoPreventivo) {
+      return;
+    }
+    const meta = buildSafePublicProfileMeta(model);
+    const prevTitle = document.title;
+    const descEl = document.querySelector('meta[name="description"]');
+    const ogTitleEl = document.querySelector('meta[property="og:title"]');
+    const ogDescEl = document.querySelector('meta[property="og:description"]');
+    const prevDesc = descEl?.getAttribute('content') ?? null;
+    const prevOgTitle = ogTitleEl?.getAttribute('content') ?? null;
+    const prevOgDesc = ogDescEl?.getAttribute('content') ?? null;
+
+    document.title = meta.title;
+    if (descEl) descEl.setAttribute('content', meta.description);
+    if (ogTitleEl) ogTitleEl.setAttribute('content', meta.ogTitle);
+    if (ogDescEl) ogDescEl.setAttribute('content', meta.ogDescription);
+
+    return () => {
+      document.title = prevTitle;
+      if (descEl && prevDesc !== null) descEl.setAttribute('content', prevDesc);
+      if (ogTitleEl && prevOgTitle !== null) ogTitleEl.setAttribute('content', prevOgTitle);
+      if (ogDescEl && prevOgDesc !== null) ogDescEl.setAttribute('content', prevOgDesc);
+    };
+  }, [model, profile?.anonimizadoLgpd, profile?.publicado, profile?.suspensoPreventivo]);
 
   const handleCopyUrl = () => {
     if (!model || !publicUrlInfo) return;
