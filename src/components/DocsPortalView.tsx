@@ -566,18 +566,21 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
 
           {/* 00: OVERVIEW */}
           <div className={sectionClass('overview')}>
-            <section className="rounded-[28px] border border-[#e2e2ea] bg-white p-6 shadow-[0_4px_20px_rgba(13,13,18,0.04)] sm:p-9 print:shadow-none print:break-inside-avoid">
-              <p className="text-xs font-semibold text-[#820ad1]">
-                CareLink SP · Portal Executivo &amp; Técnico
+            <section className="rounded-[28px] border border-[rgba(15,17,23,0.08)] bg-white p-6 shadow-[0_4px_20px_rgba(15,17,23,0.04)] sm:p-9 print:shadow-none print:break-inside-avoid">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6d0eb5]">
+                CMF Studio (AI-DLC Auditado) · Caso-Piloto CareLink SP
               </p>
-              <h1 className="mt-2 font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#0d0d12] text-balance">
-                Enfermagem e cuidados em São Paulo com zero comissão por plantão.
+              <h1 className="mt-2 font-display text-2xl sm:text-4xl font-extrabold tracking-[-0.03em] text-[#111318] text-balance">
+                Engenharia governada por IA — comprovada ao vivo no CareLink SP.
               </h1>
-              <p className="mt-3 max-w-2xl text-sm sm:text-base leading-relaxed text-[#5e5e66] tabular-nums">
-                Dossiê executivo standalone para apresentação ao CEO e handoff no GitHub. Todo o
-                conteúdo reflete exatamente o que já está implementado e validado no código hoje —
-                com {unified.combinedPassed}/{unified.combinedTotal} testes determinísticos verdes ({unified.qaPassed} QA + {unified.cloudOpsPassed} servidor), onboarding progressivo, CareMatch, Radar 10 polos, ciclo completo
-                de plantão, operação PJ em lote e zero segredos no cliente.
+              <p className="mt-3 max-w-2xl text-sm sm:text-base leading-relaxed text-[#434753] tabular-nums">
+                Dossiê executivo e técnico da Camada 3 (JSSINC × Christian) sob Framework CMF v3.1.0.
+                Todo o conteúdo reflete exclusivamente o estado auditado em disco — com{' '}
+                {unified.combinedPassed}/{unified.combinedTotal} verificações locais verdes (
+                {unified.qaPassed} QA + {unified.cloudOpsPassed} servidor, FAIL=
+                {unified.combinedFailed}), Design Editorial Nível 3, LGPD por desenho (retenção
+                30d/7d/0d), zero segredos em <code>dist/</code> e separação explícita Zero-Bluff do
+                cutover em nuvem (<strong>NÃO EXECUTADO</strong>).
               </p>
               <div className="mt-5 flex flex-wrap gap-2.5 print:hidden">
                 <a

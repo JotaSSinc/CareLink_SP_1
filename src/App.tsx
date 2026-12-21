@@ -3384,6 +3384,12 @@ export default function App() {
           onOpenAdminOperations={() => openAdminTool('operacao')}
           onOpenFinancialSimulator={() => openAdminTool('simulador')}
           onOpenDocsPortal={openDocsPortal}
+          onOpenEngineering={() => {
+            openAdminTool('personas');
+            if (typeof window !== 'undefined') {
+              window.history.replaceState(null, '', '/engenharia');
+            }
+          }}
           activeProfessionalsCount={activePublicCount}
           openReportsCount={openReportsCount}
         />
