@@ -9,7 +9,11 @@ import {
   toPublicDirectoryCard,
   VERIFICATION_LABELS,
 } from './carelinkRules';
-import { parsePublicSlugFromLocation, type StorageLike } from './cycleAndOpsEngine';
+import {
+  parseProgrammaticAreaRouteFromLocation,
+  parsePublicSlugFromLocation,
+  type StorageLike,
+} from './cycleAndOpsEngine';
 import type { QaTestCase } from './qaSuite';
 import type {
   Conversation,
@@ -102,6 +106,7 @@ export function isBypassWelcomeRoute(
   hash = ''
 ): boolean {
   if (parsePublicSlugFromLocation(pathname, search, hash)) return true;
+  if (parseProgrammaticAreaRouteFromLocation(pathname, search)) return true;
   if (isExecutiveHubRoute(pathname, search)) return true;
 
   const cleanPath = (pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
@@ -346,8 +351,8 @@ export function resolveCardVisualFallback(
 // 2. SINGLE SOURCE OF TRUTH — MÉTRICAS UNIFICADAS & 4 GRÁFICOS EXECUTIVOS (ZERO SVG)
 // ============================================================================
 
-export const BASELINE_QA_COUNT = 281;
-export const CLOUDOPS_TOTAL_COUNT = 155;
+export const BASELINE_QA_COUNT = 285;
+export const CLOUDOPS_TOTAL_COUNT = 157;
 
 export function getBaselineVerificationTotals(): {
   qaTotal: number;
@@ -652,8 +657,8 @@ export function buildExecutiveDashboardCharts(params: {
     },
     {
       id: 'f37',
-      label: 'Onda 4',
-      shortNote: '35→37 · Onda 1–4',
+      label: 'Onda 5',
+      shortNote: 'Passos 1–10 · Onda 5',
       testsCount: metrics.combinedPassed,
       isCurrent: true,
     },

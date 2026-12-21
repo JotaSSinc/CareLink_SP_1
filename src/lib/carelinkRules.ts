@@ -5313,3 +5313,20 @@ export function computePjPrePaywallLiquidityProof(params: {
     commissionBrl: 0,
   };
 }
+
+/**
+ * Educational trust guidance (zero criminal background collection or storage,
+ * aligned with CareLink SP LGPD minimization & responsible verification).
+ */
+export const SAFE_HIRING_POLICY_EDUCATION = {
+  title: 'Verificação responsável, sem coleta de antecedentes criminais',
+  summary:
+    'Para respeitar a LGPD e evitar coleta excessiva de dados sensíveis, o CareLink SP não solicita nem armazena certidão de antecedentes criminais.',
+  pillars: [
+    'Conferência ativa do Coren-SP para enfermeiros, técnicos e auxiliares em atividades clínicas.',
+    'Validação documental de identidade profissional para cuidadores com atuação assistencial.',
+    'Confiança construída por avaliações verificadas, confirmação mútua de plantão e conversa protegida no app.',
+  ],
+  collectsCriminalRecord: false as const,
+} as const;
+

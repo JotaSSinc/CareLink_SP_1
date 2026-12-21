@@ -150,6 +150,16 @@ export interface SupabaseRestStore {
     consentScope: 'cadastro' | 'chat_saude';
     recordedAtIso: string;
   }): Promise<{ ok: true } | SupabaseStoreFailure>;
+  recordPlanBActivationScoped(params: {
+    userJwt: string;
+    sourceConversationId: string;
+    targetProfileId: string;
+    areaId: string;
+    turno: string;
+    exigeCoren: boolean;
+    idempotencyKey: string;
+    activatedAtIso: string;
+  }): Promise<{ ok: true } | SupabaseStoreFailure>;
 }
 
 const SAFE_SQL_IDENT_RE = /^[a-z][a-z0-9_]{1,62}$/;
@@ -628,6 +638,39 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
       });
       if (!res.ok) {
         return { ok: false, httpStatus: res.status, code: 'LGPD_CONSENT_PERSIST_FAILED' };
+      }
+      return { ok: true };
+    },
+
+    async recordPlanBActivationScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/plano_b_acionamentos`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          conversa_origem_id: params.sourceConversationId.trim().slice(0, 80),
+          profissional_substituto_id: params.targetProfileId.trim().slice(0, 80),
+          area_id: params.areaId.trim().slice(0, 60),
+          turno: params.turno.trim().slice(0, 30),
+          exige_coren: Boolean(params.exigeCoren),
+          idempotency_key: params.idempotencyKey.trim().slice(0, 120),
+          acionado_em: params.activatedAtIso,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'PLAN_B_PERSIST_FAILED' };
       }
       return { ok: true };
     },

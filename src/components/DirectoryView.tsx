@@ -1820,6 +1820,11 @@ export function DirectoryView({
               onSelectPole={handleSelectRadarPole}
               selectedClusterId={cluster}
               onSelectCluster={handleSelectAnchorCluster}
+              turno={turno}
+              onSelectTurno={(nextTurno) => {
+                triggerFilterShimmer();
+                setTurno(nextTurno);
+              }}
               onOpenProfile={(profile) => onSelectProfile(profile)}
               onSelectExpansionZone={(macroZone) => {
                 setCluster('todos');

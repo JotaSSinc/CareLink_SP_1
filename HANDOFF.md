@@ -1,14 +1,16 @@
 # HANDOFF — CareLink SP (CMF v3.1.0)
 
-> ✨ **Elevação Visual · Ultravioleta Couture & Obsidiana Anodizada (2026-12-21 · Trilha Padrão):** Alternância **Porcelana / Obsidiana** (`@custom-variant dark` + persistência `carelink_sp_theme_v1`) no app principal, WelcomeGate estilo Concierge Privado com cartão assinatura Ultravioleta, barra inferior móvel fixa encostada na base (estilo Nubank/iOS), correção de overflow 360px no cabeçalho/paginação, carrossel horizontal de clusters âncora e cards galeria limpos em `DirectoryView.tsx`, harmonização de drawers/modais/chat/perfil, Hub Executivo `/ceo` em vidro obsidiana sem truncamento mobile e Apresentação CEO (`docs/apresentacao-ceo.html`) em Keynote Obsidiana com contador mobile `01 / 08`, fallback `@media print` claro e métricas atualizadas para **`436/436`** (zero `<svg>` / zero `mermaid`, Trilha Crítica intocada).
+> 🚀 **Onda 5 — Fechamento Passos 1–9 & Checklist Go-Live Passo 10 (2026-12-21 · Trilha Padrão):** Filtro de turno sincronizado no Radar Vivo (`SpCoverageRadar` + `DirectoryView` + `computeFilteredSpRadarMetrics`), rotas programáticas SEO (`/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro`, `/enfermeiro/:bairro`) com projeção `A8` + `RN-09` (`ProgrammaticAreaLandingView.tsx`), Schema.org JSON-LD estrito em `/p/:slug` (`buildSafePublicProfileJsonLd`), educação transparente sem coleta de antecedentes criminais (`SAFE_HIRING_POLICY_EDUCATION`), acionamento estruturado de Plano B (`POST /api/plantao/plano-b` + `recordPlanBActivationScoped` + `carelinkApi.triggerPlanBSubstitution` + log `plano_b_acionado`), triagem rápida de verificados PJ por zona/turno (`PjRosterBatchPanel.tsx`) e checklist consolidado Go-Live (`CHECKLIST_ITERACAO_E_CORTE_CLOUD.md`). **Total: `442/442` (`285/285` QA + `157/157` CloudOps, `FAIL=0`), Trilha Crítica intocada.**
 
-> ⚡ **Nota J5 (Camada de Subagentes · 2026-12-21):** Formalizados os **8 papéis operacionais** (`Orquestrador Master`, `Check Master`, `Executor AI Studio` + 5 subagentes modulares J5 em `/.agents/subagentes/j5/`) com contratos explícitos (`Entrada`, `Saída`, `Escopo Permitido`, `Hard Stop`) em `AGENTS.md`, vitrine consolidada em `README.md` e verificação estática `R-142a` em `src/server/cloudOps.test.ts` (**`436/436` testes verdes: `281/281` QA + `155/155` CloudOps, `FAIL=0`**).
+> ✨ **Elevação Visual · Ultravioleta Couture & Obsidiana Anodizada (2026-12-21 · Trilha Padrão):** Alternância **Porcelana / Obsidiana** (`@custom-variant dark` + persistência `carelink_sp_theme_v1`) no app principal, WelcomeGate estilo Concierge Privado com cartão assinatura Ultravioleta, barra inferior móvel fixa encostada na base (estilo Nubank/iOS), correção de overflow 360px no cabeçalho/paginação, carrossel horizontal de clusters âncora e cards galeria limpos em `DirectoryView.tsx`, harmonização de drawers/modais/chat/perfil, Hub Executivo `/ceo` em vidro obsidiana sem truncamento mobile e Apresentação CEO (`docs/apresentacao-ceo.html`) em Keynote Obsidiana com contador mobile `01 / 08`, fallback `@media print` claro e zero `<svg>` / zero `mermaid`.
 
-- **Atualizado em:** `2026-12-21` (**Elevação Visual Ultravioleta Couture & Obsidiana Anodizada** sobre base **ONDA 4 + J5** · **`436/436` testes verdes: `281/281` QA + `155/155` CloudOps, `FAIL=0`**)
+> ⚡ **Nota J5 (Camada de Subagentes · 2026-12-21):** Formalizados os **8 papéis operacionais** (`Orquestrador Master`, `Check Master`, `Executor AI Studio` + 5 subagentes modulares J5 em `/.agents/subagentes/j5/`) com contratos explícitos (`Entrada`, `Saída`, `Escopo Permitido`, `Hard Stop`) em `AGENTS.md`, vitrine consolidada em `README.md` e verificação estática `R-142a` em `src/server/cloudOps.test.ts`.
+
+- **Atualizado em:** `2026-12-21` (**Onda 5 — Passos 1–9 + Checklist Go-Live Passo 10** · **`442/442` testes verdes: `285/285` QA + `157/157` CloudOps, `FAIL=0`**)
 - **Responsável:** `J. Strass` (`[EMAIL_REDACTADO]`)
 - **Applet ID:** `e0939842-c6b4-40a7-9f1d-a530969e965f`
-- **Etapa atual:** `E6` (**Elevação Visual Ultravioleta Couture & Obsidiana Anodizada**, preservando **ONDA 4 + J5** intactas · **`11/11` requisitos em `'detalhado'`** · **`436/436` testes determinísticos verdes: `281/281` QA + `155/155` CloudOps, `FAIL=0`**)
-- **Trilha ativa:** **Trilha Padrão SOMENTE** (`src/index.css`, `src/App.tsx`, `src/components/{BrandLogo,WelcomeGateView,DirectoryView,InAppAlertsBell,SupportHelpSheet,ProfileDrawer,CheckoutModal,AccountStatusBanner,ChatView,ProfileOnboardingView,ExecutiveHubView}.tsx`, `docs/apresentacao-ceo.html`, `HANDOFF.md`). Todos os arquivos de **`Trilha Crítica`** (`.github/**`, `infra/**`, `metadata.json`, `worker/index.ts`, `wrangler.toml`, `package.json`, `bun.lock`, `.cmf/**`, `scripts/**`) e ações em nuvem externa permaneceram **TRAVADOS e intocados** nesta entrega.
+- **Etapa atual:** `E6` (**Onda 5 concluída sobre base Onda 1–4 + Elevação Visual + J5** · **`11/11` requisitos em `'detalhado'`** · **`442/442` testes determinísticos verdes: `285/285` QA + `157/157` CloudOps, `FAIL=0`**)
+- **Trilha ativa:** **Trilha Padrão SOMENTE** (`src/types/carelink.ts`, `src/lib/{careMatchEngine,carelinkRules,cycleAndOpsEngine,qualityMetrics,carelinkApi,qaSuite}.ts`, `src/server/{supabaseStore,workerAdapter,workerRouter,cloudOps.test}.ts`, `src/components/{ProgrammaticAreaLandingView,PublicSlugProfileView,SpCoverageRadar,DirectoryView,ProfileOnboardingView,ProfileDrawer,ShiftProtocolSheet,ChatView,PjRosterBatchPanel}.tsx`, `src/App.tsx`, `docs/governanca/{INDEX,CHECKLIST_ITERACAO_E_CORTE_CLOUD}.md`, `docs/{03-arquitetura-e-fluxos.md,apresentacao-ceo.html}`, `AGENTS.md`, `HANDOFF.md`). Todos os arquivos de **`Trilha Crítica`** (`.github/**`, `infra/**`, `metadata.json`, `worker/index.ts`, `wrangler.toml`, `package.json`, `bun.lock`, `.cmf/**`, `scripts/**`) e ações em nuvem externa permaneceram **TRAVADOS e intocados**.
 - **Arquitetura alvo (inegociável):** Cloudflare Worker único (SSR + BFF + Cron · runtime 100% Web Standard em `src/server/*`) + Supabase PostgreSQL (`sa-east-1`, schemas `api`/`app` com RLS + bucket privado `evidencias` `TTL <= 180s`). Sem Firebase, sem VPS dedicada, sem n8n e sem Redis separado (`infra/GO_LIVE_RUNBOOK.md`).
 
 ---
@@ -77,11 +79,18 @@ Todo agente ou nova instância DEVE ler antes de editar qualquer arquivo:
   - **Prova de Liquidez PJ Pré-Paywall com Paridade BFF — Ponto 19 (`src/lib/carelinkRules.ts`, `src/server/workerAdapter.ts`, `src/lib/carelinkApi.ts`, `src/components/{DirectoryView,CheckoutModal,ProfileOnboardingView}.tsx`):** `computePjPrePaywallLiquidityProof` + `handlePjLiquidityProofRequest` + `pjLiquidityProof` em `GET /api/vitrine/buscar` + `carelinkApi.getPjLiquidityProof` exibem a contagem **real** (nunca inventada, projeção `A8`) de profissionais verificados e disponíveis no polo da clínica e nos polos vizinhos **antes** da cobrança PJ (`R$ 100/mês` desde o Dia 1, sem trial, `R$ 0` comissão, cancelamento em 1 clique), incluindo transparência honesta para polos zerados.
   - **Testes & Checklist de Trilha Crítica Futura:** adicionados `QA-276..QA-281` + `R-141a..R-141b` (`281/281` QA + `154/154` CloudOps = **`435/435`**). Nenhuma nova coluna/tabela SQL foi necessária na Onda 4 (cálculo 100% sobre projeções `A8` existentes). Pendências opcionais consolidadas para Trilha Crítica futura (mantida TRAVADA na Onda 4): (a) elevar piso nominal no `.github/workflows/carelink-ci-cd.yml` e `infra/GO_LIVE_RUNBOOK.md` de `264/147` (`411`) para `281/154` (`435`); (b) incluir em eventual migration `0004_onda3_lgpd_consentimentos.sql` a tabela `app.lgpd_consentimentos (id uuid primary key default gen_random_uuid(), titular_id text not null, acao text not null check (acao in ('registrar_consentimento_saude','revogar_consentimento')), escopo text not null check (escopo in ('cadastro','chat_saude')), registrado_em timestamptz not null default now())` com `ENABLE`/`FORCE ROW LEVEL SECURITY`, `REVOKE ALL` de `anon`, `INSERT`/`SELECT` restritos ao próprio `auth.uid()::text = titular_id` ou `app.eh_admin(auth.uid())`.
 
+- **ONDA 5 — Fechamento Passos 1–9 & Checklist Go-Live Passo 10 (`442/442`):**
+  - **Passo 1 & Passo 8 (Geomapa + SEO Programático + JSON-LD `A8`):** `SpCoverageRadar.tsx` sincronizado ao vivo com filtro de `turno` (`diurno`, `noturno`, `12x36`, `fim_de_semana`) via `computeFilteredSpRadarMetrics` + botão de limpeza de filtros; rotas `/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro` e `/enfermeiro/:bairro` renderizadas em `ProgrammaticAreaLandingView.tsx` com `A8` + `RN-09` e bypass do WelcomeGate (`qualityMetrics.isBypassWelcomeRoute`); `/p/:slug` (`PublicSlugProfileView.tsx`) emite Schema.org JSON-LD estrito sem PII (`buildSafePublicProfileJsonLd`) + `<link rel="canonical">`.
+  - **Passo 3 (Política Sem Antecedentes Criminais):** `SAFE_HIRING_POLICY_EDUCATION` (`collectsCriminalRecord: false`) exibida de forma educativa no cadastro (`ProfileOnboardingView.tsx`), na gaveta do perfil (`ProfileDrawer.tsx`), na página pública `/p/:slug` (`PublicSlugProfileView.tsx`) e no protocolo de plantão (`ShiftProtocolSheet.tsx`), mantendo proibição absoluta de coleta/armazenamento de antecedentes criminais.
+  - **Passo 4 (Plano B Estruturado BFF↔Store↔API↔UI):** `POST /api/plantao/plano-b` registrado em `workerRouter.ts` (`35` rotas + `5` SSR = `40` Edge; `29` client-callable em `carelinkApi.ts`), `handlePlanBSubstitutionRequest` (`RN-09`, cota PF `5/24h` em janela `86_400_000 ms`, cobrança PJ, idempotência e projeção `A8`), `recordPlanBActivationScoped` (`supabaseStore.ts`), `triggerPlanBSubstitution` (`carelinkApi.ts`) e acionamento conectado ao protocolo `ShiftProtocolSheet` → `ChatView` → `App.tsx` com trilha LGPD `'plano_b_acionado'`.
+  - **Passo 7 (Triagem PJ Lote):** `PjRosterBatchPanel.tsx` ganhou triagem instantânea na montagem de escala por zona, turno (`getWeeklyShiftFlags`), verificação ativa e selo `CL-17`.
+  - **Passo 9 & Passo 10 (Testes & Checklist Go-Live):** adicionados `QA-281..QA-285` + `R-143a..R-143b` (`285/285` QA + `157/157` CloudOps = **`442/442`**) e checklist consolidado em `docs/governanca/CHECKLIST_ITERACAO_E_CORTE_CLOUD.md`.
+
 ---
 
-## 2. Trilha Crítica Alinhada & Pronta para Git Push (Autorizada em `2026-12-20`)
+## 2. Trilha Crítica Alinhada & Especificação Futura para Cutover
 
-> **Status:** ✅ **ALINHADA E PRONTA PARA GIT PUSH** (execução remota em nuvem/Supabase/Cloudflare/GitHub permanece **`NÃO EXECUTADO`** até o cutover `D1–D5`).
+> **Status:** ✅ **Trilha Crítica preservada intocada na Onda 5** (execução remota em nuvem/Supabase/Cloudflare/GitHub permanece **`NÃO EXECUTADO`** até `"Autorizo Trilha Crítica"`).
 
 ### 2.1 Migration Criada — `infra/supabase/migrations/0003_fatias_35_36_37.sql`
 1. **Coluna `pausa_ate timestamptz null` em `public.perfil_profissional`** (tabela real da `0002`, com índice parcial; preserva integralmente o cancelamento em 1 clique).
@@ -90,26 +99,33 @@ Todo agente ou nova instância DEVE ler antes de editar qualquer arquivo:
 4. **`app.diario_plantao`:** `ENABLE`/`FORCE ROW LEVEL SECURITY`, `INSERT`/`SELECT` restritos exclusivamente aos dois participantes de `public.conversa` ou admin.
 5. **`app.creditos_indicacao`:** `ENABLE`/`FORCE ROW LEVEL SECURITY`, `REVOKE ALL` de `public`, `anon` e `authenticated`, escrita exclusiva server-side via `service_role` (`credit_days = 30`, `referrer_id <> referred_id`, `idempotency_key unique`).
 
-### 2.2 Demais Arquivos da Trilha Crítica Alinhados
-- ✅ **`worker/index.ts`:** rotas SSR hiperlocais (`/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro`, `/enfermeiro/:bairro`) despachadas para `dispatchWorkerHttpRequest` (com fallback seguro para SPA `index.html` se `404`), e `GET /` enviado para SSR exclusivamente para crawlers/bots (`Accept: text/html` + User-Agent de bot) ou `?ssr=1` (mantendo SPA interativo para navegadores comuns).
-- ✅ **`.github/workflows/carelink-ci-cd.yml`:** pisos atualizados para **`QA 264/264`** e **`Cloud Ops 147/147`** (**`411/411`**) + execução de `infra/supabase/migrations/0003_fatias_35_36_37.sql` adicionada aos passos `psql` de `deploy-staging` e `deploy-production`.
-- ✅ **`infra/GO_LIVE_RUNBOOK.md`:** contagens atualizadas para **`264/264` QA**, **`147/147` CloudOps** (**`411/411`**) e `0003_fatias_35_36_37.sql` incluída nas migrações versionadas e na ordem de cutover.
-- ✅ **`metadata.json`:** auditado limpo (zero menção a *"simulador SaaS"* na descrição pública; `name`, `requestFramePermissions` e `majorCapabilities` preservados).
-- **Nota sobre `package.json`:** permanece **intocado** (sem `leaflet` npm); `SpCoverageRadar.tsx` renderiza tiles reais CARTO Positron / OSM via Web Mercator nativo + fallback HTML5 Canvas com bundle mais enxuto e zero `<svg>`.
+### 2.2 Especificação Obrigatória para Migration Futura — `0004_ondas_3_5_consent_planob.sql` *(Trilha Crítica)*
+Quando `"Autorizo Trilha Crítica"` for emitido antes do Go-Live, criar `infra/supabase/migrations/0004_ondas_3_5_consent_planob.sql`:
+1. **`app.lgpd_consentimentos`:**
+   - Colunas: `id uuid primary key default gen_random_uuid()`, `titular_id text not null`, `acao text not null check (acao in ('registrar_consentimento_saude','revogar_consentimento'))`, `escopo text not null check (escopo in ('cadastro','chat_saude'))`, `registrado_em timestamptz not null default now()`.
+   - Segurança: `ENABLE` + `FORCE ROW LEVEL SECURITY`, `REVOKE ALL` de `public` e `anon`, `INSERT`/`SELECT` restritos a `auth.uid()::text = titular_id` ou `app.eh_admin(auth.uid())`.
+2. **`app.plano_b_acionamentos`:**
+   - Colunas: `id uuid primary key default gen_random_uuid()`, `ator_id text not null default auth.uid()::text`, `conversa_origem_id text not null`, `profissional_substituto_id text not null`, `area_id text not null`, `turno text not null`, `exige_coren boolean not null default false`, `idempotency_key text not null unique`, `acionado_em timestamptz not null default now()`.
+   - Segurança: `ENABLE` + `FORCE ROW LEVEL SECURITY`, `REVOKE ALL` de `public` e `anon`, `INSERT`/`SELECT` restritos a `auth.uid()::text = ator_id` ou `app.eh_admin(auth.uid())`.
+
+### 2.3 Demais Ajustes de Trilha Crítica Pendentes para Cutover
+- **`worker/index.ts`:** confirmar despacho SSR para `/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro`, `/enfermeiro/:bairro` e `/p/:slug` (com fallback SPA seguro se `404`), e `GET /` para bots/`?ssr=1`.
+- **`.github/workflows/carelink-ci-cd.yml` & `infra/GO_LIVE_RUNBOOK.md`:** atualizar pisos de CI/runbook de `264/147` (`411`) para **`285/157` (`442/442`)** e incluir `0004_ondas_3_5_consent_planob.sql` na ordem de `psql`.
+- **`metadata.json` & `package.json`:** mantidos intocados (`leaflet` fora do bundle; zero segredos em `VITE_*`).
 
 ---
 
 ## 3. Estado de Verificação (`Gate E5`) & Pendências Externas
 
-- **Verificado localmente (após a última edição — Governança 8 Papéis J5 + `R-142a` · `2026-12-21`):**
+- **Verificado localmente (após a última edição — Onda 5 · `2026-12-21`):**
   - `npx tsc --noEmit`: **`0 erros`**
-  - `qaSuite.ts`: **`281/281` (`FAIL=0`)**
-  - `cloudOps.test.ts`: **`155/155` (`FAIL=0`)** (incluindo `R-142a` leitura estática de `AGENTS.md` e `.agents/subagentes/j5/*.md` em Node, preservando `src/server/{security,webhooks,supabaseStore,workerAdapter,workerRouter}.ts` 100% Web Standard)
-  - Total combinado: **`436/436` (`FAIL=0`)**
+  - `qaSuite.ts`: **`285/285` (`FAIL=0`)**
+  - `cloudOps.test.ts`: **`157/157` (`FAIL=0`)** (portabilidade Worker `35+5` rotas Edge em `R-138a`, `POST /api/plantao/plano-b` em `R-143a`, `supabaseStore.recordPlanBActivationScoped` & `carelinkApi.triggerPlanBSubstitution` em `R-143b`)
+  - Total combinado: **`442/442` (`FAIL=0`)**
   - Build estrito (`ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build`): **aprovado**
   - Auditorias de higiene: `SERVER_SECRETS_IN_BUNDLE=0`, `JARGON_HITS=0`, `TS_ANY=0`, `EMAIL_LEAK_HITS=0`.
 - **Artefatos CMF v3.1.0 opcionais ainda ausentes em disco:** `.cmf/trilhas.yml`, `scripts/ci/classificar.mjs`, `scripts/publicacao/autorizacao.mjs`, `docs/tarefas/`, `REVIEW.md` e `docs/adr/`.
-- **NÃO EXECUTADO (sem runtime/git remoto conectado):** `git` local / `git push` remoto no GitHub, execução remota do GitHub Actions em `JotaSSInc/CareLink_SP_1`, verificação ao vivo em `jotassinc.github.io/CareLink_SP_1/docs/apresentacao-ceo.html`, `wrangler deploy` / Cloudflare Worker remoto, Supabase PostgreSQL remoto (`sa-east-1`), migrations `0001/0002/0003` e `pgTAP` (`0001_matriz_acesso.test.sql`), webhooks reais Asaas/Meta, emissão NFSe real, OTP WhatsApp e QA visual em aparelho físico.
+- **NÃO EXECUTADO (sem runtime/git remoto conectado):** `git` local / `git push` remoto no GitHub, execução remota do GitHub Actions em `JotaSSInc/CareLink_SP_1`, verificação ao vivo em `jotassinc.github.io/CareLink_SP_1/docs/apresentacao-ceo.html`, `wrangler deploy` / Cloudflare Worker remoto, Supabase PostgreSQL remoto (`sa-east-1`), migrations `0001/0002/0003/0004` e `pgTAP` (`0001_matriz_acesso.test.sql`), webhooks reais Asaas/Meta, emissão NFSe real, OTP WhatsApp e QA visual em aparelho físico.
 - **Pendências Humanas de Go-Live (`D1–D5`):** `D1` Migração p/ repo privado + Docker/Supabase CLI | `D2` Gateway PIX/cartão + WhatsApp Cloud API | `D3` Critério editorial Cuidador vs. Coren-SP | `D4` Revisão jurídica Termos/LGPD + canal institucional definitivo DPO + marca INPI | `D5` Provisionamento Cloudflare + Supabase Pro SP + Secrets + DNS/TLS/Turnstile + RPO/RTO.
 
 ---

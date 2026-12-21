@@ -67,13 +67,13 @@
 | `src/components/ChatView.tsx` | Chat blindado (`A4`), cota PF (`5/24h`), rascunho automático por conversa, envio otimista, propostas estruturadas, **Acordo**, **Confirmar Plantão Realizado + Avaliação Rápida**, **Plano B** e denúncias. |
 | `src/components/CheckoutModal.tsx` | Checkout em bottom-sheet para assinatura fixa (`R$ 25` Pro / `R$ 100` PJ) e exibição/cópia do protocolo RPS/NFSe. |
 | `src/components/ExecutiveChartsSection.tsx` | Gráficos executivos 100% HTML/CSS puros (Evolução de Fatias, Saúde por Pilar, Radar SP/ABC e Mix/MRR Sintético) sem `<svg>` e compartilhados entre `/admin` e `/docs`. |
-| `src/components/OperationsView.tsx` | Console interno: Kill Switches, Gráficos Executivos CSS & Auditoria QA (**`264/264`**, colapsada em accordion), Fila Coren, Denúncias, LGPD, Outbox e matriz `REQ & A1–A18`. *(Chunk lazy)* |
+| `src/components/OperationsView.tsx` | Console interno: Kill Switches, Gráficos Executivos CSS & Auditoria QA (**`285/285`**, colapsada em accordion), Fila Coren, Denúncias, LGPD, Outbox e matriz `REQ & A1–A18`. *(Chunk lazy)* |
 | `src/components/SimulatorView.tsx` | Simulador financeiro SaaS (receita PJ + Pro, break-even de infraestrutura). *(Chunk lazy)* |
 | `src/components/TechPersonasPanel.tsx` | Troca rápida de personas (`Empresa PJ`, `Família PF`, `Pro ativa`, `Pro expirada`), status de assinatura, sessão demo, inadimplência PJ e avanço de carência (`+6 dias`). *(Chunk lazy)* |
 | `src/components/ErrorBoundary.tsx` | Barreira de erro global para evitar tela branca em falhas inesperadas de renderização. |
 | `src/components/Avatar.tsx` | Renderização resiliente de avatares com fallback tipográfico. |
 | `src/components/marketing/CareLinkMotionCarousel.tsx` | Carrossel editorial animado respeitando `prefers-reduced-motion`. |
-| `src/lib/carelinkApi.ts` | Adapter tipado do frontend (`VITE_DATA_MODE='sandbox'|'api'`) cobrindo as **28 rotas client-callable**, mensagens humanas `0/4xx/5xx` e `executeWithOptimisticRollback`. |
+| `src/lib/carelinkApi.ts` | Adapter tipado do frontend (`VITE_DATA_MODE='sandbox'|'api'`) cobrindo as **29 rotas client-callable**, mensagens humanas `0/4xx/5xx` e `executeWithOptimisticRollback`. |
 
 ### Camada de Servidor / BFF Alvo (`worker/` e `src/server/`)
 | Arquivo | Responsabilidade |
@@ -84,7 +84,7 @@
 | `src/server/workerAdapter.ts` | Handlers BFF com paridade completa das regras de domínio, SSR OG/CSP com nonce, cache de borda e validação server-side de preços/cotas/RBAC. |
 | `src/server/webhooks.ts` | Processamento idempotente de webhooks de pagamento e WhatsApp, FSM de assinatura, fila Outbox/DLQ, circuit breaker e payload NFSe. |
 | `src/server/security.ts` | Primitivas de segurança: JWT Supabase Web Crypto (`HS256`/`RS256` JWKS) + `ADMIN_EMAIL_ALLOWLIST`, HMAC em tempo constante, anti-replay, magic bytes de upload, CSP nonce, rate limit deslizante, anti-poluição JSON, redação de PII em logs e `isDemoResetAllowed`. |
-| `src/server/cloudOps.test.ts` | Suíte automatizada com **147 asserções** validando roteador, BFF, JWT Web Crypto, SupabaseStore, webhooks, segurança e invariantes Edge. |
+| `src/server/cloudOps.test.ts` | Suíte automatizada com **157 asserções** validando roteador, BFF, JWT Web Crypto, SupabaseStore, webhooks, segurança e invariantes Edge. |
 
 ### Infraestrutura SQL & CI (`infra/` e `.github/`)
 - `infra/supabase/migrations/0001_carelink_sp_init.sql` — Schema base.

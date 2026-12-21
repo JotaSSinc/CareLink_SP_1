@@ -21,6 +21,7 @@ import { InAppAlertsBell } from './components/InAppAlertsBell';
 import { NetworkResilienceBar } from './components/NetworkResilienceBar';
 import { ProfileDrawer } from './components/ProfileDrawer';
 import { PublicSlugProfileView } from './components/PublicSlugProfileView';
+import { ProgrammaticAreaLandingView } from './components/ProgrammaticAreaLandingView';
 import { SupportHelpSheet } from './components/SupportHelpSheet';
 import { WelcomeGateView } from './components/WelcomeGateView';
 import {
@@ -95,9 +96,12 @@ import {
   clearChatMessageDraft,
   createDefaultPjRosters,
   getPublicProfileUrl,
+  parseProgrammaticAreaRouteFromLocation,
   parsePublicSlugFromLocation,
   recomputeLiveReputationWithReview,
   toggleProfileInPjRoster,
+  type ParsedProgrammaticAreaRoute,
+  type ProgrammaticSeoCategorySlug,
 } from './lib/cycleAndOpsEngine';
 import type { ShiftAgreementStatus } from './lib/shiftProtocol';
 import type {
@@ -274,6 +278,14 @@ export default function App() {
       window.location.hash
     );
   });
+  const [programmaticAreaRoute, setProgrammaticAreaRoute] =
+    useState<ParsedProgrammaticAreaRoute | null>(() => {
+      if (typeof window === 'undefined') return null;
+      return parseProgrammaticAreaRouteFromLocation(
+        window.location.pathname,
+        window.location.search
+      );
+    });
   const [showNurseLanding, setShowNurseLanding] = useState<boolean>(() => isNurseLandingUrl());
   const [showDocsPortal, setShowDocsPortal] = useState<boolean>(() => isDocsUrl());
   const [showExecutiveHub, setShowExecutiveHub] = useState<boolean>(() => isExecutiveHubUrl());
@@ -315,6 +327,12 @@ export default function App() {
           window.location.pathname,
           window.location.search,
           window.location.hash
+        )
+      );
+      setProgrammaticAreaRoute(
+        parseProgrammaticAreaRouteFromLocation(
+          window.location.pathname,
+          window.location.search
         )
       );
       setShowNurseLanding(isNurseLandingUrl());
@@ -658,6 +676,7 @@ export default function App() {
 
   const returnToWelcomeGate = () => {
     setPublicSlugView(null);
+    setProgrammaticAreaRoute(null);
     setShowNurseLanding(false);
     setShowDocsPortal(false);
     setShowExecutiveHub(false);
@@ -733,6 +752,31 @@ export default function App() {
     setSelectedProfileId(null);
     setActiveTab('conversas');
     showToast(`Conversa segura aberta com ${profile.nomePublico}.`);
+  };
+
+  const handleStartBackupChat = (
+    profile: PublicProfessionalCard,
+    context?: { sourceConversationId?: string; exigeCoren?: boolean; turno?: string }
+  ) => {
+    if (carelinkApi.isApiMode()) {
+      void carelinkApi
+        .triggerPlanBSubstitution({
+          sourceConversationId: context?.sourceConversationId,
+          targetProfileId: profile.id,
+          exigeCoren: Boolean(context?.exigeCoren),
+          turno: context?.turno,
+          idempotencyKey: `planb-${context?.sourceConversationId ?? 'direct'}-${profile.id}-${Date.now()}`,
+        })
+        .then((res) => {
+          if (!res.ok) showToast(res.userMessage);
+        });
+    }
+    handleStartChat(profile);
+    appendConsentLog(
+      'plano_b_acionado',
+      actor.nome,
+      `Plano B acionado para /p/${profile.slug} (sem exposição de PII).`
+    );
   };
 
   const handleQuickShiftInvite = (
@@ -2774,6 +2818,7 @@ export default function App() {
     setShowNurseLanding(false);
     setShowDocsPortal(false);
     setPublicSlugView(null);
+    setProgrammaticAreaRoute(null);
     setShowExecutiveHub(true);
     if (typeof window !== 'undefined' && !isExecutiveHubUrl()) {
       window.history.pushState(null, '', '/ceo');
@@ -2795,6 +2840,7 @@ export default function App() {
     setAdminMode(false);
     setShowNurseLanding(false);
     setShowExecutiveHub(false);
+    setProgrammaticAreaRoute(null);
     setShowDocsPortal(true);
     if (typeof window !== 'undefined' && !isDocsUrl()) {
       window.history.pushState(null, '', '/docs');
@@ -2816,6 +2862,7 @@ export default function App() {
     setShowNurseLanding(false);
     setShowDocsPortal(false);
     setShowExecutiveHub(false);
+    setProgrammaticAreaRoute(null);
     setTechSection(tab);
     setActiveTab(tab === 'simulador' ? 'simulador' : 'operacao');
     if (typeof window !== 'undefined' && !isAdminUrl()) {
@@ -2842,6 +2889,7 @@ export default function App() {
     }
     setShowDocsPortal(false);
     setShowExecutiveHub(false);
+    setProgrammaticAreaRoute(null);
     setShowNurseLanding(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -2853,6 +2901,7 @@ export default function App() {
     setShowNurseLanding(false);
     setShowDocsPortal(false);
     setShowExecutiveHub(false);
+    setProgrammaticAreaRoute(null);
     setActiveTab(targetTab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -2862,6 +2911,7 @@ export default function App() {
     setShowNurseLanding(false);
     setShowDocsPortal(false);
     setShowExecutiveHub(false);
+    setProgrammaticAreaRoute(null);
     setAdminMode(false);
     const urlInfo = getPublicProfileUrl(slug);
     setPublicSlugView(urlInfo.slug);
@@ -2884,8 +2934,37 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const openProgrammaticAreaRoute = (
+    catSlug: ProgrammaticSeoCategorySlug,
+    areaSlug: string
+  ) => {
+    setSelectedProfileId(null);
+    setShowNurseLanding(false);
+    setShowDocsPortal(false);
+    setShowExecutiveHub(false);
+    setPublicSlugView(null);
+    setAdminMode(false);
+    setHasChosenInSession(true);
+    setProgrammaticAreaRoute({ categorySlug: catSlug, areaSlug });
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', `/${catSlug}/${areaSlug}`);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const exitProgrammaticAreaRoute = () => {
+    setProgrammaticAreaRoute(null);
+    setHasChosenInSession(true);
+    if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+      window.history.pushState(null, '', '/');
+    }
+    setActiveTab('explorar');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleNavClick = (tab: AppTab) => {
     setPublicSlugView(null);
+    setProgrammaticAreaRoute(null);
     setShowNurseLanding(false);
     setShowDocsPortal(false);
     setShowExecutiveHub(false);
@@ -2947,6 +3026,26 @@ export default function App() {
     );
   }
 
+  if (programmaticAreaRoute) {
+    return (
+      <>
+        <NetworkResilienceBar />
+        <ProgrammaticAreaLandingView
+          categorySlug={programmaticAreaRoute.categorySlug}
+          areaSlug={programmaticAreaRoute.areaSlug}
+          professionals={publicDirectoryCards}
+          onOpenPublicSlug={(slug) => openPublicSlugPage(slug)}
+          onSendProposal={(pro) => {
+            exitProgrammaticAreaRoute();
+            handleStartChat(pro);
+          }}
+          onExploreDirectory={exitProgrammaticAreaRoute}
+          onSelectAreaRoute={openProgrammaticAreaRoute}
+        />
+      </>
+    );
+  }
+
   if (showExecutiveHub) {
     const activePublicCount = publicDirectoryCards.filter(
       (p) => p.publicado && !p.suspensoPreventivo && !p.anonimizadoLgpd
@@ -2976,6 +3075,7 @@ export default function App() {
 
   const showWelcomeGate =
     !publicSlugView &&
+    !programmaticAreaRoute &&
     !showExecutiveHub &&
     !showDocsPortal &&
     !showNurseLanding &&
@@ -3355,7 +3455,7 @@ export default function App() {
                 showToast('Sessão restaurada.');
               }}
               favoriteIds={favoriteProfileIds}
-              onStartBackupChat={handleStartChat}
+              onStartBackupChat={handleStartBackupChat}
               onConfirmShiftCompleted={handleConfirmShiftCompleted}
               onUpdateAgreementStatus={handleUpdateAgreementStatus}
               healthChatConsentAcceptedAtIso={healthChatConsentAcceptedAtIso}

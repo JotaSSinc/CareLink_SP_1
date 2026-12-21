@@ -3402,5 +3402,141 @@ export function handleSubscriptionPause30dRequest(params: {
   };
 }
 
+/**
+ * Onda 5: POST /api/plantao/plano-b — Structured server-side substitution trigger.
+ * Enforces RN-09 Coren lock, PF 5/24h quota, PJ active billing, idempotency, and A8 public projection.
+ */
+export function handlePlanBSubstitutionRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  sourceConversation: Conversation | null;
+  targetProfile: ProfessionalProfile | null;
+  exigeCoren: boolean;
+  turno?: string;
+  recentTimestampsMs?: readonly number[];
+  alreadyTriggeredKeys?: ReadonlySet<string>;
+  idempotencyKey?: string;
+  nowMs?: number;
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 402 | 403 | 404 | 409 | 422 | 429;
+  code: string;
+  reason?: string;
+  publicTargetCard?: PublicProfessionalCard;
+  remainingPfSlots?: number | null;
+  activationRecord?: {
+    sourceConversationId: string;
+    targetProfileId: string;
+    areaId: string;
+    turno: string;
+    exigeCoren: boolean;
+    idempotencyKey: string;
+    activatedAtIso: string;
+  };
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+  }
+
+  if (params.actor.role !== 'family_pf' && params.actor.role !== 'company_pj') {
+    return {
+      httpStatus: 403,
+      code: 'PLAN_B_ROLE_FORBIDDEN',
+      reason: 'Apenas famílias ou clínicas contratantes podem acionar substituição de plantão.',
+      headers,
+    };
+  }
+
+  if (!params.targetProfile || !params.targetProfile.publicado || params.targetProfile.anonimizadoLgpd || params.targetProfile.suspensoPreventivo) {
+    return {
+      httpStatus: 404,
+      code: 'PLAN_B_TARGET_NOT_FOUND',
+      reason: 'Profissional substituto não disponível na vitrine pública.',
+      headers,
+    };
+  }
+
+  if (params.exigeCoren && params.targetProfile.categoria === 'cuidador') {
+    return {
+      httpStatus: 422,
+      code: 'RN09_COREN_REQUIRED',
+      reason: 'Para segurança clínica, atividades que exigem Coren-SP não podem ser redirecionadas a cuidador.',
+      headers,
+    };
+  }
+
+  const nowMs = params.nowMs ?? Date.now();
+  const nowIso = params.nowIso ?? new Date(nowMs).toISOString();
+  const cleanKey =
+    (params.idempotencyKey ?? '').trim().slice(0, 120) ||
+    `planb:${params.authenticatedUserId}:${params.sourceConversation?.id ?? 'direct'}:${params.targetProfile.id}:${nowIso.slice(0, 13)}`;
+
+  if (params.alreadyTriggeredKeys?.has(cleanKey)) {
+    return {
+      httpStatus: 409,
+      code: 'PLAN_B_ALREADY_TRIGGERED',
+      reason: 'Esta substituição já foi registrada.',
+      headers,
+    };
+  }
+
+  let remainingPfSlots: number | null = null;
+  if (params.actor.role === 'family_pf') {
+    const window24hStart = nowMs - 86_400_000;
+    const used24h = (params.recentTimestampsMs ?? []).filter(
+      (ts) => Number.isFinite(ts) && ts >= window24hStart && ts <= nowMs
+    );
+    if (used24h.length >= 5) {
+      return {
+        httpStatus: 429,
+        code: 'PF_DAILY_CHAT_QUOTA_REACHED',
+        reason: 'Limite diário de 5 novas conversas em 24h atingido. Aguarde a renovação da janela.',
+        remainingPfSlots: 0,
+        headers,
+      };
+    }
+    remainingPfSlots = Math.max(0, 5 - used24h.length - 1);
+  } else if (
+    params.actor.role === 'company_pj' &&
+    !params.actor.pjAssinaturaAtiva &&
+    params.actor.pjAssinaturaStatus !== 'past_due'
+  ) {
+    return {
+      httpStatus: 402,
+      code: 'PJ_SUBSCRIPTION_REQUIRED',
+      reason: 'Ative o plano institucional (R$ 100/mês) para acionar substituições em escala.',
+      headers,
+    };
+  }
+
+  const publicTargetCard = toPublicDirectoryCard(params.targetProfile);
+  const safeTurno = (params.turno ?? 'diurno').trim().slice(0, 30) || 'diurno';
+
+  return {
+    httpStatus: 200,
+    code: 'PLAN_B_ACTIVATED',
+    publicTargetCard,
+    remainingPfSlots,
+    activationRecord: {
+      sourceConversationId: params.sourceConversation?.id ?? 'direct',
+      targetProfileId: publicTargetCard.id,
+      areaId: publicTargetCard.areaPrincipalId,
+      turno: safeTurno,
+      exigeCoren: Boolean(params.exigeCoren),
+      idempotencyKey: cleanKey,
+      activatedAtIso: nowIso,
+    },
+    headers,
+  };
+}
+
+
 
 

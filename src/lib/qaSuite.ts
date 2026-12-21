@@ -48,8 +48,10 @@ import {
   buildInAppAlertsFeed,
   buildPjBatchInvitePlan,
   buildPjWeeklyCoverageGrid,
+  buildProgrammaticAreaLandingModel,
   buildPublicSlugPageModel,
   buildRebookingProposalDraft,
+  buildSafePublicProfileJsonLd,
   buildSafePublicProfileMeta,
   clearChatMessageDraft,
   clearSafeOnboardingDraft,
@@ -62,6 +64,7 @@ import {
   loadChatMessageDraft,
   loadSafeOnboardingDraft,
   ONBOARDING_DRAFT_STORAGE_KEY,
+  parseProgrammaticAreaRouteFromLocation,
   parsePublicSlugFromLocation,
   recomputeLiveReputationWithReview,
   resolveHumanSubscriptionBanner,
@@ -161,6 +164,7 @@ import {
   resolveShiftProposalResponse,
   resolveSuspensionAppeal,
   retirarAvaliacaoAuditada,
+  SAFE_HIRING_POLICY_EDUCATION,
   sanitizeCsvCell,
   sanitizarMensagemChat,
   sanitizeReferralCode,
@@ -4708,7 +4712,7 @@ export function runQaSuite(): QaTestCase[] {
   const lastMilestone = execCharts.maturityMilestones[execCharts.maturityMilestones.length - 1];
   const chartsContractOk =
     execCharts.maturityMilestones.length === 11 &&
-    lastMilestone?.label === 'Onda 4' &&
+    lastMilestone?.label === 'Onda 5' &&
     lastMilestone?.isCurrent &&
     execCharts.spRadarLiquidity.poles.length === 10 &&
     Boolean(d1d5PendingPillar && d1d5PendingPillar.statusBadge === 'D1–D5: Nuvem pendente · NÃO EXECUTADO') &&
@@ -4718,7 +4722,7 @@ export function runQaSuite(): QaTestCase[] {
     'QA-219',
     'Arquiteto & Decompositor',
     'Gráficos Executivos & Transparência C6',
-    'buildExecutiveDashboardCharts retorna 11 marcos até Onda 4, 10 polos SP/ABC, badge explícito D1–D5 NÃO EXECUTADO e Simulação Local no Mix',
+    'buildExecutiveDashboardCharts retorna 11 marcos até Onda 5, 10 polos SP/ABC, badge explícito D1–D5 NÃO EXECUTADO e Simulação Local no Mix',
     'true',
     String(chartsContractOk),
     chartsContractOk
@@ -4920,19 +4924,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 155 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 157 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 155 &&
+    CLOUDOPS_TOTAL_COUNT === 157 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 155 &&
+    post225Metrics.combinedPassed === results.length + 157 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
-    'Single Source / Coerência Fatia 30–37 & Onda 4',
-    'qualityMetrics reflete exatos 155 testes CloudOps + suíte QA ao vivo sem drift',
+    'Single Source / Coerência Fatia 30–37 & Onda 5',
+    'qualityMetrics reflete exatos 157 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -6968,21 +6972,121 @@ export function runQaSuite(): QaTestCase[] {
     sandboxApiProofOk280
   );
 
-  // Onda 4 + Governança J5 (QA-281): Zero-Drift final SSoT verification (281 QA + 155 CloudOps = 436)
-  const baselineTotals281 = getBaselineVerificationTotals();
-  const zeroDriftPass281 =
-    BASELINE_QA_COUNT === results.length + 1 &&
-    baselineTotals281.qaTotal === 281 &&
-    baselineTotals281.serverTotal === 155 &&
-    baselineTotals281.combinedTotal === 436;
+  // Onda 5 (QA-281): Política de contratação segura sem coleta/armazenamento de antecedentes criminais
+  const safeHiringEduOk281 =
+    SAFE_HIRING_POLICY_EDUCATION.collectsCriminalRecord === false &&
+    SAFE_HIRING_POLICY_EDUCATION.pillars.length >= 3 &&
+    SAFE_HIRING_POLICY_EDUCATION.summary.toLowerCase().includes('não solicita nem armazena') &&
+    SAFE_HIRING_POLICY_EDUCATION.pillars.some((p) => p.includes('Coren-SP'));
   push(
     'QA-281',
-    'QA Crítico',
-    'Governança J5 / Zero-Drift SSoT Final (436/436)',
-    'BASELINE_QA_COUNT e getBaselineVerificationTotals permanecem exatamente sincronizados em 281 QA + 155 CloudOps = 436',
+    'Validador Segurança & LGPD',
+    'Onda 5 / Educação Verificação Sem Antecedentes Criminais',
+    'SAFE_HIRING_POLICY_EDUCATION educa sobre Coren-SP, documento e avaliações sem coletar nem armazenar antecedentes criminais',
     'true',
-    String(zeroDriftPass281),
-    zeroDriftPass281
+    String(safeHiringEduOk281),
+    safeHiringEduOk281
+  );
+
+  // Onda 5 (QA-282): Filtro cruzado por turno no Radar Vivo SP & Grande ABC
+  const radarCards282 = SEED_PROFESSIONALS.map(toPublicDirectoryCard);
+  const radarAllShift282 = computeFilteredSpRadarMetrics(radarCards282, { turno: 'todos' }, AREAS_CATALOG, SPECIALTIES_CATALOG);
+  const radarNightShift282 = computeFilteredSpRadarMetrics(radarCards282, { turno: 'noturno' }, AREAS_CATALOG, SPECIALTIES_CATALOG);
+  const radarWeekendShift282 = computeFilteredSpRadarMetrics(radarCards282, { turno: 'fim_de_semana' }, AREAS_CATALOG, SPECIALTIES_CATALOG);
+  const radarShiftFilterOk282 =
+    radarAllShift282.totalActiveCatalog >= radarNightShift282.totalActiveCatalog &&
+    radarNightShift282.totalActiveCatalog > 0 &&
+    radarWeekendShift282.totalActiveCatalog >= 0 &&
+    radarNightShift282.poles.length === 10;
+  push(
+    'QA-282',
+    'Implementador',
+    'Onda 5 / Radar Vivo Filtro de Turno',
+    'computeFilteredSpRadarMetrics aplica filtro cruzado por turno (diurno/noturno/12x36/fim_de_semana) mantendo os 10 polos A8',
+    'true',
+    String(radarShiftFilterOk282),
+    radarShiftFilterOk282
+  );
+
+  // Onda 5 (QA-283): Rota programática SEO (/cuidador-idosos/:bairro, /tecnico-enfermagem/:bairro, /enfermeiro/:bairro) com A8 + RN-09
+  const parsedCaregiverArea283 = parseProgrammaticAreaRouteFromLocation('/cuidador-idosos/moema');
+  const parsedNurseArea283 = parseProgrammaticAreaRouteFromLocation('/enfermeiro/santo-andre');
+  const modelCaregiver283 = parsedCaregiverArea283
+    ? buildProgrammaticAreaLandingModel({
+        categorySlug: parsedCaregiverArea283.categorySlug,
+        rawAreaSlug: parsedCaregiverArea283.areaSlug,
+        professionals: SEED_PROFESSIONALS,
+        areas: AREAS_CATALOG,
+      })
+    : null;
+  const modelNurse283 = parsedNurseArea283
+    ? buildProgrammaticAreaLandingModel({
+        categorySlug: parsedNurseArea283.categorySlug,
+        rawAreaSlug: parsedNurseArea283.areaSlug,
+        professionals: SEED_PROFESSIONALS,
+        areas: AREAS_CATALOG,
+      })
+    : null;
+  const jsonCaregiver283 = JSON.stringify(modelCaregiver283 ?? {});
+  const jsonNurse283 = JSON.stringify(modelNurse283 ?? {});
+  const seoAreaOk283 =
+    Boolean(modelCaregiver283) &&
+    Boolean(modelNurse283) &&
+    modelCaregiver283!.canonicalPath === '/cuidador-idosos/moema' &&
+    modelCaregiver283!.publicCards.every((p) => p.categoria === 'cuidador') &&
+    modelNurse283!.publicCards.every((p) => p.categoria === 'enfermeiro') &&
+    modelNurse283!.nearbySuggestions.length > 0 &&
+    !jsonCaregiver283.includes('cpfHash') &&
+    !jsonNurse283.includes('corenNumero');
+  push(
+    'QA-283',
+    'Arquiteto & Decompositor',
+    'Onda 5 / Rotas Programáticas SEO A8 + RN-09',
+    'Páginas programáticas por categoria/bairro respeitam projeção pública A8, bloqueio RN-09 e sugestões vizinhas honestas',
+    'true',
+    String(seoAreaOk283),
+    seoAreaOk283
+  );
+
+  // Onda 5 (QA-284): Schema.org JSON-LD estrito sem PII para /p/:slug
+  const verifiedPro284 =
+    SEED_PROFESSIONALS.find((p) => p.statusVerificacao === 'verificado' && p.avaliacoes.length > 0) ??
+    SEED_PROFESSIONALS[0];
+  const slugModel284 = buildPublicSlugPageModel(verifiedPro284, AREAS_CATALOG, SPECIALTIES_CATALOG);
+  const canonical284 = getPublicProfileUrl(slugModel284.publicCard.slug, { origin: 'https://carelinksp.com.br' }).url;
+  const jsonLd284 = buildSafePublicProfileJsonLd(slugModel284, canonical284);
+  const jsonLdStr284 = JSON.stringify(jsonLd284);
+  const safeJsonLdOk284 =
+    jsonLd284['@type'] === 'Service' &&
+    (jsonLd284.provider as { '@type'?: string })?.['@type'] === 'Person' &&
+    (!verifiedPro284.cpfHash || !jsonLdStr284.includes(verifiedPro284.cpfHash)) &&
+    (!verifiedPro284.whatsappHash || !jsonLdStr284.includes(verifiedPro284.whatsappHash)) &&
+    (!verifiedPro284.corenNumero || !jsonLdStr284.includes(verifiedPro284.corenNumero));
+  push(
+    'QA-284',
+    'Validador Segurança & LGPD',
+    'Onda 5 / Schema.org JSON-LD /p/:slug A8',
+    'buildSafePublicProfileJsonLd emite Service+Person+AggregateRating sem expor CPF, WhatsApp, endereço ou Coren literal',
+    'true',
+    String(safeJsonLdOk284),
+    safeJsonLdOk284
+  );
+
+  // Onda 5 + Governança J5 (QA-285): Zero-Drift final SSoT verification (285 QA + 157 CloudOps = 442)
+  const baselineTotals285 = getBaselineVerificationTotals();
+  const zeroDriftPass285 =
+    BASELINE_QA_COUNT === results.length + 1 &&
+    baselineTotals285.qaTotal === 285 &&
+    baselineTotals285.serverTotal === 157 &&
+    baselineTotals285.combinedTotal === 442;
+  push(
+    'QA-285',
+    'QA Crítico',
+    'Governança J5 / Zero-Drift SSoT Final (442/442)',
+    'BASELINE_QA_COUNT e getBaselineVerificationTotals permanecem exatamente sincronizados em 285 QA + 157 CloudOps = 442',
+    'true',
+    String(zeroDriftPass285),
+    zeroDriftPass285
   );
 
   return results;

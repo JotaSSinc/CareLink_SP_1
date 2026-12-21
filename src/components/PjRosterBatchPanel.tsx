@@ -11,9 +11,11 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { AREAS_CATALOG, SPECIALTIES_CATALOG } from '../data/seedData';
+import { AREAS_CATALOG, MACRO_ZONES, SPECIALTIES_CATALOG } from '../data/seedData';
 import {
   CATEGORY_LABELS,
+  computeMetrics,
+  getWeeklyShiftFlags,
   SHIFT_PROPOSAL_WINDOWS,
 } from '../lib/carelinkRules';
 import {
@@ -26,6 +28,7 @@ import {
 import type {
   Conversation,
   CurrentActor,
+  MacroZoneId,
   PjRosterAssignments,
   PjRosterListId,
   PublicProfessionalCard,
@@ -78,6 +81,10 @@ export function PjRosterBatchPanel({
   const [selectedSpecId, setSelectedSpecId] = useState<string>('');
   const [exigeCoren, setExigeCoren] = useState<boolean>(activePreset.defaultExigeCoren);
   const [observacoes, setObservacoes] = useState<string>('');
+  const [triageZona, setTriageZona] = useState<'todas' | MacroZoneId>('todas');
+  const [triageTurno, setTriageTurno] = useState<'todos' | 'diurno' | 'noturno' | 'fim_de_semana'>('todos');
+  const [triageVerifiedOnly, setTriageVerifiedOnly] = useState(false);
+  const [triageHighlightOnly, setTriageHighlightOnly] = useState(false);
   const [dispatchFeedback, setDispatchFeedback] = useState<{
     kind: 'ok' | 'error';
     text: string;
@@ -99,18 +106,35 @@ export function PjRosterBatchPanel({
     [activeMemberIds, professionals]
   );
 
-  // Candidate pool for adding to lists: saved favorites first, then other published professionals
+  // Candidate pool for adding to lists: triage filters (zona, turno, verificados, destaque) + favorites first
   const candidatePool = useMemo(() => {
     const favSet = new Set(favoriteIds);
+    const areaZoneMap = new Map(AREAS_CATALOG.map((a) => [a.id, a.zonaMacro]));
     return [...professionals]
-      .filter((p) => p.publicado && !p.anonimizadoLgpd && !p.suspensoPreventivo)
+      .filter((p) => {
+        if (!p.publicado || p.anonimizadoLgpd || p.suspensoPreventivo) return false;
+        if (triageVerifiedOnly && p.statusVerificacao !== 'verificado') return false;
+        if (triageHighlightOnly && !computeMetrics(p).seloRecomendacao) return false;
+        if (triageZona !== 'todas') {
+          const allAreas = [p.areaPrincipalId, ...p.areasSecundariasIds];
+          if (!allAreas.some((aid) => areaZoneMap.get(aid) === triageZona)) return false;
+        }
+        if (triageTurno !== 'todos') {
+          const flags = getWeeklyShiftFlags(p);
+          if (!flags[triageTurno]) return false;
+        }
+        return true;
+      })
       .sort((a, b) => {
         const af = favSet.has(a.id) ? 1 : 0;
         const bf = favSet.has(b.id) ? 1 : 0;
-        return bf - af;
+        if (bf !== af) return bf - af;
+        const ar = computeMetrics(a).seloRecomendacao ? 1 : 0;
+        const br = computeMetrics(b).seloRecomendacao ? 1 : 0;
+        return br - ar;
       })
-      .slice(0, 12);
-  }, [professionals, favoriteIds]);
+      .slice(0, 24);
+  }, [professionals, favoriteIds, triageZona, triageTurno, triageVerifiedOnly, triageHighlightOnly]);
 
   const previewPlan = useMemo(
     () =>
@@ -196,18 +220,18 @@ export function PjRosterBatchPanel({
   return (
     <section
       aria-label="Operação de Escalas Rápidas para Clínicas e ILPIs"
-      className="bg-white rounded-[28px] border border-black/[0.06] shadow-[0_8px_30px_rgba(13,13,18,0.04)] p-4 sm:p-6 space-y-5"
+      className="bg-white dark:bg-[#101018] rounded-[28px] border border-black/[0.06] dark:border-white/[0.08] shadow-[0_8px_30px_rgba(13,13,18,0.04)] dark:shadow-[0_14px_38px_rgba(0,0,0,0.45)] p-4 sm:p-6 space-y-5"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1">
-          <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] dark:text-[#c084fc]">
             <Building2 className="w-3.5 h-3.5" />
             <span>Central de Escala · Clínicas e ILPIs</span>
           </p>
-          <h2 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] tracking-tight">
+          <h2 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] dark:text-white tracking-tight">
             Listas de Escala Rápida e Convite em Lote
           </h2>
-          <p className="text-xs text-[#5e5e66]">
+          <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
             Organize seus favoritos por tipo de cobertura e dispare propostas estruturadas de uma vez — com R$ 0 de comissão.
           </p>
         </div>
@@ -216,7 +240,7 @@ export function PjRosterBatchPanel({
           <button
             type="button"
             onClick={() => setShowManageMembers((v) => !v)}
-            className="min-h-[44px] px-4 py-2 rounded-full border border-black/[0.08] bg-[#f7f7f9] text-xs font-semibold text-[#0d0d12] hover:border-[#820ad1]/40 hover:text-[#6807aa] inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-4 py-2 rounded-full border border-black/[0.08] dark:border-white/[0.1] bg-[#f7f7f9] dark:bg-[#161622] text-xs font-semibold text-[#0d0d12] dark:text-white hover:border-[#820ad1]/40 dark:hover:border-[#c084fc]/50 hover:text-[#6807aa] dark:hover:text-[#e9d5ff] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>{showManageMembers ? 'Fechar seleção' : 'Montar lista'}</span>
@@ -328,40 +352,122 @@ export function PjRosterBatchPanel({
         )}
 
         {showManageMembers && (
-          <div className="pt-3 border-t border-black/[0.06] space-y-2">
-            <p className="text-[11px] font-semibold text-[#3a3a40]">
-              Toque para incluir ou remover profissionais em “{activePreset.label}”:
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {candidatePool.map((pro) => {
-                const inList = activeMemberIds.includes(pro.id);
-                const isFav = favoriteIds.includes(pro.id);
-                return (
-                  <button
-                    key={pro.id}
-                    type="button"
-                    aria-pressed={inList}
-                    onClick={() => onToggleRosterMember(activeListId, pro.id)}
-                    className={`min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left text-xs transition-colors cursor-pointer ${
-                      inList
-                        ? 'border-[#820ad1] bg-[#f6eefc] text-[#4e0580]'
-                        : 'border-black/[0.06] bg-white text-[#0d0d12] hover:border-black/15'
-                    }`}
-                  >
-                    <span className="min-w-0 break-words leading-snug">
-                      <strong className="font-semibold">{pro.nomePublico}</strong>{' '}
-                      <span className="text-[11px] opacity-75">
-                        · {CATEGORY_LABELS[pro.categoria]}
-                        {isFav ? ' ★' : ''}
-                      </span>
-                    </span>
-                    <span className="font-mono text-[10px] font-bold shrink-0">
-                      {inList ? 'Na lista ✓' : '+ Incluir'}
-                    </span>
-                  </button>
-                );
-              })}
+          <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] font-semibold text-[#3a3a40] dark:text-[#d4d4e0]">
+                Triagem e seleção rápida para “{activePreset.label}”:
+              </p>
+              <span className="font-mono text-[11px] text-[#5e5e66] dark:text-[#9a9aad] tabular-nums">
+                {candidatePool.length} resultado{candidatePool.length === 1 ? '' : 's'}
+              </span>
             </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Filtrar candidatos por região"
+                value={triageZona}
+                onChange={(e) => setTriageZona(e.target.value as 'todas' | MacroZoneId)}
+                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-xs font-medium text-[#0d0d12] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+              >
+                <option value="todas">Todas as regiões</option>
+                {MACRO_ZONES.map((z) => (
+                  <option key={z.id} value={z.id}>
+                    {z.label}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filtrar candidatos por turno"
+                value={triageTurno}
+                onChange={(e) =>
+                  setTriageTurno(
+                    e.target.value as 'todos' | 'diurno' | 'noturno' | 'fim_de_semana'
+                  )
+                }
+                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-xs font-medium text-[#0d0d12] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+              >
+                <option value="todos">Todos os turnos</option>
+                <option value="diurno">Diurno</option>
+                <option value="noturno">Noturno</option>
+                <option value="fim_de_semana">Fim de semana</option>
+              </select>
+
+              <button
+                type="button"
+                aria-pressed={triageVerifiedOnly}
+                onClick={() => setTriageVerifiedOnly((v) => !v)}
+                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border cursor-pointer ${
+                  triageVerifiedOnly
+                    ? 'bg-[#820ad1] border-[#820ad1] text-white'
+                    : 'bg-white dark:bg-[#101018] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0]'
+                }`}
+              >
+                Somente verificados
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={triageHighlightOnly}
+                onClick={() => setTriageHighlightOnly((v) => !v)}
+                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border cursor-pointer ${
+                  triageHighlightOnly
+                    ? 'bg-[#0d0d12] dark:bg-[#820ad1] border-[#0d0d12] dark:border-[#a855f7] text-white'
+                    : 'bg-white dark:bg-[#101018] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0]'
+                }`}
+              >
+                Somente Destaque
+              </button>
+            </div>
+
+            {candidatePool.length === 0 ? (
+              <div className="rounded-xl bg-white dark:bg-[#101018] border border-black/[0.06] dark:border-white/[0.08] p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
+                <span>Nenhum profissional encontrado com esta combinação de triagem.</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTriageZona('todas');
+                    setTriageTurno('todos');
+                    setTriageVerifiedOnly(false);
+                    setTriageHighlightOnly(false);
+                  }}
+                  className="min-h-[44px] px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#6807aa] dark:text-[#e9d5ff] font-semibold cursor-pointer"
+                >
+                  Limpar triagem
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {candidatePool.map((pro) => {
+                  const inList = activeMemberIds.includes(pro.id);
+                  const isFav = favoriteIds.includes(pro.id);
+                  return (
+                    <button
+                      key={pro.id}
+                      type="button"
+                      aria-pressed={inList}
+                      onClick={() => onToggleRosterMember(activeListId, pro.id)}
+                      className={`min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left text-xs transition-colors cursor-pointer ${
+                        inList
+                          ? 'border-[#820ad1] dark:border-[#c084fc] bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff]'
+                          : 'border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#101018] text-[#0d0d12] dark:text-white hover:border-black/15 dark:hover:border-white/20'
+                      }`}
+                    >
+                      <span className="min-w-0 break-words leading-snug">
+                        <strong className="font-semibold">{pro.nomePublico}</strong>{' '}
+                        <span className="text-[11px] opacity-75">
+                          · {CATEGORY_LABELS[pro.categoria]}
+                          {isFav ? ' ★' : ''}
+                        </span>
+                      </span>
+                      <span className="font-mono text-[10px] font-bold shrink-0">
+                        {inList ? 'Na lista ✓' : '+ Incluir'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </div>

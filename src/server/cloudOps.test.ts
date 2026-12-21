@@ -82,6 +82,7 @@ import {
   handleOnboardingCredentialRequest,
   handlePjBatchInviteRequest,
   handlePjLiquidityProofRequest,
+  handlePlanBSubstitutionRequest,
   handleProfileSafeUpdateRequest,
   handleProgrammaticCategoryAreaSsrRequest,
   handlePublicProfileSsrRequest,
@@ -6049,7 +6050,7 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
       },
     },
     {
-      name: 'R-138a: Cloudflare Worker portability (zero Node-only/DOM/leaflet in src/server/*) & 34+5 Edge route parity',
+      name: 'R-138a: Cloudflare Worker portability (zero Node-only/DOM/leaflet in src/server/*) & 35+5 Edge route parity',
       fn: () => {
         const workerFiles = [
           'src/server/security.ts',
@@ -6072,10 +6073,11 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         const mapMatch = routerSrc.match(/const ROUTE_ALLOWED_METHODS[\s\S]*?\n\};/);
         assert.ok(mapMatch, 'ROUTE_ALLOWED_METHODS must exist');
         const keys = [...mapMatch[0].matchAll(/'(\/[^']+)'\s*:/g)].map((m) => m[1]);
-        assert.equal(keys.length, 34);
+        assert.equal(keys.length, 35);
         assert.ok(keys.includes('/api/suporte/ticket'));
         assert.ok(keys.includes('/api/avaliacao/bilateral'));
         assert.ok(keys.includes('/api/plantao/diario'));
+        assert.ok(keys.includes('/api/plantao/plano-b'));
         assert.ok(keys.includes('/api/indicacao/credito-verificado'));
         assert.ok(routerSrc.includes('handleProgrammaticCategoryAreaSsrRequest'));
         assert.ok(routerSrc.includes('handleHomeVitrineSsrRequest'));
@@ -6649,6 +6651,243 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
           const content = readFileSync(`.agents/subagentes/j5/${j5File}`, 'utf8');
           assert.ok(content.length > 0, `Missing J5 subagent file: ${j5File}`);
         }
+      },
+    },
+    {
+      name: 'R-143a: Edge HTTP POST /api/plantao/plano-b enforces auth, RN-09, PF 5/24h quota, PJ billing, and A8 publicTargetCard + hook',
+      fn: async () => {
+        const caregiver = SEED_PROFESSIONALS.find((p) => p.categoria === 'cuidador' && p.publicado);
+        const nurse = SEED_PROFESSIONALS.find((p) => p.categoria === 'enfermeiro' && p.publicado);
+        assert.ok(caregiver && nurse);
+        const sourceConv = SEED_CONVERSATIONS[0];
+        assert.ok(sourceConv);
+
+        const baseNow = 1_760_000_000_000;
+        const makeCtx = (overrides?: Partial<WorkerRouterContext>): WorkerRouterContext => ({
+          env: { cursorSecret: 'router-cursor-onda5-2026', lgpdHashSalt: 'salt-onda5' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: baseNow,
+            nowIso: new Date(baseNow).toISOString(),
+          },
+          auth: {
+            authenticatedUserId: 'fam-onda5',
+            userJwt: 'jwt-fam-onda5',
+            isAdmin: false,
+            actor: {
+              id: 'fam-onda5',
+              role: 'family_pf',
+              nome: 'Família Onda 5',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            specialties: SPECIALTIES_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            recentChatTimestampsMs: [],
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+          ...overrides,
+        });
+
+        // 401 when unauthenticated
+        const unauthRes = handlePlanBSubstitutionRequest({
+          authenticatedUserId: null,
+          actor: makeCtx().auth.actor,
+          sourceConversation: sourceConv,
+          targetProfile: nurse,
+          exigeCoren: true,
+        });
+        assert.equal(unauthRes.httpStatus, 401);
+
+        // 422 RN-09 when exigeCoren=true and target is cuidador
+        const rn09Res = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/plantao/plano-b', {
+            method: 'POST',
+            headers: {
+              Origin: 'https://app.carelinksp.com.br',
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              sourceConversationId: sourceConv.id,
+              targetProfileId: caregiver.id,
+              exigeCoren: true,
+              turno: 'noturno',
+            }),
+          }),
+          makeCtx()
+        );
+        assert.equal(rn09Res.status, 422);
+        const rn09Json = (await rn09Res.json()) as { code: string };
+        assert.equal(rn09Json.code, 'RN09_COREN_REQUIRED');
+
+        // 429 PF 5/24h quota reached
+        const quotaRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/plantao/plano-b', {
+            method: 'POST',
+            headers: {
+              Origin: 'https://app.carelinksp.com.br',
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              sourceConversationId: sourceConv.id,
+              targetProfileId: nurse.id,
+              exigeCoren: true,
+            }),
+          }),
+          makeCtx({
+            data: {
+              ...makeCtx().data,
+              recentChatTimestampsMs: [
+                baseNow - 60_000,
+                baseNow - 120_000,
+                baseNow - 180_000,
+                baseNow - 240_000,
+                baseNow - 300_000,
+              ],
+            },
+          })
+        );
+        assert.equal(quotaRes.status, 429);
+
+        // 402 when PJ subscription is inactive
+        const pjInactiveRes = handlePlanBSubstitutionRequest({
+          authenticatedUserId: 'pj-inactive',
+          actor: {
+            id: 'pj-inactive',
+            role: 'company_pj',
+            nome: 'Clínica Inativa',
+            pjAssinaturaAtiva: false,
+            linkedProfessionalId: '',
+            sessaoAutenticada: true,
+          },
+          sourceConversation: sourceConv,
+          targetProfile: nurse,
+          exigeCoren: true,
+          nowMs: baseNow,
+        });
+        assert.equal(pjInactiveRes.httpStatus, 402);
+
+        // 200 success with A8 projection + persistPlanBActivation hook
+        let persistedKey = '';
+        const okRes = await dispatchWorkerHttpRequest(
+          new Request('https://app.carelinksp.com.br/api/plantao/plano-b', {
+            method: 'POST',
+            headers: {
+              Origin: 'https://app.carelinksp.com.br',
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              sourceConversationId: sourceConv.id,
+              targetProfileId: nurse.id,
+              exigeCoren: true,
+              turno: '12x36',
+              idempotencyKey: 'planb-test-ok-1',
+            }),
+          }),
+          makeCtx({
+            hooks: {
+              persistPlanBActivation: async (row) => {
+                persistedKey = row.idempotencyKey;
+                return { ok: true };
+              },
+            },
+          })
+        );
+        assert.equal(okRes.status, 200);
+        const okText = await okRes.text();
+        assert.ok(!okText.includes('cpfHash'));
+        assert.ok(!okText.includes('corenNumero'));
+        const okJson = JSON.parse(okText) as {
+          code: string;
+          remainingPfSlots?: number;
+          publicTargetCard?: { id: string };
+        };
+        assert.equal(okJson.code, 'PLAN_B_ACTIVATED');
+        assert.equal(okJson.publicTargetCard?.id, nurse.id);
+        assert.equal(okJson.remainingPfSlots, 4);
+        assert.equal(persistedKey, 'planb-test-ok-1');
+      },
+    },
+    {
+      name: 'R-143b: supabaseStore.recordPlanBActivationScoped & carelinkApi.triggerPlanBSubstitution parity (sandbox + Worker api)',
+      fn: async () => {
+        let supabaseUrl = '';
+        let supabaseAuth = '';
+        let supabaseBody = '';
+        const store = createSupabaseRestStore({
+          supabaseUrl: 'https://mock.supabase.co',
+          anonKey: 'anon-key-onda5',
+          fetchImpl: async (input, init) => {
+            supabaseUrl = String(input);
+            const headers = (init?.headers ?? {}) as Record<string, string>;
+            supabaseAuth = headers.Authorization ?? '';
+            supabaseBody = String(init?.body ?? '');
+            return new Response(null, { status: 201 });
+          },
+        });
+        const storeRes = await store.recordPlanBActivationScoped({
+          userJwt: 'jwt-user-planb',
+          sourceConversationId: 'conv-1',
+          targetProfileId: 'pro-2',
+          areaId: 'sp-zs-moema',
+          turno: 'noturno',
+          exigeCoren: true,
+          idempotencyKey: 'planb-store-1',
+          activatedAtIso: '2026-12-21T03:00:00.000Z',
+        });
+        assert.equal(storeRes.ok, true);
+        assert.equal(supabaseUrl, 'https://mock.supabase.co/rest/v1/plano_b_acionamentos');
+        assert.equal(supabaseAuth, 'Bearer jwt-user-planb');
+        assert.ok(supabaseBody.includes('planb-store-1'));
+
+        const sandboxClient = createCareLinkApiClient({ mode: 'sandbox' });
+        const sandboxPlanB = await sandboxClient.triggerPlanBSubstitution({
+          sourceConversationId: 'conv-1',
+          targetProfileId: 'pro-2',
+          exigeCoren: true,
+          turno: 'noturno',
+        });
+        assert.equal(sandboxPlanB.ok, true);
+        assert.equal(sandboxPlanB.code, 'PLAN_B_ACTIVATED_SANDBOX');
+
+        let apiRoute = '';
+        let apiIdempotencyHeader = '';
+        const apiClient = createCareLinkApiClient({
+          mode: 'api',
+          baseUrl: 'https://api.carelinksp.com.br',
+          fetchImpl: async (input, init) => {
+            apiRoute = String(input);
+            const headers = (init?.headers ?? {}) as Record<string, string>;
+            apiIdempotencyHeader = headers['X-Idempotency-Key'] ?? '';
+            return new Response(
+              JSON.stringify({ code: 'PLAN_B_ACTIVATED', remainingPfSlots: 4 }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          },
+        });
+        const apiPlanB = await apiClient.triggerPlanBSubstitution({
+          sourceConversationId: 'conv-1',
+          targetProfileId: 'pro-2',
+          exigeCoren: true,
+          turno: 'noturno',
+          idempotencyKey: 'idem-planb-api-1',
+        });
+        assert.equal(apiPlanB.ok, true);
+        assert.equal(apiRoute, 'https://api.carelinksp.com.br/api/plantao/plano-b');
+        assert.equal(apiIdempotencyHeader, 'idem-planb-api-1');
       },
     },
   ];

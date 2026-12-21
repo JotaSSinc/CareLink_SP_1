@@ -26,6 +26,7 @@ import {
   isProfessionalAvailable24h,
   PRAISE_TAGS_CATALOG,
   REPORT_REASONS,
+  SAFE_HIRING_POLICY_EDUCATION,
   sanitizarSlugPerfil,
 } from '../lib/carelinkRules';
 import { getPublicProfileUrl, getRuntimePublicOrigin } from '../lib/cycleAndOpsEngine';
@@ -324,6 +325,9 @@ export function ProfileDrawer({
                   {profile.categoria === 'cuidador'
                     ? 'Certificado de curso ou comprovante de experiência conferido em ambiente privado. O arquivo original não fica público.'
                     : 'Situação ativa e categoria profissional conferidas junto ao Coren-SP. O número literal do registro e CPF ficam protegidos pela LGPD.'}
+                </p>
+                <p className="text-[11px] text-[#4e0580] dark:text-[#d8b4fe] pt-0.5">
+                  {SAFE_HIRING_POLICY_EDUCATION.summary}
                 </p>
               </div>
             )}

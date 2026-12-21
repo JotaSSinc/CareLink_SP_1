@@ -295,6 +295,7 @@ export interface RadarFilterOptions {
   modalidade?: DirectoryModalityFilter;
   apenasUrgenteHoje?: boolean;
   exigeCoren?: boolean;
+  turno?: DirectoryShiftFilter;
 }
 
 export interface RadarExpansionZoneStats {
@@ -311,6 +312,7 @@ export interface FilteredSpRadarSnapshot extends SpRadarSnapshot {
     modalidade: DirectoryModalityFilter;
     apenasUrgenteHoje: boolean;
     exigeCoren: boolean;
+    turno: DirectoryShiftFilter;
   };
 }
 
@@ -612,6 +614,7 @@ export function computeFilteredSpRadarMetrics(
   const modalidade: DirectoryModalityFilter = filters.modalidade ?? 'todos';
   const apenasUrgenteHoje = Boolean(filters.apenasUrgenteHoje);
   const exigeCoren = Boolean(filters.exigeCoren);
+  const turno: DirectoryShiftFilter = filters.turno ?? 'todos';
 
   const safeActive = professionals
     .map(sanitizeCardToPublicA8)
@@ -627,6 +630,19 @@ export function computeFilteredSpRadarMetrics(
 
     if (apenasUrgenteHoje && !isProfessionalAvailable24h(pro)) {
       return false;
+    }
+
+    if (turno !== 'todos') {
+      const explicitShiftMatch =
+        Array.isArray(pro.turnosAtivos) &&
+        pro.turnosAtivos.length > 0 &&
+        (turno === 'diurno' || turno === 'noturno' || turno === 'fim_de_semana')
+          ? pro.turnosAtivos.includes(turno)
+          : false;
+      const textShiftMatch = matchesDirectoryShiftFilter(pro.disponibilidadeTexto, turno);
+      if (!explicitShiftMatch && !textShiftMatch) {
+        return false;
+      }
     }
 
     if (modalidade !== 'todos') {
@@ -676,6 +692,7 @@ export function computeFilteredSpRadarMetrics(
       modalidade,
       apenasUrgenteHoje,
       exigeCoren,
+      turno,
     },
   };
 }

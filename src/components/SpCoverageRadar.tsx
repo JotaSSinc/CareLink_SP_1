@@ -30,9 +30,10 @@ import {
   type RadarPoleId,
   type RadarPoleStats,
 } from '../lib/careMatchEngine';
-import { CATEGORY_LABELS } from '../lib/carelinkRules';
+import { CATEGORY_LABELS, SHIFT_FILTER_OPTIONS } from '../lib/carelinkRules';
 import type {
   DirectoryModalityFilter,
+  DirectoryShiftFilter,
   MacroZoneId,
   PublicProfessionalCard,
 } from '../types/carelink';
@@ -43,6 +44,8 @@ interface SpCoverageRadarProps {
   onSelectPole: (poleId: RadarPoleId | 'todas') => void;
   selectedClusterId?: AnchorClusterId | 'todos';
   onSelectCluster?: (clusterId: AnchorClusterId | 'todos') => void;
+  turno?: DirectoryShiftFilter;
+  onSelectTurno?: (next: DirectoryShiftFilter) => void;
   onSavePoleAlert?: (macroZone: MacroZoneId, poleLabel: string) => void;
   onOpenProfile?: (profile: PublicProfessionalCard) => void;
   onSelectExpansionZone?: (zone: MacroZoneId) => void;
@@ -95,6 +98,8 @@ export function SpCoverageRadar({
   onSelectPole,
   selectedClusterId = 'todos',
   onSelectCluster,
+  turno,
+  onSelectTurno,
   onSavePoleAlert,
   onOpenProfile,
   onSelectExpansionZone,
@@ -105,8 +110,17 @@ export function SpCoverageRadar({
   onOpenPjAccess,
 }: SpCoverageRadarProps) {
   const [modalidade, setModalidade] = useState<DirectoryModalityFilter>(initialModality);
+  const [localTurno, setLocalTurno] = useState<DirectoryShiftFilter>(turno ?? 'todos');
   const [apenasUrgenteHoje, setApenasUrgenteHoje] = useState(initialUrgenteHoje);
   const [exigeCoren, setExigeCoren] = useState(initialExigeCoren);
+  const effectiveTurno: DirectoryShiftFilter = onSelectTurno ? (turno ?? 'todos') : localTurno;
+  const handleSelectTurno = (next: DirectoryShiftFilter) => {
+    if (onSelectTurno) {
+      onSelectTurno(next);
+    } else {
+      setLocalTurno(next);
+    }
+  };
   const [focusedPoleId, setFocusedPoleId] = useState<RadarPoleId>(
     selectedPoleId !== 'todas' ? selectedPoleId : 'zona_sul'
   );
@@ -234,8 +248,9 @@ export function SpCoverageRadar({
         modalidade,
         apenasUrgenteHoje,
         exigeCoren,
+        turno: effectiveTurno,
       }),
-    [professionals, modalidade, apenasUrgenteHoje, exigeCoren]
+    [professionals, modalidade, apenasUrgenteHoje, exigeCoren, effectiveTurno]
   );
 
   const activePole: RadarPoleStats = useMemo(
@@ -256,7 +271,7 @@ export function SpCoverageRadar({
     const result = evaluateCareMatch({
       briefing: {
         poleId: activePole.poleId,
-        turno: 'qualquer',
+        turno: effectiveTurno === 'todos' ? 'qualquer' : effectiveTurno,
         modalidade,
         exigeCoren,
         especialidadesIds: [],
@@ -268,7 +283,7 @@ export function SpCoverageRadar({
       if (apenasUrgenteHoje && !c.profile.disponivelProximas24h) return false;
       return c.proximityPct >= 100;
     });
-  }, [activePole.poleId, modalidade, exigeCoren, apenasUrgenteHoje, professionals]);
+  }, [activePole.poleId, effectiveTurno, modalidade, exigeCoren, apenasUrgenteHoje, professionals]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -506,43 +521,56 @@ export function SpCoverageRadar({
     onSelectExpansionZone?.(zoneId);
   };
 
+  const hasActiveRadarCrossFilters =
+    modalidade !== 'todos' ||
+    effectiveTurno !== 'todos' ||
+    apenasUrgenteHoje ||
+    exigeCoren;
+
+  const handleResetCrossFilters = () => {
+    setModalidade('todos');
+    setApenasUrgenteHoje(false);
+    setExigeCoren(false);
+    handleSelectTurno('todos');
+  };
+
   return (
     <section
       aria-label="Mapa interativo de ruas e disponibilidade em São Paulo e Grande ABC"
-      className="rounded-[28px] bg-white border border-black/[0.06] carelink-surface p-4 sm:p-6 space-y-5"
+      className="rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.06] dark:border-white/[0.08] carelink-surface p-4 sm:p-6 space-y-5"
     >
       {/* Header + Counters */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="space-y-1 max-w-2xl">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#820ad1]">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#820ad1] dark:text-[#c084fc]">
             <Compass className="w-4 h-4 shrink-0" />
             <span>Mapa SP &amp; Grande ABC · 10 polos regionais</span>
           </div>
-          <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] tracking-[-0.02em] leading-tight">
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] dark:text-white tracking-[-0.02em] leading-tight">
             Disponibilidade real por região
           </h2>
-          <p className="text-xs sm:text-sm text-[#5e5e66] leading-relaxed">
+          <p className="text-xs sm:text-sm text-[#5e5e66] dark:text-[#a1a1b2] leading-relaxed">
             Pinos posicionados apenas no centro público de cada polo ou cidade para proteger a privacidade — sem endereço residencial ou CEP.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <div className="rounded-2xl bg-[#f7f7f9] border border-black/[0.06] px-3 py-2">
-            <span className="text-[#5e5e66]">Na região </span>
-            <strong className="font-mono tabular-nums text-[#0d0d12]">
+          <div className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] px-3 py-2">
+            <span className="text-[#5e5e66] dark:text-[#a1a1b2]">Na região </span>
+            <strong className="font-mono tabular-nums text-[#0d0d12] dark:text-white">
               {snapshot.totalActiveSpAbcPrincipal}
             </strong>
           </div>
-          <div className="rounded-2xl bg-[#f7f7f9] border border-black/[0.06] px-3 py-2 inline-flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#820ad1]" />
-            <span className="text-[#5e5e66]">Coren-SP </span>
-            <strong className="font-mono tabular-nums text-[#0d0d12]">
+          <div className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] px-3 py-2 inline-flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
+            <span className="text-[#5e5e66] dark:text-[#a1a1b2]">Coren-SP </span>
+            <strong className="font-mono tabular-nums text-[#0d0d12] dark:text-white">
               {snapshot.totalVerifiedCoren}
             </strong>
           </div>
-          <div className="rounded-2xl bg-emerald-50 border border-emerald-200/70 px-3 py-2">
-            <span className="text-emerald-900">Hoje </span>
-            <strong className="font-mono tabular-nums text-emerald-800">
+          <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/70 dark:border-emerald-500/25 px-3 py-2">
+            <span className="text-emerald-900 dark:text-emerald-200">Hoje </span>
+            <strong className="font-mono tabular-nums text-emerald-800 dark:text-emerald-300">
               {snapshot.totalAvailable24h}
             </strong>
           </div>
@@ -550,7 +578,7 @@ export function SpCoverageRadar({
             <button
               type="button"
               onClick={handleResetMetroView}
-              className="min-h-[44px] px-3.5 rounded-full bg-[#f6eefc] text-[#6807aa] font-semibold hover:bg-[#ecdcf8] inline-flex items-center gap-1.5 carelink-spring cursor-pointer"
+              className="min-h-[44px] px-3.5 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#6807aa] dark:text-[#e9d5ff] font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/30 inline-flex items-center gap-1.5 carelink-spring cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Ver todos</span>
@@ -560,63 +588,93 @@ export function SpCoverageRadar({
       </div>
 
       {/* Interactive Cross-Filter Pills */}
-      <div
-        role="group"
-        aria-label="Filtros rápidos de disponibilidade no mapa"
-        className="flex flex-wrap items-center gap-2"
-      >
-        {(
-          [
-            { id: 'todos', label: 'Todos os formatos' },
-            { id: 'plantao', label: 'Plantões' },
-            { id: 'procedimento_rapido', label: 'Procedimento rápido' },
-          ] as { id: DirectoryModalityFilter; label: string }[]
-        ).map((item) => {
-          const active = modalidade === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setModalidade(item.id)}
-              className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border carelink-spring cursor-pointer ${
-                active
-                  ? 'bg-[#0d0d12] text-white border-[#0d0d12]'
-                  : 'bg-[#f7f7f9] text-[#3a3a40] border-black/[0.06] hover:border-black/20'
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-
-        <button
-          type="button"
-          aria-pressed={apenasUrgenteHoje}
-          onClick={() => setApenasUrgenteHoje((v) => !v)}
-          className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer ${
-            apenasUrgenteHoje
-              ? 'bg-emerald-700 text-white border-emerald-700'
-              : 'bg-white text-emerald-800 border-emerald-200 hover:bg-emerald-50'
-          }`}
+      <div className="space-y-2">
+        <div
+          role="group"
+          aria-label="Filtros rápidos de disponibilidade no mapa"
+          className="flex flex-wrap items-center gap-2"
         >
-          <Zap className="w-3.5 h-3.5" />
-          <span>Urgência hoje</span>
-        </button>
+          {(
+            [
+              { id: 'todos', label: 'Todos os formatos' },
+              { id: 'plantao', label: 'Plantões' },
+              { id: 'procedimento_rapido', label: 'Procedimento rápido' },
+            ] as { id: DirectoryModalityFilter; label: string }[]
+          ).map((item) => {
+            const active = modalidade === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setModalidade(item.id)}
+                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border carelink-spring cursor-pointer ${
+                  active
+                    ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white border-[#0d0d12] dark:border-[#a855f7]'
+                    : 'bg-[#f7f7f9] dark:bg-[#161622] text-[#3a3a40] dark:text-[#d4d4e0] border-black/[0.06] dark:border-white/[0.08] hover:border-black/20 dark:hover:border-white/25'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
 
-        <button
-          type="button"
-          aria-pressed={exigeCoren}
-          onClick={() => setExigeCoren((v) => !v)}
-          className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer ${
-            exigeCoren
-              ? 'bg-[#820ad1] text-white border-[#820ad1]'
-              : 'bg-white text-[#6807aa] border-[#d9b8f1] hover:bg-[#f6eefc]'
-          }`}
+          <button
+            type="button"
+            aria-pressed={apenasUrgenteHoje}
+            onClick={() => setApenasUrgenteHoje((v) => !v)}
+            className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer ${
+              apenasUrgenteHoje
+                ? 'bg-emerald-700 text-white border-emerald-700'
+                : 'bg-white dark:bg-[#161622] text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-50 dark:hover:bg-emerald-500/15'
+            }`}
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span>Urgência hoje</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={exigeCoren}
+            onClick={() => setExigeCoren((v) => !v)}
+            className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer ${
+              exigeCoren
+                ? 'bg-[#820ad1] text-white border-[#820ad1]'
+                : 'bg-white dark:bg-[#161622] text-[#6807aa] dark:text-[#e9d5ff] border-[#d9b8f1] dark:border-[#c084fc]/35 hover:bg-[#f6eefc] dark:hover:bg-[#820ad1]/20'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Coren-SP ativo</span>
+          </button>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Filtrar mapa por turno"
+          className="flex flex-wrap items-center gap-1.5"
         >
-          <ShieldCheck className="w-3.5 h-3.5" />
-          <span>Coren-SP ativo</span>
-        </button>
+          <span className="text-[11px] font-semibold text-[#5e5e66] dark:text-[#9a9aad] mr-1">
+            Turno:
+          </span>
+          {SHIFT_FILTER_OPTIONS.map((opt) => {
+            const active = effectiveTurno === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleSelectTurno(opt.id)}
+                className={`min-h-[44px] px-3 rounded-full text-[11px] font-semibold border carelink-spring cursor-pointer ${
+                  active
+                    ? 'bg-[#820ad1] text-white border-[#820ad1]'
+                    : 'bg-[#f7f7f9] dark:bg-[#161622] text-[#3a3a40] dark:text-[#d4d4e0] border-black/[0.06] dark:border-white/[0.08] hover:border-[#820ad1]/40'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {exigeCoren && snapshot.blockedByRn09Count > 0 && (
@@ -871,30 +929,30 @@ export function SpCoverageRadar({
         {/* Instant Pole Panel: Match-ordered cards or Zero-Availability Neighbor Expansion */}
         <aside
           aria-live="polite"
-          className="lg:col-span-5 min-w-0 rounded-[24px] bg-[#f7f7f9] border border-black/[0.06] p-4 sm:p-5 flex flex-col gap-3 lg:h-[420px] lg:overflow-hidden"
+          className="lg:col-span-5 min-w-0 rounded-[24px] bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-5 flex flex-col gap-3 lg:h-[420px] lg:overflow-hidden"
         >
           <div className="shrink-0 flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] inline-flex items-center gap-1">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] dark:text-[#c084fc] inline-flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{activePole.group}</span>
               </p>
-              <h3 className="font-display text-lg font-bold text-[#0d0d12] leading-tight truncate">
+              <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white leading-tight truncate">
                 {activePole.label}
               </h3>
             </div>
-            <span className="font-mono text-xs font-bold tabular-nums px-2.5 py-1 rounded-full bg-white border border-black/[0.08] text-[#0d0d12] shrink-0 whitespace-nowrap">
+            <span className="font-mono text-xs font-bold tabular-nums px-2.5 py-1 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-[#0d0d12] dark:text-white shrink-0 whitespace-nowrap">
               {activePole.totalDisponiveis} ativo{activePole.totalDisponiveis === 1 ? '' : 's'}
             </span>
           </div>
 
           <div className="flex-1 min-h-0 flex flex-col">
             {activePole.hasZeroAvailability ? (
-              <div className="rounded-2xl bg-white border border-[#d9b8f1] p-4 space-y-3 my-auto">
-                <p className="text-xs font-bold text-[#0d0d12]">
+              <div className="rounded-2xl bg-white dark:bg-[#101018] border border-[#d9b8f1] dark:border-[#c084fc]/35 p-4 space-y-3 my-auto">
+                <p className="text-xs font-bold text-[#0d0d12] dark:text-white">
                   Nenhum profissional disponível neste filtro em {activePole.label}.
                 </p>
-                <p className="text-xs text-[#5e5e66] leading-relaxed">
+                <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] leading-relaxed">
                   Amplie em 1 toque para os polos vizinhos mais próximos ou ative um aviso para quando surgir agenda por aqui.
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -911,11 +969,20 @@ export function SpCoverageRadar({
                         Ver {neighbor.label} ({neighbor.availableCount})
                       </button>
                     ))}
+                  {hasActiveRadarCrossFilters && (
+                    <button
+                      type="button"
+                      onClick={handleResetCrossFilters}
+                      className="min-h-[44px] px-3.5 rounded-full bg-[#f7f7f9] dark:bg-[#1c1c28] border border-black/[0.08] dark:border-white/[0.1] text-[#0d0d12] dark:text-white text-xs font-semibold hover:border-[#820ad1]/50 cursor-pointer"
+                    >
+                      Limpar filtros do mapa
+                    </button>
+                  )}
                   {onSavePoleAlert && (
                     <button
                       type="button"
                       onClick={() => onSavePoleAlert(activePole.macroZone, activePole.label)}
-                      className="min-h-[44px] px-3.5 rounded-full bg-[#f6eefc] border border-[#d9b8f1] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] px-3.5 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 border border-[#d9b8f1] dark:border-[#c084fc]/35 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/30 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <BellPlus className="w-3.5 h-3.5" />
                       <span>Avisar quando abrir</span>

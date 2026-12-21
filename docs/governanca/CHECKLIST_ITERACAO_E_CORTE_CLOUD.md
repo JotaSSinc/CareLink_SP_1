@@ -21,8 +21,8 @@ npx tsx -e "import { runQaSuite } from './src/lib/qaSuite.ts'; const res = runQa
 ```
 
 ### 1.3 Critérios de Aprovação (Todos Obrigatórios)
-- [ ] `QA_TOTAL >= 248` e `FAIL=0`
-- [ ] `CLOUDOPS_TOTAL >= 136` e `FAIL=0`
+- [ ] `QA_TOTAL >= 285` e `FAIL=0`
+- [ ] `CLOUDOPS_TOTAL >= 157` e `FAIL=0`
 - [ ] `ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build` com exit code `0`
 - [ ] `SERVER_SECRETS_IN_BUNDLE=0`
 - [ ] `restart_dev_server` executado + `curl -s -o /dev/null -w "LOCAL_ROOT=%{http_code}\n" http://localhost:3000/` retorna `LOCAL_ROOT=200`
@@ -43,9 +43,8 @@ Quando `11/11` requisitos estiverem `'detalhado'` e o Responsável liberar o cor
 | **D4** | Repositório Git & CI/CD | Inicializar/sincronizar repositório Git e autorizar correção do workflow CI |
 
 ### Fase B — Saneamento de Trilha Crítica (Antes do Primeiro Deploy)
-1. **Corrigir desalinhamento CI/SQL (Achado aberto):**
-   - Arquivo: `.github/workflows/carelink-ci-cd.yml` (linhas `59-60`) vs. `infra/supabase/checks/tabela_aberta.sql`.
-   - Alinhar os tokens greppados pelo CI com as asserções reais do SQL de auditoria de RLS e imutabilidade.
+1. **Sincronizar CI & Runbook (Trilha Crítica):**
+   - Atualizar pisos nominais em `.github/workflows/carelink-ci-cd.yml` e `infra/GO_LIVE_RUNBOOK.md` para `QA 285/285` + `CloudOps 157/157` (`442/442`) e checar alinhamento com `infra/supabase/checks/tabela_aberta.sql`.
 2. **Rodar guardião de destino:**
    - Executar `infra/scripts/guard-destino.sh` para certificar ausência de dependências fora da arquitetura (Firebase, n8n, Redis).
 
@@ -53,24 +52,27 @@ Quando `11/11` requisitos estiverem `'detalhado'` e o Responsável liberar o cor
 1. Aplicar migrações em ordem:
    - `infra/supabase/migrations/0001_carelink_sp_init.sql`
    - `infra/supabase/migrations/0002_carelink_edicao3_unified.sql`
+   - `infra/supabase/migrations/0003_fatias_35_36_37.sql`
+   - `infra/supabase/migrations/0004_ondas_3_5_consent_planob.sql` *(especificação em `/HANDOFF.md` §2.3: tabelas `app.lgpd_consentimentos` e `app.plano_b_acionamentos` com RLS estrito)*
 2. Aplicar catálogo oficial:
    - `infra/supabase/seed/0001_catalogos_edicao3.sql`
 3. Executar verificação de segurança SQL:
    - `infra/supabase/checks/tabela_aberta.sql` (0 tabelas abertas a `anon`)
    - `infra/supabase/tests/0001_matriz_acesso.test.sql` (matriz RLS 100% verde)
 4. Validar backup/PITR:
-   - `infra/scripts/backup-verify.sh`
+   - `infra/scripts/backup-verify.sh` (`pitrEnabled=true`, `RPO <= 15 min`, `RTO <= 60 min`)
 
 ### Fase D — Cloudflare Worker (SSR + BFF + Cron)
-1. Validar entrypoint **`worker/index.ts`** *(já criado em disco — Trilha Crítica)* conectando o roteador Cloudflare (`src/server/workerRouter.ts`) aos handlers testados em `src/server/workerAdapter.ts`, `src/server/webhooks.ts`, `src/server/supabaseStore.ts` e `src/server/security.ts`.
-2. Validar **`wrangler.toml`** *(já criado em disco — Trilha Crítica)* com:
+1. Validar entrypoint **`worker/index.ts`** *(Trilha Crítica)* conectando o roteador Cloudflare (`src/server/workerRouter.ts`, `35` rotas `ROUTE_ALLOWED_METHODS` + `5` rotas SSR `/`, `/p/:slug`, `/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro`, `/enfermeiro/:bairro`) aos handlers em `src/server/workerAdapter.ts`, `src/server/webhooks.ts`, `src/server/supabaseStore.ts` e `src/server/security.ts`.
+2. Validar **`wrangler.toml`** *(Trilha Crítica)* com:
    - Assets estáticos gerados por `dist/`
    - Cron trigger `*/5 * * * *` apontando para `handleScheduledOutboxTick`
    - Cron diário de retenção LGPD apontando para `handleEvidenceRetentionPurgeRequest`
-3. Configurar todos os segredos via `wrangler secret put` (nunca em `.env` commitado).
-4. Publicar em staging, executar smoke test real:
+3. Configurar todos os segredos via `wrangler secret put` (nunca em `.env` commitado) + confirmar `ALLOW_DEMO_RESET=false`.
+4. Configurar DNS Cloudflare com SSL **Full Strict** e executar smoke test real em staging/produção:
    - `GET /healthz` → `200 OK`
    - `GET /api/vitrine` → sem PII (`A8`)
+   - `GET /cuidador-idosos/moema` & `GET /p/:slug` (SSR) → HTML com Schema.org/meta sem PII (`A8`)
    - Webhook Asaas assinado → idempotente (`200`) + rejeição de assinatura inválida (`401`)
    - Webhook Meta challenge + POST HMAC → validado
    - Upload de evidência inválida (magic bytes adulterados) → bloqueado (`400`)

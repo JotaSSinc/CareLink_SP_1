@@ -41,6 +41,7 @@ import {
   handleMutualShiftConfirmRequest,
   handleOnboardingCredentialRequest,
   handlePjBatchInviteRequest,
+  handlePlanBSubstitutionRequest,
   handleProfileSafeUpdateRequest,
   handleProgrammaticCategoryAreaSsrRequest,
   handlePublicProfileSsrRequest,
@@ -144,6 +145,16 @@ export interface WorkerRouterContext {
       action: 'registrar_consentimento_saude' | 'revogar_consentimento';
       consentScope: 'cadastro' | 'chat_saude';
       recordedAtIso: string;
+    }) => Promise<{ ok: true } | { ok: false; httpStatus: number; code: string }>;
+    persistPlanBActivation?: (params: {
+      userJwt: string;
+      sourceConversationId: string;
+      targetProfileId: string;
+      areaId: string;
+      turno: string;
+      exigeCoren: boolean;
+      idempotencyKey: string;
+      activatedAtIso: string;
     }) => Promise<{ ok: true } | { ok: false; httpStatus: number; code: string }>;
     onTelemetry?: (envelope: ReturnType<typeof buildAuditTelemetryEnvelope>) => void;
   };
@@ -269,6 +280,7 @@ const ROUTE_ALLOWED_METHODS: Record<string, readonly string[]> = {
   '/api/suporte/ticket': ['POST'],
   '/api/avaliacao/bilateral': ['POST'],
   '/api/plantao/diario': ['POST'],
+  '/api/plantao/plano-b': ['POST'],
   '/api/indicacao/credito-verificado': ['POST'],
 };
 
@@ -1603,6 +1615,60 @@ ${ssr.metaHtml}
         creditDays: res.creditDays,
         idempotencyKey: res.idempotencyKey,
         message: res.message,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/plantao/plano-b (Onda 5 — structured emergency replacement)
+  if (pathname === '/api/plantao/plano-b') {
+    const conv =
+      typeof payload.sourceConversationId === 'string'
+        ? ctx.data.conversations.find((c) => c.id === payload.sourceConversationId) ?? null
+        : null;
+    const targetProfile =
+      typeof payload.targetProfileId === 'string'
+        ? ctx.data.profiles.find((p) => p.id === payload.targetProfileId) ?? null
+        : null;
+    const res = handlePlanBSubstitutionRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      sourceConversation: conv,
+      targetProfile,
+      exigeCoren: Boolean(payload.exigeCoren),
+      turno: typeof payload.turno === 'string' ? payload.turno : undefined,
+      recentTimestampsMs: ctx.data.recentChatTimestampsMs,
+      alreadyTriggeredKeys: ctx.data.alreadyProcessedIdempotencyKeys,
+      idempotencyKey:
+        typeof payload.idempotencyKey === 'string' ? payload.idempotencyKey : undefined,
+      nowMs,
+      nowIso: ctx.runtime.nowIso,
+    });
+    if (res.httpStatus === 200 && res.activationRecord && ctx.hooks?.persistPlanBActivation) {
+      const persisted = await ctx.hooks.persistPlanBActivation({
+        userJwt: ctx.auth.userJwt ?? '',
+        ...res.activationRecord,
+      });
+      if (!persisted.ok) {
+        emitTelemetry(ctx, request, '/api/plantao/plano-b', persisted.httpStatus, persisted.code, startedAtMs);
+        return buildJsonResponse({
+          status: persisted.httpStatus,
+          body: { code: persisted.code },
+          headers: res.headers,
+          allowOrigin,
+        });
+      }
+    }
+    emitTelemetry(ctx, request, '/api/plantao/plano-b', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        code: res.code,
+        reason: res.reason,
+        publicTargetCard: res.publicTargetCard,
+        remainingPfSlots: res.remainingPfSlots,
+        activationRecord: res.activationRecord,
       },
       headers: res.headers,
       allowOrigin,

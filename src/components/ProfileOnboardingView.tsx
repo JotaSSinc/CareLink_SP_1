@@ -53,6 +53,7 @@ import {
   pauseSubscription30Days,
   PROFESSIONAL_ECONOMY_PROOF,
   PROFESSIONAL_PHOTO_GUIDE,
+  SAFE_HIRING_POLICY_EDUCATION,
   sanitizarMensagemChat,
   SUBSCRIPTION_LABELS,
   toPublicDirectoryCard,
@@ -1412,6 +1413,11 @@ export function ProfileOnboardingView({
                           Crie seu perfil em ~30s agora e anexe depois. O selo verificado só é liberado após conferência do documento.
                         </p>
                       </div>
+                    </div>
+
+                    <div className="rounded-xl bg-[#f6eefc]/85 border border-[#d9b8f1] px-3 py-2 text-[11px] text-[#4e0580] leading-relaxed">
+                      <strong className="font-semibold">{SAFE_HIRING_POLICY_EDUCATION.title}:</strong>{' '}
+                      {SAFE_HIRING_POLICY_EDUCATION.summary}
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

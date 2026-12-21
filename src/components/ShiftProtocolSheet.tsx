@@ -15,7 +15,11 @@ import {
   resolveAreaToRadarPole,
   type CareMatchBriefing,
 } from '../lib/careMatchEngine';
-import { CATEGORY_LABELS, toPublicDirectoryCard } from '../lib/carelinkRules';
+import {
+  CATEGORY_LABELS,
+  SAFE_HIRING_POLICY_EDUCATION,
+  toPublicDirectoryCard,
+} from '../lib/carelinkRules';
 import {
   buildContingencyPlanB,
   detectSensitivePatientPii,
@@ -50,7 +54,10 @@ interface ShiftProtocolSheetProps {
   agreementStatus: ShiftAgreementStatus;
   onUpdateAgreementStatus: (status: ShiftAgreementStatus) => void;
   onSendAgreementToChat: (summaryText: string) => void;
-  onStartBackupChat?: (profile: PublicProfessionalCard) => void;
+  onStartBackupChat?: (
+    profile: PublicProfessionalCard,
+    context?: { sourceConversationId?: string; exigeCoren?: boolean; turno?: string }
+  ) => void;
 }
 
 export function ShiftProtocolSheet({
@@ -213,14 +220,14 @@ export function ShiftProtocolSheet({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="carelink-sheet-enter w-full sm:max-w-2xl max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white border border-black/[0.08] p-4 sm:p-6 pb-safe shadow-[0_24px_60px_rgba(13,13,18,0.28)] space-y-4 sm:space-y-5"
+        className="carelink-sheet-enter w-full sm:max-w-2xl max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-6 pb-safe shadow-[0_24px_60px_rgba(13,13,18,0.28)] space-y-4 sm:space-y-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] dark:text-[#c084fc]">
               Organização direta · sem comissão
             </p>
-            <h3 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12]">
+            <h3 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] dark:text-white">
               Protocolo de Plantão &amp; Contingência
             </h3>
           </div>
@@ -228,20 +235,22 @@ export function ShiftProtocolSheet({
             type="button"
             onClick={onClose}
             aria-label="Fechar protocolo"
-            className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f7f7f9] cursor-pointer shrink-0"
+            className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f7f7f9] dark:hover:bg-white/10 cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Mode Switcher */}
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#f7f7f9] border border-black/[0.06]">
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08]">
           <button
             type="button"
             aria-pressed={tab === 'acordo'}
             onClick={() => setTab('acordo')}
             className={`min-h-[44px] px-4 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 carelink-spring cursor-pointer ${
-              tab === 'acordo' ? 'bg-[#0d0d12] text-white' : 'text-[#5e5e66] hover:text-[#0d0d12]'
+              tab === 'acordo'
+                ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white'
+                : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
             }`}
           >
             <ClipboardCheck className="w-3.5 h-3.5" />
@@ -252,7 +261,9 @@ export function ShiftProtocolSheet({
             aria-pressed={tab === 'plano_b'}
             onClick={() => setTab('plano_b')}
             className={`min-h-[44px] px-4 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 carelink-spring cursor-pointer ${
-              tab === 'plano_b' ? 'bg-[#820ad1] text-white' : 'text-[#5e5e66] hover:text-[#0d0d12]'
+              tab === 'plano_b'
+                ? 'bg-[#820ad1] text-white'
+                : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
             }`}
           >
             <Users className="w-3.5 h-3.5" />
@@ -263,9 +274,12 @@ export function ShiftProtocolSheet({
         {tab === 'acordo' ? (
           <div className="space-y-4">
             {/* Mandatory LGPD Minimization Notice */}
-            <div className="rounded-2xl bg-[#f6eefc]/85 border border-[#d9b8f1] px-4 py-3 flex items-start gap-2.5 text-xs text-[#350458]">
-              <ShieldCheck className="w-4 h-4 text-[#820ad1] shrink-0 mt-0.5" />
-              <p className="leading-relaxed font-medium">{LGPD_MINIMIZATION_NOTICE}</p>
+            <div className="rounded-2xl bg-[#f6eefc]/85 dark:bg-[#820ad1]/15 border border-[#d9b8f1] dark:border-[#c084fc]/30 px-4 py-3 flex items-start gap-2.5 text-xs text-[#350458] dark:text-[#e9d5ff]">
+              <ShieldCheck className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="leading-relaxed font-medium">{LGPD_MINIMIZATION_NOTICE}</p>
+                <p className="text-[11px] opacity-90">{SAFE_HIRING_POLICY_EDUCATION.summary}</p>
+              </div>
             </div>
 
             {/* Local Protocol Status Selector */}
@@ -681,7 +695,17 @@ export function ShiftProtocolSheet({
                         type="button"
                         disabled={!planBResult.canDispatchNow}
                         onClick={() => {
-                          onStartBackupChat(candidate.profile);
+                          const requiresCoren =
+                            activePro.categoria !== 'cuidador' ||
+                            atividadesIds.some(
+                              (id) =>
+                                SHIFT_AGREEMENT_ACTIVITIES.find((a) => a.id === id)?.exigeCoren
+                            );
+                          onStartBackupChat(candidate.profile, {
+                            sourceConversationId: activeConv.id,
+                            exigeCoren: requiresCoren,
+                            turno: modelo,
+                          });
                           onClose();
                         }}
                         className="min-h-[44px] px-4 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed carelink-spring inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"

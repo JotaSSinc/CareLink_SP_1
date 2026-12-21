@@ -74,6 +74,7 @@ export type CareLinkApiRoute =
   | '/api/avaliacao/bilateral'
   | '/api/plantao/diario'
   | '/api/suporte/ticket'
+  | '/api/plantao/plano-b'
   | '/api/plantao/familia-link'
   | `/api/familia/acompanhar/${string}`;
 
@@ -1772,6 +1773,35 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
         route: '/api/plantao/diario',
         method: 'POST',
         body: params,
+      });
+    },
+
+    async triggerPlanBSubstitution(params: {
+      sourceConversationId?: string;
+      targetProfileId: string;
+      exigeCoren: boolean;
+      turno?: string;
+      idempotencyKey?: string;
+    }): Promise<
+      CareLinkApiResult<{
+        publicTargetCard?: PublicProfessionalCard;
+        remainingPfSlots?: number | null;
+      }>
+    > {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'PLAN_B_ACTIVATED_SANDBOX',
+          data: {},
+        };
+      }
+      return requestJson({
+        route: '/api/plantao/plano-b',
+        method: 'POST',
+        body: params,
+        idempotencyKey: params.idempotencyKey,
       });
     },
 

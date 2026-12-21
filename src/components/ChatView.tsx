@@ -100,7 +100,10 @@ interface ChatViewProps {
   onOpenCheckoutPj: () => void;
   onRestoreSession: () => void;
   favoriteIds?: string[];
-  onStartBackupChat?: (profile: PublicProfessionalCard) => void;
+  onStartBackupChat?: (
+    profile: PublicProfessionalCard,
+    context?: { sourceConversationId?: string; exigeCoren?: boolean; turno?: string }
+  ) => void;
   onConfirmShiftCompleted?: (conversaId: string) => void;
   onUpdateAgreementStatus?: (conversaId: string, status: ShiftAgreementStatus) => void;
   healthChatConsentAcceptedAtIso?: string | null;

@@ -1667,3 +1667,200 @@ export function buildRebookingProposalDraft(params: {
     messageText: `Agendar novamente: ${baseProposal.janelaLabel} em ${baseProposal.areaNome} · Referência R$ ${valor} (acerto direto, R$ 0 comissão).`,
   };
 }
+
+// ============================================================================
+// 5. SEO PROGRAMÁTICO HIPERLOCAL & DADOS ESTRUTURADOS A8 (SSoT CLIENTE + SSR)
+// ============================================================================
+
+export type ProgrammaticSeoCategorySlug =
+  | 'cuidador-idosos'
+  | 'tecnico-enfermagem'
+  | 'enfermeiro';
+
+export interface ProgrammaticSeoCategoryConfig {
+  slug: ProgrammaticSeoCategorySlug;
+  categoria: ProfessionalCategory;
+  tituloBase: string;
+  descricaoEscopo: string;
+  exigeCoren: boolean;
+}
+
+export const PROGRAMMATIC_SEO_CATEGORY_MAP: Record<
+  ProgrammaticSeoCategorySlug,
+  ProgrammaticSeoCategoryConfig
+> = {
+  'cuidador-idosos': {
+    slug: 'cuidador-idosos',
+    categoria: 'cuidador',
+    tituloBase: 'Cuidador de Idosos',
+    descricaoEscopo:
+      'Acompanhamento de rotina, mobilidade, higiene e conforto. Procedimentos privativos de enfermagem exigem profissional com Coren-SP ativo.',
+    exigeCoren: false,
+  },
+  'tecnico-enfermagem': {
+    slug: 'tecnico-enfermagem',
+    categoria: 'tecnico',
+    tituloBase: 'Técnico de Enfermagem',
+    descricaoEscopo:
+      'Plantões 12x36, acompanhamento clínico e apoio com registro Coren-SP conferido.',
+    exigeCoren: true,
+  },
+  enfermeiro: {
+    slug: 'enfermeiro',
+    categoria: 'enfermeiro',
+    tituloBase: 'Enfermeiro(a)',
+    descricaoEscopo:
+      'Avaliação clínica, curativos complexos, pós-operatório e coordenação com Coren-SP ativo.',
+    exigeCoren: true,
+  },
+};
+
+export function normalizeAreaSlugForSeo(raw: string): string {
+  return raw
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+}
+
+export interface ParsedProgrammaticAreaRoute {
+  categorySlug: ProgrammaticSeoCategorySlug;
+  areaSlug: string;
+}
+
+export function parseProgrammaticAreaRouteFromLocation(
+  pathname: string,
+  search = ''
+): ParsedProgrammaticAreaRoute | null {
+  const cleanPath = pathname.trim().replace(/^\/+|\/+$/g, '').toLowerCase();
+  const segments = cleanPath.split('/').filter(Boolean);
+  if (segments.length === 2) {
+    const [catSlug, rawArea] = segments;
+    if (
+      catSlug === 'cuidador-idosos' ||
+      catSlug === 'tecnico-enfermagem' ||
+      catSlug === 'enfermeiro'
+    ) {
+      const normalizedArea = normalizeAreaSlugForSeo(decodeURIComponent(rawArea));
+      if (normalizedArea) {
+        return { categorySlug: catSlug, areaSlug: normalizedArea };
+      }
+    }
+  }
+  const params = new URLSearchParams(search);
+  const seoCat = params.get('seo_cat')?.trim().toLowerCase();
+  const seoBairro = params.get('seo_bairro')?.trim();
+  if (
+    (seoCat === 'cuidador-idosos' ||
+      seoCat === 'tecnico-enfermagem' ||
+      seoCat === 'enfermeiro') &&
+    seoBairro
+  ) {
+    const normalizedArea = normalizeAreaSlugForSeo(seoBairro);
+    if (normalizedArea) {
+      return { categorySlug: seoCat, areaSlug: normalizedArea };
+    }
+  }
+  return null;
+}
+
+export interface ProgrammaticAreaLandingModel {
+  categoryConfig: ProgrammaticSeoCategoryConfig;
+  area: AreaOption;
+  canonicalPath: string;
+  title: string;
+  description: string;
+  publicCards: PublicProfessionalCard[];
+  nearbySuggestions: AreaOption[];
+}
+
+/**
+ * Shared client + SSR model for hyperlocal programmatic pages (/cuidador-idosos/:bairro etc.).
+ * Strictly filters via A8 public projection and RN-09 Coren rules.
+ */
+export function buildProgrammaticAreaLandingModel(params: {
+  categorySlug: string;
+  rawAreaSlug: string;
+  professionals: readonly (ProfessionalProfile | PublicProfessionalCard)[];
+  areas?: readonly AreaOption[];
+}): ProgrammaticAreaLandingModel | null {
+  const safeCat = params.categorySlug.trim().toLowerCase() as ProgrammaticSeoCategorySlug;
+  const cfg = PROGRAMMATIC_SEO_CATEGORY_MAP[safeCat];
+  const areaSlug = normalizeAreaSlugForSeo(params.rawAreaSlug);
+  if (!cfg || !areaSlug) return null;
+
+  const areas = params.areas ?? AREAS_CATALOG;
+  const matchedArea = areas.find(
+    (area) =>
+      normalizeAreaSlugForSeo(area.id) === areaSlug ||
+      normalizeAreaSlugForSeo(area.nome) === areaSlug ||
+      normalizeAreaSlugForSeo(area.municipio) === areaSlug ||
+      normalizeAreaSlugForSeo(area.zonaMacro) === areaSlug
+  );
+  if (!matchedArea) return null;
+
+  const matchingPros = params.professionals
+    .filter((pro) => {
+      if (!pro.publicado || pro.anonimizadoLgpd || pro.suspensoPreventivo) return false;
+      if (pro.categoria !== cfg.categoria) return false;
+      if (cfg.exigeCoren && pro.categoria === 'cuidador') return false;
+      return (
+        pro.areaPrincipalId === matchedArea.id ||
+        pro.areasSecundariasIds.includes(matchedArea.id)
+      );
+    })
+    .slice(0, 12)
+    .map((p) => toPublicDirectoryCard(p as ProfessionalProfile));
+
+  const nearbySuggestions = areas
+    .filter((a) => a.id !== matchedArea.id && a.zonaMacro === matchedArea.zonaMacro)
+    .slice(0, 4);
+
+  const canonicalPath = `/${safeCat}/${normalizeAreaSlugForSeo(matchedArea.nome)}`;
+  const title = `${cfg.tituloBase} em ${matchedArea.nome} (${matchedArea.zonaLabel}) · CareLink SP`;
+  const description = `Encontre ${cfg.tituloBase.toLowerCase()} em ${matchedArea.nome}, ${matchedArea.municipio}. Contato direto sem comissão e privacidade protegida.`;
+
+  return {
+    categoryConfig: cfg,
+    area: matchedArea,
+    canonicalPath,
+    title,
+    description: description.slice(0, 160),
+    publicCards: matchingPros,
+    nearbySuggestions,
+  };
+}
+
+/**
+ * Builds strict A8-safe Schema.org JSON-LD for /p/:slug (zero CPF, phone, Coren literal, or address).
+ */
+export function buildSafePublicProfileJsonLd(
+  model: PublicSlugPageModel,
+  canonicalUrl: string
+): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Service',
+    name: `${model.publicCard.nomePublico} · ${model.categoriaLabel}`,
+    serviceType: model.categoriaLabel,
+    areaServed: `${model.areaPrincipalNome}, ${model.zonaPrincipalLabel}, SP`,
+    url: canonicalUrl,
+    provider: {
+      '@type': 'Person',
+      name: model.publicCard.nomePublico,
+      jobTitle: model.categoriaLabel,
+    },
+    ...(model.totalAvaliacoes > 0
+      ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: Number(model.notaMedia.toFixed(1)),
+            reviewCount: model.totalAvaliacoes,
+          },
+        }
+      : {}),
+  };
+}
+

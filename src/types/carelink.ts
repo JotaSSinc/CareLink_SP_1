@@ -247,7 +247,8 @@ export interface ConsentLogEntry {
     | 'plantao_confirmado_mutuo'
     | 'convite_lote_pj'
     | 'consentimento_saude_chat'
-    | 'revogacao_consentimento_lgpd';
+    | 'revogacao_consentimento_lgpd'
+    | 'plano_b_acionado';
   titular: string;
   versaoTermo: string;
   detalhe: string;
