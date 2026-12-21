@@ -20,7 +20,7 @@ interface ExecutiveHubViewProps {
   openReportsCount: number;
 }
 
-const STANDALONE_DECK_PATH = 'docs/apresentacao-ceo.html';
+const STANDALONE_DECK_PATH = '/docs/apresentacao-ceo.html';
 
 export function ExecutiveHubView({
   onBackToApp,

@@ -8754,7 +8754,7 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
       },
     },
     {
-      name: 'R-147k: Optimized docs asset budget (cadeia-comando-cmf.jpg < 200 KB) & zero inline SVG in new views',
+      name: 'R-147k: Optimized docs asset budget (cadeia-comando-cmf.jpg < 200 KB), zero inline SVG in new views & standalone /docs links',
       fn: () => {
         const jpgBytes = readFileSync('docs/assets/cadeia-comando-cmf.jpg').byteLength;
         assert.ok(jpgBytes < 200_000, `Expected < 200KB, got ${jpgBytes}`);
@@ -8765,6 +8765,13 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
           const src = readFileSync(view, 'utf8');
           assert.equal(/<svg\b/i.test(src), false, `Inline <svg> forbidden in ${view}`);
         }
+        const hubSrc = readFileSync('src/components/ExecutiveHubView.tsx', 'utf8');
+        const docsPortalSrc = readFileSync('src/components/DocsPortalView.tsx', 'utf8');
+        const viteSrc = readFileSync('vite.config.ts', 'utf8');
+        assert.equal(hubSrc.includes("'/docs/apresentacao-ceo.html'"), true);
+        assert.equal(docsPortalSrc.includes("'/docs/apresentacao-ceo.html'"), true);
+        assert.equal(docsPortalSrc.includes('jotassinc.github.io'), false);
+        assert.equal(viteSrc.includes('apresentacao-ceo.html'), true);
       },
     },
   ];

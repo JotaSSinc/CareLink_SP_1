@@ -1248,6 +1248,21 @@
         });
       });
 
+      (function syncAppLaunchLinks() {
+        const host = window.location.hostname || '';
+        const isSameAppOrigin =
+          window.location.protocol !== 'file:' &&
+          Boolean(host) &&
+          !host.endsWith('.github.io');
+        if (!isSameAppOrigin) return;
+        const localRoot = window.location.origin + '/';
+        document
+          .querySelectorAll('a[href*="ais-pre-k3ls3ep3dgsxtunwgobhu7"]')
+          .forEach(function (anchor) {
+            anchor.setAttribute('href', localRoot);
+          });
+      })();
+
       updateSim();
       goTo(1);
     })();

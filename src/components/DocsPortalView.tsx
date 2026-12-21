@@ -47,10 +47,8 @@ interface NavMeta {
   searchText: string;
 }
 
-const PUBLISHED_APP_URL =
-  'https://ais-pre-k3ls3ep3dgsxtunwgobhu7-502106899410.us-west2.run.app';
-const CEO_DECK_URL =
-  'https://jotassinc.github.io/CareLink_SP_1/docs/apresentacao-ceo.html';
+const APP_ENTRY_URL = '/';
+const CEO_DECK_URL = '/docs/apresentacao-ceo.html';
 
 const INFRA_COST_BRL = 180;
 
@@ -471,7 +469,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
               <span>Imprimir / PDF</span>
             </button>
             <a
-              href={PUBLISHED_APP_URL}
+              href={APP_ENTRY_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#820ad1] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#6807aa] whitespace-nowrap shrink-0"
@@ -583,7 +581,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
               </p>
               <div className="mt-5 flex flex-wrap gap-2.5 print:hidden">
                 <a
-                  href={PUBLISHED_APP_URL}
+                  href={APP_ENTRY_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#820ad1] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#6807aa] whitespace-nowrap"
@@ -1276,7 +1274,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                   </h1>
                 </div>
                 <a
-                  href={PUBLISHED_APP_URL}
+                  href={APP_ENTRY_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#820ad1] px-4 text-xs font-semibold text-white hover:bg-[#6807aa] whitespace-nowrap print:hidden"

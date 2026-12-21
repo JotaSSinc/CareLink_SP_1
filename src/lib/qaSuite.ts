@@ -8531,16 +8531,22 @@ export function runQaSuite(): QaTestCase[] {
 
   // QA-295: Governança J5 / Zero-Drift SSoT Final (324 QA + 178 CloudOps = 502)
   const baselineTotals295 = getBaselineVerificationTotals();
+  const routeBypasses295 =
+    isBypassWelcomeRoute('/operacao') &&
+    isBypassWelcomeRoute('/simulador') &&
+    isBypassWelcomeRoute('/ceo/') &&
+    isBypassWelcomeRoute('/docs');
   const zeroDriftPass295 =
     BASELINE_QA_COUNT === results.length + 1 &&
     baselineTotals295.qaTotal === 324 &&
     baselineTotals295.serverTotal === 178 &&
-    baselineTotals295.combinedTotal === 502;
+    baselineTotals295.combinedTotal === 502 &&
+    routeBypasses295;
   push(
     'QA-295',
     'QA Crítico',
     'Governança J5 / Zero-Drift SSoT Final (502/502)',
-    'BASELINE_QA_COUNT e getBaselineVerificationTotals permanecem exatamente sincronizados em 324 QA + 178 CloudOps = 502',
+    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador) permanecem sincronizados em 502',
     'true',
     String(zeroDriftPass295),
     zeroDriftPass295

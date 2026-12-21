@@ -1192,7 +1192,7 @@
           <div class="kpi"><div class="kpi-val">R$ 25</div><div class="kpi-label">Assinatura Pro/mês · PJ R$ 100</div></div>
           <div class="kpi"><div class="kpi-val tabular">324/324</div><div class="kpi-label">Suíte QA (Regras/UX/LGPD)</div></div>
           <div class="kpi"><div class="kpi-val tabular">178/178</div><div class="kpi-label">CloudOps · Total 502/502</div></div>
-          <div class="kpi"><div class="kpi-val tabular">52 rotas</div><div class="kpi-label">Edge BFF (44 client-callable)</div></div>
+          <div class="kpi"><div class="kpi-val tabular">55 rotas</div><div class="kpi-label">Edge BFF (44 client-callable)</div></div>
         </div>
 
         <!-- Clickable Summary of 6-Agent Governance -->
@@ -2133,10 +2133,19 @@ git push -u origin main</pre>
       var ORDER = ['overview', 'ceo', 'regras', 'arquitetura', 'lgpd', 'qa', 'roadmap', 'tech-sim'];
       var current = 'overview';
 
-      // Aplica PUBLISHED_APP_URL a todos os botões de acesso ao App
+      var hostNow = window.location.hostname || '';
+      var isSameAppOrigin =
+        window.location.protocol !== 'file:' &&
+        Boolean(hostNow) &&
+        !hostNow.endsWith('.github.io');
+      var resolvedAppUrl = isSameAppOrigin
+        ? window.location.origin + '/'
+        : PUBLISHED_APP_URL;
+
+      // Aplica URL efetiva do App a todos os botões de acesso ao App
       var appLinks = document.querySelectorAll('.app-launch-link');
       for (var a = 0; a < appLinks.length; a++) {
-        appLinks[a].setAttribute('href', PUBLISHED_APP_URL);
+        appLinks[a].setAttribute('href', resolvedAppUrl);
         appLinks[a].setAttribute('target', '_blank');
         appLinks[a].setAttribute('rel', 'noopener noreferrer');
       }
@@ -2204,6 +2213,23 @@ git push -u origin main</pre>
             mdLinks[i].rel = 'noopener noreferrer';
           }
         }
+      } else if (window.location.protocol !== 'file:' && typeof window.fetch === 'function') {
+        window.fetch('./01-visao-executiva-ceo.md', { method: 'HEAD' })
+          .then(function (resp) {
+            var ct = (resp.headers.get('content-type') || '').toLowerCase();
+            var hasRawMd = resp.ok && !ct.includes('text/html');
+            if (hasRawMd) return;
+            var mdLinks = document.querySelectorAll('.md-link');
+            for (var j = 0; j < mdLinks.length; j++) {
+              mdLinks[j].setAttribute('href', '#');
+              mdLinks[j].textContent = 'Imprimir / PDF';
+              mdLinks[j].addEventListener('click', function (ev) {
+                ev.preventDefault();
+                window.print();
+              });
+            }
+          })
+          .catch(function () {});
       }
 
       // Simulador Financeiro SaaS + Gráfico de Barras SVG

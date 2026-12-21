@@ -19,11 +19,31 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(import.meta.dirname, 'dist');
-          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
+          const rootDir = import.meta.dirname;
+          const distDir = path.resolve(rootDir, 'dist');
+          const srcAssets = path.resolve(rootDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+
+          // Copy standalone executive docs HTML & visual assets (never raw .md or context JSON
+          // so server env var documentation stays out of dist/ bundle scans).
+          const docsSrcDir = path.resolve(rootDir, 'docs');
+          const docsDistDir = path.resolve(distDir, 'docs');
+          if (fs.existsSync(distDir) && fs.existsSync(docsSrcDir)) {
+            fs.mkdirSync(docsDistDir, {recursive: true});
+            for (const fileName of ['apresentacao-ceo.html', 'index.html', '.nojekyll']) {
+              const srcFile = path.resolve(docsSrcDir, fileName);
+              if (fs.existsSync(srcFile)) {
+                fs.copyFileSync(srcFile, path.resolve(docsDistDir, fileName));
+              }
+            }
+            const docsAssetsSrc = path.resolve(docsSrcDir, 'assets');
+            const docsAssetsDist = path.resolve(docsDistDir, 'assets');
+            if (fs.existsSync(docsAssetsSrc)) {
+              fs.cpSync(docsAssetsSrc, docsAssetsDist, {recursive: true, force: true});
+            }
           }
         },
       },

@@ -298,10 +298,22 @@ function isAdminUrl(): boolean {
     path === '/admin' ||
     path === '/dev' ||
     path === '/engenharia' ||
+    path === '/operacao' ||
+    path === '/simulador' ||
     pageParam === 'admin' ||
     pageParam === 'dev' ||
-    pageParam === 'engenharia'
+    pageParam === 'engenharia' ||
+    pageParam === 'operacao' ||
+    pageParam === 'simulador'
   );
+}
+
+function getInitialTechSectionFromUrl(): 'operacao' | 'simulador' | 'personas' {
+  if (typeof window === 'undefined') return 'operacao';
+  const path = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+  const pageParam = new URLSearchParams(window.location.search).get('page')?.toLowerCase();
+  if (path === '/simulador' || pageParam === 'simulador') return 'simulador';
+  return 'operacao';
 }
 
 function isDocsUrl(): boolean {
@@ -364,7 +376,9 @@ export default function App() {
   const [showExecutiveHub, setShowExecutiveHub] = useState<boolean>(() => isExecutiveHubUrl());
   const [adminMode, setAdminMode] = useState<boolean>(() => isAdminUrl());
   const [activeTab, setActiveTab] = useState<AppTab>(() => (isAdminUrl() ? 'operacao' : 'explorar'));
-  const [techSection, setTechSection] = useState<'operacao' | 'simulador' | 'personas'>('operacao');
+  const [techSection, setTechSection] = useState<'operacao' | 'simulador' | 'personas'>(() =>
+    getInitialTechSectionFromUrl()
+  );
   const [profileAccountKind, setProfileAccountKind] = useState<
     'professional' | 'company_pj' | undefined
   >(undefined);
@@ -434,14 +448,22 @@ export default function App() {
           window.location.hash
         )
       );
+      setFastHandoffToken(
+        parseFastHandoffTokenFromLocation(
+          window.location.pathname,
+          window.location.search,
+          window.location.hash
+        )
+      );
       setShowNurseLanding(isNurseLandingUrl());
       setShowDocsPortal(isDocsUrl());
       setShowExecutiveHub(isExecutiveHubUrl());
       const nextAdmin = isAdminUrl();
       setAdminMode(nextAdmin);
       if (nextAdmin) {
-        setActiveTab('operacao');
-        setTechSection('operacao');
+        const nextTech = getInitialTechSectionFromUrl();
+        setActiveTab(nextTech === 'simulador' ? 'simulador' : 'operacao');
+        setTechSection(nextTech);
       }
     };
     window.addEventListener('popstate', syncRouteFromLocation);
@@ -2979,6 +3001,8 @@ export default function App() {
     setShowDocsPortal(false);
     setPublicSlugView(null);
     setProgrammaticAreaRoute(null);
+    setFamilyShareToken(null);
+    setFastHandoffToken(null);
     setShowExecutiveHub(true);
     if (typeof window !== 'undefined' && !isExecutiveHubUrl()) {
       window.history.pushState(null, '', '/ceo');
@@ -3000,7 +3024,10 @@ export default function App() {
     setAdminMode(false);
     setShowNurseLanding(false);
     setShowExecutiveHub(false);
+    setPublicSlugView(null);
     setProgrammaticAreaRoute(null);
+    setFamilyShareToken(null);
+    setFastHandoffToken(null);
     setShowDocsPortal(true);
     if (typeof window !== 'undefined' && !isDocsUrl()) {
       window.history.pushState(null, '', '/docs');
@@ -3022,7 +3049,10 @@ export default function App() {
     setShowNurseLanding(false);
     setShowDocsPortal(false);
     setShowExecutiveHub(false);
+    setPublicSlugView(null);
     setProgrammaticAreaRoute(null);
+    setFamilyShareToken(null);
+    setFastHandoffToken(null);
     setTechSection(tab);
     setActiveTab(tab === 'simulador' ? 'simulador' : 'operacao');
     if (typeof window !== 'undefined' && !isAdminUrl()) {
@@ -3049,7 +3079,10 @@ export default function App() {
     }
     setShowDocsPortal(false);
     setShowExecutiveHub(false);
+    setPublicSlugView(null);
     setProgrammaticAreaRoute(null);
+    setFamilyShareToken(null);
+    setFastHandoffToken(null);
     setShowNurseLanding(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -3298,6 +3331,7 @@ export default function App() {
 
   const showWelcomeGate =
     !familyShareToken &&
+    !fastHandoffToken &&
     !publicSlugView &&
     !programmaticAreaRoute &&
     !showExecutiveHub &&

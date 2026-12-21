@@ -127,6 +127,8 @@ export function isBypassWelcomeRoute(
     '/admin',
     '/dev',
     '/engenharia',
+    '/operacao',
+    '/simulador',
     '/docs',
     '/documentacao',
   ]);
@@ -136,6 +138,8 @@ export function isBypassWelcomeRoute(
     'admin',
     'dev',
     'engenharia',
+    'operacao',
+    'simulador',
     'docs',
     'documentacao',
   ]);
