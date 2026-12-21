@@ -794,9 +794,13 @@ export default function App() {
 
   const pfChatsUsed24h = useMemo(
     () =>
-      conversations.filter((c) => c.contratanteTipo === 'family_pf' && c.criadaNasUltimas24h)
-        .length,
-    [conversations]
+      conversations.filter(
+        (c) =>
+          c.contratanteTipo === 'family_pf' &&
+          c.criadaNasUltimas24h &&
+          (actor.role === 'family_pf' ? c.contratanteId === actor.id : true)
+      ).length,
+    [conversations, actor.id, actor.role]
   );
 
   const inAppAlerts = useMemo(

@@ -80,7 +80,7 @@ Criar registro em `docs/incidentes/AAAA-MM-DD-titulo.md` contendo:
 | Gate E5 local (`tsc`, `qaSuite` `326/326`, `cloudOps` `189/189`, build estrito, secret scan) | Por iteração | Agente / Engenharia | Sim (local) | `2026-12-21` | `515/515` verdes (`FAIL=0`) |
 | Ensaio de restauração de backup / PITR (`RPO <= 15m`, `RTO <= 60m`) | Mensal | Responsável / Infra Supabase | Não | — | `NÃO EXECUTADO` *(pós-D5)* |
 | Radar de ferramentas, modelos e skills de governança | Mensal | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` |
-| Revisão de acessos, `ADMIN_EMAIL_ALLOWLIST` e rotação de secrets HMAC | Trimestral | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` *(pós-D5)* |
+| Revisão de acessos, `ADMIN_EMAIL_ALLOWLIST` e rotação de secrets HMAC | Trimestral | Responsável (`J. Stracci / JSSINC`) | Não | — | `NÃO EXECUTADO` *(pós-D5)* |
 | Revisão de canal/registro do Encarregado (DPO) e consentimento de saúde | Trimestral | Responsável / DPO (`D4`) | Não | `2026-12-21` | Política documentada localmente |
 | Teste de retomada em sessão nova (`Boot E0`: `AGENTS.md` → `HANDOFF.md`) | Trimestral | Responsável / Agente | Não | `2026-12-21` | Executado localmente |
 | Recuperação de desastre completa (DR drill Cloudflare + Supabase SP) | Anual | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` *(pós-D5)* |

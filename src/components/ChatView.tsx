@@ -987,7 +987,7 @@ export function ChatView({
             </div>
           ) : (
             <>
-              <div className="px-4 sm:px-6 py-4 border-b border-black/[0.05] dark:border-white/[0.08] flex items-center justify-between gap-3">
+              <div className="px-4 sm:px-6 py-3.5 border-b border-black/[0.05] dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="flex items-center gap-3 min-w-0">
                   <button
                     type="button"
@@ -1004,19 +1004,19 @@ export function ChatView({
                     size="sm"
                   />
                   <div className="min-w-0">
-                    <h2 className="text-sm font-bold leading-snug text-[#0d0d12] dark:text-white break-words">
+                    <h2 className="text-sm font-bold leading-snug text-[#0d0d12] dark:text-white truncate">
                       {actor.role === 'professional'
                         ? activeConv.contratanteNome
                         : `${activePro?.nomePublico} · ${activePro ? CATEGORY_LABELS[activePro.categoria] : ''}`}
                     </h2>
-                    <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] flex items-start gap-1 leading-snug">
-                      <Lock className="w-3 h-3 shrink-0 text-[#820ad1] dark:text-[#c084fc] mt-0.5" />
-                      <span className="break-words min-w-0">Chat protegido · combine horários e valores aqui</span>
+                    <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] flex items-center gap-1 leading-snug">
+                      <Lock className="w-3 h-3 shrink-0 text-[#820ad1] dark:text-[#c084fc]" />
+                      <span className="truncate">Chat protegido · combine horários e valores aqui</span>
                     </p>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                <div className="flex flex-wrap items-center justify-start sm:justify-end gap-1.5 shrink-0 overflow-x-auto pb-1 sm:pb-0">
                   {!isPaywallBlocked &&
                     (activeConv.mensagens.some((m) => m.propostaStatus === 'aceita') ||
                       (activeConv.plantaoConfirmadoContratante &&
