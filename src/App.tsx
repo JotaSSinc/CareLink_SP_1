@@ -323,6 +323,7 @@ function isDocsUrl(): boolean {
   return (
     path === '/docs' ||
     path === '/documentacao' ||
+    path.startsWith('/docs/') ||
     pageParam === 'docs' ||
     pageParam === 'documentacao'
   );
