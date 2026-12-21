@@ -4,6 +4,7 @@ import type {
   ProfessionalCategory,
   PublicProfessionalCard,
   SpecialtyOption,
+  FamilyShareLink,
 } from '../types/carelink';
 import {
   evaluateCareMatch,
@@ -541,5 +542,28 @@ export function validateAndBuildShiftDiaryEntry(params: {
       itensVerificados: safeIds,
     },
   };
+}
+
+export function createFamilyShareLink(params: {
+  conversaId: string;
+  titulo?: string;
+  ttlHoras?: number;
+}): { link: FamilyShareLink; rawToken: string } {
+  const rawToken = 'share_' + Math.random().toString(36).substring(2, 12) + Date.now().toString(36);
+  const tokenHashSha256 = 'sha256_' + rawToken.substring(0, 10);
+  const ttl = params.ttlHoras ?? 24;
+  const now = new Date();
+  const exp = new Date(now.getTime() + ttl * 3600 * 1000);
+  const link: FamilyShareLink = {
+    id: 'link_' + Math.random().toString(36).substring(2, 8),
+    conversaId: params.conversaId,
+    tokenHashSha256,
+    titulo: params.titulo || 'Acompanhamento do Plantão',
+    criadoEmIso: now.toISOString(),
+    expiraEmIso: exp.toISOString(),
+    revogadoEmIso: null,
+    ttlHoras: ttl,
+  };
+  return { link, rawToken };
 }
 

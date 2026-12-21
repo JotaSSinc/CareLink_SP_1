@@ -90,3 +90,32 @@ ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build
 - Repositório alvo **`JotaSSInc/CareLink_SP_1`**, com **GitHub Pages** em [`https://jotassinc.github.io/CareLink_SP_1/docs/`](https://jotassinc.github.io/CareLink_SP_1/docs/) e apresentação CEO em [`docs/apresentacao-ceo.html`](docs/apresentacao-ceo.html); mídia pública enxugada em `3,1 MB` (`zero` segredos em `dist/`).
 - Pipeline de CI configurado em [`.github/workflows/carelink-ci-cd.yml`](.github/workflows/carelink-ci-cd.yml) (validação remota pendente de sincronização no GitHub).
 - Consulte o passo a passo completo de infraestrutura e corte para produção em [`docs/06-roadmap-backend-e-deploy.md`](docs/06-roadmap-backend-e-deploy.md).
+
+---
+
+## Cadeia de Comando e Orquestração (Camada J5 · CMF v3.1.0)
+
+![Cadeia de Comando CMF v3.1.0](docs/assets/cadeia-comando-cmf.png)
+
+> **Legenda:** Ilustração conceitual da decomposição operacional J5 (subordinada ao CMF v3.1.0 do Christian): na escrita em disco prevalecem C9 (um escritor por vez) e C19 (sem enxame autônomo sem autorização).
+
+```text
+       [ 1. VOCÊ (ESTRATÉGIA) ]
+                  │
+        [ 2. GEMINI (ORQUESTRADOR) ]
+                  │
+        [ 3. CHECK MASTER (MODO CMF) ]
+                  │
+         [ 4. AI STUDIO (EXECUTOR) ]
+                  │
+      ( SWARM 6x6x6 · ZERG IT )
+    /     |     |     |     \
+  [ ]   [ ]   [ ]   [ ]   [ ]
+```
+
+**Resumo Operacional dos 4 Níveis e do Protocolo ZERG:**
+1. **Você (Estratégia):** Define diretrizes, direcionamento de negócio e aprovações finais.
+2. **Gemini (Orquestrador Master):** Coordena o fluxo macro e a decomposição de fatias.
+3. **Check Master (Modo CMF):** Valida rigorosamente as travas canônicas e invariantes (CMF v3.1.0).
+4. **AI Studio (Executor):** Executa o código em fatias verticais restritas sob o protocolo `ZERG [FATIA]` e C9 (um escritor por vez).
+

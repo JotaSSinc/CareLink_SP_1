@@ -13,6 +13,7 @@ Antes de propor planos ou modificar código, execute a leitura canônica em disc
 4. `/docs/governanca/FLUXO_AGENTES_CMF.md` — Ciclo `E0 → E6`, papéis do enxame e regras Anti-Drift.
 5. `/docs/governanca/MATRIZ_REGRAS_E_CONTRATOS.md` — Rastreabilidade 1:1 (`REQ-01..REQ-11`, `A1..A18`, BFF, testes).
 6. `/docs/governanca/CHECKLIST_ITERACAO_E_CORTE_CLOUD.md` — Gate de iteração (`E5`) e playbook de corte Cloud.
+7. [`README.md#cadeia-de-comando-e-orquestração-cmf-v310`](README.md#cadeia-de-comando-e-orquestração-cmf-v310) — Camada J5 de orquestração (4 níveis: Você, Gemini, Check Master, AI Studio) e protocolo `ZERG [FATIA]`.
 
 ---
 

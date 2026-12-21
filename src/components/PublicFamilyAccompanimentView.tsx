@@ -221,7 +221,7 @@ export function PublicFamilyAccompanimentView({
             </div>
           ) : (
             <div className="space-y-3">
-              {data.diarioEntradas.map((entry) => (
+              {data.diarioEntradas.map((entry: { id: string; criadoEmIso: string; resumoOperacional: string }) => (
                 <div
                   key={entry.id}
                   className="rounded-2xl bg-[#f7f7f9] border border-black/[0.05] p-4 flex items-start gap-3"

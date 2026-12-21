@@ -461,3 +461,90 @@ export interface PjPrePaywallLiquidityProof {
   pjHasTrial: false;
   commissionBrl: 0;
 }
+
+export interface ShiftHandoverChecklistItemId {
+  id: string;
+  label: string;
+}
+
+export interface ShiftScheduleItem {
+  id: string;
+  conversaId: string;
+  dataIso: string;
+  turno: 'diurno' | 'noturno' | '24h';
+  inicioHorario: string;
+  fimHorario: string;
+  valorBrl: number;
+  contratantePublico: string;
+  areaNome: string;
+  status: 'confirmado' | 'pendente' | 'concluido';
+}
+
+export type ShiftConflictSeverity = 'conflito_direto' | 'descanso_insuficiente_lt11h';
+
+export interface ShiftConflictResult {
+  conflito: boolean;
+  severidade?: ShiftConflictSeverity;
+  mensagem?: string;
+  turnoAId: string;
+  turnoBId: string;
+  datas: string[];
+}
+
+export interface PrivateGrossIncomeSummary {
+  totalPlantoesConcluidos: number;
+  receitaBrutaAcumuladaBrl: number;
+  receitaMesAtualBrl: number;
+  mediaPorPlantaoBrl: number;
+  taxaPlataformaRetidaBrl: 0;
+  economiaPlataformaBrl: number;
+  referenciaMes: string;
+}
+
+export interface PeerEndorsement {
+  id: string;
+  targetProId: string;
+  autorProId: string;
+  autorPrimeiroNome: string;
+  autorCategoria: ProfessionalCategory;
+  autorCategoriaLabel: string;
+  autorVerificado: boolean;
+  habilidade: string;
+  depoimentoCurto: string;
+  criadoEmIso: string;
+}
+
+export interface FamilyShareLink {
+  id: string;
+  conversaId: string;
+  tokenHashSha256: string;
+  titulo: string;
+  criadoEmIso: string;
+  expiraEmIso: string;
+  revogadoEmIso: string | null;
+  ttlHoras: number;
+}
+
+export interface PublicFamilyShareView {
+  ok: boolean;
+  status: 'ativo' | 'expirado' | 'revogado';
+  profissionalPrimeiroNome: string;
+  categoriaLabel: string;
+  verificado: boolean;
+  plantaoData: string;
+  turnoLabel: string;
+  areaNome: string;
+  checkinHorario: string | null;
+  diarioEntradas: { id: string; criadoEmIso: string; resumoOperacional: string }[];
+  lgpdNotice: string;
+}
+
+export interface PjCoverageRiskForecast {
+  statusRisco: 'saudavel' | 'atencao_48h' | 'acao_imediata';
+  label: string;
+  lacunasSemCobertura: number;
+  lacunasProximas48h: number;
+  tempoMedioPreenchimentoHoras: number;
+  favoritosCompativeisLivres: number;
+  acaoRecomendada: string;
+}

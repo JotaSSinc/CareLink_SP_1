@@ -21,6 +21,7 @@ import {
   validateCheckoutTarget,
   validateModerationReportInput,
 } from './carelinkRules';
+import { createFamilyShareLink } from './shiftProtocol';
 import type {
   AnchorClusterId,
   AreaOption,
@@ -36,6 +37,8 @@ import type {
   PublicProfessionalCard,
   ShiftProposalWindow,
   StructuredShiftProposal,
+  FamilyShareLink,
+  PublicFamilyShareView,
 } from '../types/carelink';
 
 export type CareLinkDataMode = 'sandbox' | 'api';
@@ -70,7 +73,9 @@ export type CareLinkApiRoute =
   | '/api/indicacao/credito-verificado'
   | '/api/avaliacao/bilateral'
   | '/api/plantao/diario'
-  | '/api/suporte/ticket';
+  | '/api/suporte/ticket'
+  | '/api/plantao/familia-link'
+  | `/api/familia/acompanhar/${string}`;
 
 export interface CareLinkApiRequestSpec {
   route: CareLinkApiRoute;
@@ -1845,6 +1850,96 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
         route: '/api/vitrine/buscar',
         method: 'GET',
         query,
+      });
+    },
+
+    async createOrRevokeFamilyShareLink(params: {
+      action: 'create' | 'revoke';
+      conversaId?: string;
+      shareId?: string;
+      titulo?: string;
+      ttlHoras?: number;
+      existingLinks?: FamilyShareLink[];
+    }): Promise<CareLinkApiResult<{ link?: FamilyShareLink; rawToken?: string; shareUrl?: string }>> {
+      if (mode === 'sandbox') {
+        if (params.action === 'revoke') {
+          const found = params.existingLinks?.find((l) => l.id === params.shareId);
+          if (found) {
+            found.revogadoEmIso = new Date().toISOString();
+          }
+          return {
+            ok: true,
+            mode: 'sandbox',
+            status: 200,
+            code: 'FAMILY_SHARE_REVOKED',
+            data: { link: found },
+          };
+        }
+        const created = await createFamilyShareLink({
+          conversaId: params.conversaId ?? '',
+          titulo: params.titulo,
+          ttlHoras: params.ttlHoras,
+        });
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 201,
+          code: 'FAMILY_SHARE_CREATED',
+          data: {
+            link: created.link,
+            rawToken: created.rawToken,
+            shareUrl: `/familia/${created.rawToken}`,
+          },
+        };
+      }
+      return requestJson({
+        route: '/api/plantao/familia-link',
+        method: 'POST',
+        body: {
+          action: params.action,
+          conversaId: params.conversaId,
+          shareId: params.shareId,
+          titulo: params.titulo,
+          ttlHoras: params.ttlHoras,
+        },
+      });
+    },
+
+    async getFamilyShareAccompaniment(rawToken: string): Promise<
+      CareLinkApiResult<{ familyShare?: PublicFamilyShareView }>
+    > {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'FAMILY_SHARE_ACTIVE_SANDBOX',
+          data: {
+            familyShare: {
+              ok: true,
+              status: 'ativo',
+              profissionalPrimeiroNome: 'Mariana',
+              categoriaLabel: 'Enfermeira (Coren Ativo)',
+              verificado: true,
+              plantaoData: '2026-12-21',
+              turnoLabel: 'Diurno (12h)',
+              areaNome: 'Moema',
+              checkinHorario: '07:05',
+              diarioEntradas: [
+                {
+                  id: 'd-1',
+                  criadoEmIso: '2026-12-21T07:05:00Z',
+                  resumoOperacional: 'Check-in operacional realizado. Sinais vitais estáveis.',
+                },
+              ],
+              lgpdNotice: 'Visão pública de acompanhamento da rotina. Sem prontuário, sem diagnóstico, sem telefone ou CPF (LGPD Art. 11 & A8).',
+            },
+          },
+        };
+      }
+      return requestJson({
+        route: `/api/familia/acompanhar/${encodeURIComponent(rawToken.trim())}`,
+        method: 'GET',
       });
     },
   };
