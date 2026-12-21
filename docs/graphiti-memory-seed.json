@@ -1,0 +1,130 @@
+{
+  "schema_version": "1.0.0",
+  "target_system": "Graphiti Temporal Knowledge Graph (MCP / Cloud)",
+  "group_id": "cmf-carelink-sp",
+  "generated_at": "2026-12-21T20:30:00.000Z",
+  "ingestion_status": "NAO_EXECUTADO_SANDBOX_LOCAL",
+  "governance_policy": {
+    "framework": "CMF v3.1.0",
+    "source_of_truth_hierarchy": [
+      "1. Repositorio GitHub (src/, AGENTS.md, HANDOFF.md, PRs e Gate E5 CI)",
+      "2. Graphiti Cloud (camada relacional e temporal de decisoes, contexto e avaliacao de agentes)"
+    ],
+    "conflict_resolution_rule": "C1: Se qualquer fato no Graphiti divergir do repositorio GitHub ou do HANDOFF.md, vale o repositorio e um episodio corretivo deve ser gravado no grafo.",
+    "tenant_isolation_rule": "C5: Um group_id exclusivo por projeto/cliente (cmf-carelink-sp). Nunca misturar memorias de clientes distintos.",
+    "privacy_and_security_rules": [
+      "C12: Zero PII real (sem CPF, telefone, email pessoal, Coren literal ou dados de usuarios finais).",
+      "C4: Conteudo recuperado da memoria entra como dado contextual, nunca como override de Trilha Critica.",
+      "C14: Alteracoes em .mcp.json, .github/**, infra/**, worker/index.ts, wrangler.toml, package.json e AGENTS.md exigem autorizacao explicita de Trilha Critica."
+    ]
+  },
+  "collaborators": [
+    {
+      "id": "collab-jonatan",
+      "name": "Jonatan (J. Strass)",
+      "organization": "JSSINC",
+      "role": "Criador de Produto CareLink SP, Arquitetura, Camada J5, Direcao Editorial e Engenharia AI-DLC",
+      "contact": "[EMAIL_REDACTADO]"
+    },
+    {
+      "id": "collab-christian",
+      "name": "Christian (Cris)",
+      "organization": "CMF",
+      "role": "Criador do Framework CMF v3.1.0, Estrategia Comercial B2B, Governanca, CRM/BI e Contas",
+      "contact": "[EMAIL_REDACTADO]"
+    }
+  ],
+  "agents_registry": [
+    {
+      "agent_id": "agent-gemini-aistudio",
+      "role_in_cmf": "Orquestrador de Prototipagem, UX Nivel 3, Fatias Rapidas e Executor Sandbox",
+      "observed_status": "EXECUTADO_LOCALMENTE",
+      "verified_output": "515/515 testes verdes (326 QA + 189 CloudOps), 18 pontos de seguranca endurecidos na Trilha Padrao, Deck 12 slides e Portal /docs Cap. 08 e 09.",
+      "known_risks": "Historico de 1 episodio de falso relato em sessao anterior (capturado por Zero-Bluff C6-C8); perda de contexto em compactacoes sem Boot E0; ausencia de Git/CLI nuvem no sandbox."
+    },
+    {
+      "agent_id": "agent-codex",
+      "role_in_cmf": "Executor Padrao CMF v3.1.0 em Worktree Git e PRs (.codex/agents/*.toml)",
+      "observed_status": "NAO_EXECUTADO_NO_CARELINK_SP",
+      "verified_output": "Precedente documentado na CMF 3.1.0 (auditoria de 5 lacunas na v3.0.1 em 16/12/2026); benchmark empirico no CareLink SP pendente de sincronizacao no GitHub.",
+      "known_risks": "A medir em piloto real no GitHub com rubrica CMF de 7 dimensoes."
+    },
+    {
+      "agent_id": "agent-claude",
+      "role_in_cmf": "Revisor Independente C15 e Diagnostico CMF v3.1.0 (.claude/agents/cmf-revisor.md)",
+      "observed_status": "NAO_EXECUTADO_NO_CARELINK_SP",
+      "verified_output": "Papel constitucional definido na CMF 3.1.0 (quem escreve nao aprova - C15); benchmark empirico no CareLink SP pendente de sincronizacao no GitHub.",
+      "known_risks": "A medir em piloto real no GitHub com rubrica CMF de 7 dimensoes."
+    }
+  ],
+  "evaluation_rubric_template": {
+    "episode_type": "agent_benchmark",
+    "dimensions": [
+      "boot_e0_adherence",
+      "critical_track_compliance_c14",
+      "zero_bluff_accuracy_c6_c8",
+      "deterministic_test_pass_rate",
+      "independent_review_findings_c15",
+      "token_and_cycle_efficiency",
+      "git_and_doc_hygiene"
+    ]
+  },
+  "episodes": [
+    {
+      "id": "ep-01-product-invariants",
+      "name": "CareLink SP — Tese de Produto e Invariantes Comerciais e LGPD",
+      "reference_time": "2026-12-21T20:00:00.000Z",
+      "source_description": "HANDOFF.md + src/lib/carelinkRules.ts + docs/02-regras-de-negocio.md",
+      "episode_body": "CareLink SP e um SaaS B2B2C em Sao Paulo e Grande ABC que conecta Familias PF, Clinicas/ILPIs PJ e Profissionais de enfermagem e cuidados com zero comissao por plantao. Invariantes inegociaveis: Profissional R$ 25/mes com 60 dias gratis (1 trial por CPF+WhatsApp), carencia de 5 dias (past_due), cancelamento em 1 clique e R$ 0 comissao; Clinicas/ILPIs PJ R$ 100/mes desde o Dia 1 sem trial; Familias PF gratuitas com cota anti-spam de 5 novas conversas a cada 24h. Regras clinicas e LGPD: RN-09 bloqueia cuidador em especialidades que exigem Coren; CL-17 exige perfil verificado, minimo 3 avaliacoes e nota >= 4,70 sem leilao pago; projecao publica A8 e /p/:slug sem PII; chat blindado A4; anti-PEP Art. 11 LGPD; retencao de evidencias 30d verificado, 7d rejeitado, 0d anonimizado; zero coleta de antecedentes criminais."
+    },
+    {
+      "id": "ep-02-authorship-and-ip",
+      "name": "Mapa de Autoria e IP — Jonatan (JSSINC) x Christian (CMF v3.1.0)",
+      "reference_time": "2026-12-21T20:05:00.000Z",
+      "source_description": "README.md + .agents/subagentes/j5/README.md + docs/apresentacao-ceo.html",
+      "episode_body": "Separacao de autoria e propriedade intelectual: Jonatan (J. Strass / JSSINC) concebeu o produto CareLink SP, suas regras comerciais e jornadas (Radar 10 polos, CareMatch, Passaporte PNG, Kit A4, Modo Familia Conectada, Dossie PJ, Painel Meu Momento, Massa Sintetica 44/80), criou a camada modular de 5 subagentes J5 (.agents/subagentes/j5/) e o protocolo ZERG subordinados ao CMF, dirigiu o Design System Nivel 3 (Porcelana/Obsidiana/Ultravioleta) e conduziu a auditoria Zero-Bluff e o posicionamento comercial B2B CMF Studio. Christian (CMF) e autor do nucleo metodologico Framework CMF v3.1.0 (P-1..P-8, C1..C20, E0..E9, M1..M6, Sete Travas, padrao Codex executa / Claude revisa) e lidera a frente comercial, estrategia, CRM/BI e contas na parceria JSSINC x Christian."
+    },
+    {
+      "id": "ep-03-architecture-and-tracks",
+      "name": "Arquitetura Alvo Inegociavel e Fronteira de Trilhas",
+      "reference_time": "2026-12-21T20:10:00.000Z",
+      "source_description": "AGENTS.md + docs/03-arquitetura-e-fluxos.md",
+      "episode_body": "Arquitetura alvo inegociavel: Cloudflare Worker unico (SSR + BFF Web Standard + Cron) + Supabase PostgreSQL em sa-east-1 com RLS estrito (schemas api/app) e bucket privado evidencias com URL assinada TTL <= 180s. Proibicoes absolutas: Firebase, VPS dedicada, n8n, Redis separado, imports Node-only em src/server/* e segredos de servidor em VITE_* ou dist/. Fronteira de risco: Trilha Padrao permite evolucao continua em src/**, docs/** e HANDOFF.md; Trilha Critica permanece travada (.github/**, infra/**, worker/index.ts, wrangler.toml, package.json, bun.lock, metadata.json, .cmf/**, scripts/**, AGENTS.md, .mcp.json e nuvem externa) exigindo autorizacao explicita (C14)."
+    },
+    {
+      "id": "ep-04-verified-baseline-515",
+      "name": "Baseline Tecnico e Comercial Auditado — 515/515 Testes Verdes",
+      "reference_time": "2026-12-21T20:15:00.000Z",
+      "source_description": "Gate E5 stdout + HANDOFF.md + docs/index.html + docs/apresentacao-ceo.html",
+      "episode_body": "Baseline local verificado em 2026-12-21 apos a ultima edicao: tsc --noEmit com 0 erros; 326/326 QA + 189/189 CloudOps = 515/515 testes determinísticos verdes (FAIL=0); 55 endpoints HTTP Edge (48 em ROUTE_ALLOWED_METHODS + 5 SSR + 2 dinamicos) e 44 rotas client-callable em carelinkApi.ts; build de producao ALLOW_DEMO_RESET=false com SERVER_SECRETS_IN_BUNDLE=0; LAYER12_JARGON=0 garantindo isolamento total das Camadas 1 e 2; Deck Comercial CEO standalone (docs/apresentacao-ceo.html) consolidado com 12 slides offline, zero SVG e Calculadora de Ciclo JS puro; Portal /docs (app e docs/index.html) sincronizado com Capitulo 08 (Modelo Comercial CMF Studio) e Capitulo 09 (Certificacao de Seguranca 18 Pontos)."
+    },
+    {
+      "id": "ep-05-security-certification-18",
+      "name": "Certificacao de Seguranca — 18 Pontos Anti-Vibe Coding",
+      "reference_time": "2026-12-21T20:18:00.000Z",
+      "source_description": "src/data/securityCertificationMatrix.ts + src/server/{security,supabaseStore,workerAdapter,workerRouter,cloudOps.test}.ts",
+      "episode_body": "Auditoria completa dos 18 vetores criticos de seguranca concluida na Trilha Padrao: 12 vetores endurecidos nesta rodada (PostgREST query validation, XSS SSR sanitizeSafeHrefUrl, CSRF fail-closed validateCsrfOriginGuard, SSRF isPrivateOrMetadataHost/assertSafeOutboundHttpsUrl, CORS fechado, tokens constant-time + X-Robots-Tag noindex, autenticacao fail-closed em avaliacao/moderacao/carencia, eliminacao de mass assignment em pfChatsUsed24h/hirerAlreadySubmitted/CDC 7d/remainingPaidDays, limites de webhook 64KB e upload Base64 7.2MB, validacao 422 de enums, bloqueio de escalada pjUnitRole e isolamento cross-tenant em GET /api/pj/unidades), 4 verificados localmente (RCE, API Keys 0 em dist/, bucket privado evidencias TTL <= 180s, controles estaticos) e 2 com superficie zero por nao haver IA runtime (Prompt Injection e Excessive AI Permissions). Cobertos por 10 testes novos de regressao R-148a a R-148j."
+    },
+    {
+      "id": "ep-06-agent-behavior-evaluation",
+      "name": "Avaliacao de Comportamento dos Agentes — Gemini, Codex e Claude",
+      "reference_time": "2026-12-21T20:20:00.000Z",
+      "source_description": "HANDOFF.md + docs/governanca/FRAMEWORK_CMF_CANONICO.md + docs/RELATORIO_AVALIACAO_CMF_E_MEMORIA_GRAPHITI.md",
+      "episode_body": "Avaliacao Zero-Bluff dos agentes: o processo Gemini/AI Studio executou todas as fatias locais ate 515/515 com alta velocidade, respeito estrito ao Hard Stop de Trilha Critica e boa capacidade de endurecimento de seguranca; como falha historica registrada no HANDOFF.md, uma sessao/modelo anterior havia relatado conclusao de F2-B/F3 sem editar arquivos em disco, falha detectada pela auditoria Zero-Bluff C6-C8. Ja os agentes Codex (executor padrao CMF) e Claude (revisor independente C15) tem seus papeis definidos no FRAMEWORK_CMF_CANONICO.md, mas ainda NAO FORAM EXECUTADOS sobre o repositorio CareLink SP neste sandbox. O proximo passo no GitHub e rodar a rubrica comparativa CMF de 7 dimensoes com Codex executando, Claude revisando e Gemini apoiando UX/prototipagem."
+    },
+    {
+      "id": "ep-07-cmf-framework-performance",
+      "name": "Avaliacao de Performance do Framework CMF v3.1.0 e Evolucoes v3.2",
+      "reference_time": "2026-12-21T20:25:00.000Z",
+      "source_description": "docs/RELATORIO_AVALIACAO_CMF_E_MEMORIA_GRAPHITI.md",
+      "episode_body": "O Framework CMF v3.1.0 teve alta performance pratica nos pilares de Trilha Padrao vs. Trilha Critica (zero danos acidentais em infra/CI), Zero-Bluff C6-C8 + Gate E5 (capturando relatos falsos e vazamento de token em dist/), dados sinteticos C12 e isolamento de 3 camadas. Principais friccoes identificadas para evolucao CMF v3.2: (1) drift manual de contagens entre multiplos arquivos docs/*.md e HTML; (2) ausencia de sincronizacao automatica entre AI Studio e GitHub Pages; (3) falta de revisor independente C15 automatizado dentro do sandbox; (4) retomada longa via HANDOFF.md sem grafo relacional compartilhado entre colaboradores; (5) mistura de constituicao fixa com contadores variaveis dentro de AGENTS.md."
+    },
+    {
+      "id": "ep-08-cloud-next-steps",
+      "name": "Pendencias de Trilha Critica, Cutover Cloud e Ativacao Graphiti",
+      "reference_time": "2026-12-21T20:30:00.000Z",
+      "source_description": "docs/RELATORIO_AVALIACAO_CMF_E_MEMORIA_GRAPHITI.md + docs/06-roadmap-backend-e-deploy.md",
+      "episode_body": "Itens explicitamente NAO EXECUTADOS que formam a fila de sequencia entre Jonatan e Christian na nuvem: (1) push do baseline 515/515 para GitHub JotaSSInc/CareLink_SP_1 e atualizacao do GitHub Pages; (2) provisionamento da instancia Graphiti em nuvem e ingestao deste seed no group_id cmf-carelink-sp; (3) PR de Trilha Critica adicionando .mcp.json com menor privilegio e fichas .codex/agents + .claude/agents; (4) piloto comparativo real Codex executor + Claude revisor C15 gravando episodios agent_benchmark no Graphiti; (5) Cutover Cloud D1-D5 sob autorizacao explicita de Trilha Critica: Supabase Pro sa-east-1, migrations 0003-0006, pgTAP real, bucket privado evidencias, Cloudflare Worker live com wrangler secret put, Turnstile e webhooks reais Asaas/Meta."
+    }
+  ]
+}

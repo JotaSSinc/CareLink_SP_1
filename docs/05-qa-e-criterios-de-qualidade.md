@@ -1,24 +1,24 @@
 # 05 — QA, Evidências e Critérios de Qualidade (CareLink SP)
 
-> **Status consolidado (`2026-12-21` · F2-B/F3-A/F3-B/F3-C + Massa Sintética Aleatória `44/80` pros concluídos):**
+> **Status consolidado (`2026-12-21` · Certificação de Segurança 18 Pontos + F2-B/F3-C + Massa Sintética `44/80` pros concluídos):**
 > - **Suíte de Domínio, UX e LGPD (`src/lib/qaSuite.ts`):** **`326/326` aprovados (`FAIL=0`)**
-> - **Suíte CloudOps, BFF e Segurança Edge (`src/server/cloudOps.test.ts`):** **`179/179` aprovados (`FAIL=0`)**
-> - **Total Combinado:** **`505/505` aprovados (`FAIL=0`)**
+> - **Suíte CloudOps, BFF e Segurança Edge (`src/server/cloudOps.test.ts`):** **`189/189` aprovados (`FAIL=0`)**
+> - **Total Combinado:** **`515/515` aprovados (`FAIL=0`)**
 > - **TypeScript / Lint (`tsc --noEmit`):** **`0` erros**
 > - **Build estrito (`ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build`):** **verde (`SERVER_SECRETS_IN_BUNDLE=0`, `dist/docs/` copiado sem `.md`)**
 
 ---
 
-## 1. Distribuição SSoT Auditada (`computeUnifiedQualityMetrics` — `505/505`)
+## 1. Distribuição SSoT Auditada (`computeUnifiedQualityMetrics` — `515/515`)
 
 | Grupo (`agente`) | Quantidade | Participação | Escopo Validado |
 | :--- | :---: | :---: | :--- |
-| **CloudOps, BFF, JWT & Supabase Store** | **`179/179`** | **`35,4%`** | Roteador Edge (`55` endpoints: `48` + `5` SSR + `2` dinâmicos), BFF, JWT Web Crypto fail-closed, `supabaseStore.ts` RLS, URLs assinadas (`TTL <= 180s`), F2-A/F2-B/F3-C, massa sintética Web Standard (`R-147l`), Pontos 1–5, Onda 12, webhooks HMAC, Outbox/DLQ e CSP nonce (`R-138a..R-147l`). |
-| **Validador Segurança & LGPD** | **`135/135`** | **`26,7%`** | Projeção pública `A8`, massa sintética `C12` zero PII real (`QA-325`), anti-PEP/CID-10 Art. 11 (`QA-305`), aviso receita física, hash SHA-256 + `410 Gone` no `/familia/:token` e `/passagem/:token`, `collectsCriminalRecord = false`, magic bytes `5 MB`, sanitização `A4`, `RN-09`, cota PF `5/24h`, retenção `30d/7d/0d`, exportação/anonimização Art. 18 e CSV anti-injection (`A14`). |
-| **QA Crítico (cenários limite)** | **`87/87`** | **`17,2%`** | Fronteira `CL-17` (`469` vs. `470 bps`), polos zerados (`Diadema`/`Mauá`), unicidade de trial pós-anonimização, `RN-09` nas 5 perguntas pré-plantão (`QA-299..QA-308`), checklist assistido sem autoaprovação, disputa CDC 7d, Plano B `5/24h`, carência `5d`, escalonamento S2 e idempotência. |
-| **Implementador (fluxos & UX)** | **`84/84`** | **`16,6%`** | Porta de entrada 3 perfis, massa sintética stress `80` pros determinística (`QA-326`), `Lista | Mapa`, fotos WebP (`-92,3%`), PWA zero-dep, alinhamento pré-plantão 1 toque, roteiro 6 etapas não-clínico, timeline `/familia/:token`, `/passagem/:token`, Painel "Meu Momento" (6 marcos reais), confirmação mútua + avaliação bilateral, grade semanal PJ 7×2 + Multi-Unidade PJ, Risco PJ 7d, `/p/:slug`, Hub `/ceo`, Cockpit `/admin` + Kit A4 PNG e NFSe `LC 116 · 01.05`. |
-| **Arquiteto & Decompositor** | **`20/20`** | **`4,0%`** | Contratos SSoT, integridade de estado local, coordenadas macro-regionais `RADAR_POLE_GEO_COORDS`, paridade `carelinkApi` (**`44` rotas**), `qualityMetrics.ts` Zero Drift, requisitos `11/11` em `'detalhado'` e portabilidade Web Standard (`src/server/*`). |
-| **Total Combinado** | **`505/505`** | **`100,0%`** | **100% aprovado, zero regressões.** |
+| **CloudOps, BFF, JWT & Supabase Store** | **`189/189`** | **`36,7%`** | Roteador Edge (`55` endpoints: `48` + `5` SSR + `2` dinâmicos), BFF, **Certificação de Segurança 18 Pontos (`R-148a..R-148j`)**, JWT Web Crypto fail-closed, `supabaseStore.ts` RLS + guarda PostgREST/SSRF/CSRF/CORS, URLs assinadas (`TTL <= 180s`), F2-A/F2-B/F3-C, massa sintética Web Standard (`R-147l`), Pontos 1–5, Onda 12, webhooks HMAC, Outbox/DLQ e CSP nonce. |
+| **Validador Segurança & LGPD** | **`135/135`** | **`26,2%`** | Projeção pública `A8`, massa sintética `C12` zero PII real (`QA-325`), anti-PEP/CID-10 Art. 11 (`QA-305`), aviso receita física, hash SHA-256 + `410 Gone` no `/familia/:token` e `/passagem/:token`, `collectsCriminalRecord = false`, magic bytes `5 MB`, sanitização `A4`, `RN-09`, cota PF `5/24h`, retenção `30d/7d/0d`, exportação/anonimização Art. 18 e CSV anti-injection (`A14`). |
+| **QA Crítico (cenários limite)** | **`87/87`** | **`16,9%`** | Fronteira `CL-17` (`469` vs. `470 bps`), polos zerados (`Diadema`/`Mauá`), unicidade de trial pós-anonimização, `RN-09` nas 5 perguntas pré-plantão (`QA-299..QA-308`), checklist assistido sem autoaprovação, disputa CDC 7d, Plano B `5/24h`, carência `5d`, escalonamento S2 e idempotência. |
+| **Implementador (fluxos & UX)** | **`84/84`** | **`16,3%`** | Porta de entrada 3 perfis, massa sintética stress `80` pros determinística (`QA-326`), `Lista | Mapa`, fotos WebP (`-92,3%`), PWA zero-dep, alinhamento pré-plantão 1 toque, roteiro 6 etapas não-clínico, timeline `/familia/:token`, `/passagem/:token`, Painel "Meu Momento" (6 marcos reais), confirmação mútua + avaliação bilateral, grade semanal PJ 7×2 + Multi-Unidade PJ, Risco PJ 7d, `/p/:slug`, Hub `/ceo`, Cockpit `/admin` + Kit A4 PNG e NFSe `LC 116 · 01.05`. |
+| **Arquiteto & Decompositor** | **`20/20`** | **`3,9%`** | Contratos SSoT, integridade de estado local, coordenadas macro-regionais `RADAR_POLE_GEO_COORDS`, paridade `carelinkApi` (**`44` rotas**), `qualityMetrics.ts` Zero Drift, requisitos `11/11` em `'detalhado'` e portabilidade Web Standard (`src/server/*`). |
+| **Total Combinado** | **`515/515`** | **`100,0%`** | **100% aprovado, zero regressões.** |
 
 ---
 
@@ -54,7 +54,7 @@
 
 1. Conclusão da **Fatia F2-B (Clínica PJ)** + **Feature Freeze** do Caminho B.
 2. Pipeline de CI verde no GitHub Actions (preferencialmente em repositório privado).
-3. `tsc --noEmit`, `qaSuite` (`>= 326`), `cloudOps` (`>= 179`) e build estrito (`ALLOW_DEMO_RESET=false`, `SERVER_SECRETS_IN_BUNDLE=0`) aprovados no mesmo SHA.
+3. `tsc --noEmit`, `qaSuite` (`>= 326`), `cloudOps` (`>= 189`) e build estrito (`ALLOW_DEMO_RESET=false`, `SERVER_SECRETS_IN_BUNDLE=0`) aprovados no mesmo SHA.
 4. Migrations `0001`–`0006` + seed aplicados no **Supabase Pro (`sa-east-1`)**, `tabela_aberta.sql` limpo e `pgTAP` verde.
 5. Bucket privado `evidencias` validado (`TTL <= 180s`, expurgo `30d/7d/0d`).
 6. **Cloudflare Worker** publicado com `worker/index.ts`, `wrangler.toml`, JWT Supabase, Cron (`*/5 * * * *`), DNS/TLS, Turnstile e secrets fora do código.
