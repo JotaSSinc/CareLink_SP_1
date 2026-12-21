@@ -110,6 +110,7 @@ import {
   SEED_PROFESSIONALS,
   SPECIALTIES_CATALOG,
 } from '../data/seedData';
+import type { Conversation, ProfessionalProfile } from '../types/carelink';
 
 async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
   const cases: { name: string; fn: () => void | Promise<void> }[] = [
@@ -6073,7 +6074,7 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         const mapMatch = routerSrc.match(/const ROUTE_ALLOWED_METHODS[\s\S]*?\n\};/);
         assert.ok(mapMatch, 'ROUTE_ALLOWED_METHODS must exist');
         const keys = [...mapMatch[0].matchAll(/'(\/[^']+)'\s*:/g)].map((m) => m[1]);
-        assert.equal(keys.length, 37);
+        assert.equal(keys.length, 39);
         assert.ok(keys.includes('/api/suporte/ticket'));
         assert.ok(keys.includes('/api/avaliacao/bilateral'));
         assert.ok(keys.includes('/api/plantao/diario'));
@@ -6081,6 +6082,8 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.ok(keys.includes('/api/indicacao/credito-verificado'));
         assert.ok(keys.includes('/api/emergencia/cascata'));
         assert.ok(keys.includes('/api/plantao/passagem'));
+        assert.ok(keys.includes('/api/profissional/agenda'));
+        assert.ok(keys.includes('/api/perfil/endosso'));
         assert.ok(routerSrc.includes('handleProgrammaticCategoryAreaSsrRequest'));
         assert.ok(routerSrc.includes('handleHomeVitrineSsrRequest'));
       },
@@ -7202,6 +7205,303 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         const sandboxReadRevoked = await sandboxClient.getFastHandoff(sandboxCreated.cartao.tokenAcessoHash);
         assert.equal(sandboxReadRevoked.ok, false);
         assert.equal(sandboxReadRevoked.code, 'HANDOFF_REVOKED');
+      },
+    },
+    {
+      name: 'R-145a: Onda 11 GET /api/profissional/agenda enforces owner-only JWT auth (401/403/200), overnight conflicts & client parity',
+      fn: async () => {
+        const verifiedPro = SEED_PROFESSIONALS.find((p) => p.statusVerificacao === 'verificado')!;
+        const otherPro = SEED_PROFESSIONALS.find((p) => p.id !== verifiedPro.id)!;
+        const sampleConvs: Conversation[] = [
+          {
+            id: 'conv-ag-1',
+            profissionalId: verifiedPro.id,
+            contratanteId: 'fam-1',
+            contratanteNome: 'Família Silva',
+            contratanteTipo: 'family_pf',
+            criadaEmIso: '2026-12-20T10:00:00.000Z',
+            criadaNasUltimas24h: false,
+            plantaoConfirmadoContratante: true,
+            plantaoConfirmadoProfissional: true,
+            mensagens: [
+              {
+                id: 'm1',
+                remetente: 'contratante',
+                autorNome: 'Família Silva',
+                texto: 'Proposta noturna',
+                criadoEm: '2026-12-20T10:01:00.000Z',
+                propostaStatus: 'aceita',
+                propostaPlantao: {
+                  areaId: 'moema',
+                  areaNome: 'Moema',
+                  janela: 'noturno_12h',
+                  janelaLabel: 'Noturno 12h',
+                  dataIso: '2026-12-22',
+                  valorReferenciaBrl: 380,
+                },
+              },
+            ],
+          },
+          {
+            id: 'conv-ag-2',
+            profissionalId: verifiedPro.id,
+            contratanteId: 'pj-1',
+            contratanteNome: 'Clínica Vida',
+            contratanteTipo: 'company_pj',
+            criadaEmIso: '2026-12-20T11:00:00.000Z',
+            criadaNasUltimas24h: false,
+            mensagens: [
+              {
+                id: 'm2',
+                remetente: 'contratante',
+                autorNome: 'Clínica Vida',
+                texto: 'Proposta diurna seguinte',
+                criadoEm: '2026-12-20T11:01:00.000Z',
+                propostaStatus: 'aceita',
+                propostaPlantao: {
+                  areaId: 'vila_mariana',
+                  areaNome: 'Vila Mariana',
+                  janela: 'diurno_12h',
+                  janelaLabel: 'Diurno 12h',
+                  dataIso: '2026-12-23',
+                  valorReferenciaBrl: 320,
+                },
+              },
+            ],
+          },
+        ];
+
+        const baseCtx = (authUserId: string | null, role: 'professional' | 'family_pf', linkedProId: string): WorkerRouterContext => ({
+          env: { cursorSecret: 'agenda-secret-123' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowIso: '2026-12-21T12:00:00.000Z',
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId: authUserId,
+            isAdmin: false,
+            actor: {
+              id: authUserId ?? 'anon',
+              role,
+              nome: 'Teste',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: linkedProId,
+              sessaoAutenticada: Boolean(authUserId),
+            },
+          },
+          data: {
+            profiles: [...SEED_PROFESSIONALS],
+            areas: [...AREAS_CATALOG],
+            conversations: sampleConvs,
+            outbox: [],
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        });
+
+        // 1. Unauthenticated -> 401
+        const r401 = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/profissional/agenda?mes=2026-12'),
+          baseCtx(null, 'professional', '')
+        );
+        assert.equal(r401.status, 401);
+
+        // 2. Third-party family -> 403
+        const r403Role = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/profissional/agenda?mes=2026-12'),
+          baseCtx('fam-1', 'family_pf', '')
+        );
+        assert.equal(r403Role.status, 403);
+
+        // 3. Another professional requesting verifiedPro's schedule -> 403
+        const r403Other = await dispatchWorkerHttpRequest(
+          new Request(`https://carelinksp.com.br/api/profissional/agenda?profissionalId=${verifiedPro.id}&mes=2026-12`),
+          baseCtx(otherPro.id, 'professional', otherPro.id)
+        );
+        assert.equal(r403Other.status, 403);
+
+        // 4. Owner -> 200 with overnight rest conflict and R$ 0 platform fee
+        const r200 = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/profissional/agenda?mes=2026-12'),
+          baseCtx(verifiedPro.id, 'professional', verifiedPro.id)
+        );
+        assert.equal(r200.status, 200);
+        const body200 = (await r200.json()) as {
+          ok: boolean;
+          items: unknown[];
+          conflicts: Array<{ severidade: string }>;
+          incomeSummary: { receitaBrutaAcumuladaBrl: number; receitaMesAtualBrl: number; taxaPlataformaRetidaBrl: number };
+        };
+        assert.equal(body200.ok, true);
+        assert.equal(body200.items.length, 2);
+        assert.ok(body200.conflicts.some((c) => c.severidade === 'descanso_insuficiente_lt11h'));
+        assert.equal(body200.incomeSummary.receitaBrutaAcumuladaBrl, 380);
+        assert.equal(body200.incomeSummary.receitaMesAtualBrl, 700);
+        assert.equal(body200.incomeSummary.taxaPlataformaRetidaBrl, 0);
+
+        // 5. Client sandbox parity
+        const sandboxClient = createCareLinkApiClient({ mode: 'sandbox' });
+        const clientOk = await sandboxClient.getPrivateSchedule({
+          actor: {
+            id: verifiedPro.id,
+            role: 'professional',
+            nome: verifiedPro.nomePublico,
+            pjAssinaturaAtiva: false,
+            linkedProfessionalId: verifiedPro.id,
+            sessaoAutenticada: true,
+          },
+          conversations: sampleConvs,
+          referenceMonth: '2026-12',
+        });
+        assert.equal(clientOk.ok, true);
+      },
+    },
+    {
+      name: 'R-145b: Onda 11 POST /api/perfil/endosso enforces verified peers, 401/403 self/409 duplicate/422 A4 & client parity',
+      fn: async () => {
+        const verifiedPros = SEED_PROFESSIONALS.filter((p) => p.statusVerificacao === 'verificado');
+        const proA = verifiedPros[0];
+        const proB = verifiedPros[1];
+        const unverified: ProfessionalProfile = {
+          ...proB,
+          id: 'pro-pend-145b',
+          statusVerificacao: 'pendente',
+        };
+        const profiles = [...SEED_PROFESSIONALS, unverified];
+        const sharedEndorsements: Array<{
+          id: string;
+          targetProId: string;
+          autorProId: string;
+          autorPrimeiroNome: string;
+          autorCategoria: ProfessionalProfile['categoria'];
+          autorCategoriaLabel: string;
+          autorVerificado: boolean;
+          habilidade: string;
+          depoimentoCurto: string;
+          criadoEmIso: string;
+        }> = [];
+
+        const makeCtx = (authUserId: string | null, role: 'professional' | 'family_pf', linkedProId: string): WorkerRouterContext => ({
+          env: { cursorSecret: 'endosso-secret-123' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowIso: '2026-12-21T12:00:00.000Z',
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId: authUserId,
+            isAdmin: false,
+            actor: {
+              id: authUserId ?? 'anon',
+              role,
+              nome: 'Colega',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: linkedProId,
+              sessaoAutenticada: Boolean(authUserId),
+            },
+          },
+          data: {
+            profiles,
+            areas: [...AREAS_CATALOG],
+            conversations: [],
+            outbox: [],
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+            peerEndorsements: sharedEndorsements,
+          },
+        });
+
+        const postEndosso = (ctx: WorkerRouterContext, payload: Record<string, unknown>) =>
+          dispatchWorkerHttpRequest(
+            new Request('https://carelinksp.com.br/api/perfil/endosso', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            }),
+            ctx
+          );
+
+        // 1. Unauthenticated -> 401
+        const r401 = await postEndosso(makeCtx(null, 'professional', ''), {
+          targetProId: proB.id,
+          habilidade: 'Pontualidade',
+          depoimentoCurto: 'Excelente trabalho em plantão noturno.',
+        });
+        assert.equal(r401.status, 401);
+
+        // 2. Self-endorsement -> 403
+        const rSelf = await postEndosso(makeCtx(proA.id, 'professional', proA.id), {
+          targetProId: proA.id,
+          habilidade: 'Pontualidade',
+          depoimentoCurto: 'Tentativa de autoendosso bloqueada.',
+        });
+        assert.equal(rSelf.status, 403);
+
+        // 3. Unverified target -> 403
+        const rUnv = await postEndosso(makeCtx(proA.id, 'professional', proA.id), {
+          targetProId: unverified.id,
+          habilidade: 'Cuidado',
+          depoimentoCurto: 'Profissional em análise não pode receber.',
+        });
+        assert.equal(rUnv.status, 403);
+
+        // 4. A4 contact evasion -> 422
+        const rA4 = await postEndosso(makeCtx(proA.id, 'professional', proA.id), {
+          targetProId: proB.id,
+          habilidade: 'Pontualidade',
+          depoimentoCurto: 'Me chama no zap 11 99999-8888 agora.',
+        });
+        assert.equal(rA4.status, 422);
+
+        // 5. Valid endorsement -> 200
+        const rOk = await postEndosso(makeCtx(proA.id, 'professional', proA.id), {
+          targetProId: proB.id,
+          habilidade: 'Passagem de plantão',
+          depoimentoCurto: 'Muito cuidadosa e pontual nas passagens de turno.',
+        });
+        assert.equal(rOk.status, 200);
+        assert.equal(sharedEndorsements.length, 1);
+
+        // 6. Duplicate endorsement -> 409
+        const rDup = await postEndosso(makeCtx(proA.id, 'professional', proA.id), {
+          targetProId: proB.id,
+          habilidade: 'Passagem de plantão',
+          depoimentoCurto: 'Duplicado deve ser recusado com 409.',
+        });
+        assert.equal(rDup.status, 409);
+
+        // 7. Client sandbox parity
+        const sandboxClient = createCareLinkApiClient({ mode: 'sandbox' });
+        const clientDup = await sandboxClient.submitPeerEndorsement({
+          actor: {
+            id: proA.id,
+            role: 'professional',
+            nome: proA.nomePublico,
+            pjAssinaturaAtiva: false,
+            linkedProfessionalId: proA.id,
+            sessaoAutenticada: true,
+          },
+          targetProId: proB.id,
+          habilidade: 'Passagem',
+          depoimentoCurto: 'Endosso repetido no modo sandbox.',
+          profiles,
+          existingEndorsements: sharedEndorsements,
+        });
+        assert.equal(clientDup.ok, false);
+        assert.equal(clientDup.status, 409);
       },
     },
   ];

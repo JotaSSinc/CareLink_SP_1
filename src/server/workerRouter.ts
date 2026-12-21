@@ -4,6 +4,7 @@ import type {
   CurrentActor,
   FeatureFlags,
   ModerationReport,
+  PeerEndorsement,
   ProfessionalCategory,
   ProfessionalProfile,
   ReferralState,
@@ -45,8 +46,10 @@ import {
   handleModerationWithdrawalRequest,
   handleMutualShiftConfirmRequest,
   handleOnboardingCredentialRequest,
+  handlePeerEndorsementRequest,
   handlePjBatchInviteRequest,
   handlePlanBSubstitutionRequest,
+  handlePrivateScheduleRequest,
   handleProfileSafeUpdateRequest,
   handleProgrammaticCategoryAreaSsrRequest,
   handlePublicProfileSsrRequest,
@@ -129,6 +132,7 @@ export interface WorkerRouterContext {
     webhookStore: WebhookEventStore;
     recentChatTimestampsMs?: number[];
     fastHandoffCards?: FastHandoffCard[];
+    peerEndorsements?: PeerEndorsement[];
   };
   hooks?: {
     submitChatRpc?: (params: { profissionalId: string; conteudoSanitizado: string }) => {
@@ -290,6 +294,8 @@ const ROUTE_ALLOWED_METHODS: Record<string, readonly string[]> = {
   '/api/indicacao/credito-verificado': ['POST'],
   '/api/emergencia/cascata': ['POST'],
   '/api/plantao/passagem': ['GET', 'POST'],
+  '/api/profissional/agenda': ['GET'],
+  '/api/perfil/endosso': ['POST'],
 };
 
 /**
@@ -526,6 +532,34 @@ ${ssr.metaHtml}
     return buildJsonResponse({
       status: res.httpStatus,
       body: res,
+      allowOrigin,
+    });
+  }
+
+  // GET /api/profissional/agenda (Onda 11: Agenda Privada & Renda do Titular)
+  if (pathname === '/api/profissional/agenda' && method === 'GET') {
+    const requestedProfileId = url.searchParams.get('profissionalId');
+    const referenceMonth = url.searchParams.get('mes') ?? undefined;
+    const res = handlePrivateScheduleRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      requestedProfileId,
+      conversations: ctx.data.conversations,
+      areas: ctx.data.areas,
+      referenceMonth,
+    });
+    emitTelemetry(ctx, request, '/api/profissional/agenda', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        ok: res.httpStatus === 200,
+        code: res.code,
+        reason: res.reason,
+        items: res.items,
+        conflicts: res.conflicts,
+        incomeSummary: res.incomeSummary,
+      },
+      headers: res.headers,
       allowOrigin,
     });
   }
@@ -1844,6 +1878,41 @@ ${ssr.metaHtml}
         reason: res.reason,
         card: res.card,
         cartao: res.card,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/perfil/endosso (Onda 11: Endosso entre Pares Verificados)
+  if (pathname === '/api/perfil/endosso' && method === 'POST') {
+    const res = handlePeerEndorsementRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      profiles: ctx.data.profiles,
+      existingEndorsements: ctx.data.peerEndorsements ?? [],
+      body: {
+        targetProId: typeof payload.targetProId === 'string' ? payload.targetProId : '',
+        habilidade: typeof payload.habilidade === 'string' ? payload.habilidade : '',
+        depoimentoCurto:
+          typeof payload.depoimentoCurto === 'string' ? payload.depoimentoCurto : '',
+      },
+      nowIso: ctx.runtime.nowIso,
+    });
+    if (res.httpStatus === 200 && res.endorsement) {
+      if (!ctx.data.peerEndorsements) {
+        ctx.data.peerEndorsements = [];
+      }
+      ctx.data.peerEndorsements.push(res.endorsement);
+    }
+    emitTelemetry(ctx, request, '/api/perfil/endosso', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        ok: res.httpStatus === 200,
+        code: res.code,
+        reason: res.reason,
+        endorsement: res.endorsement,
       },
       headers: res.headers,
       allowOrigin,

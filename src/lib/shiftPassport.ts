@@ -588,139 +588,161 @@ export function renderDigitalShiftBadgeCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) return false;
 
-  const width = 800;
-  const height = 1120;
+  const width = 1080;
+  const height = 1350;
   canvas.width = width;
   canvas.height = height;
 
-  // Background #F7F7F9
+  const safeName = stripDisallowedPiiFragment(params.nomePublico, 'Profissional SP');
+  const safeCategory = stripDisallowedPiiFragment(params.categoriaLabel, 'Profissional de Saúde');
+  const safeSlug = sanitizarSlugPerfil(params.slug).ok
+    ? (sanitizarSlugPerfil(params.slug) as { ok: true; slug: string }).slug
+    : 'perfil-sp';
+  const safePublicUrl = stripDisallowedPiiFragment(
+    params.urlPublica,
+    `https://carelinksp.com.br/p/${safeSlug}`
+  );
+  const safeInitials = (params.iniciais || 'CL').slice(0, 2).toUpperCase();
+
+  // Base editorial canvas (#F7F7F9)
   ctx.fillStyle = '#F7F7F9';
   ctx.fillRect(0, 0, width, height);
 
+  // Subtle ambient ultraviolet glow
+  const glow = ctx.createRadialGradient(900, 160, 40, 900, 160, 620);
+  glow.addColorStop(0, 'rgba(130, 10, 209, 0.16)');
+  glow.addColorStop(1, 'rgba(247, 247, 249, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, width, height);
+
   // Outer Badge Frame (Quiet Luxury)
-  drawRoundedRect(ctx, 40, 40, width - 80, height - 80, 36);
+  drawRoundedRect(ctx, 56, 56, width - 112, height - 112, 44);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
   ctx.strokeStyle = 'rgba(13, 13, 18, 0.08)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Top Nubank Pulse banner
-  drawRoundedRect(ctx, 40, 40, width - 80, 200, 36);
+  // Top Obsidian + Nubank Pulse banner
+  drawRoundedRect(ctx, 88, 88, width - 176, 260, 34);
   ctx.save();
   ctx.clip();
-  const bannerGradient = ctx.createLinearGradient(40, 40, width - 40, 240);
+  const bannerGradient = ctx.createLinearGradient(88, 88, width - 88, 348);
   bannerGradient.addColorStop(0, '#0D0D12');
-  bannerGradient.addColorStop(0.6, '#1A0B2E');
+  bannerGradient.addColorStop(0.62, '#1A0B2E');
   bannerGradient.addColorStop(1, '#820AD1');
   ctx.fillStyle = bannerGradient;
-  ctx.fillRect(40, 40, width - 80, 200);
+  ctx.fillRect(88, 88, width - 176, 260);
   ctx.restore();
 
   // Logo / Wordmark in banner
-  let brandTextX = 80;
+  let brandTextX = 132;
   if (brandLogoImg && brandLogoImg.complete && brandLogoImg.naturalWidth > 0) {
     ctx.save();
-    drawRoundedRect(ctx, 80, 70, 50, 50, 14);
+    drawRoundedRect(ctx, 132, 126, 62, 62, 16);
     ctx.clip();
-    ctx.drawImage(brandLogoImg, 80, 70, 50, 50);
+    ctx.drawImage(brandLogoImg, 132, 126, 62, 62);
     ctx.restore();
-    brandTextX = 145;
+    drawRoundedRect(ctx, 132, 126, 62, 62, 16);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    brandTextX = 212;
   }
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '800 28px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('CareLink', brandTextX, 105);
+  ctx.font = '800 34px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('CareLink', brandTextX, 158);
   const bw = ctx.measureText('CareLink ').width;
   ctx.fillStyle = '#C88DF5';
-  ctx.fillText('SP', brandTextX + bw, 105);
+  ctx.fillText('SP', brandTextX + bw, 158);
 
   ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-  ctx.font = '600 16px "DM Sans", system-ui, sans-serif';
-  ctx.fillText('CREDENCIAL DIGITAL DE PLANTÃO', brandTextX, 135);
+  ctx.font = '600 20px "DM Sans", system-ui, sans-serif';
+  ctx.fillText('CRACHÁ DIGITAL DE PLANTÃO', brandTextX, 192);
 
-  // Monogram Avatar floating between banner and body
+  // Monogram Avatar floating over banner bottom edge
   ctx.beginPath();
-  ctx.arc(140, 240, 54, 0, Math.PI * 2);
+  ctx.arc(196, 348, 70, 0, Math.PI * 2);
   ctx.fillStyle = '#820AD1';
   ctx.fill();
   ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 8;
   ctx.stroke();
 
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '800 38px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.font = '800 48px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(params.iniciais, 140, 242);
+  ctx.fillText(safeInitials, 196, 350);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
 
   // Professional Name & Category
   ctx.fillStyle = '#0D0D12';
-  ctx.font = '800 38px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText(params.nomePublico, 220, 245);
+  ctx.font = '800 50px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText(safeName, 296, 404);
 
-  ctx.fillStyle = '#6E6E78';
-  ctx.font = '600 22px "DM Sans", system-ui, sans-serif';
-  ctx.fillText(params.categoriaLabel, 220, 280);
+  ctx.fillStyle = '#5E5E66';
+  ctx.font = '600 28px "DM Sans", system-ui, sans-serif';
+  ctx.fillText(safeCategory, 296, 446);
 
   // Status & Reliability Row
-  let chipX = 80;
-  const chipY = 325;
+  let chipX = 112;
+  const chipY = 486;
   const verLabel = params.verificado ? '✓ Credencial Verificada' : 'Em conferência';
-  ctx.font = '700 17px "DM Sans", system-ui, sans-serif';
-  const verW = ctx.measureText(verLabel).width + 36;
-  drawRoundedRect(ctx, chipX, chipY, verW, 42, 21);
+  ctx.font = '700 22px "DM Sans", system-ui, sans-serif';
+  const verW = ctx.measureText(verLabel).width + 48;
+  drawRoundedRect(ctx, chipX, chipY, verW, 54, 27);
   if (params.verificado) {
     ctx.fillStyle = '#ECFDF5';
     ctx.fill();
     ctx.strokeStyle = '#A7F3D0';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 2;
     ctx.stroke();
     ctx.fillStyle = '#065F46';
   } else {
     ctx.fillStyle = '#FFFBEB';
     ctx.fill();
     ctx.strokeStyle = '#FDE68A';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 2;
     ctx.stroke();
     ctx.fillStyle = '#92400E';
   }
-  ctx.fillText(verLabel, chipX + 18, chipY + 27);
-  chipX += verW + 14;
+  ctx.fillText(verLabel, chipX + 24, chipY + 34);
+  chipX += verW + 16;
 
   // Reliability Chip
-  const relLabel = params.confiabilidadeEscala && params.confiabilidadeEscala.bps !== null
-    ? `Confiabilidade: ${params.confiabilidadeEscala.percentLabel} (${params.confiabilidadeEscala.bps} bps)`
-    : 'Confiabilidade: Em construção';
-  const relW = ctx.measureText(relLabel).width + 36;
-  drawRoundedRect(ctx, chipX, chipY, relW, 42, 21);
-  ctx.fillStyle = '#F5F3FF';
+  const relLabel =
+    params.confiabilidadeEscala && !params.confiabilidadeEscala.emConstrucao && params.confiabilidadeEscala.bps !== null
+      ? `Confiabilidade: ${params.confiabilidadeEscala.percentLabel}`
+      : 'Confiabilidade: Em construção';
+  const relW = ctx.measureText(relLabel).width + 48;
+  drawRoundedRect(ctx, chipX, chipY, relW, 54, 27);
+  ctx.fillStyle = '#F6EEFC';
   ctx.fill();
-  ctx.strokeStyle = '#DDD6FE';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.fillStyle = '#5B21B6';
-  ctx.fillText(relLabel, chipX + 18, chipY + 27);
-
-  // QR Code Area in Center
-  const qrBoxY = 400;
-  const qrBoxSize = 360;
-  const qrBoxX = (width - qrBoxSize) / 2;
-  drawRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 28);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(130, 10, 209, 0.2)';
+  ctx.strokeStyle = '#D9B8F1';
   ctx.lineWidth = 2;
   ctx.stroke();
+  ctx.fillStyle = '#6807AA';
+  ctx.fillText(relLabel, chipX + 24, chipY + 34);
 
-  // Generate real QR code matrix using pure TS encoder
-  const qrMatrix = generateQrMatrix(params.urlPublica, { ecLevel: 'L' });
-  const qrInnerMargin = 24;
+  // QR Code Area centered (pointing to /p/:slug, zero PII)
+  const qrBoxY = 588;
+  const qrBoxSize = 480;
+  const qrBoxX = (width - qrBoxSize) / 2;
+  drawRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 36);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(130, 10, 209, 0.24)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  const qrMatrix = generateQrMatrix(safePublicUrl, { ecLevel: 'M' });
+  const qrInnerMargin = 38;
   const qrInnerSize = qrBoxSize - qrInnerMargin * 2;
   const moduleSize = qrInnerSize / qrMatrix.size;
 
-  ctx.fillStyle = '#111111';
+  ctx.fillStyle = '#0D0D12';
   for (let r = 0; r < qrMatrix.size; r += 1) {
     for (let c = 0; c < qrMatrix.size; c += 1) {
       if (qrMatrix.modules[r][c]) {
@@ -737,20 +759,32 @@ export function renderDigitalShiftBadgeCanvas(
   // Instructions below QR Code
   ctx.textAlign = 'center';
   ctx.fillStyle = '#0D0D12';
-  ctx.font = '700 20px "DM Sans", system-ui, sans-serif';
-  ctx.fillText('Aponte a câmera para conferir autenticidade na rede', width / 2, qrBoxY + qrBoxSize + 45);
+  ctx.font = '700 26px "DM Sans", system-ui, sans-serif';
+  ctx.fillText('Aponte a câmera para verificar o perfil público', width / 2, qrBoxY + qrBoxSize + 58);
 
   ctx.fillStyle = '#820AD1';
-  ctx.font = '600 17px "JetBrains Mono", monospace';
-  ctx.fillText(params.urlPublica, width / 2, qrBoxY + qrBoxSize + 75);
+  ctx.font = '700 22px "JetBrains Mono", monospace';
+  const shortUrl = safePublicUrl.length > 52 ? `${safePublicUrl.slice(0, 51)}…` : safePublicUrl;
+  ctx.fillText(shortUrl, width / 2, qrBoxY + qrBoxSize + 100);
+
+  // Shifts pill summary if available
+  if ((params.plantoesConcluidosRede ?? 0) > 0) {
+    ctx.fillStyle = '#3A3A40';
+    ctx.font = '600 21px "DM Sans", system-ui, sans-serif';
+    ctx.fillText(
+      `${params.plantoesConcluidosRede} plantão(ões) concluído(s) com confirmação mútua`,
+      width / 2,
+      qrBoxY + qrBoxSize + 144
+    );
+  }
 
   // Footer / Compliance
-  ctx.fillStyle = '#71717A';
-  ctx.font = '500 15px "DM Sans", system-ui, sans-serif';
+  ctx.fillStyle = '#5E5E66';
+  ctx.font = '600 20px "DM Sans", system-ui, sans-serif';
   ctx.fillText(
-    'CareLink SP · Plataforma Direta · R$ 0 de comissão · Zero PII exposto (LGPD Art. 11 & A8)',
+    'CareLink SP · Zero comissão · Zero CPF, telefone ou Coren literal no crachá',
     width / 2,
-    height - 70
+    height - 96
   );
   ctx.textAlign = 'left';
 

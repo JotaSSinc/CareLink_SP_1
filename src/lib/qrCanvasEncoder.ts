@@ -245,11 +245,6 @@ function placeAlignmentPattern(
   centerC: number
 ): void {
   for (let r = -2; r <= 2; r += 1) {
-    for (let c = -2; c <= 2; c += 2) {
-      // 5x5 pattern with 1x1 center dot
-    }
-  }
-  for (let r = -2; r <= 2; r += 1) {
     for (let c = -2; c <= 2; c += 1) {
       const nr = centerR + r;
       const nc = centerC + c;
@@ -330,15 +325,42 @@ function isMasked(mask: number, r: number, c: number): boolean {
 // 5. Public Matrix Generator & Matrix Validator
 // ---------------------------------------------------------------------------
 
+function utf8ByteLength(text: string): number {
+  let len = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) len += 1;
+    else if (code < 0x800) len += 2;
+    else len += 3;
+  }
+  return len;
+}
+
 export function generateQrMatrix(text: string, options?: { ecLevel?: QrEcLevel }): QrMatrix {
   const ecLevel = options?.ecLevel ?? 'L';
   const trimmed = (text ?? '').trim();
-  const spec = selectSmallestQrVersion(trimmed.length, ecLevel);
+  const spec = selectSmallestQrVersion(utf8ByteLength(trimmed), ecLevel);
   const size = spec.size;
 
   const dataCodewords = encodeDataBits(trimmed, spec);
-  const ecCodewords = rsComputeRemainder(dataCodewords, spec.ecCodewords);
-  const allCodewords = [...dataCodewords, ...ecCodewords];
+  let allCodewords: number[];
+  if (spec.version === 4 && ecLevel === 'M') {
+    // ISO/IEC 18004 Version 4-M: 2 blocks of (32 data, 18 EC), interleaved
+    const b1Data = dataCodewords.slice(0, 32);
+    const b2Data = dataCodewords.slice(32, 64);
+    const b1Ec = rsComputeRemainder(b1Data, 18);
+    const b2Ec = rsComputeRemainder(b2Data, 18);
+    allCodewords = [];
+    for (let i = 0; i < 32; i += 1) {
+      allCodewords.push(b1Data[i], b2Data[i]);
+    }
+    for (let i = 0; i < 18; i += 1) {
+      allCodewords.push(b1Ec[i], b2Ec[i]);
+    }
+  } else {
+    const ecCodewords = rsComputeRemainder(dataCodewords, spec.ecCodewords);
+    allCodewords = [...dataCodewords, ...ecCodewords];
+  }
 
   // Convert all codewords to bitstream
   const allBits: number[] = [];

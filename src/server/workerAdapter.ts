@@ -45,6 +45,7 @@ import {
   sortProfessionalsFairly,
   toPublicDirectoryCard,
   validarCredencialOnboarding,
+  validateAndRegisterPeerEndorsement,
   validateAndRegisterReferralEvent,
   validateLgpdExportIntegrity,
   validateModerationReportInput,
@@ -60,14 +61,18 @@ import type {
   MacroZoneId,
   ModerationReport,
   OutboxNotification,
+  PeerEndorsement,
   PjPrePaywallLiquidityProof,
+  PrivateGrossIncomeSummary,
   ProfessionalCategory,
   ProfessionalProfile,
   PublicProfessionalCard,
   ReferralState,
   ReviewItem,
+  ShiftConflictResult,
   ShiftProposalStatus,
   ShiftProposalWindow,
+  ShiftScheduleItem,
   FastHandoffCard,
   EmergencyCoverageCascadeResult,
   SpecialtyOption,
@@ -89,6 +94,9 @@ import {
 import {
   applyMutualShiftConfirmation,
   buildEmergencyCoverageCascade,
+  buildPrivateShiftScheduleFromConversations,
+  computePrivateGrossIncomeSummary,
+  detectShiftScheduleConflicts,
   evaluateShiftCompletionEligibility,
 } from '../lib/cycleAndOpsEngine';
 import {
@@ -3818,6 +3826,150 @@ export function handlePlanBSubstitutionRequest(params: {
       idempotencyKey: cleanKey,
       activatedAtIso: nowIso,
     },
+    headers,
+  };
+}
+
+/**
+ * Onda 11: GET /api/profissional/agenda
+ * Strictly restricted to the authenticated owner (401 unauth, 403 third party).
+ * Never exposed inside A8 public projections.
+ */
+export function handlePrivateScheduleRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  requestedProfileId?: string | null;
+  conversations: readonly Conversation[];
+  areas?: readonly AreaOption[];
+  referenceMonth?: string;
+}): {
+  httpStatus: 200 | 401 | 403;
+  code: string;
+  reason?: string;
+  items?: ShiftScheduleItem[];
+  conflicts?: ShiftConflictResult[];
+  incomeSummary?: PrivateGrossIncomeSummary;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+  }
+
+  const ownerProfileId = params.actor.linkedProfessionalId || params.authenticatedUserId;
+  const requestedId = (params.requestedProfileId ?? '').trim();
+
+  if (params.actor.role !== 'professional') {
+    return {
+      httpStatus: 403,
+      code: 'PRIVATE_SCHEDULE_OWNER_ONLY',
+      reason: 'A agenda e o resumo de renda são exclusivos do profissional titular.',
+      headers,
+    };
+  }
+
+  if (requestedId && requestedId !== ownerProfileId && requestedId !== params.authenticatedUserId) {
+    return {
+      httpStatus: 403,
+      code: 'PRIVATE_SCHEDULE_FORBIDDEN',
+      reason: 'Você não tem permissão para consultar a agenda privada de outro profissional.',
+      headers,
+    };
+  }
+
+  const items = buildPrivateShiftScheduleFromConversations(
+    ownerProfileId,
+    params.conversations,
+    params.areas
+  );
+  const conflicts = detectShiftScheduleConflicts(items);
+  const incomeSummary = computePrivateGrossIncomeSummary(items, params.referenceMonth);
+
+  return {
+    httpStatus: 200,
+    code: 'PRIVATE_SCHEDULE_OK',
+    items,
+    conflicts,
+    incomeSummary,
+    headers,
+  };
+}
+
+/**
+ * Onda 11: POST /api/perfil/endosso
+ * Registers a peer endorsement strictly between two verified professionals.
+ * Blocks unauthenticated (401), non-professional/self/unverified (403),
+ * duplicate author->target (409), and A4 contact/PII evasion (422).
+ */
+export function handlePeerEndorsementRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  profiles: readonly ProfessionalProfile[];
+  existingEndorsements?: readonly PeerEndorsement[];
+  body: {
+    targetProId: string;
+    habilidade: string;
+    depoimentoCurto: string;
+  };
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 403 | 404 | 409 | 422;
+  code: string;
+  reason?: string;
+  endorsement?: PeerEndorsement;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+  }
+
+  if (params.actor.role !== 'professional') {
+    return {
+      httpStatus: 403,
+      code: 'ENDORSEMENT_PROFESSIONAL_ONLY',
+      reason: 'Apenas profissionais verificados podem endossar colegas.',
+      headers,
+    };
+  }
+
+  const authorId = params.actor.linkedProfessionalId || params.authenticatedUserId;
+  const authorProfile = params.profiles.find((p) => p.id === authorId) ?? null;
+  const targetProfile =
+    params.profiles.find((p) => p.id === params.body.targetProId.trim()) ?? null;
+
+  const res = validateAndRegisterPeerEndorsement({
+    authorProfile,
+    targetProfile,
+    habilidade: params.body.habilidade,
+    depoimentoCurto: params.body.depoimentoCurto,
+    existingEndorsements: params.existingEndorsements,
+    nowIso: params.nowIso,
+  });
+
+  if (!res.ok) {
+    return {
+      httpStatus: res.httpStatus,
+      code: res.code,
+      reason: res.reason,
+      headers,
+    };
+  }
+
+  return {
+    httpStatus: 200,
+    code: res.code,
+    endorsement: res.endorsement,
     headers,
   };
 }

@@ -1,16 +1,16 @@
 # HANDOFF — CareLink SP (CMF v3.1.0)
 
-> 🚀 **Onda 5 — Fechamento Passos 1–9 & Checklist Go-Live Passo 10 (2026-12-21 · Trilha Padrão):** Filtro de turno sincronizado no Radar Vivo (`SpCoverageRadar` + `DirectoryView` + `computeFilteredSpRadarMetrics`), rotas programáticas SEO (`/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro`, `/enfermeiro/:bairro`) com projeção `A8` + `RN-09` (`ProgrammaticAreaLandingView.tsx`), Schema.org JSON-LD estrito em `/p/:slug` (`buildSafePublicProfileJsonLd`), educação transparente sem coleta de antecedentes criminais (`SAFE_HIRING_POLICY_EDUCATION`), acionamento estruturado de Plano B (`POST /api/plantao/plano-b` + `recordPlanBActivationScoped` + `carelinkApi.triggerPlanBSubstitution` + log `plano_b_acionado`), triagem rápida de verificados PJ por zona/turno (`PjRosterBatchPanel.tsx`) e checklist consolidado Go-Live (`CHECKLIST_ITERACAO_E_CORTE_CLOUD.md`). **Total: `442/442` (`285/285` QA + `157/157` CloudOps, `FAIL=0`), Trilha Crítica intocada.**
+> 🚀 **Onda 11 — Crachá Digital QR Canvas 1080×1350, Agenda Privada & Endosso entre Pares (2026-12-21 · Trilha Padrão):** Encoder QR Code Web Standard puro em HTML5 Canvas (`src/lib/qrCanvasEncoder.ts`, byte-mode V1–V4 L/M, UTF-8, zero npm / zero `<svg>`), aba **"Crachá de Plantão"** PNG `1080×1350` (`A8` sem CPF/telefone/Coren literal -> `/p/:slug`), Agenda Pessoal Privada com detector de conflitos noturnos virando meia-noite e descanso `< 11h` (`GET /api/profissional/agenda`, restrito ao titular, renda bruta com comissão `R$ 0`, painel em `ProfileOnboardingView.tsx`), e Endosso entre Pares Verificados (`validateAndRegisterPeerEndorsement` + `POST /api/perfil/endosso`, `403` autoendosso/não verificado, `409` duplicado, `422` filtro `A4`). **Total: `456/456` (`295/295` QA + `161/161` CloudOps, `FAIL=0`), Trilha Crítica intocada.**
 
 > ✨ **Elevação Visual · Ultravioleta Couture & Obsidiana Anodizada (2026-12-21 · Trilha Padrão):** Alternância **Porcelana / Obsidiana** (`@custom-variant dark` + persistência `carelink_sp_theme_v1`) no app principal, WelcomeGate estilo Concierge Privado com cartão assinatura Ultravioleta, barra inferior móvel fixa encostada na base (estilo Nubank/iOS), correção de overflow 360px no cabeçalho/paginação, carrossel horizontal de clusters âncora e cards galeria limpos em `DirectoryView.tsx`, harmonização de drawers/modais/chat/perfil, Hub Executivo `/ceo` em vidro obsidiana sem truncamento mobile e Apresentação CEO (`docs/apresentacao-ceo.html`) em Keynote Obsidiana com contador mobile `01 / 08`, fallback `@media print` claro e zero `<svg>` / zero `mermaid`.
 
 > ⚡ **Nota J5 (Camada de Subagentes · 2026-12-21):** Formalizados os **8 papéis operacionais** (`Orquestrador Master`, `Check Master`, `Executor AI Studio` + 5 subagentes modulares J5 em `/.agents/subagentes/j5/`) com contratos explícitos (`Entrada`, `Saída`, `Escopo Permitido`, `Hard Stop`) em `AGENTS.md`, vitrine consolidada em `README.md` e verificação estática `R-142a` em `src/server/cloudOps.test.ts`.
 
-- **Atualizado em:** `2026-12-21` (**Onda 5 — Passos 1–9 + Checklist Go-Live Passo 10** · **`442/442` testes verdes: `285/285` QA + `157/157` CloudOps, `FAIL=0`**)
+- **Atualizado em:** `2026-12-21` (**Onda 11 — Crachá QR Canvas, Agenda Privada & Endosso entre Pares** · **`456/456` testes verdes: `295/295` QA + `161/161` CloudOps, `FAIL=0`**)
 - **Responsável:** `J. Strass` (`[EMAIL_REDACTADO]`)
 - **Applet ID:** `e0939842-c6b4-40a7-9f1d-a530969e965f`
-- **Etapa atual:** `E6` (**Onda 5 concluída sobre base Onda 1–4 + Elevação Visual + J5** · **`11/11` requisitos em `'detalhado'`** · **`442/442` testes determinísticos verdes: `285/285` QA + `157/157` CloudOps, `FAIL=0`**)
-- **Trilha ativa:** **Trilha Padrão SOMENTE** (`src/types/carelink.ts`, `src/lib/{careMatchEngine,carelinkRules,cycleAndOpsEngine,qualityMetrics,carelinkApi,qaSuite}.ts`, `src/server/{supabaseStore,workerAdapter,workerRouter,cloudOps.test}.ts`, `src/components/{ProgrammaticAreaLandingView,PublicSlugProfileView,SpCoverageRadar,DirectoryView,ProfileOnboardingView,ProfileDrawer,ShiftProtocolSheet,ChatView,PjRosterBatchPanel}.tsx`, `src/App.tsx`, `docs/governanca/{INDEX,CHECKLIST_ITERACAO_E_CORTE_CLOUD}.md`, `docs/{03-arquitetura-e-fluxos.md,apresentacao-ceo.html}`, `AGENTS.md`, `HANDOFF.md`). Todos os arquivos de **`Trilha Crítica`** (`.github/**`, `infra/**`, `metadata.json`, `worker/index.ts`, `wrangler.toml`, `package.json`, `bun.lock`, `.cmf/**`, `scripts/**`) e ações em nuvem externa permaneceram **TRAVADOS e intocados**.
+- **Etapa atual:** `E6` (**Onda 11 concluída sobre base Ondas 1–10 + Elevação Visual + J5** · **`11/11` requisitos em `'detalhado'`** · **`456/456` testes determinísticos verdes: `295/295` QA + `161/161` CloudOps, `FAIL=0`**)
+- **Trilha ativa:** **Trilha Padrão SOMENTE** (`src/types/carelink.ts`, `src/lib/{qrCanvasEncoder,shiftPassport,careMatchEngine,carelinkRules,cycleAndOpsEngine,shiftProtocol,qualityMetrics,carelinkApi,qaSuite}.ts`, `src/server/{supabaseStore,workerAdapter,workerRouter,cloudOps.test}.ts`, `src/components/{ShiftPassportModal,ProgrammaticAreaLandingView,PublicSlugProfileView,SpCoverageRadar,DirectoryView,ProfileOnboardingView,ProfileDrawer,ShiftProtocolSheet,ChatView,PjRosterBatchPanel}.tsx`, `src/App.tsx`, `docs/governanca/{INDEX,CHECKLIST_ITERACAO_E_CORTE_CLOUD}.md`, `docs/{03-arquitetura-e-fluxos.md,apresentacao-ceo.html}`, `AGENTS.md`, `HANDOFF.md`). Todos os arquivos de **`Trilha Crítica`** (`.github/**`, `infra/**`, `metadata.json`, `worker/index.ts`, `wrangler.toml`, `package.json`, `bun.lock`, `.cmf/**`, `scripts/**`) e ações em nuvem externa permaneceram **TRAVADOS e intocados**.
 - **Arquitetura alvo (inegociável):** Cloudflare Worker único (SSR + BFF + Cron · runtime 100% Web Standard em `src/server/*`) + Supabase PostgreSQL (`sa-east-1`, schemas `api`/`app` com RLS + bucket privado `evidencias` `TTL <= 180s`). Sem Firebase, sem VPS dedicada, sem n8n e sem Redis separado (`infra/GO_LIVE_RUNBOOK.md`).
 
 ---
@@ -99,31 +99,42 @@ Todo agente ou nova instância DEVE ler antes de editar qualquer arquivo:
 4. **`app.diario_plantao`:** `ENABLE`/`FORCE ROW LEVEL SECURITY`, `INSERT`/`SELECT` restritos exclusivamente aos dois participantes de `public.conversa` ou admin.
 5. **`app.creditos_indicacao`:** `ENABLE`/`FORCE ROW LEVEL SECURITY`, `REVOKE ALL` de `public`, `anon` e `authenticated`, escrita exclusiva server-side via `service_role` (`credit_days = 30`, `referrer_id <> referred_id`, `idempotency_key unique`).
 
-### 2.2 Especificação Obrigatória para Migration Futura — `0004_ondas_3_5_consent_planob.sql` *(Trilha Crítica)*
-Quando `"Autorizo Trilha Crítica"` for emitido antes do Go-Live, criar `infra/supabase/migrations/0004_ondas_3_5_consent_planob.sql`:
+### 2.2 Especificação Obrigatória para Migration Futura — `0004_ondas_3_10_consent_planob_onda10.sql` *(Trilha Crítica)*
+Quando `"Autorizo Trilha Crítica"` for emitido antes do Go-Live, criar `infra/supabase/migrations/0004_ondas_3_10_consent_planob_onda10.sql`:
 1. **`app.lgpd_consentimentos`:**
    - Colunas: `id uuid primary key default gen_random_uuid()`, `titular_id text not null`, `acao text not null check (acao in ('registrar_consentimento_saude','revogar_consentimento'))`, `escopo text not null check (escopo in ('cadastro','chat_saude'))`, `registrado_em timestamptz not null default now()`.
    - Segurança: `ENABLE` + `FORCE ROW LEVEL SECURITY`, `REVOKE ALL` de `public` e `anon`, `INSERT`/`SELECT` restritos a `auth.uid()::text = titular_id` ou `app.eh_admin(auth.uid())`.
 2. **`app.plano_b_acionamentos`:**
    - Colunas: `id uuid primary key default gen_random_uuid()`, `ator_id text not null default auth.uid()::text`, `conversa_origem_id text not null`, `profissional_substituto_id text not null`, `area_id text not null`, `turno text not null`, `exige_coren boolean not null default false`, `idempotency_key text not null unique`, `acionado_em timestamptz not null default now()`.
    - Segurança: `ENABLE` + `FORCE ROW LEVEL SECURITY`, `REVOKE ALL` de `public` e `anon`, `INSERT`/`SELECT` restritos a `auth.uid()::text = ator_id` ou `app.eh_admin(auth.uid())`.
+3. **`app.emergencias_escala` (Onda 10):**
+   - Colunas: `id uuid primary key default gen_random_uuid()`, `solicitante_id text not null default auth.uid()::text`, `area_id text not null`, `turno text`, `exige_coren boolean not null default false`, `canceled_shift_id text`, `total_candidatos integer not null default 0`, `criado_em timestamptz not null default now()`.
+   - Segurança: `ENABLE` + `FORCE ROW LEVEL SECURITY`, `REVOKE ALL` de `public` e `anon`, `INSERT`/`SELECT` restritos a `auth.uid()::text = solicitante_id` ou `app.eh_admin(auth.uid())`.
+4. **`app.passagens_turno` (Onda 10):**
+   - Colunas: `id uuid primary key default gen_random_uuid()`, `conversa_id text not null`, `autor_id text not null default auth.uid()::text`, `token_hash_sha256 text not null unique`, `itens_checklist jsonb not null default '[]'::jsonb`, `observacoes_operacionais text`, `expira_em timestamptz not null`, `revogado_em timestamptz`, `criado_em timestamptz not null default now()`.
+   - Segurança: `ENABLE` + `FORCE ROW LEVEL SECURITY`, `REVOKE ALL` de `public` e `anon`, `INSERT`/`UPDATE` restritos ao autor ou admin, leitura via rota BFF por hash SHA-256 validando expiração (`12h`) e revogação (`410`).
+
+5. **`app.endossos_pares` (Onda 11):**
+   - Colunas: `id uuid primary key default gen_random_uuid()`, `autor_pro_id text not null default auth.uid()::text`, `target_pro_id text not null`, `habilidade text not null`, `depoimento_curto text not null`, `criado_em timestamptz not null default now()`, `unique (autor_pro_id, target_pro_id)`, `check (autor_pro_id <> target_pro_id)`.
+   - Segurança: `ENABLE` + `FORCE ROW LEVEL SECURITY`, `REVOKE ALL` de `public` e `anon`, `INSERT` restrito ao profissional verificado autor (`autor_pro_id = auth.uid()::text`), `SELECT` público apenas via projeção sanitizada `A8` (primeiro nome, categoria e selo verificado — zero CPF/telefone/Coren literal).
+   - **Nota sobre Agenda Privada (`GET /api/profissional/agenda`):** calculada exclusivamente sobre conversas/propostas do titular autenticado; **proibida** qualquer exposição em view pública `api.*` ou projeção `A8`.
 
 ### 2.3 Demais Ajustes de Trilha Crítica Pendentes para Cutover
 - **`worker/index.ts`:** confirmar despacho SSR para `/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro`, `/enfermeiro/:bairro` e `/p/:slug` (com fallback SPA seguro se `404`), e `GET /` para bots/`?ssr=1`.
-- **`.github/workflows/carelink-ci-cd.yml` & `infra/GO_LIVE_RUNBOOK.md`:** atualizar pisos de CI/runbook de `264/147` (`411`) para **`285/157` (`442/442`)** e incluir `0004_ondas_3_5_consent_planob.sql` na ordem de `psql`.
+- **`.github/workflows/carelink-ci-cd.yml` & `infra/GO_LIVE_RUNBOOK.md`:** atualizar pisos de CI/runbook de `264/147` (`411`) para **`295/161` (`456/456`)** e incluir `0004_ondas_3_10_consent_planob_onda10.sql` (com `app.endossos_pares`) na ordem de `psql`.
 - **`metadata.json` & `package.json`:** mantidos intocados (`leaflet` fora do bundle; zero segredos em `VITE_*`).
 
 ---
 
 ## 3. Estado de Verificação (`Gate E5`) & Pendências Externas
 
-- **Verificado localmente (após a última edição — Onda 5 · `2026-12-21`):**
+- **Verificado localmente (após a última edição — Onda 11 · `2026-12-21`):**
   - `npx tsc --noEmit`: **`0 erros`**
-  - `qaSuite.ts`: **`285/285` (`FAIL=0`)**
-  - `cloudOps.test.ts`: **`157/157` (`FAIL=0`)** (portabilidade Worker `35+5` rotas Edge em `R-138a`, `POST /api/plantao/plano-b` em `R-143a`, `supabaseStore.recordPlanBActivationScoped` & `carelinkApi.triggerPlanBSubstitution` em `R-143b`)
-  - Total combinado: **`442/442` (`FAIL=0`)**
+  - `qaSuite.ts`: **`295/295` (`FAIL=0`)**
+  - `cloudOps.test.ts`: **`161/161` (`FAIL=0`)** (portabilidade Worker `39+5` rotas Edge em `R-138a`, `GET /api/profissional/agenda` em `R-145a`, `POST /api/perfil/endosso` em `R-145b`)
+  - Total combinado: **`456/456` (`FAIL=0`)**
   - Build estrito (`ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build`): **aprovado**
-  - Auditorias de higiene: `SERVER_SECRETS_IN_BUNDLE=0`, `JARGON_HITS=0`, `TS_ANY=0`, `EMAIL_LEAK_HITS=0`.
+  - Auditorias de higiene: `SERVER_SECRETS=0`, `JARGON_HITS=0`, `TS_ANY=0`, `EMAIL_LEAKS=0`.
 - **Artefatos CMF v3.1.0 opcionais ainda ausentes em disco:** `.cmf/trilhas.yml`, `scripts/ci/classificar.mjs`, `scripts/publicacao/autorizacao.mjs`, `docs/tarefas/`, `REVIEW.md` e `docs/adr/`.
 - **NÃO EXECUTADO (sem runtime/git remoto conectado):** `git` local / `git push` remoto no GitHub, execução remota do GitHub Actions em `JotaSSInc/CareLink_SP_1`, verificação ao vivo em `jotassinc.github.io/CareLink_SP_1/docs/apresentacao-ceo.html`, `wrangler deploy` / Cloudflare Worker remoto, Supabase PostgreSQL remoto (`sa-east-1`), migrations `0001/0002/0003/0004` e `pgTAP` (`0001_matriz_acesso.test.sql`), webhooks reais Asaas/Meta, emissão NFSe real, OTP WhatsApp e QA visual em aparelho físico.
 - **Pendências Humanas de Go-Live (`D1–D5`):** `D1` Migração p/ repo privado + Docker/Supabase CLI | `D2` Gateway PIX/cartão + WhatsApp Cloud API | `D3` Critério editorial Cuidador vs. Coren-SP | `D4` Revisão jurídica Termos/LGPD + canal institucional definitivo DPO + marca INPI | `D5` Provisionamento Cloudflare + Supabase Pro SP + Secrets + DNS/TLS/Turnstile + RPO/RTO.

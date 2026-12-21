@@ -60,6 +60,7 @@ export function ShiftPassportModal({
     if (activeTab === 'passaporte') {
       renderPassportToCanvas(canvasRef.current, payload, brandLogoImg);
     } else {
+      const rel = profile?.confiabilidadeEscala;
       renderDigitalShiftBadgeCanvas(
         canvasRef.current,
         {
@@ -69,7 +70,13 @@ export function ShiftPassportModal({
           categoriaLabel: payload.categoriaLabel,
           verificado: payload.verificacaoStatus === 'verificado',
           verificacaoLabel: payload.verificacaoLabel,
-          confiabilidadeEscala: null,
+          confiabilidadeEscala: rel
+            ? {
+                bps: rel.status === 'em_construcao' ? null : rel.bps,
+                percentLabel: rel.pctFormatted,
+                emConstrucao: rel.status === 'em_construcao',
+              }
+            : null,
           slug: payload.slugLimpo,
           urlPublica: payload.urlPublica,
           plantoesConcluidosRede: payload.plantoesConcluidosRede,
@@ -98,6 +105,7 @@ export function ShiftPassportModal({
     if (activeTab === 'passaporte') {
       renderPassportToCanvas(canvas, payload, brandLogoImg);
     } else {
+      const rel = profile.confiabilidadeEscala;
       renderDigitalShiftBadgeCanvas(
         canvas,
         {
@@ -107,7 +115,13 @@ export function ShiftPassportModal({
           categoriaLabel: payload.categoriaLabel,
           verificado: payload.verificacaoStatus === 'verificado',
           verificacaoLabel: payload.verificacaoLabel,
-          confiabilidadeEscala: null,
+          confiabilidadeEscala: rel
+            ? {
+                bps: rel.status === 'em_construcao' ? null : rel.bps,
+                percentLabel: rel.pctFormatted,
+                emConstrucao: rel.status === 'em_construcao',
+              }
+            : null,
           slug: payload.slugLimpo,
           urlPublica: payload.urlPublica,
           plantoesConcluidosRede: payload.plantoesConcluidosRede,
@@ -136,7 +150,7 @@ export function ShiftPassportModal({
         setDownloadStatus(
           activeTab === 'passaporte'
             ? 'Passaporte PNG (1080×1350) baixado com sucesso.'
-            : 'Crachá Digital PNG (800×1120 com QR Code) baixado com sucesso.'
+            : 'Crachá de Plantão PNG (1080×1350 com QR Code) baixado com sucesso.'
         );
         onTrackShare?.();
       },
@@ -169,10 +183,10 @@ export function ShiftPassportModal({
             <BrandLogoMark size="sm" />
             <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] leading-tight">
-                {activeTab === 'passaporte' ? 'Cartão Digital Verificável · 1080×1350' : 'Crachá de Plantão com QR Code · 800×1120'}
+                {activeTab === 'passaporte' ? 'Cartão Digital Verificável · 1080×1350' : 'Crachá de Plantão com QR Code · 1080×1350'}
               </p>
               <h2 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] leading-tight tracking-tight break-words">
-                {activeTab === 'passaporte' ? 'Passaporte CareLink' : 'Crachá Digital de Plantão'}
+                {activeTab === 'passaporte' ? 'Passaporte CareLink' : 'Crachá de Plantão'}
               </h2>
             </div>
           </div>
@@ -216,7 +230,7 @@ export function ShiftPassportModal({
             }`}
           >
             <QrCode className="w-4 h-4" />
-            <span>Crachá com QR Code</span>
+            <span>Crachá de Plantão</span>
           </button>
         </div>
 
@@ -276,7 +290,7 @@ export function ShiftPassportModal({
                     ? 'Gerando imagem...'
                     : activeTab === 'passaporte'
                     ? 'Baixar Passaporte (PNG 1080×1350)'
-                    : 'Baixar Crachá (PNG 800×1120)'}
+                    : 'Baixar Crachá de Plantão (PNG 1080×1350)'}
                 </span>
               </button>
 

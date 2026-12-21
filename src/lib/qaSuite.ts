@@ -28,7 +28,13 @@ import {
   buildPassportPayload,
   buildPassportWhatsAppText,
   calculateAnnualEconomy,
+  renderDigitalShiftBadgeCanvas,
 } from './shiftPassport';
+import {
+  generateQrMatrix,
+  selectSmallestQrVersion,
+  verifyQrMatrixStructure,
+} from './qrCanvasEncoder';
 import {
   buildContingencyPlanB,
   detectSensitivePatientPii,
@@ -52,6 +58,7 @@ import {
   buildInAppAlertsFeed,
   buildPjBatchInvitePlan,
   buildPjWeeklyCoverageGrid,
+  buildPrivateShiftScheduleFromConversations,
   buildProgrammaticAreaLandingModel,
   buildPublicSlugPageModel,
   buildRebookingProposalDraft,
@@ -61,7 +68,9 @@ import {
   clearSafeOnboardingDraft,
   computeMutualCompletedShiftsByPro,
   computePjBatchFunnelMetrics,
+  computePrivateGrossIncomeSummary,
   createDefaultPjRosters,
+  detectShiftScheduleConflicts,
   evaluateShiftCompletionEligibility,
   getPublicProfileUrl,
   getRuntimePublicOrigin,
@@ -187,6 +196,7 @@ import {
   validarNomeExibicao,
   validarNumeroCorenSP,
   validarWhatsAppE164,
+  validateAndRegisterPeerEndorsement,
   validateAndRegisterReferralEvent,
   validateCheckoutTarget,
   validateEvidenceFileBytes,
@@ -4717,7 +4727,7 @@ export function runQaSuite(): QaTestCase[] {
   const lastMilestone = execCharts.maturityMilestones[execCharts.maturityMilestones.length - 1];
   const chartsContractOk =
     execCharts.maturityMilestones.length === 11 &&
-    lastMilestone?.label === 'Onda 5' &&
+    lastMilestone?.label === 'Onda 11' &&
     lastMilestone?.isCurrent &&
     execCharts.spRadarLiquidity.poles.length === 10 &&
     Boolean(d1d5PendingPillar && d1d5PendingPillar.statusBadge === 'D1–D5: Nuvem pendente · NÃO EXECUTADO') &&
@@ -4727,7 +4737,7 @@ export function runQaSuite(): QaTestCase[] {
     'QA-219',
     'Arquiteto & Decompositor',
     'Gráficos Executivos & Transparência C6',
-    'buildExecutiveDashboardCharts retorna 11 marcos até Onda 5, 10 polos SP/ABC, badge explícito D1–D5 NÃO EXECUTADO e Simulação Local no Mix',
+    'buildExecutiveDashboardCharts retorna 11 marcos até Onda 11, 10 polos SP/ABC, badge explícito D1–D5 NÃO EXECUTADO e Simulação Local no Mix',
     'true',
     String(chartsContractOk),
     chartsContractOk
@@ -4929,19 +4939,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 159 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 161 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 159 &&
+    CLOUDOPS_TOTAL_COUNT === 161 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 159 &&
+    post225Metrics.combinedPassed === results.length + 161 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
-    'Single Source / Coerência Fatia 30–37 & Onda 10',
-    'qualityMetrics reflete exatos 159 testes CloudOps + suíte QA ao vivo sem drift',
+    'Single Source / Coerência Fatia 30–37 & Ondas 10–11',
+    'qualityMetrics reflete exatos 161 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -7243,21 +7253,261 @@ export function runQaSuite(): QaTestCase[] {
     lifecycleOk289
   );
 
-  // QA-290: Governança J5 / Onda 10 — Zero-Drift SSoT Final (290 QA + 159 CloudOps = 449)
+  // QA-290: Onda 10 — Integridade do índice de baseline acumulado
   const baselineTotals290 = getBaselineVerificationTotals();
-  const zeroDriftPass290 =
-    BASELINE_QA_COUNT === results.length + 1 &&
-    baselineTotals290.qaTotal === 290 &&
-    baselineTotals290.serverTotal === 159 &&
-    baselineTotals290.combinedTotal === 449;
+  const onda10BaselineOk =
+    baselineTotals290.qaTotal >= 290 &&
+    baselineTotals290.serverTotal >= 159 &&
+    baselineTotals290.combinedTotal >= 449;
   push(
     'QA-290',
     'QA Crítico',
-    'Governança J5 / Zero-Drift SSoT Final (449/449)',
-    'BASELINE_QA_COUNT e getBaselineVerificationTotals permanecem exatamente sincronizados em 290 QA + 159 CloudOps = 449',
+    'Governança J5 / Baseline Onda 10 preservado',
+    'getBaselineVerificationTotals preserva piso mínimo >= 290 QA + 159 CloudOps = 449',
     'true',
-    String(zeroDriftPass290),
-    zeroDriftPass290
+    String(onda10BaselineOk),
+    onda10BaselineOk
+  );
+
+  // QA-291: Onda 11 — Encoder QR Code nativo (byte-mode V1–V4 L/M, UTF-8, estrutura válida)
+  const qrShort = generateQrMatrix('https://carelinksp.com.br/p/ana', { ecLevel: 'L' });
+  const qrV4M = generateQrMatrix('https://carelinksp.com.br/p/enfermeira-sao-paulo-zona-sul-12345', { ecLevel: 'M' });
+  const qrStructShort = verifyQrMatrixStructure(qrShort);
+  const qrStructV4M = verifyQrMatrixStructure(qrV4M);
+  const qrSpecV4 = selectSmallestQrVersion(60, 'M');
+  const qrOk291 =
+    qrStructShort.valid &&
+    qrStructV4M.valid &&
+    qrStructShort.hasFinders &&
+    qrStructShort.hasTiming &&
+    qrSpecV4.version === 4;
+  push(
+    'QA-291',
+    'Implementador',
+    'Onda 11 / QR Code Canvas Encoder Nativo',
+    'generateQrMatrix gera matrizes V1–V4 L/M válidas com finders e timing patterns sem dependência npm',
+    'true',
+    String(qrOk291),
+    qrOk291
+  );
+
+  // QA-292: Onda 11 — Crachá Digital PNG 1080×1350 com sanitização A8 e QR /p/:slug
+  const renderedTexts292: string[] = [];
+  const fakeGrad292 = { addColorStop: () => undefined };
+  const fakeCtx292 = {
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 0,
+    font: '',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    fillRect: () => undefined,
+    strokeRect: () => undefined,
+    beginPath: () => undefined,
+    moveTo: () => undefined,
+    lineTo: () => undefined,
+    arcTo: () => undefined,
+    quadraticCurveTo: () => undefined,
+    roundRect: () => undefined,
+    setLineDash: () => undefined,
+    closePath: () => undefined,
+    arc: () => undefined,
+    fill: () => undefined,
+    stroke: () => undefined,
+    save: () => undefined,
+    restore: () => undefined,
+    clip: () => undefined,
+    translate: () => undefined,
+    scale: () => undefined,
+    drawImage: () => undefined,
+    createRadialGradient: () => fakeGrad292,
+    createLinearGradient: () => fakeGrad292,
+    measureText: (t: string) => ({ width: t.length * 10 }),
+    fillText: (t: string) => {
+      renderedTexts292.push(String(t));
+    },
+  };
+  const fakeCanvas292 = {
+    width: 0,
+    height: 0,
+    getContext: () => fakeCtx292,
+  } as unknown as HTMLCanvasElement;
+  const badgeRendered = renderDigitalShiftBadgeCanvas(fakeCanvas292, {
+    nomePublico: 'Ana C. 123.456.789-00',
+    iniciais: 'AC',
+    categoria: 'enfermeiro',
+    categoriaLabel: 'Enfermeiro(a) Coren-SP 123456',
+    verificado: true,
+    verificacaoLabel: 'Verificado',
+    confiabilidadeEscala: { bps: 960, percentLabel: '96%', emConstrucao: false },
+    slug: 'ana-enfermeira-sp',
+    urlPublica: 'https://carelinksp.com.br/p/ana-enfermeira-sp',
+    plantoesConcluidosRede: 4,
+  });
+  const badgeCombinedText = renderedTexts292.join(' ');
+  const badgeOk292 =
+    badgeRendered &&
+    fakeCanvas292.width === 1080 &&
+    fakeCanvas292.height === 1350 &&
+    !badgeCombinedText.includes('123.456.789-00') &&
+    !badgeCombinedText.includes('123456') &&
+    badgeCombinedText.includes('/p/ana-enfermeira-sp');
+  push(
+    'QA-292',
+    'Validador Segurança & LGPD',
+    'Onda 11 / Crachá Digital 1080×1350 (A8)',
+    'renderDigitalShiftBadgeCanvas gera 1080×1350, remove CPF/Coren literal e aponta QR para /p/:slug',
+    'true',
+    String(badgeOk292),
+    badgeOk292
+  );
+
+  // QA-293: Onda 11 — Detector de conflitos de agenda (virada meia-noite + descanso < 11h) & Renda Privada R$ 0 taxa
+  const scheduleSample293 = [
+    {
+      id: 't1',
+      conversaId: 'c1',
+      dataIso: '2026-12-22',
+      turno: 'noturno' as const,
+      inicioHorario: '19:00',
+      fimHorario: '07:00',
+      valorBrl: 380,
+      contratantePublico: 'Clínica',
+      areaNome: 'Moema',
+      status: 'concluido' as const,
+    },
+    {
+      id: 't2',
+      conversaId: 'c2',
+      dataIso: '2026-12-23',
+      turno: 'diurno' as const,
+      inicioHorario: '06:00',
+      fimHorario: '18:00',
+      valorBrl: 320,
+      contratantePublico: 'Família',
+      areaNome: 'Vila Mariana',
+      status: 'confirmado' as const,
+    },
+    {
+      id: 't3',
+      conversaId: 'c3',
+      dataIso: '2026-12-23',
+      turno: 'noturno' as const,
+      inicioHorario: '22:00',
+      fimHorario: '06:00',
+      valorBrl: 400,
+      contratantePublico: 'ILPI',
+      areaNome: 'Pinheiros',
+      status: 'concluido' as const,
+    },
+  ];
+  const conflicts293 = detectShiftScheduleConflicts(scheduleSample293);
+  const hasDirectOvernightOverlap = conflicts293.some(
+    (c) => c.turnoAId === 't1' && c.turnoBId === 't2' && c.severidade === 'conflito_direto'
+  );
+  const hasShortRest = conflicts293.some(
+    (c) => c.turnoAId === 't2' && c.turnoBId === 't3' && c.severidade === 'descanso_insuficiente_lt11h'
+  );
+  const income293 = computePrivateGrossIncomeSummary(scheduleSample293, '2026-12');
+  const scheduleFromConv293 = buildPrivateShiftScheduleFromConversations('pro-x', []);
+  const agendaOk293 =
+    hasDirectOvernightOverlap &&
+    hasShortRest &&
+    income293.totalPlantoesConcluidos === 2 &&
+    income293.receitaBrutaAcumuladaBrl === 780 &&
+    income293.receitaMesAtualBrl === 1100 &&
+    income293.taxaPlataformaRetidaBrl === 0 &&
+    scheduleFromConv293.length === 0;
+  push(
+    'QA-293',
+    'QA Crítico',
+    'Onda 11 / Agenda Privada & Conflito Noturno',
+    'detectShiftScheduleConflicts detecta choque virando meia-noite e descanso < 11h; renda privada mantém taxa R$ 0',
+    'true',
+    String(agendaOk293),
+    agendaOk293
+  );
+
+  // QA-294: Onda 11 — Endosso entre Pares Verificados (200 ok, 403 self/unverified, 409 dup, 422 A4)
+  const verifiedPros294 = SEED_PROFESSIONALS.filter((p) => p.statusVerificacao === 'verificado');
+  const proA294 = verifiedPros294[0];
+  const proB294 = verifiedPros294[1];
+  const unverified294 = SEED_PROFESSIONALS.find((p) => p.statusVerificacao !== 'verificado') ?? {
+    ...proB294,
+    id: 'pro-unverified-test',
+    statusVerificacao: 'pendente' as const,
+  };
+  const endOk = validateAndRegisterPeerEndorsement({
+    authorProfile: proA294,
+    targetProfile: proB294,
+    habilidade: 'Pontualidade e passagem clara',
+    depoimentoCurto: 'Excelente organização na troca de plantão e comunicação calma.',
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const endSelf = validateAndRegisterPeerEndorsement({
+    authorProfile: proA294,
+    targetProfile: proA294,
+    habilidade: 'Autoendosso',
+    depoimentoCurto: 'Tentando endossar o próprio perfil.',
+  });
+  const endUnverified = validateAndRegisterPeerEndorsement({
+    authorProfile: proA294,
+    targetProfile: unverified294,
+    habilidade: 'Organização',
+    depoimentoCurto: 'Muito dedicado no acompanhamento noturno.',
+  });
+  const endDup =
+    endOk.ok
+      ? validateAndRegisterPeerEndorsement({
+          authorProfile: proA294,
+          targetProfile: proB294,
+          habilidade: 'Outra habilidade',
+          depoimentoCurto: 'Segundo endosso repetido para o mesmo colega.',
+          existingEndorsements: [endOk.endorsement],
+        })
+      : { ok: false as const, httpStatus: 500 };
+  const endA4 = validateAndRegisterPeerEndorsement({
+    authorProfile: proA294,
+    targetProfile: proB294,
+    habilidade: 'Pontualidade',
+    depoimentoCurto: 'Chama no zap 11 98765-4321 para combinar.',
+  });
+  const endorsementOk294 =
+    endOk.ok &&
+    endOk.httpStatus === 200 &&
+    !endSelf.ok &&
+    endSelf.httpStatus === 403 &&
+    !endUnverified.ok &&
+    endUnverified.httpStatus === 403 &&
+    !endDup.ok &&
+    endDup.httpStatus === 409 &&
+    !endA4.ok &&
+    endA4.httpStatus === 422;
+  push(
+    'QA-294',
+    'Validador Segurança & LGPD',
+    'Onda 11 / Endosso entre Pares Verificados',
+    'validateAndRegisterPeerEndorsement aprova pares verificados (200) e bloqueia autoendosso/não verificado (403), duplicado (409) e evasão A4 (422)',
+    'true',
+    String(endorsementOk294),
+    endorsementOk294
+  );
+
+  // QA-295: Governança J5 / Onda 11 — Zero-Drift SSoT Final (295 QA + 161 CloudOps = 456)
+  const baselineTotals295 = getBaselineVerificationTotals();
+  const zeroDriftPass295 =
+    BASELINE_QA_COUNT === results.length + 1 &&
+    baselineTotals295.qaTotal === 295 &&
+    baselineTotals295.serverTotal === 161 &&
+    baselineTotals295.combinedTotal === 456;
+  push(
+    'QA-295',
+    'QA Crítico',
+    'Governança J5 / Zero-Drift SSoT Final (456/456)',
+    'BASELINE_QA_COUNT e getBaselineVerificationTotals permanecem exatamente sincronizados em 295 QA + 161 CloudOps = 456',
+    'true',
+    String(zeroDriftPass295),
+    zeroDriftPass295
   );
 
   return results;

@@ -18,6 +18,7 @@ import type {
   ModerationReport,
   OnboardingPhotoValidationResult,
   OutboxNotification,
+  PeerEndorsement,
   PjPrePaywallLiquidityProof,
   PraiseTagId,
   ProactiveEngagementAlert,
@@ -5422,4 +5423,146 @@ export const SAFE_HIRING_POLICY_EDUCATION = {
   ],
   collectsCriminalRecord: false as const,
 } as const;
+
+// ============================================================================
+// ENDOSSO ENTRE COLEGAS VERIFICADOS (ONDA 11)
+// ============================================================================
+
+export interface ValidatePeerEndorsementInput {
+  authorProfile: ProfessionalProfile | null | undefined;
+  targetProfile: ProfessionalProfile | null | undefined;
+  habilidade: string;
+  depoimentoCurto: string;
+  existingEndorsements?: readonly PeerEndorsement[];
+  nowIso?: string;
+}
+
+export type ValidatePeerEndorsementResult =
+  | {
+      ok: true;
+      httpStatus: 200;
+      code: 'ENDORSEMENT_REGISTERED';
+      endorsement: PeerEndorsement;
+    }
+  | {
+      ok: false;
+      httpStatus: 403 | 404 | 409 | 422;
+      code:
+        | 'ENDORSEMENT_PROFILE_NOT_FOUND'
+        | 'SELF_ENDORSEMENT_FORBIDDEN'
+        | 'ENDORSEMENT_REQUIRES_VERIFIED_PEERS'
+        | 'DUPLICATE_ENDORSEMENT'
+        | 'ENDORSEMENT_INVALID_TEXT'
+        | 'ENDORSEMENT_CONTACT_EVASION_BLOCKED';
+      reason: string;
+    };
+
+/**
+ * Onda 11: Validates and registers a peer endorsement strictly between two
+ * verified professionals. Blocks self-endorsement (403), unverified peers (403),
+ * duplicate author->target pairs (409), and A4 contact/PII evasion (422).
+ */
+export function validateAndRegisterPeerEndorsement(
+  input: ValidatePeerEndorsementInput
+): ValidatePeerEndorsementResult {
+  const { authorProfile, targetProfile } = input;
+  if (!authorProfile || !targetProfile) {
+    return {
+      ok: false,
+      httpStatus: 404,
+      code: 'ENDORSEMENT_PROFILE_NOT_FOUND',
+      reason: 'Perfil profissional não encontrado para registrar o endosso.',
+    };
+  }
+
+  if (authorProfile.id === targetProfile.id) {
+    return {
+      ok: false,
+      httpStatus: 403,
+      code: 'SELF_ENDORSEMENT_FORBIDDEN',
+      reason: 'Não é permitido registrar endosso para o próprio perfil.',
+    };
+  }
+
+  if (
+    authorProfile.statusVerificacao !== 'verificado' ||
+    targetProfile.statusVerificacao !== 'verificado' ||
+    authorProfile.anonimizadoLgpd ||
+    targetProfile.anonimizadoLgpd
+  ) {
+    return {
+      ok: false,
+      httpStatus: 403,
+      code: 'ENDORSEMENT_REQUIRES_VERIFIED_PEERS',
+      reason: 'O endosso entre colegas exige que ambos os perfis estejam verificados.',
+    };
+  }
+
+  const existing = input.existingEndorsements ?? [];
+  const alreadyExists = existing.some(
+    (e) => e.autorProId === authorProfile.id && e.targetProId === targetProfile.id
+  );
+  if (alreadyExists) {
+    return {
+      ok: false,
+      httpStatus: 409,
+      code: 'DUPLICATE_ENDORSEMENT',
+      reason: 'Você já registrou um endosso para este colega.',
+    };
+  }
+
+  const cleanSkill = normalizeUnicodeForSecurity(input.habilidade).trim().slice(0, 60);
+  const cleanNote = normalizeUnicodeForSecurity(input.depoimentoCurto).trim().slice(0, 180);
+
+  if (cleanSkill.length < 3 || cleanNote.length < 10) {
+    return {
+      ok: false,
+      httpStatus: 422,
+      code: 'ENDORSEMENT_INVALID_TEXT',
+      reason: 'Informe uma habilidade (mín. 3 letras) e um depoimento curto (mín. 10 letras).',
+    };
+  }
+
+  const skillSanitized = sanitizarMensagemChat(cleanSkill);
+  const noteSanitized = sanitizarMensagemChat(cleanNote);
+  if (!skillSanitized.ok || !noteSanitized.ok) {
+    return {
+      ok: false,
+      httpStatus: 422,
+      code: 'ENDORSEMENT_CONTACT_EVASION_BLOCKED',
+      reason:
+        skillSanitized.ok === false
+          ? skillSanitized.motivo ?? 'Por segurança, não inclua telefone, CPF ou links.'
+          : noteSanitized.ok === false
+          ? noteSanitized.motivo ?? 'Por segurança, não inclua telefone, CPF ou links.'
+          : 'Por segurança, não inclua telefone, CPF ou links no endosso.',
+    };
+  }
+
+  const firstName =
+    formatPublicDisplayName(authorProfile.nomePublico).split(/\s+/)[0] || 'Colega';
+  const nowIso = input.nowIso ?? new Date().toISOString();
+  const safeId = `end_${authorProfile.id.slice(0, 12)}_${targetProfile.id.slice(0, 12)}_${nowIso.slice(0, 10)}`;
+
+  const endorsement: PeerEndorsement = {
+    id: safeId,
+    targetProId: targetProfile.id,
+    autorProId: authorProfile.id,
+    autorPrimeiroNome: firstName,
+    autorCategoria: authorProfile.categoria,
+    autorCategoriaLabel: CATEGORY_LABELS[authorProfile.categoria],
+    autorVerificado: true,
+    habilidade: cleanSkill,
+    depoimentoCurto: cleanNote,
+    criadoEmIso: nowIso,
+  };
+
+  return {
+    ok: true,
+    httpStatus: 200,
+    code: 'ENDORSEMENT_REGISTERED',
+    endorsement,
+  };
+}
+
 

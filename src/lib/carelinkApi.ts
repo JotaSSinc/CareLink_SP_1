@@ -18,6 +18,7 @@ import {
   sanitizarMensagemChat,
   sanitizeReferralCode,
   toPublicDirectoryCard,
+  validateAndRegisterPeerEndorsement,
   validateCheckoutTarget,
   validateModerationReportInput,
 } from './carelinkRules';
@@ -39,11 +40,20 @@ import type {
   ShiftProposalWindow,
   StructuredShiftProposal,
   FamilyShareLink,
+  PeerEndorsement,
+  PrivateGrossIncomeSummary,
   PublicFamilyShareView,
   FastHandoffCard,
   EmergencyCoverageCascadeResult,
+  ShiftConflictResult,
+  ShiftScheduleItem,
 } from '../types/carelink';
-import { buildEmergencyCoverageCascade } from './cycleAndOpsEngine';
+import {
+  buildEmergencyCoverageCascade,
+  buildPrivateShiftScheduleFromConversations,
+  computePrivateGrossIncomeSummary,
+  detectShiftScheduleConflicts,
+} from './cycleAndOpsEngine';
 import { validateAndBuildFastHandoffCard } from './shiftProtocol';
 
 export type CareLinkDataMode = 'sandbox' | 'api';
@@ -84,7 +94,9 @@ export type CareLinkApiRoute =
   | `/api/familia/acompanhar/${string}`
   | '/api/emergencia/cascata'
   | '/api/plantao/passagem'
-  | `/api/plantao/passagem/${string}`;
+  | `/api/plantao/passagem/${string}`
+  | '/api/profissional/agenda'
+  | '/api/perfil/endosso';
 
 export interface CareLinkApiRequestSpec {
   route: CareLinkApiRoute;
@@ -2177,6 +2189,141 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
         route: '/api/plantao/passagem',
         method: 'POST',
         body: { action: 'revogar', token: cleanToken },
+      });
+    },
+
+    async getPrivateSchedule(params: {
+      actor: CurrentActor;
+      requestedProfileId?: string;
+      conversations: readonly Conversation[];
+      referenceMonth?: string;
+    }): Promise<
+      CareLinkApiResult<{
+        items: ShiftScheduleItem[];
+        conflicts: ShiftConflictResult[];
+        incomeSummary: PrivateGrossIncomeSummary;
+      }>
+    > {
+      if (mode === 'sandbox') {
+        if (!params.actor.sessaoAutenticada) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 401,
+            code: 'UNAUTHENTICATED',
+            retryable: false,
+            userMessage: 'Entre na sua conta para consultar sua agenda privada.',
+          };
+        }
+        const ownerId = params.actor.linkedProfessionalId || params.actor.id;
+        if (
+          params.actor.role !== 'professional' ||
+          (params.requestedProfileId &&
+            params.requestedProfileId !== ownerId &&
+            params.requestedProfileId !== params.actor.id)
+        ) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 403,
+            code: 'PRIVATE_SCHEDULE_FORBIDDEN',
+            retryable: false,
+            userMessage: 'A agenda privada e o resumo de renda são exclusivos do profissional titular.',
+          };
+        }
+        const items = buildPrivateShiftScheduleFromConversations(ownerId, params.conversations);
+        const conflicts = detectShiftScheduleConflicts(items);
+        const incomeSummary = computePrivateGrossIncomeSummary(items, params.referenceMonth);
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'PRIVATE_SCHEDULE_SANDBOX',
+          data: { items, conflicts, incomeSummary },
+        };
+      }
+      const query = new URLSearchParams();
+      if (params.requestedProfileId) {
+        query.set('profissionalId', params.requestedProfileId);
+      }
+      if (params.referenceMonth) {
+        query.set('mes', params.referenceMonth);
+      }
+      return requestJson({
+        route: '/api/profissional/agenda',
+        method: 'GET',
+        query: Object.fromEntries(query.entries()),
+      });
+    },
+
+    async submitPeerEndorsement(params: {
+      actor: CurrentActor;
+      targetProId: string;
+      habilidade: string;
+      depoimentoCurto: string;
+      profiles?: readonly ProfessionalProfile[];
+      existingEndorsements?: readonly PeerEndorsement[];
+      nowIso?: string;
+    }): Promise<CareLinkApiResult<{ endorsement: PeerEndorsement }>> {
+      if (mode === 'sandbox') {
+        if (!params.actor.sessaoAutenticada) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 401,
+            code: 'UNAUTHENTICATED',
+            retryable: false,
+            userMessage: 'Entre na sua conta profissional para endossar um colega.',
+          };
+        }
+        if (params.actor.role !== 'professional') {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 403,
+            code: 'ENDORSEMENT_PROFESSIONAL_ONLY',
+            retryable: false,
+            userMessage: 'Apenas profissionais verificados podem endossar colegas.',
+          };
+        }
+        const list = params.profiles ?? SEED_PROFESSIONALS;
+        const authorId = params.actor.linkedProfessionalId || params.actor.id;
+        const authorProfile = list.find((p) => p.id === authorId) ?? null;
+        const targetProfile = list.find((p) => p.id === params.targetProId.trim()) ?? null;
+        const validated = validateAndRegisterPeerEndorsement({
+          authorProfile,
+          targetProfile,
+          habilidade: params.habilidade,
+          depoimentoCurto: params.depoimentoCurto,
+          existingEndorsements: params.existingEndorsements,
+          nowIso: params.nowIso,
+        });
+        if (!validated.ok) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: validated.httpStatus,
+            code: validated.code,
+            retryable: false,
+            userMessage: validated.reason,
+          };
+        }
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: validated.code,
+          data: { endorsement: validated.endorsement },
+        };
+      }
+      return requestJson({
+        route: '/api/perfil/endosso',
+        method: 'POST',
+        body: {
+          targetProId: params.targetProId,
+          habilidade: params.habilidade,
+          depoimentoCurto: params.depoimentoCurto,
+        },
       });
     },
   };

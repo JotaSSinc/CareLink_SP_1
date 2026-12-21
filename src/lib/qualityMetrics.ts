@@ -351,8 +351,8 @@ export function resolveCardVisualFallback(
 // 2. SINGLE SOURCE OF TRUTH — MÉTRICAS UNIFICADAS & 4 GRÁFICOS EXECUTIVOS (ZERO SVG)
 // ============================================================================
 
-export const BASELINE_QA_COUNT = 290;
-export const CLOUDOPS_TOTAL_COUNT = 159;
+export const BASELINE_QA_COUNT = 295;
+export const CLOUDOPS_TOTAL_COUNT = 161;
 
 export function getBaselineVerificationTotals(): {
   qaTotal: number;
@@ -657,8 +657,8 @@ export function buildExecutiveDashboardCharts(params: {
     },
     {
       id: 'f37',
-      label: 'Onda 5',
-      shortNote: 'Passos 1–10 · Onda 5',
+      label: 'Onda 11',
+      shortNote: 'QR · Agenda · Endosso',
       testsCount: metrics.combinedPassed,
       isCurrent: true,
     },

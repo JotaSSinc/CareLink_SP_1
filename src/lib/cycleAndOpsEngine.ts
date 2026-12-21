@@ -11,6 +11,9 @@ import type {
   PublicProfessionalCard,
   ReviewItem,
   ShiftProposalWindow,
+  ShiftScheduleItem,
+  ShiftConflictResult,
+  PrivateGrossIncomeSummary,
   EmergencyCoverageCascadeResult,
   DirectoryShiftFilter,
   SpecialtyOption,
@@ -2046,4 +2049,240 @@ export function buildEmergencyCoverageCascade(
     candidatosBloqueadosRn09Count: blockedRn09Count,
   };
 }
+
+// ============================================================================
+// 7. AGENDA PESSOAL PRIVADA & DETECTOR DE CONFLITOS (ONDA 11)
+// ============================================================================
+
+function parseShiftDateTimeToMinutes(dateIso: string, hhmm: string): number | null {
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateIso.trim());
+  const timeMatch = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!dateMatch || !timeMatch) return null;
+  const year = Number(dateMatch[1]);
+  const month = Number(dateMatch[2]);
+  const day = Number(dateMatch[3]);
+  const hour = Number(timeMatch[1]);
+  const minute = Number(timeMatch[2]);
+  if (
+    !Number.isFinite(year) ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59
+  ) {
+    return null;
+  }
+  const utcMs = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
+  if (!Number.isFinite(utcMs)) return null;
+  return Math.floor(utcMs / 60_000);
+}
+
+function getShiftIntervalMinutes(
+  item: ShiftScheduleItem
+): { startMin: number; endMin: number } | null {
+  const startMin = parseShiftDateTimeToMinutes(item.dataIso, item.inicioHorario);
+  const rawEndMin = parseShiftDateTimeToMinutes(item.dataIso, item.fimHorario);
+  if (startMin === null || rawEndMin === null) return null;
+
+  let endMin = rawEndMin;
+  if (item.turno === '24h' && endMin <= startMin) {
+    endMin += 1440;
+  } else if (endMin <= startMin) {
+    // Turno noturno que vira meia-noite (ex.: 19:00 -> 07:00)
+    endMin += 1440;
+  }
+  return { startMin, endMin };
+}
+
+/**
+ * Onda 11: Detects schedule overlaps (including overnight shifts crossing midnight)
+ * using strict interval check (startA < endB && startB < endA) and flags
+ * insufficient inter-shift rest (< 11h / 660 min).
+ */
+export function detectShiftScheduleConflicts(
+  items: readonly ShiftScheduleItem[]
+): ShiftConflictResult[] {
+  const parsed: Array<{ item: ShiftScheduleItem; startMin: number; endMin: number }> = [];
+  for (const item of items) {
+    const interval = getShiftIntervalMinutes(item);
+    if (!interval) continue;
+    parsed.push({ item, startMin: interval.startMin, endMin: interval.endMin });
+  }
+  parsed.sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+
+  const conflicts: ShiftConflictResult[] = [];
+  const MIN_INTER_SHIFT_REST_MIN = 11 * 60; // 660 min (11h)
+
+  for (let i = 0; i < parsed.length; i++) {
+    const a = parsed[i];
+    for (let j = i + 1; j < parsed.length; j++) {
+      const b = parsed[j];
+      if (a.item.id === b.item.id) continue;
+
+      const datas = Array.from(new Set([a.item.dataIso, b.item.dataIso])).sort();
+      const overlaps = a.startMin < b.endMin && b.startMin < a.endMin;
+
+      if (overlaps) {
+        conflicts.push({
+          conflito: true,
+          severidade: 'conflito_direto',
+          mensagem: `Choque de horário entre ${a.item.inicioHorario}–${a.item.fimHorario} (${a.item.dataIso}) e ${b.item.inicioHorario}–${b.item.fimHorario} (${b.item.dataIso}).`,
+          turnoAId: a.item.id,
+          turnoBId: b.item.id,
+          datas,
+        });
+        continue;
+      }
+
+      const gapMin = b.startMin - a.endMin;
+      if (gapMin >= 0 && gapMin < MIN_INTER_SHIFT_REST_MIN) {
+        const hours = Math.floor(gapMin / 60);
+        const mins = gapMin % 60;
+        const gapLabel = mins > 0 ? `${hours}h${String(mins).padStart(2, '0')}` : `${hours}h`;
+        conflicts.push({
+          conflito: true,
+          severidade: 'descanso_insuficiente_lt11h',
+          mensagem: `Intervalo de descanso curto (${gapLabel}, mínimo recomendado 11h) entre ${a.item.dataIso} e ${b.item.dataIso}.`,
+          turnoAId: a.item.id,
+          turnoBId: b.item.id,
+          datas,
+        });
+      }
+    }
+  }
+
+  return conflicts;
+}
+
+/**
+ * Onda 11: Private gross income summary strictly restricted to the profile owner.
+ * CareLink SP retains R$ 0 commission on every shift (fixed R$ 25/mês plan).
+ */
+export function computePrivateGrossIncomeSummary(
+  items: readonly ShiftScheduleItem[],
+  referenceMonth?: string
+): PrivateGrossIncomeSummary {
+  const safeRefMonth =
+    referenceMonth && /^\d{4}-\d{2}$/.test(referenceMonth.trim())
+      ? referenceMonth.trim()
+      : new Date().toISOString().slice(0, 7);
+
+  let totalPlantoesConcluidos = 0;
+  let receitaBrutaAcumuladaBrl = 0;
+  let receitaMesAtualBrl = 0;
+
+  for (const item of items) {
+    const val = Number.isFinite(item.valorBrl) && item.valorBrl > 0 ? item.valorBrl : 0;
+    if (item.status === 'concluido') {
+      totalPlantoesConcluidos += 1;
+      receitaBrutaAcumuladaBrl += val;
+      if (item.dataIso.startsWith(safeRefMonth)) {
+        receitaMesAtualBrl += val;
+      }
+    } else if (item.status === 'confirmado' && item.dataIso.startsWith(safeRefMonth)) {
+      receitaMesAtualBrl += val;
+    }
+  }
+
+  const roundedTotal = Math.round(receitaBrutaAcumuladaBrl * 100) / 100;
+  const roundedMonth = Math.round(receitaMesAtualBrl * 100) / 100;
+  const mediaPorPlantaoBrl =
+    totalPlantoesConcluidos > 0
+      ? Math.round((roundedTotal / totalPlantoesConcluidos) * 100) / 100
+      : 0;
+  const economiaPlataformaBrl = Math.round(roundedTotal * 0.2 * 100) / 100;
+
+  return {
+    totalPlantoesConcluidos,
+    receitaBrutaAcumuladaBrl: roundedTotal,
+    receitaMesAtualBrl: roundedMonth,
+    mediaPorPlantaoBrl,
+    taxaPlataformaRetidaBrl: 0,
+    economiaPlataformaBrl,
+    referenciaMes: safeRefMonth,
+  };
+}
+
+function mapProposalWindowToSchedule(
+  janela: ShiftProposalWindow
+): { turno: ShiftScheduleItem['turno']; inicioHorario: string; fimHorario: string } {
+  if (janela === 'noturno_12h') {
+    return { turno: 'noturno', inicioHorario: '19:00', fimHorario: '07:00' };
+  }
+  if (janela === 'plantao_24h') {
+    return { turno: '24h', inicioHorario: '07:00', fimHorario: '07:00' };
+  }
+  if (janela === 'acompanhamento_6h') {
+    return { turno: 'diurno', inicioHorario: '08:00', fimHorario: '14:00' };
+  }
+  return { turno: 'diurno', inicioHorario: '07:00', fimHorario: '19:00' };
+}
+
+/**
+ * Onda 11: Builds the authenticated professional's private shift schedule
+ * from accepted/confirmed conversations (excluded from A8 public projections).
+ */
+export function buildPrivateShiftScheduleFromConversations(
+  proId: string,
+  conversations: readonly Conversation[],
+  areasCatalog: readonly AreaOption[] = AREAS_CATALOG
+): ShiftScheduleItem[] {
+  const cleanProId = proId.trim();
+  if (!cleanProId) return [];
+
+  const areaById = new Map(areasCatalog.map((a) => [a.id, a.nome]));
+  const items: ShiftScheduleItem[] = [];
+
+  for (const conv of conversations) {
+    if (conv.profissionalId !== cleanProId) continue;
+
+    const acceptedMsgs = conv.mensagens.filter(
+      (m) => Boolean(m.propostaPlantao) && m.propostaStatus === 'aceita'
+    );
+    const fallbackProposalMsg =
+      acceptedMsgs.length === 0 &&
+      (conv.plantaoConfirmadoContratante || conv.plantaoConfirmadoProfissional)
+        ? conv.mensagens.find((m) => Boolean(m.propostaPlantao))
+        : undefined;
+
+    const targets =
+      acceptedMsgs.length > 0 ? acceptedMsgs : fallbackProposalMsg ? [fallbackProposalMsg] : [];
+    const bothConfirmed = Boolean(
+      conv.plantaoConfirmadoContratante && conv.plantaoConfirmadoProfissional
+    );
+    const status: ShiftScheduleItem['status'] =
+      bothConfirmed || conv.plantaoConcluidoEm
+        ? 'concluido'
+        : acceptedMsgs.length > 0
+        ? 'confirmado'
+        : 'pendente';
+
+    for (const msg of targets) {
+      const prop = msg.propostaPlantao;
+      if (!prop) continue;
+      const mapped = mapProposalWindowToSchedule(prop.janela);
+      items.push({
+        id: `sched_${conv.id}_${msg.id}`,
+        conversaId: conv.id,
+        dataIso: prop.dataIso,
+        turno: mapped.turno,
+        inicioHorario: mapped.inicioHorario,
+        fimHorario: mapped.fimHorario,
+        valorBrl: Number.isFinite(prop.valorReferenciaBrl) ? prop.valorReferenciaBrl : 0,
+        contratantePublico: conv.contratanteNome.split(/\s+/)[0] || 'Contratante',
+        areaNome: prop.areaNome || areaById.get(prop.areaId) || 'São Paulo',
+        status,
+      });
+    }
+  }
+
+  return items.sort(
+    (a, b) => a.dataIso.localeCompare(b.dataIso) || a.inicioHorario.localeCompare(b.inicioHorario)
+  );
+}
+
 
