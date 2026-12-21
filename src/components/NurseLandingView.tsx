@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -72,6 +72,40 @@ export function NurseLandingView({
   const [copiedLink, setCopiedLink] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(null);
   const [showEconomyAccordion, setShowEconomyAccordion] = useState(false);
+  const [isHeroCtaVisible, setIsHeroCtaVisible] = useState(true);
+  const [isClosingCtaVisible, setIsClosingCtaVisible] = useState(false);
+
+  const heroCtaRef = useRef<HTMLDivElement | null>(null);
+  const closingCtaRef = useRef<HTMLDivElement | null>(null);
+
+  // Lightweight IntersectionObserver to avoid duplicating sticky bottom CTA when Hero or Closing CTA is visible
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+    const heroNode = heroCtaRef.current;
+    const closingNode = closingCtaRef.current;
+    if (!heroNode && !closingNode) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.target === heroNode) {
+            setIsHeroCtaVisible(entry.isIntersecting);
+          } else if (entry.target === closingNode) {
+            setIsClosingCtaVisible(entry.isIntersecting);
+          }
+        }
+      },
+      { threshold: 0.15 }
+    );
+
+    if (heroNode) observer.observe(heroNode);
+    if (closingNode) observer.observe(closingNode);
+    return () => observer.disconnect();
+  }, []);
+
+  const showStickyBottomCta = !isHeroCtaVisible && !isClosingCtaVisible;
 
   // Dynamic Open Graph + title metadata when mounted on /convite or /sou-enfermeiro
   useEffect(() => {
@@ -146,89 +180,91 @@ export function NurseLandingView({
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#f7f7f9] text-[#0d0d12] pb-24 md:pb-12">
-      {/* Focused Conversion Top Bar (3-zone contract, <=15% sticky cap with bottom CTA) */}
-      <header className="sticky top-0 z-40 bg-[#f7f7f9]/90 backdrop-blur-xl border-b border-black/[0.06]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-6">
+    <div className="min-h-[100dvh] bg-[#faf9f7] text-[#111318] pb-24 md:pb-16">
+      {/* Focused Conversion Top Bar — zero horizontal overflow at 360px–390px */}
+      <header className="sticky top-0 z-40 bg-[#faf9f7]/92 backdrop-blur-xl border-b border-[rgba(15,17,23,0.08)]">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-2 sm:gap-5 min-w-0">
           <button
             type="button"
             onClick={onReturnWelcome ?? onExploreDirectory}
             aria-label="CareLink SP — Voltar para a tela inicial"
-            className="whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] rounded-xl min-h-[44px] flex items-center"
+            className="min-w-0 shrink cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6d0eb5] rounded-xl min-h-[44px] flex items-center"
           >
-            <BrandWordmark size="md" priority />
+            <BrandWordmark size="responsive" priority />
           </button>
 
-          <nav className="hidden sm:flex items-center gap-6 text-sm font-medium text-[#5e5e66]" aria-label="Links da página">
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#5a5e6b]" aria-label="Links da página">
             {onReturnWelcome && (
               <button
                 type="button"
                 onClick={onReturnWelcome}
-                className="hover:text-[#820ad1] transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1 font-semibold text-[#820ad1]"
+                className="min-h-[44px] hover:text-[#6d0eb5] transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 font-semibold text-[#6d0eb5]"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Início · Trocar perfil
               </button>
             )}
-            <a href="#como-funciona" className="hover:text-[#111111] transition-colors whitespace-nowrap shrink-0">
+            <a href="#como-funciona" className="min-h-[44px] inline-flex items-center hover:text-[#111318] transition-colors whitespace-nowrap shrink-0">
               Como funciona
             </a>
-            <a href="#beneficios" className="hover:text-[#111111] transition-colors whitespace-nowrap shrink-0">
+            <a href="#beneficios" className="min-h-[44px] inline-flex items-center hover:text-[#111318] transition-colors whitespace-nowrap shrink-0">
               Benefícios
             </a>
             <button
               type="button"
               onClick={onExploreDirectory}
-              className="hover:text-[#111111] transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1"
+              className="min-h-[44px] hover:text-[#111318] transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1"
             >
               Diretório
             </button>
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {onReturnWelcome && (
               <button
                 type="button"
                 onClick={onReturnWelcome}
-                className="sm:hidden min-h-[44px] px-3 py-2 rounded-full bg-white border border-black/[0.08] text-xs font-semibold text-[#820ad1] hover:border-[#820ad1] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                className="md:hidden min-h-[44px] px-2.5 sm:px-3 py-2 rounded-full bg-white border border-[rgba(15,17,23,0.08)] text-xs font-semibold text-[#111318] hover:border-[#6d0eb5] hover:text-[#6d0eb5] active:scale-[0.98] carelink-spring inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                Início
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                <span>Início</span>
               </button>
             )}
             <button
               type="button"
               onClick={onStartOnboarding}
-              className="min-h-[44px] px-4 sm:px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] focus-visible:ring-offset-2 carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] px-3 sm:px-5 py-2 rounded-full bg-[#6d0eb5] text-white text-xs font-semibold hover:bg-[#5b0a99] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6d0eb5] focus-visible:ring-offset-2 carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Criar perfil (60d)
+              <span className="sm:hidden">Criar perfil</span>
+              <span className="hidden sm:inline">Criar perfil (60d)</span>
             </button>
           </div>
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-10 space-y-12 sm:space-y-20">
-        {/* Hero Split */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          <div className="lg:col-span-6 bg-[#820ad1] text-white rounded-3xl p-6 sm:p-10 flex flex-col justify-between carelink-surface">
-            <div className="space-y-4">
-              <p className="text-xs font-semibold text-[#ecdcf8] tracking-wide">
-                São Paulo · Enfermeiros, Técnicos e Cuidadores
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-12 space-y-16 sm:space-y-24">
+        {/* Hero Split — Light Editorial Surface on Porcelain Silk */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
+          <div className="lg:col-span-7 bg-white rounded-[28px] p-6 sm:p-10 lg:p-12 flex flex-col justify-between carelink-surface">
+            <div className="space-y-5">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6d0eb5]">
+                São Paulo &amp; Grande ABC · Enfermeiros, Técnicos e Cuidadores
               </p>
-              <h1 className="font-display text-2xl sm:text-[2.6rem] font-bold text-white leading-[1.09] tracking-tight text-balance">
+              <h1 className="font-display text-[30px] sm:text-[2.75rem] font-extrabold text-[#111318] leading-[1.06] tracking-[-0.03em] text-balance">
                 Saia dos grupos lotados. Receba contatos direto no seu bairro.
               </h1>
-              <p className="text-sm sm:text-base text-[#f6eefc] leading-relaxed max-w-lg">
-                Perfil verificado com Coren oculto na vitrine, escolha dos seus bairros em SP e zero comissão sobre plantões.
+              <p className="text-sm sm:text-base text-[#434753] leading-relaxed max-w-lg text-pretty">
+                Perfil verificado com Coren oculto na vitrine, escolha dos seus bairros em SP e{' '}
+                <span className="font-semibold text-[#111318] tabular-nums">R$ 0</span> de comissão sobre plantões.
               </p>
             </div>
 
-            <div className="pt-7 space-y-3">
-              <div className="flex flex-wrap items-center gap-3">
+            <div className="pt-8 space-y-4">
+              <div ref={heroCtaRef} className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
                   onClick={onStartOnboarding}
-                  className="min-h-[48px] w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-white text-[#111111] text-sm font-bold hover:bg-[#f6eefc] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#820ad1] carelink-spring whitespace-nowrap cursor-pointer"
+                  className="min-h-[48px] w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#6d0eb5] text-white text-sm font-bold hover:bg-[#5b0a99] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6d0eb5] focus-visible:ring-offset-2 carelink-spring whitespace-nowrap cursor-pointer"
                 >
                   Criar perfil grátis (60d)
                   <ArrowRight className="w-4 h-4" />
@@ -236,14 +272,14 @@ export function NurseLandingView({
                 <button
                   type="button"
                   onClick={onExploreDirectory}
-                  className="min-h-[44px] inline-flex items-center px-3 py-2 text-sm font-medium text-[#ecdcf8] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center px-4 py-2 text-sm font-semibold text-[#111318] hover:text-[#6d0eb5] active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Ver profissionais no ar
                 </button>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <p className="text-xs font-medium text-[#f3e8fc]">
-                  Zero comissão · Verificação Coren-SP · 60 dias grátis para profissionais
+              <div className="pt-3 border-t border-[rgba(15,17,23,0.08)] flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs font-medium text-[#5a5e6b] tabular-nums">
+                  60 dias grátis · depois R$ 25/mês · cancelamento em 1 clique
                 </p>
                 {onOpenVideo && (
                   <ExplainerVideoTrigger
@@ -256,7 +292,7 @@ export function NurseLandingView({
             </div>
           </div>
 
-          <div className="lg:col-span-6 relative rounded-3xl overflow-hidden bg-[#1b032e] min-h-[240px] sm:min-h-[300px] carelink-surface">
+          <div className="lg:col-span-5 relative rounded-[28px] overflow-hidden bg-[#111318] min-h-[260px] sm:min-h-[340px] carelink-surface">
             {!heroImgFailed ? (
               <img
                 src={NURSE_HERO_URL}
@@ -265,108 +301,117 @@ export function NurseLandingView({
                 decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setHeroImgFailed(true)}
-                className="w-full h-full object-cover object-top lg:h-full"
+                className="w-full h-full object-cover object-top"
               />
             ) : (
-              <div className="w-full h-full flex items-end p-8 bg-gradient-to-br from-[#2d0449] via-[#4e0580] to-[#111111]">
-                <p className="font-display text-xl font-bold text-white">
+              <div className="w-full h-full flex items-end p-8 bg-[#111318]">
+                <p className="font-display text-xl font-bold text-white tracking-[-0.03em]">
                   Sua rotina, seu bairro, sem taxas ocultas.
                 </p>
               </div>
             )}
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-5 sm:p-7">
-              <p className="text-xs font-semibold text-[#ecdcf8]">
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#111318]/90 via-[#111318]/45 to-transparent p-5 sm:p-7">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[#e9d5ff]">
                 Privacidade por desenho
               </p>
-              <p className="text-xs sm:text-sm text-white mt-0.5 leading-snug max-w-md">
+              <p className="text-xs sm:text-sm text-white mt-1 leading-snug max-w-md">
                 Telefone, CPF e número do Coren ficam fora da vitrine pública.
               </p>
             </div>
           </div>
         </section>
 
-        {/* Proof Strip (adjacent to Hero claim) */}
-        <section className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[#e6e6eb] border border-[#e6e6eb] rounded-3xl overflow-hidden carelink-surface">
+        {/* Proof Strip — Quiet Editorial Numbers with tabular-nums */}
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[rgba(15,17,23,0.08)] rounded-[26px] overflow-hidden carelink-surface">
           {[
             { value: 'R$ 0', label: 'Comissão por plantão', sub: 'Você combina o valor direto' },
             { value: '60 dias', label: 'Grátis para começar', sub: 'Sem cartão no início' },
             { value: '4.545', label: 'ILPIs em SP', sub: 'Demanda local recorrente' },
             { value: '660 mil', label: 'Coren-SP', sub: 'Capital, ABC e região' },
           ].map((stat) => (
-            <div key={stat.label} className="bg-white p-4 sm:p-6">
-              <div className="font-display text-xl sm:text-3xl font-bold text-[#111111] tabular-nums tracking-tight">
+            <div key={stat.label} className="bg-white p-5 sm:p-7">
+              <div className="font-display text-2xl sm:text-[2rem] font-extrabold text-[#111318] tabular-nums tracking-[-0.03em] leading-none">
                 {stat.value}
               </div>
-              <div className="text-xs sm:text-sm font-semibold text-[#111111] mt-1">{stat.label}</div>
-              <div className="text-[11px] sm:text-xs text-[#5e5e66] mt-0.5">{stat.sub}</div>
+              <div className="text-xs sm:text-sm font-semibold text-[#111318] mt-2">{stat.label}</div>
+              <div className="text-xs text-[#5a5e6b] mt-0.5">{stat.sub}</div>
             </div>
           ))}
         </section>
 
-        {/* Accordion: Economy Proof & Annual Economy Calculator (collapsed by default) */}
+        {/* Accordion: Economy Proof & Annual Economy Calculator (pure-CSS 60fps grid transition) */}
         <section
           aria-label="Comparativo de economia para profissionais"
-          className="rounded-[28px] border border-[#e6e6eb] bg-white shadow-[0_2px_12px_rgba(17,17,17,0.04)] overflow-hidden"
+          className="rounded-[28px] bg-white carelink-surface overflow-hidden"
         >
           <button
             type="button"
             aria-expanded={showEconomyAccordion}
             onClick={() => setShowEconomyAccordion((v) => !v)}
-            className="w-full min-h-[64px] px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-[#f7f7f9] transition-colors cursor-pointer"
+            className="w-full min-h-[68px] px-6 sm:px-8 py-5 flex items-center justify-between gap-4 text-left hover:bg-[#faf9f7] active:scale-[0.995] carelink-spring cursor-pointer"
           >
-            <div className="space-y-0.5 min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
-                Conta simples e calculadora Zero Comissão
+            <div className="space-y-1 min-w-0">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6d0eb5]">
+                Calculadora Zero Comissão
               </p>
-              <p className="font-display text-base sm:text-lg font-bold text-[#0d0d12]">
-                Simule sua economia vs. agências tradicionais
+              <p className="font-display text-base sm:text-xl font-bold text-[#111318] tracking-[-0.03em]">
+                Simule sua economia frente às agências tradicionais
               </p>
             </div>
             <ChevronDown
-              className={`w-5 h-5 shrink-0 text-[#820ad1] transition-transform duration-150 ${
+              className={`w-5 h-5 shrink-0 text-[#6d0eb5] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 showEconomyAccordion ? 'rotate-180' : ''
               }`}
             />
           </button>
 
-          {showEconomyAccordion && (
-            <div className="border-t border-[#e6e6eb] p-6 sm:p-8 space-y-6 bg-[#f7f7f9]/50">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                <div className="space-y-1 max-w-2xl">
-                  <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] tracking-tight">
-                    {PROFESSIONAL_ECONOMY_PROOF.headline}
-                  </h2>
-                  <p className="text-sm text-[#5e5e66] leading-relaxed">
-                    {PROFESSIONAL_ECONOMY_PROOF.summary}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={onStartOnboarding}
-                  className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#0d0d12] text-white text-xs font-semibold hover:bg-[#23232e] active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Criar perfil em ~30s
-                </button>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {PROFESSIONAL_ECONOMY_PROOF.comparisonItems.map((item) => (
-                  <div
-                    key={item.label}
-                    className="rounded-2xl border border-black/[0.06] bg-white p-4 space-y-1.5 carelink-card-lift"
-                  >
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5e5e66]">
-                      {item.label}
+          <div
+            className="carelink-accordion-grid"
+            data-open={showEconomyAccordion ? 'true' : 'false'}
+            aria-hidden={!showEconomyAccordion}
+          >
+            <div className="carelink-accordion-inner">
+              <div className="border-t border-[rgba(15,17,23,0.08)] p-6 sm:p-8 space-y-6 bg-[#faf9f7]/70">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                  <div className="space-y-1.5 max-w-2xl">
+                    <h2 className="font-display text-xl sm:text-2xl font-bold text-[#111318] tracking-[-0.03em]">
+                      {PROFESSIONAL_ECONOMY_PROOF.headline}
+                    </h2>
+                    <p className="text-sm text-[#434753] leading-relaxed">
+                      {PROFESSIONAL_ECONOMY_PROOF.summary}
                     </p>
-                    <p className="font-display text-lg font-bold text-[#0d0d12] tabular-nums">
-                      {item.carelink}
-                    </p>
-                    <p className="text-xs text-[#5e5e66]">Agência tradicional: {item.agency}</p>
                   </div>
-                ))}
+                  <button
+                    type="button"
+                    onClick={onStartOnboarding}
+                    tabIndex={showEconomyAccordion ? 0 : -1}
+                    className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#111318] text-white text-xs font-semibold hover:bg-[#242733] active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Criar perfil em ~30s
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {PROFESSIONAL_ECONOMY_PROOF.comparisonItems.map((item) => (
+                    <div
+                      key={item.label}
+                      className="rounded-2xl border border-[rgba(15,17,23,0.08)] bg-white p-5 space-y-1.5 carelink-card-lift"
+                    >
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5a5e6b]">
+                        {item.label}
+                      </p>
+                      <p className="font-display text-lg font-bold text-[#111318] tabular-nums tracking-[-0.02em]">
+                        {item.carelink}
+                      </p>
+                      <p className="text-xs text-[#5a5e6b] tabular-nums">Agência tradicional: {item.agency}</p>
+                    </div>
+                  ))}
+                </div>
+                {showEconomyAccordion && (
+                  <EconomyCalculatorCard onPrimaryAction={onStartOnboarding} />
+                )}
               </div>
-              <EconomyCalculatorCard onPrimaryAction={onStartOnboarding} />
             </div>
-          )}
+          </div>
         </section>
 
         {/* Official Explainer Video Showcase (inline 16:9 with fallback trigger) */}
@@ -434,42 +479,44 @@ export function NurseLandingView({
         {/* Dynamic CSS-animated 3-Step Motion Reel (zero heavy video file) */}
         <CareLinkMotionCarousel onStartOnboarding={onStartOnboarding} />
 
-        {/* Proof of Value (Asymmetric editorial bento, no badge sandwich) */}
-        <section id="beneficios" className="scroll-mt-24 space-y-6">
-          <div className="max-w-2xl space-y-2">
-            <p className="text-xs font-semibold text-[#820ad1]">Por que profissionais migram para o CareLink SP</p>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#111111] tracking-tight text-balance">
+        {/* Proof of Value — Editorial Bento without tinted purple noise */}
+        <section id="beneficios" className="scroll-mt-24 space-y-8">
+          <div className="max-w-2xl space-y-2.5">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6d0eb5]">
+              Por que profissionais migram para o CareLink SP
+            </p>
+            <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-[#111318] tracking-[-0.03em] leading-[1.08] text-balance">
               Você controla seu valor, seus bairros e sua reputação
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <article className="lg:col-span-5 bg-white carelink-surface rounded-[28px] p-7 flex flex-col justify-between gap-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <article className="lg:col-span-5 bg-white carelink-surface rounded-[28px] p-7 sm:p-8 flex flex-col justify-between gap-8">
               <div className="space-y-3">
-                <p className="font-mono text-xs font-semibold text-[#820ad1]">01</p>
-                <h3 className="font-display text-xl font-bold text-[#0d0d12]">
+                <p className="font-mono text-xs font-semibold text-[#6d0eb5] tabular-nums">01</p>
+                <h3 className="font-display text-xl font-bold text-[#111318] tracking-[-0.03em]">
                   Sem comissão sobre plantão
                 </h3>
-                <p className="text-sm text-[#3a3a40] leading-relaxed">
+                <p className="text-sm text-[#434753] leading-relaxed">
                   Não intermediamos pagamentos nem descontamos porcentagem do seu turno. O CareLink SP funciona como seu cartão de visitas verificado em São Paulo.
                 </p>
               </div>
-              <p className="font-mono text-xs text-[#5e5e66] pt-4 border-t border-black/[0.06] tabular-nums">
+              <p className="font-mono text-xs text-[#5a5e6b] pt-4 border-t border-[rgba(15,17,23,0.08)] tabular-nums">
                 60 dias grátis · depois R$ 25/mês fixo
               </p>
             </article>
 
-            <article className="lg:col-span-7 bg-[#111116] text-white rounded-[28px] p-7 sm:p-8 flex flex-col justify-between gap-8 shadow-[0_10px_28px_rgba(13,13,18,0.14)]">
+            <article className="lg:col-span-7 bg-[#111318] text-white rounded-[28px] p-7 sm:p-9 flex flex-col justify-between gap-8 border border-white/[0.08]">
               <div className="space-y-3 max-w-xl">
-                <p className="font-mono text-xs font-semibold text-[#c88df5]">02</p>
-                <h3 className="font-display text-xl sm:text-2xl font-bold text-white">
+                <p className="font-mono text-xs font-semibold text-[#d8b4fe] tabular-nums">02</p>
+                <h3 className="font-display text-xl sm:text-2xl font-bold text-white tracking-[-0.03em]">
                   Reputação verificada por bairro
                 </h3>
-                <p className="text-sm text-[#e0e0e6] leading-relaxed">
+                <p className="text-sm text-[#d4d6e2] leading-relaxed">
                   Avaliações só podem ser registradas após conversas reais na plataforma. Quem mantém Coren conferido, 3 ou mais elogios e nota a partir de 4,7 conquista o Selo de Recomendação sem pagar por posição.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-4 border-t border-white/15 text-xs text-[#d4d4dc]">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-4 border-t border-white/12 text-xs text-[#c8cad6]">
                 <span className="inline-flex items-center gap-1.5 font-mono text-white tabular-nums">
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                   Selo ≥ 4,7 · 3+ avaliações
@@ -478,50 +525,50 @@ export function NurseLandingView({
               </div>
             </article>
 
-            <article className="lg:col-span-7 bg-white border border-[#e6e6eb] rounded-3xl p-7 sm:p-8 flex flex-col justify-between gap-6">
+            <article className="lg:col-span-7 bg-white carelink-surface rounded-[28px] p-7 sm:p-9 flex flex-col justify-between gap-6">
               <div className="space-y-3 max-w-xl">
-                <p className="font-mono text-xs font-semibold text-[#820ad1]">03</p>
-                <h3 className="font-display text-xl font-bold text-[#111111]">
+                <p className="font-mono text-xs font-semibold text-[#6d0eb5] tabular-nums">03</p>
+                <h3 className="font-display text-xl font-bold text-[#111318] tracking-[-0.03em]">
                   Chat blindado com privacidade
                 </h3>
-                <p className="text-sm text-[#3a3a40] leading-relaxed">
+                <p className="text-sm text-[#434753] leading-relaxed">
                   Seu telefone, e-mail, CPF e número do Coren ficam protegidos contra coleta automática e grupos abertos. Combine datas, horários e valores com calma dentro do chat antes de compartilhar contato pessoal.
                 </p>
               </div>
-              <p className="text-xs text-[#5e5e66] pt-4 border-t border-[#f0f0f4]">
+              <p className="text-xs text-[#5a5e6b] pt-4 border-t border-[rgba(15,17,23,0.08)]">
                 Exclusão e anonimização disponíveis a qualquer momento (LGPD Art. 18)
               </p>
             </article>
 
-            <article className="lg:col-span-5 bg-[#f6eefc] border border-[#d9b8f1] rounded-3xl p-7 flex flex-col justify-between gap-5">
-              <blockquote className="text-sm text-[#111111] leading-relaxed">
+            <article className="lg:col-span-5 bg-white carelink-surface rounded-[28px] p-7 sm:p-8 flex flex-col justify-between gap-6">
+              <blockquote className="text-sm sm:text-[15px] text-[#111318] leading-relaxed">
                 “Antes eu respondia dez grupos ao mesmo tempo só para achar um plantão perto de casa. Agora deixo meus bairros da Zona Sul atualizados e as ILPIs já chegam com data e horário.”
               </blockquote>
-              <div className="text-xs">
-                <p className="font-bold text-[#111111]">Mariana S.</p>
-                <p className="text-[#4e0580]">Técnica de Enfermagem · Moema, SP (perfil demonstrativo)</p>
+              <div className="pt-4 border-t border-[rgba(15,17,23,0.08)] text-xs">
+                <p className="font-bold text-[#111318]">Mariana S.</p>
+                <p className="text-[#5a5e6b] mt-0.5">Técnica de Enfermagem · Moema, SP (perfil demonstrativo)</p>
               </div>
             </article>
           </div>
         </section>
 
         {/* WhatsApp Share Preview Card */}
-        <section className="bg-white border border-[#e6e6eb] rounded-3xl p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center carelink-surface">
-          <div className="lg:col-span-6 space-y-3">
-            <p className="text-xs font-semibold text-[#820ad1]">
+        <section className="bg-white rounded-[28px] p-6 sm:p-9 grid grid-cols-1 lg:grid-cols-12 gap-7 items-center carelink-surface">
+          <div className="lg:col-span-6 space-y-3.5">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6d0eb5]">
               Compartilhe com colegas da equipe
             </p>
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#111111] tracking-tight">
+            <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#111318] tracking-[-0.03em]">
               Link pronto para enviar no WhatsApp
             </h2>
-            <p className="text-sm text-[#3a3a40] leading-relaxed">
+            <p className="text-sm text-[#434753] leading-relaxed">
               Envie o convite direto nos grupos de enfermagem com prévia limpa e sem expor seus dados pessoais.
             </p>
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={handleCopyInviteLink}
-                className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#f5f5f7] border border-[#d4d4dc] text-xs font-semibold text-[#111111] hover:bg-[#ecdcf8] hover:border-[#820ad1] active:scale-[0.98] carelink-spring cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#faf9f7] border border-[rgba(15,17,23,0.12)] text-xs font-semibold text-[#111318] hover:border-[#6d0eb5] hover:text-[#6d0eb5] active:scale-[0.98] carelink-spring cursor-pointer"
               >
                 {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
                 {copiedLink ? 'Convite copiado!' : 'Copiar link de convite'}
@@ -540,8 +587,8 @@ export function NurseLandingView({
           </div>
 
           <div className="lg:col-span-6">
-            <div className="border border-[#e6e6eb] rounded-2xl overflow-hidden bg-[#f5f5f7] max-w-md lg:ml-auto">
-              <div className="relative aspect-[16/9] bg-[#2d0449] overflow-hidden">
+            <div className="border border-[rgba(15,17,23,0.08)] rounded-2xl overflow-hidden bg-[#faf9f7] max-w-md lg:ml-auto">
+              <div className="relative aspect-[16/9] bg-[#111318] overflow-hidden">
                 {!ogImgFailed ? (
                   <img
                     src={OG_PREVIEW_URL}
@@ -557,21 +604,21 @@ export function NurseLandingView({
                     <BrandWordmark size="lg" dark />
                   </div>
                 )}
-                <div className="absolute top-3 left-3 inline-flex items-center gap-2 rounded-full bg-[#0d0d12]/75 backdrop-blur-md px-2.5 py-1.5 ring-1 ring-white/15">
+                <div className="absolute top-3 left-3 inline-flex items-center gap-2 rounded-full bg-[#111318]/80 backdrop-blur-md px-2.5 py-1.5 ring-1 ring-white/15">
                   <BrandLogoMark size="xs" className="!w-5 !h-5 !rounded-[6px] ring-white/20 shadow-none" />
-                  <span className="font-display text-[11px] font-bold text-white tracking-tight">
+                  <span className="font-display text-[11px] font-bold text-white tracking-[-0.02em]">
                     CareLink SP
                   </span>
                 </div>
               </div>
               <div className="p-4 space-y-1 bg-white">
-                <p className="text-[11px] font-mono text-[#5e5e66] truncate">
+                <p className="text-[11px] font-mono text-[#5a5e6b] truncate">
                   {inviteShareUrl.replace(/^https?:\/\//, '')}
                 </p>
-                <p className="text-sm font-bold text-[#111111] leading-snug">
+                <p className="text-sm font-bold text-[#111318] leading-snug">
                   CareLink SP — Para Enfermeiros, Técnicos e Cuidadores
                 </p>
-                <p className="text-xs text-[#5e5e66] leading-relaxed">
+                <p className="text-xs text-[#5a5e6b] leading-relaxed">
                   Chega de caos nos grupos de WhatsApp. Crie seu perfil grátis por 60 dias e receba contatos diretos no seu bairro.
                 </p>
               </div>
@@ -579,15 +626,17 @@ export function NurseLandingView({
           </div>
         </section>
 
-        {/* Concise FAQ Section */}
+        {/* Concise FAQ Section — Smooth 60fps Pure-CSS Accordion */}
         <section id="faq" className="space-y-6 scroll-mt-24">
-          <div className="space-y-1 max-w-2xl">
-            <p className="text-xs font-semibold text-[#820ad1]">Dúvidas frequentes</p>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#111111] tracking-tight">
+          <div className="space-y-2 max-w-2xl">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6d0eb5]">
+              Dúvidas frequentes
+            </p>
+            <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-[#111318] tracking-[-0.03em]">
               Perguntas rápidas antes de começar
             </h2>
           </div>
-          <div className="bg-white border border-[#e6e6eb] rounded-3xl divide-y divide-[#f0f0f4] overflow-hidden">
+          <div className="bg-white rounded-[28px] divide-y divide-[rgba(15,17,23,0.08)] overflow-hidden carelink-surface">
             {FAQ_ITEMS.map((item, idx) => {
               const isOpen = openFaqIdx === idx;
               return (
@@ -596,44 +645,51 @@ export function NurseLandingView({
                     type="button"
                     aria-expanded={isOpen}
                     onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                    className="w-full flex items-center justify-between gap-4 px-6 py-5 text-left hover:bg-[#f5f5f7] transition-colors cursor-pointer"
+                    className="w-full min-h-[58px] flex items-center justify-between gap-4 px-6 sm:px-7 py-5 text-left hover:bg-[#faf9f7] active:scale-[0.995] carelink-spring cursor-pointer"
                   >
-                    <span className="font-display text-sm sm:text-base font-bold text-[#111111]">
+                    <span className="font-display text-sm sm:text-base font-bold text-[#111318] tracking-[-0.02em]">
                       {item.q}
                     </span>
                     <ChevronDown
-                      className={`w-4 h-4 shrink-0 text-[#820ad1] transition-transform duration-150 ${
+                      className={`w-4 h-4 shrink-0 text-[#6d0eb5] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                         isOpen ? 'rotate-180' : ''
                       }`}
                     />
                   </button>
-                  {isOpen && (
-                    <div className="px-6 pb-5 text-sm text-[#3a3a40] leading-relaxed max-w-3xl">
-                      {item.a}
+                  <div
+                    className="carelink-accordion-grid"
+                    data-open={isOpen ? 'true' : 'false'}
+                    aria-hidden={!isOpen}
+                  >
+                    <div className="carelink-accordion-inner">
+                      <div className="px-6 sm:px-7 pb-6 text-sm text-[#434753] leading-relaxed max-w-3xl">
+                        {item.a}
+                      </div>
                     </div>
-                  )}
+                  </div>
                 </div>
               );
             })}
           </div>
         </section>
 
-        {/* Closing High-Conversion CTA */}
-        <section className="bg-[#820ad1] text-white rounded-3xl p-8 sm:p-12 text-center space-y-5">
+        {/* Closing High-Conversion CTA — Obsidian Editorial Finish */}
+        <section className="bg-[#111318] text-white rounded-[30px] p-8 sm:p-14 text-center space-y-5 border border-white/[0.08]">
           <div className="flex justify-center">
-            <BrandLogoMark size="lg" className="ring-2 ring-white/30 shadow-[0_8px_24px_rgba(13,13,18,0.28)]" />
+            <BrandLogoMark size="lg" className="ring-1 ring-white/20 shadow-[0_10px_28px_rgba(0,0,0,0.45)]" />
           </div>
-          <h2 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-balance max-w-2xl mx-auto">
-            Ative seu perfil profissional agora — 60 dias grátis
+          <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-[-0.03em] leading-[1.08] text-balance max-w-2xl mx-auto">
+            Ative seu perfil profissional agora — <span className="tabular-nums">60 dias</span> grátis
           </h2>
-          <p className="text-sm sm:text-base text-[#f6eefc] max-w-xl mx-auto">
-            Leva menos de 2 minutos. Sem taxa sobre plantões, sem vínculo CLT imposto e com total privacidade dos seus dados.
+          <p className="text-sm sm:text-base text-[#c8cad6] max-w-xl mx-auto leading-relaxed">
+            Leva menos de <span className="tabular-nums">2 minutos</span>. Sem comissão sobre plantões, depois{' '}
+            <span className="font-mono font-semibold text-white tabular-nums">R$ 25/mês</span> com cancelamento em 1 clique e privacidade total dos seus dados.
           </p>
-          <div className="pt-2">
+          <div ref={closingCtaRef} className="pt-2">
             <button
               type="button"
               onClick={onStartOnboarding}
-              className="min-h-[48px] inline-flex items-center gap-2 px-8 py-4 rounded-full bg-white text-[#111111] text-sm font-bold hover:bg-[#f6eefc] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#820ad1] carelink-spring cursor-pointer"
+              className="min-h-[48px] inline-flex items-center justify-center gap-2 px-8 py-4 rounded-full bg-[#820ad1] text-white text-sm font-bold hover:bg-[#9d35ee] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c084fc] focus-visible:ring-offset-2 focus-visible:ring-offset-[#111318] carelink-spring cursor-pointer"
             >
               Criar perfil grátis (60d)
               <ArrowRight className="w-4 h-4" />
@@ -642,12 +698,20 @@ export function NurseLandingView({
         </section>
       </main>
 
-      {/* Mobile-only Sticky Bottom CTA (compact height + 48px target, aggregate sticky < 15% viewport) */}
-      <div className="md:hidden fixed inset-x-0 bottom-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#e6e6eb] px-4 pt-2 pb-safe">
+      {/* Mobile-only Sticky Bottom CTA — auto-hidden via IntersectionObserver whenever Hero or Closing CTA is visible */}
+      <div
+        aria-hidden={!showStickyBottomCta}
+        className={`md:hidden fixed inset-x-0 bottom-0 z-40 bg-white/95 backdrop-blur-md border-t border-[rgba(15,17,23,0.08)] px-4 pt-2.5 pb-safe carelink-sticky-bar ${
+          showStickyBottomCta
+            ? 'translate-y-0 opacity-100 pointer-events-auto'
+            : 'translate-y-full opacity-0 pointer-events-none'
+        }`}
+      >
         <button
           type="button"
+          tabIndex={showStickyBottomCta ? 0 : -1}
           onClick={onStartOnboarding}
-          className="w-full min-h-[48px] py-2.5 rounded-full bg-[#820ad1] text-white text-sm font-bold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full min-h-[48px] py-2.5 rounded-full bg-[#6d0eb5] text-white text-sm font-bold hover:bg-[#5b0a99] active:scale-[0.98] carelink-spring flex items-center justify-center gap-2 cursor-pointer"
         >
           Criar perfil grátis (60d)
           <ArrowRight className="w-4 h-4" />
