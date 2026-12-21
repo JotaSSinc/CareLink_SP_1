@@ -28,6 +28,8 @@ import type {
   ReviewItem,
   ShiftProposalStatus,
   ShiftProposalWindow,
+  ScaleReliabilityResult,
+  ScaleReliabilityStatus,
   SpecialtyOption,
   StructuredShiftProposal,
   SubscriptionStatus,
@@ -772,6 +774,84 @@ export function parseDirectoryQuery(search: string): {
 }
 
 /**
+ * Onda 10: Scale Reliability Rate (bps - basis points).
+ * Computes mutual confirmation rate vs. late cancellations (< 12h).
+ * Under 2 completed shifts (< 2), status is 'em_construcao' (under construction).
+ * Over 2 completed shifts:
+ *   bps = Math.round((plantoesConfirmados / (plantoesConfirmados + cancelamentosTardios12h)) * 10000)
+ *   Status:
+ *     >= 9800 bps -> 'excelente' (98.0%+)
+ *     >= 9000 bps -> 'confiavel' (90.0%+)
+ *     < 9000 bps -> 'alerta'
+ * Pure function, A8-safe (does not reveal cancellation reasons or exact counts in public projection).
+ */
+export function computeScaleReliabilityBps(params: {
+  plantoesConfirmados?: number;
+  plantoesConcluidos?: number;
+  plantoesConcluidosRede?: number;
+  cancelamentosTardios12h?: number;
+}): ScaleReliabilityResult {
+  const rawConf =
+    params.plantoesConfirmados ??
+    params.plantoesConcluidos ??
+    params.plantoesConcluidosRede ??
+    0;
+  const confirmados = Number.isFinite(rawConf)
+    ? Math.max(0, Math.floor(rawConf))
+    : 0;
+  const cancelamentos = Number.isFinite(params.cancelamentosTardios12h)
+    ? Math.max(0, Math.floor(params.cancelamentosTardios12h!))
+    : 0;
+  const total = confirmados + cancelamentos;
+
+  if (confirmados < 2) {
+    return {
+      bps: 0,
+      status: 'em_construcao',
+      label: 'Em construção (< 2 plantões)',
+      nivelLabel: 'Em construção',
+      pctFormatted: 'Em construção',
+      confiavel: false,
+      totalEventos: total,
+    };
+  }
+
+  const bps = total > 0 ? Math.round((confirmados / total) * 10000) : 10000;
+  const pctFormatted = `${(bps / 100).toFixed(1).replace('.', ',')}%`;
+
+  let status: ScaleReliabilityStatus = 'alerta';
+  let nivelLabel = 'Atenção';
+  let label = `Atenção à assiduidade (${pctFormatted})`;
+  if (bps >= 9800) {
+    status = 'alta';
+    nivelLabel = 'Alta';
+    label = `Alta assiduidade na escala (${pctFormatted})`;
+  } else if (bps >= 9000) {
+    status = 'alta';
+    nivelLabel = 'Alta';
+    label = `Alta assiduidade na escala (${pctFormatted})`;
+  } else if (bps >= 6000) {
+    status = 'regular';
+    nivelLabel = 'Regular';
+    label = `Regular na escala (${pctFormatted})`;
+  } else {
+    status = 'atencao';
+    nivelLabel = 'Atenção';
+    label = `Atenção à assiduidade (${pctFormatted})`;
+  }
+
+  return {
+    bps,
+    status,
+    label,
+    nivelLabel,
+    pctFormatted,
+    confiavel: bps >= 9000,
+    totalEventos: total,
+  };
+}
+
+/**
  * A8 Public Directory Projection.
  */
 export function toPublicDirectoryCard(profile: ProfessionalProfile): PublicProfessionalCard {
@@ -789,6 +869,7 @@ export function toPublicDirectoryCard(profile: ProfessionalProfile): PublicProfe
     apelacaoPendente: _ap,
     apelacaoMotivo: _am,
     bloqueadoPorModeracao: _bm,
+    cancelamentosTardios12h: _ct,
     ...publicSafe
   } = profile;
   void _nc;
@@ -804,7 +885,19 @@ export function toPublicDirectoryCard(profile: ProfessionalProfile): PublicProfe
   void _ap;
   void _am;
   void _bm;
-  return publicSafe;
+  void _ct;
+
+  const reliability = computeScaleReliabilityBps({
+    plantoesConfirmados: profile.plantoesConcluidosRede ?? 0,
+    cancelamentosTardios12h: profile.cancelamentosTardios12h ?? 0,
+  });
+
+  return {
+    ...publicSafe,
+    confiabilidadeEscalaBps: profile.confiabilidadeEscalaBps ?? reliability.bps,
+    confiabilidadeStatus: profile.confiabilidadeStatus ?? reliability.status,
+    confiabilidadeEscala: profile.confiabilidadeEscala ?? reliability,
+  };
 }
 
 /**

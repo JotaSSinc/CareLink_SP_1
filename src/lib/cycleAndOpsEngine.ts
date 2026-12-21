@@ -11,6 +11,8 @@ import type {
   PublicProfessionalCard,
   ReviewItem,
   ShiftProposalWindow,
+  EmergencyCoverageCascadeResult,
+  DirectoryShiftFilter,
   SpecialtyOption,
   StructuredShiftProposal,
   SubscriptionStatus,
@@ -23,6 +25,7 @@ import {
   CATEGORY_LABELS,
   computeTopPraiseTags,
   computeVerifiedClinicalSkillBadges,
+  matchesDirectoryShiftFilter,
   recomputeBadgeAndRankScore,
   sanitizarMensagemChat,
   sanitizarSlugPerfil,
@@ -30,6 +33,12 @@ import {
   toPublicDirectoryCard,
   VERIFICATION_LABELS,
 } from './carelinkRules';
+import {
+  getProfileCoveredPoles,
+  getRadarPoleDefinition,
+  resolveAreaToRadarPole,
+  type RadarPoleId,
+} from './careMatchEngine';
 import { PF_DAILY_CHAT_LIMIT } from './shiftProtocol';
 
 // ============================================================================
@@ -1861,6 +1870,180 @@ export function buildSafePublicProfileJsonLd(
           },
         }
       : {}),
+  };
+}
+
+// ============================================================================
+// 6. CASCATA EMERGENCIAL / FURO DE ESCALA (ONDA 10 — 3 TIERS DETERMINÍSTICOS)
+// ============================================================================
+
+export interface EmergencyCoverageCascadeInput {
+  areaId?: string;
+  poleId?: RadarPoleId | string;
+  turno?: string;
+  dataPlantao?: string;
+  exigeCoren: boolean;
+  categoria?: ProfessionalCategory;
+  professionals?: readonly (ProfessionalProfile | PublicProfessionalCard)[];
+  allProfessionals?: readonly (ProfessionalProfile | PublicProfessionalCard)[];
+  favoriteIds?: readonly string[];
+  favoriteProfessionalIds?: readonly string[];
+  alreadyContactedIds?: readonly string[];
+  areasCatalog?: readonly AreaOption[];
+}
+
+/**
+ * Onda 10: Deterministic Emergency Coverage Cascade ("Modo Furo de Escala").
+ * Activates candidate pool in strict prioritized tiers:
+ *   1º Favoritos do polo da área de atendimento
+ *   2º Verificados com resposta rápida (<= 15 min ou plantão 24h) no polo
+ *   3º Profissionais de polos vizinhos (rede de contingência regional)
+ * Preserves RN-09 clinical safety and A8 public card projection (zero PII).
+ */
+export function buildEmergencyCoverageCascade(
+  input: EmergencyCoverageCascadeInput
+): EmergencyCoverageCascadeResult {
+  const areas = input.areasCatalog ?? AREAS_CATALOG;
+  const primaryPoleId: RadarPoleId | null =
+    (input.poleId ? (input.poleId as RadarPoleId) : null) ??
+    (input.areaId ? resolveAreaToRadarPole(input.areaId, areas as AreaOption[]) : null);
+  const primaryPoleDef = primaryPoleId ? getRadarPoleDefinition(primaryPoleId) : null;
+  const primaryPoleLabel = primaryPoleDef ? primaryPoleDef.label : 'São Paulo';
+  const neighborPoleIds = primaryPoleDef ? [...primaryPoleDef.neighbors] : [];
+
+  const rawFavorites = input.favoriteIds ?? input.favoriteProfessionalIds ?? [];
+  const favoriteSet = new Set(rawFavorites);
+  const contactedSet = new Set(input.alreadyContactedIds ?? []);
+
+  const pros = input.professionals ?? input.allProfessionals ?? [];
+  let blockedRn09Count = 0;
+  const eligible: PublicProfessionalCard[] = [];
+  for (const raw of pros) {
+    if (!raw.publicado || raw.anonimizadoLgpd || raw.suspensoPreventivo) continue;
+    if (input.exigeCoren && raw.categoria === 'cuidador') {
+      blockedRn09Count++;
+      continue;
+    }
+    if (input.categoria && raw.categoria !== input.categoria) continue;
+
+    if (input.turno && input.turno !== 'todos' && input.turno !== 'qualquer') {
+      const explicitMatch =
+        Array.isArray(raw.turnosAtivos) &&
+        raw.turnosAtivos.length > 0 &&
+        (input.turno === 'diurno' || input.turno === 'noturno' || input.turno === 'fim_de_semana' || input.turno === 'dia')
+          ? raw.turnosAtivos.includes(input.turno === 'dia' ? 'diurno' : input.turno)
+          : false;
+      const textMatch = matchesDirectoryShiftFilter(
+        raw.disponibilidadeTexto,
+        input.turno as DirectoryShiftFilter
+      );
+      if (!explicitMatch && !textMatch) continue;
+    }
+
+    const card = toPublicDirectoryCard(raw as ProfessionalProfile);
+    eligible.push(card);
+  }
+
+  const tier1Favorites: PublicProfessionalCard[] = [];
+  const tier2FastResponsePole: PublicProfessionalCard[] = [];
+  const tier3NeighborPoles: PublicProfessionalCard[] = [];
+  const allocatedIds = new Set<string>();
+
+  const getPoles = (card: PublicProfessionalCard) =>
+    getProfileCoveredPoles(card, areas as AreaOption[]);
+
+  // TIER 1: Favoritos cobrindo o polo principal
+  for (const card of eligible) {
+    if (contactedSet.has(card.id)) continue;
+    if (favoriteSet.has(card.id)) {
+      const poles = getPoles(card);
+      if (!primaryPoleId || poles.allPoles.includes(primaryPoleId)) {
+        tier1Favorites.push(card);
+        allocatedIds.add(card.id);
+      }
+    }
+  }
+
+  // TIER 2: Verificados com resposta rápida (<= 15 min) cobrindo o polo principal
+  for (const card of eligible) {
+    if (allocatedIds.has(card.id) || contactedSet.has(card.id)) continue;
+    const poles = getPoles(card);
+    const inPole = !primaryPoleId || poles.allPoles.includes(primaryPoleId);
+    if (
+      inPole &&
+      card.statusVerificacao === 'verificado' &&
+      (card.tempoRespostaMin <= 15 || Boolean(card.disponivelProximas24h))
+    ) {
+      tier2FastResponsePole.push(card);
+      allocatedIds.add(card.id);
+    }
+  }
+
+  // Fallback para Tier 2: outros verificados no polo se houver poucos
+  if (tier2FastResponsePole.length === 0) {
+    for (const card of eligible) {
+      if (allocatedIds.has(card.id) || contactedSet.has(card.id)) continue;
+      const poles = getPoles(card);
+      const inPole = !primaryPoleId || poles.allPoles.includes(primaryPoleId);
+      if (inPole && card.statusVerificacao === 'verificado') {
+        tier2FastResponsePole.push(card);
+        allocatedIds.add(card.id);
+      }
+    }
+  }
+
+  // TIER 3: Polos vizinhos
+  for (const card of eligible) {
+    if (allocatedIds.has(card.id) || contactedSet.has(card.id)) continue;
+    const poles = getPoles(card);
+    const inNeighbors = neighborPoleIds.some((nId) => poles.allPoles.includes(nId));
+    if (inNeighbors || (!primaryPoleId && card.statusVerificacao === 'verificado')) {
+      tier3NeighborPoles.push(card);
+      allocatedIds.add(card.id);
+    }
+  }
+
+  const sortTier = (cards: PublicProfessionalCard[]) =>
+    cards.sort((a, b) => {
+      if (a.statusVerificacao === 'verificado' && b.statusVerificacao !== 'verificado') return -1;
+      if (b.statusVerificacao === 'verificado' && a.statusVerificacao !== 'verificado') return 1;
+      return a.tempoRespostaMin - b.tempoRespostaMin;
+    });
+
+  sortTier(tier1Favorites);
+  sortTier(tier2FastResponsePole);
+  sortTier(tier3NeighborPoles);
+
+  const allCandidates = [
+    ...tier1Favorites,
+    ...tier2FastResponsePole,
+    ...tier3NeighborPoles,
+  ];
+
+  const avgResponse =
+    allCandidates.length > 0
+      ? Math.round(
+          allCandidates.reduce((acc, c) => acc + (c.tempoRespostaMin || 15), 0) /
+            allCandidates.length
+        )
+      : 15;
+
+  return {
+    primaryPoleId,
+    primaryPoleLabel,
+    neighborPoleIds,
+    tier1Favorites,
+    tier1FavoritosPolo: tier1Favorites,
+    tier2FastResponsePole,
+    tier2RespostaRapidaPolo: tier2FastResponsePole,
+    tier2RespostaRapida15m: tier2FastResponsePole,
+    tier3NeighborPoles,
+    tier3PolosVizinhos: tier3NeighborPoles,
+    allCandidates,
+    totalAvailable: allCandidates.length,
+    totalCandidatos: allCandidates.length,
+    tempoMedioRespostaMin: avgResponse,
+    candidatosBloqueadosRn09Count: blockedRn09Count,
   };
 }
 

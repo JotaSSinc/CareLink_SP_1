@@ -54,14 +54,14 @@ Antes de propor planos ou modificar código, execute a leitura canônica em disc
 | Suporte Contextual & Acessibilidade | `src/components/SupportHelpSheet.tsx` + `src/index.css` | Drawer WCAG 3.3.7 (pré-preenchido com ID anônimo, perfil, bairro e tela — sem PII de terceiros), canal oficial DPO (`[EMAIL_REDACTADO]`) + prazo legal 15 dias, botão `Ajuda` no cabeçalho/rodapé, alvos `>= 44×44px` e `:focus-visible` WCAG 2.2 AA. |
 | Entrypoint Cloudflare Worker & Deploy *(Trilha Crítica)* | `worker/index.ts` + `wrangler.toml` | Entrypoint oficial (`fetch` + cron `*/5 * * * *`), verificação JWT Web Crypto fail-closed e binding `ASSETS` SPA. |
 | Adapter Persistência Supabase | `src/server/supabaseStore.ts` | REST/RLS com JWT do usuário (`suporte_tickets`, `avaliacoes_bilaterais`, `diario_plantao`, `lgpd_consentimentos`), `service_role` isolado em rotas server-side (`creditos_indicacao`, webhooks, cron) e URL assinada (`TTL <= 180s`). |
-| Roteador HTTP Edge (BFF) | `src/server/workerRouter.ts` | Ponto único de despacho Web `Request -> Response` (`40` rotas Edge: `35` em `ROUTE_ALLOWED_METHODS` + `5` rotas SSR [`/`, `/p/:slug`, `/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro`, `/enfermeiro/:bairro`]; `29` client-callable em `carelinkApi.ts`). |
+| Roteador HTTP Edge (BFF) | `src/server/workerRouter.ts` | Ponto único de despacho Web `Request -> Response` (`42` rotas Edge: `37` em `ROUTE_ALLOWED_METHODS` + `5` rotas SSR [`/`, `/p/:slug`, `/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro`, `/enfermeiro/:bairro`]; `31` client-callable em `carelinkApi.ts`). |
 | Contratos BFF / SSR / Cron | `src/server/workerAdapter.ts` | Espelha toda regra crítica no servidor (100% Web Standard). |
 | Webhooks, Outbox & Billing FSM | `src/server/webhooks.ts` | Idempotência, HMAC, DLQ e NFSe LC 116 `01.05`. |
 | Primitivas Edge & Segurança | `src/server/security.ts` | JWT Web Crypto, magic bytes, CSP nonce (`img-src` CARTO/OSM sem wildcard em script), rate limit, anti-poluição JSON, PII scrub. |
 | Requisitos (`11/11`) & Seeds | `src/data/seedData.ts` | Dados sintéticos somente; proibido PII real (`C12`). |
 | Manutenção Contínua (`M1–M6`) | `docs/manutencao.md` | Calendário de rotinas, severidades `S1–S4`, pós-incidente 5 dias úteis, ANPD 3 dias úteis (Res. 15/2024) e DPO (Res. 18/2024). |
-| Métricas Executivas, Hub `/ceo`, Retenção (`CURR`) & Guardrails A/B | `src/lib/qualityMetrics.ts` + `src/components/{ExecutiveHubView,ExecutiveLiquidityCockpit}.tsx` | Single Source of Truth dos gráficos CSS (`442/442`), Hub Executivo Camada 3 (`/ceo`), classificador de retenção (5 segmentos + `CURR`) e cockpit Camada 3 (`/admin`) marcado como *Simulação / Sessão Local (`Cloud/Prod: NÃO EXECUTADO`)*. |
-| Suites de Verificação | `src/lib/qaSuite.ts` + `src/server/cloudOps.test.ts` | Toda regra alterada exige teste determinístico co-evoluído (`285/285` + `157/157` = `442/442`). |
+| Métricas Executivas, Hub `/ceo`, Retenção (`CURR`) & Guardrails A/B | `src/lib/qualityMetrics.ts` + `src/components/{ExecutiveHubView,ExecutiveLiquidityCockpit}.tsx` | Single Source of Truth dos gráficos CSS (`449/449`), Hub Executivo Camada 3 (`/ceo`), classificador de retenção (5 segmentos + `CURR`) e cockpit Camada 3 (`/admin`) marcado como *Simulação / Sessão Local (`Cloud/Prod: NÃO EXECUTADO`)*. |
+| Suites de Verificação | `src/lib/qaSuite.ts` + `src/server/cloudOps.test.ts` | Toda regra alterada exige teste determinístico co-evoluído (`290/290` + `159/159` = `449/449`). |
 
 ---
 

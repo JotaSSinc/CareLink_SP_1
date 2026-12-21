@@ -5,6 +5,8 @@ import type {
   PublicProfessionalCard,
   SpecialtyOption,
   FamilyShareLink,
+  FastHandoffCard,
+  FastHandoffItem,
 } from '../types/carelink';
 import {
   evaluateCareMatch,
@@ -565,5 +567,195 @@ export function createFamilyShareLink(params: {
     ttlHoras: ttl,
   };
   return { link, rawToken };
+}
+
+// ============================================================================
+// 6. PASSAGEM DE TURNO EM 60 SEGUNDOS (ONDA 10 — LGPD ART. 11 & TOKEN 12H)
+// ============================================================================
+
+export const FAST_HANDOFF_DEFAULT_ITEMS: readonly { id: string; label: string }[] = [
+  { id: 'fh_conforto', label: 'Rotina de conforto, postura e hidratação alinhada' },
+  { id: 'fh_ambiente', label: 'Ambiente seguro e pertences organizados' },
+  { id: 'fh_intercorrencias', label: 'Sem intercorrências ou alertas operacionais pendentes' },
+  { id: 'fh_contato_emergencia', label: 'Contato de referência familiar ciente do horário' },
+  { id: 'fh_passagem_verbal', label: 'Passagem mútua de orientações realizada com próximo plantonista' },
+] as const;
+
+export function generateFastHandoffToken(): string {
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    const bytes = new Uint8Array(24);
+    globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return `hnd_${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+}
+
+export interface BuildFastHandoffCardInput {
+  conversaId: string;
+  autorId?: string;
+  autorPerfilId?: string;
+  destinatarioPerfilId?: string;
+  autorNome: string;
+  autorRole?: 'professional' | 'company_pj' | 'family_pf';
+  turno?: string;
+  bairroReferencia?: string;
+  itemIds?: string[];
+  itens?: string[];
+  observacoesOperacionais?: string;
+  observacoesGerais?: string;
+  nowMs?: number;
+  nowIso?: string;
+}
+
+export type BuildFastHandoffCardResult =
+  | {
+      ok: true;
+      card: FastHandoffCard;
+      cartao: FastHandoffCard;
+      token: string;
+      expiresAtIso: string;
+    }
+  | {
+      ok: false;
+      code:
+        | 'HANDOFF_EMPTY_ITEMS'
+        | 'HANDOFF_PII_DETECTED'
+        | 'HANDOFF_PII_BLOCKED'
+        | 'HANDOFF_CLINICAL_RECORD_BLOCKED';
+      codigoErro:
+        | 'HANDOFF_EMPTY_ITEMS'
+        | 'HANDOFF_PII_DETECTED'
+        | 'HANDOFF_PII_BLOCKED'
+        | 'HANDOFF_CLINICAL_RECORD_BLOCKED';
+      reason: string;
+      mensagemErro: string;
+    };
+
+export function validateAndBuildFastHandoffCard(
+  input: BuildFastHandoffCardInput
+): BuildFastHandoffCardResult {
+  const allowedMap = new Map(FAST_HANDOFF_DEFAULT_ITEMS.map((i) => [i.id, i.label]));
+  const rawItemIds =
+    input.itemIds ??
+    input.itens ??
+    FAST_HANDOFF_DEFAULT_ITEMS.map((i) => i.id);
+  const cleanItemIds = rawItemIds.filter(
+    (id) => typeof id === 'string' && (allowedMap.has(id) || /^[a-z0-9_-]{2,64}$/i.test(id))
+  );
+
+  if (cleanItemIds.length === 0) {
+    return {
+      ok: false,
+      code: 'HANDOFF_EMPTY_ITEMS',
+      codigoErro: 'HANDOFF_EMPTY_ITEMS',
+      reason: 'Selecione ao menos um item objetivo da passagem de turno de 60 segundos.',
+      mensagemErro: 'Selecione ao menos um item objetivo da passagem de turno de 60 segundos.',
+    };
+  }
+
+  const rawObs = input.observacoesOperacionais ?? input.observacoesGerais ?? '';
+  const cleanObs = rawObs
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 280);
+
+  if (cleanObs.length > 0) {
+    const pii = detectSensitivePatientPii(cleanObs);
+    if (pii.hasSensitiveAlert) {
+      return {
+        ok: false,
+        code: 'HANDOFF_PII_BLOCKED',
+        codigoErro: 'HANDOFF_PII_BLOCKED',
+        reason:
+          'Remova CPF, telefone ou dados identificáveis antes de emitir a passagem de turno rápida.',
+        mensagemErro:
+          'Remova CPF, telefone ou dados identificáveis antes de emitir a passagem de turno rápida.',
+      };
+    }
+    if (CLINICAL_RECORD_TERMS_RE.test(cleanObs)) {
+      return {
+        ok: false,
+        code: 'HANDOFF_CLINICAL_RECORD_BLOCKED',
+        codigoErro: 'HANDOFF_CLINICAL_RECORD_BLOCKED',
+        reason:
+          'A passagem de turno rápida é exclusivamente operacional. Não registre diagnósticos, prontuários, CIDs ou laudos médicos (Art. 11 LGPD).',
+        mensagemErro:
+          'A passagem de turno rápida é exclusivamente operacional. Não registre diagnósticos, prontuários, CIDs ou laudos médicos (Art. 11 LGPD).',
+      };
+    }
+  }
+
+  const nowMs = input.nowMs ?? Date.now();
+  const nowIso = input.nowIso ?? new Date(nowMs).toISOString();
+  const expiresAtMs = nowMs + 12 * 60 * 60 * 1000; // 12 hours
+  const expiresAtIso = new Date(expiresAtMs).toISOString();
+  const token = generateFastHandoffToken();
+
+  const defaultItems: FastHandoffItem[] = FAST_HANDOFF_DEFAULT_ITEMS.map((item) => ({
+    id: item.id,
+    label: item.label,
+    concluido: cleanItemIds.includes(item.id),
+  }));
+  const customItems: FastHandoffItem[] = cleanItemIds
+    .filter((id) => !allowedMap.has(id))
+    .map((id) => ({
+      id,
+      label: id.replace(/[_-]/g, ' '),
+      concluido: true,
+    }));
+  const itensChecklist = [...defaultItems, ...customItems];
+
+  const autorId = (input.autorId ?? input.autorPerfilId ?? 'pro-anônimo').trim().slice(0, 80);
+  const card: FastHandoffCard = {
+    id: `fh_${nowIso.replace(/\D/g, '').slice(-10)}`,
+    token,
+    tokenAcessoHash: token,
+    conversaId: (input.conversaId || 'conversa').trim().slice(0, 80),
+    autorId,
+    autorNome: (input.autorNome || 'Profissional').trim().slice(0, 60),
+    autorRole: input.autorRole ?? 'professional',
+    turno: (input.turno || 'diurno').trim().slice(0, 30),
+    bairroReferencia: (input.bairroReferencia || 'São Paulo').trim().slice(0, 60),
+    itensChecklist,
+    itens: itensChecklist,
+    observacoesOperacionais: cleanObs,
+    criadoEmIso: nowIso,
+    criadoEmMs: nowMs,
+    expiraEmIso: expiresAtIso,
+    validoAteMs: expiresAtMs,
+    status: 'ativo',
+    revogado: false,
+  };
+
+  return {
+    ok: true,
+    card,
+    cartao: card,
+    token,
+    expiresAtIso,
+  };
+}
+
+export function verifyFastHandoffCardStatus(
+  card: FastHandoffCard,
+  nowMs = Date.now()
+): {
+  valido: boolean;
+  status: 'ativo' | 'expirado' | 'revogado';
+  tempoRestanteMinutos: number;
+} {
+  if (!card) {
+    return { valido: false, status: 'revogado', tempoRestanteMinutos: 0 };
+  }
+  if (card.revogado) {
+    return { valido: false, status: 'revogado', tempoRestanteMinutos: 0 };
+  }
+  const expTime = card.validoAteMs ?? new Date(card.expiraEmIso).getTime();
+  if (nowMs >= expTime) {
+    return { valido: false, status: 'expirado', tempoRestanteMinutos: 0 };
+  }
+  const tempoRestanteMinutos = Math.max(1, Math.round((expTime - nowMs) / 60000));
+  return { valido: true, status: 'ativo', tempoRestanteMinutos };
 }
 

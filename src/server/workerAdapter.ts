@@ -68,6 +68,8 @@ import type {
   ReviewItem,
   ShiftProposalStatus,
   ShiftProposalWindow,
+  FastHandoffCard,
+  EmergencyCoverageCascadeResult,
   SpecialtyOption,
   StructuredShiftProposal,
 } from '../types/carelink';
@@ -86,9 +88,14 @@ import {
 } from './security';
 import {
   applyMutualShiftConfirmation,
+  buildEmergencyCoverageCascade,
   evaluateShiftCompletionEligibility,
 } from '../lib/cycleAndOpsEngine';
-import { validateAndBuildShiftDiaryEntry } from '../lib/shiftProtocol';
+import {
+  validateAndBuildFastHandoffCard,
+  validateAndBuildShiftDiaryEntry,
+  verifyFastHandoffCardStatus,
+} from '../lib/shiftProtocol';
 import {
   authorizeOutboxCron,
   handleWhatsAppWebhookChallenge,
@@ -3122,6 +3129,284 @@ export function handleSupportTicketCreateRequest(params: {
       criadoEmIso: nowIso,
       whatsappSupportUrl: `https://wa.me/?text=${safeMessage}`,
     },
+    headers,
+  };
+}
+
+/**
+ * Onda 10: POST /api/emergencia/cascata — Deterministic Emergency Coverage Cascade ("Modo Furo de Escala").
+ * Activates candidate pool in strict prioritized tiers:
+ *   1º Favoritos do polo da área de atendimento
+ *   2º Verificados com resposta rápida (<= 15 min ou plantão 24h) no polo
+ *   3º Profissionais de polos vizinhos (rede de contingência regional)
+ * RBAC:
+ *   - family_pf: strictly permitted only for emergency substitution of a cancelled shift.
+ *   - company_pj: requires active subscription (R$ 100/mês Dia 1).
+ *   - professional: forbidden (403).
+ */
+export function handleEmergencyCascadeRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  areaId: string;
+  turno?: string;
+  exigeCoren: boolean;
+  categoria?: ProfessionalCategory;
+  canceledShiftId?: string;
+  favoriteIds?: readonly string[];
+  alreadyContactedIds?: readonly string[];
+  profiles: readonly (ProfessionalProfile | PublicProfessionalCard)[];
+  areas?: readonly AreaOption[];
+}): {
+  httpStatus: 200 | 401 | 402 | 403 | 422;
+  code: string;
+  reason?: string;
+  cascade?: EmergencyCoverageCascadeResult;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+  }
+
+  if (params.actor.role === 'family_pf') {
+    if (!params.canceledShiftId || params.canceledShiftId.trim().length === 0) {
+      return {
+        httpStatus: 403,
+        code: 'PF_EMERGENCY_SUBSTITUTION_ONLY',
+        reason:
+          'Para famílias, a cascata emergencial é restrita à substituição de plantões previamente cancelados ou desmarcados.',
+        headers,
+      };
+    }
+  } else if (params.actor.role === 'company_pj') {
+    if (!params.actor.pjAssinaturaAtiva && params.actor.pjAssinaturaStatus !== 'past_due') {
+      return {
+        httpStatus: 402,
+        code: 'PJ_SUBSCRIPTION_REQUIRED',
+        reason:
+          'Assinatura institucional ativa (R$ 100/mês) é necessária para disparar cascata de furo de escala.',
+        headers,
+      };
+    }
+  } else {
+    return {
+      httpStatus: 403,
+      code: 'CASCADE_ROLE_FORBIDDEN',
+      reason:
+        'Apenas contratantes (famílias com plantão cancelado ou clínicas PJ ativas) podem acionar cascata emergencial.',
+      headers,
+    };
+  }
+
+  if (!params.areaId || params.areaId.trim().length === 0) {
+    return {
+      httpStatus: 422,
+      code: 'AREA_REQUIRED',
+      reason: 'Informe a região ou área de atendimento para calcular a cascata de cobertura.',
+      headers,
+    };
+  }
+
+  const cascade = buildEmergencyCoverageCascade({
+    areaId: params.areaId.trim(),
+    turno: params.turno,
+    exigeCoren: Boolean(params.exigeCoren),
+    categoria: params.categoria,
+    professionals: params.profiles,
+    favoriteIds: params.favoriteIds,
+    alreadyContactedIds: params.alreadyContactedIds,
+    areasCatalog: params.areas,
+  });
+
+  return {
+    httpStatus: 200,
+    code: 'EMERGENCY_CASCADE_OK',
+    cascade,
+    headers,
+  };
+}
+
+/**
+ * Onda 10: POST /api/plantao/passagem — 60-Second Fast Handoff Card.
+ * Generates an opaque CSPRNG token valid for 12 hours.
+ * Enforces LGPD Art. 11: strictly blocks CPF, phone, and clinical terms/CID.
+ */
+export function handleFastHandoffCreateRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  body: {
+    conversaId: string;
+    turno?: string;
+    bairroReferencia?: string;
+    itemIds: string[];
+    observacoesOperacionais?: string;
+  };
+  nowMs?: number;
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 422;
+  code: string;
+  reason?: string;
+  card?: FastHandoffCard;
+  token?: string;
+  expiresAtIso?: string;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+  }
+
+  const res = validateAndBuildFastHandoffCard({
+    conversaId: params.body.conversaId,
+    autorId: params.authenticatedUserId,
+    autorNome: params.actor.nome || 'Plantonista CareLink',
+    autorRole: params.actor.role,
+    turno: params.body.turno || 'diurno',
+    bairroReferencia: params.body.bairroReferencia || 'São Paulo',
+    itemIds: params.body.itemIds,
+    observacoesOperacionais: params.body.observacoesOperacionais,
+    nowMs: params.nowMs,
+    nowIso: params.nowIso,
+  });
+
+  if (!res.ok) {
+    return {
+      httpStatus: 422,
+      code: res.code,
+      reason: res.reason,
+      headers,
+    };
+  }
+
+  return {
+    httpStatus: 200,
+    code: 'FAST_HANDOFF_CREATED',
+    card: res.card,
+    token: res.token,
+    expiresAtIso: res.expiresAtIso,
+    headers,
+  };
+}
+
+/**
+ * Onda 10: GET /api/plantao/passagem/:token — Reads 60s Handoff Card.
+ * Returns 410 GONE if card is expired (> 12h) or revoked.
+ * Returns 404 if token not found.
+ */
+export function handleFastHandoffGetRequest(params: {
+  token: string;
+  cards: readonly FastHandoffCard[];
+  nowMs?: number;
+}): {
+  httpStatus: 200 | 404 | 410;
+  code: string;
+  reason?: string;
+  card?: FastHandoffCard;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+
+  const cleanToken = (params.token || '').trim();
+  if (!cleanToken) {
+    return { httpStatus: 404, code: 'HANDOFF_NOT_FOUND', headers };
+  }
+
+  const card = params.cards.find((c) => c.token === cleanToken);
+  if (!card) {
+    return {
+      httpStatus: 404,
+      code: 'HANDOFF_NOT_FOUND',
+      reason: 'Cartão de passagem de turno não encontrado.',
+      headers,
+    };
+  }
+
+  const status = verifyFastHandoffCardStatus(card, params.nowMs);
+  if (!status.valido) {
+    return {
+      httpStatus: 410,
+      code: status.status === 'revogado' ? 'HANDOFF_REVOKED' : 'HANDOFF_EXPIRED',
+      reason:
+        status.status === 'revogado'
+          ? 'Este cartão de passagem de turno foi revogado pelo autor.'
+          : 'Este cartão de passagem de turno expirou (limite de 12 horas atingido).',
+      headers,
+    };
+  }
+
+  return {
+    httpStatus: 200,
+    code: 'FAST_HANDOFF_OK',
+    card,
+    headers,
+  };
+}
+
+/**
+ * Onda 10: POST /api/plantao/passagem/revogar (1-tap revocation).
+ */
+export function handleFastHandoffRevokeRequest(params: {
+  authenticatedUserId: string | null;
+  token: string;
+  cards: FastHandoffCard[];
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 403 | 404;
+  code: string;
+  reason?: string;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+  }
+
+  const cleanToken = (params.token || '').trim();
+  const card = params.cards.find((c) => c.token === cleanToken);
+  if (!card) {
+    return {
+      httpStatus: 404,
+      code: 'HANDOFF_NOT_FOUND',
+      reason: 'Cartão de passagem de turno não encontrado para revogação.',
+      headers,
+    };
+  }
+
+  if (card.autorId !== params.authenticatedUserId) {
+    return {
+      httpStatus: 403,
+      code: 'HANDOFF_REVOKE_FORBIDDEN',
+      reason: 'Apenas o autor pode revogar este cartão de passagem de turno.',
+      headers,
+    };
+  }
+
+  card.revogado = true;
+  card.revogadoEmIso = params.nowIso ?? new Date().toISOString();
+
+  return {
+    httpStatus: 200,
+    code: 'HANDOFF_REVOKED',
     headers,
   };
 }

@@ -35,8 +35,11 @@ import {
   evaluateLc150ContinuityGuardrail,
   LGPD_MINIMIZATION_NOTICE,
   SHIFT_AGREEMENT_ACTIVITIES,
-  SHIFT_DIARY_SAFE_ITEMS,
   SHIFT_HANDOFF_CHECKLIST_ITEMS,
+  SHIFT_DIARY_SAFE_ITEMS,
+  FAST_HANDOFF_DEFAULT_ITEMS,
+  validateAndBuildFastHandoffCard,
+  verifyFastHandoffCardStatus,
   validateAndBuildHandoffChecklist,
   validateAndBuildShiftAgreement,
   validateAndBuildShiftDiaryEntry,
@@ -45,6 +48,7 @@ import {
   applyMutualShiftConfirmation,
   attachMutualCompletedShiftsCount,
   buildBillingReceiptSummary,
+  buildEmergencyCoverageCascade,
   buildInAppAlertsFeed,
   buildPjBatchInvitePlan,
   buildPjWeeklyCoverageGrid,
@@ -112,6 +116,7 @@ import {
   computeProactiveEngagementAlerts,
   computeProfileCompletionScore,
   computeRevenueSimulation,
+  computeScaleReliabilityBps,
   computeTopPraiseTags,
   computeVerifiedClinicalSkillBadges,
   createDefaultReferralState,
@@ -4924,19 +4929,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 157 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 159 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 157 &&
+    CLOUDOPS_TOTAL_COUNT === 159 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 157 &&
+    post225Metrics.combinedPassed === results.length + 159 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
-    'Single Source / Coerência Fatia 30–37 & Onda 5',
-    'qualityMetrics reflete exatos 157 testes CloudOps + suíte QA ao vivo sem drift',
+    'Single Source / Coerência Fatia 30–37 & Onda 10',
+    'qualityMetrics reflete exatos 159 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -7072,21 +7077,187 @@ export function runQaSuite(): QaTestCase[] {
     safeJsonLdOk284
   );
 
-  // Onda 5 + Governança J5 (QA-285): Zero-Drift final SSoT verification (285 QA + 157 CloudOps = 442)
-  const baselineTotals285 = getBaselineVerificationTotals();
-  const zeroDriftPass285 =
-    BASELINE_QA_COUNT === results.length + 1 &&
-    baselineTotals285.qaTotal === 285 &&
-    baselineTotals285.serverTotal === 157 &&
-    baselineTotals285.combinedTotal === 442;
+  // QA-285: Onda 10 — Índice de Confiabilidade de Escala (bps) em toPublicDirectoryCard (A8 Projeção Pública)
+  const pro285 = {
+    ...SEED_PROFESSIONALS[0],
+    plantoesConcluidosRede: 8,
+    cancelamentosTardios12h: 0,
+  };
+  const publicCard285 = toPublicDirectoryCard(pro285);
+  const cardStr285 = JSON.stringify(publicCard285);
+  const reliabilityCardOk285 =
+    publicCard285.confiabilidadeEscala !== undefined &&
+    publicCard285.confiabilidadeEscala.status === 'alta' &&
+    publicCard285.confiabilidadeEscala.bps === 10000 &&
+    publicCard285.confiabilidadeEscala.nivelLabel.length > 0 &&
+    !cardStr285.includes('cancelamentosTardios12h') &&
+    !cardStr285.includes('cpfHash');
   push(
     'QA-285',
-    'QA Crítico',
-    'Governança J5 / Zero-Drift SSoT Final (442/442)',
-    'BASELINE_QA_COUNT e getBaselineVerificationTotals permanecem exatamente sincronizados em 285 QA + 157 CloudOps = 442',
+    'Validador Segurança & LGPD',
+    'Onda 10 / Confiabilidade de Escala A8 Projeção Pública',
+    'toPublicDirectoryCard calcula e projeta confiabilidadeEscala (bps) sem vazar contagem de cancelamentos ou PII',
     'true',
-    String(zeroDriftPass285),
-    zeroDriftPass285
+    String(reliabilityCardOk285),
+    reliabilityCardOk285
+  );
+
+  // QA-286: Onda 10 — Motor computeScaleReliabilityBps (Em construção < 2 plantões vs. Taxa Real)
+  const relUnder2 = computeScaleReliabilityBps({ plantoesConcluidos: 1, cancelamentosTardios12h: 0 });
+  const relZeroPlantoes = computeScaleReliabilityBps({ plantoesConcluidos: 0, cancelamentosTardios12h: 0 });
+  const rel10Plantoes0Cancel = computeScaleReliabilityBps({ plantoesConcluidos: 10, cancelamentosTardios12h: 0 });
+  const rel9Conf1Cancel = computeScaleReliabilityBps({ plantoesConcluidos: 9, cancelamentosTardios12h: 1 });
+  const rel6Conf4Cancel = computeScaleReliabilityBps({ plantoesConcluidos: 6, cancelamentosTardios12h: 4 });
+  const rel3Conf7Cancel = computeScaleReliabilityBps({ plantoesConcluidos: 3, cancelamentosTardios12h: 7 });
+  const reliabilityMathOk286 =
+    relUnder2.status === 'em_construcao' &&
+    relUnder2.bps === 0 &&
+    relUnder2.nivelLabel === 'Em construção' &&
+    relZeroPlantoes.status === 'em_construcao' &&
+    rel10Plantoes0Cancel.bps === 10000 &&
+    rel10Plantoes0Cancel.status === 'alta' &&
+    rel9Conf1Cancel.bps === 9000 &&
+    rel9Conf1Cancel.status === 'alta' &&
+    rel6Conf4Cancel.bps === 6000 &&
+    rel6Conf4Cancel.status === 'regular' &&
+    rel3Conf7Cancel.bps === 3000 &&
+    rel3Conf7Cancel.status === 'atencao';
+  push(
+    'QA-286',
+    'Implementador',
+    'Onda 10 / Motor Confiabilidade de Escala (bps)',
+    'computeScaleReliabilityBps retorna em_construcao quando < 2 plantões e calcula taxa exata 0..10000 bps',
+    'true',
+    String(reliabilityMathOk286),
+    reliabilityMathOk286
+  );
+
+  // QA-287: Onda 10 — Cascata Emergencial / Furo de Escala (3 Camadas + RN-09 + A8)
+  const cascadeCoren = buildEmergencyCoverageCascade({
+    poleId: 'paulista_centro',
+    exigeCoren: true,
+    dataPlantao: '2026-12-22',
+    turno: 'dia',
+    allProfessionals: SEED_PROFESSIONALS,
+    areasCatalog: AREAS_CATALOG,
+    favoriteProfessionalIds: ['pro-ana-cardoso'],
+  });
+  const cascadeCuidador = buildEmergencyCoverageCascade({
+    poleId: 'paulista_centro',
+    exigeCoren: false,
+    dataPlantao: '2026-12-22',
+    turno: 'dia',
+    allProfessionals: SEED_PROFESSIONALS,
+    areasCatalog: AREAS_CATALOG,
+    favoriteProfessionalIds: [],
+  });
+  const cascadeOk287 =
+    cascadeCoren.tier1FavoritosPolo.every((p) => p.categoria !== 'cuidador') &&
+    cascadeCoren.tier2RespostaRapida15m.every((p) => p.categoria !== 'cuidador') &&
+    cascadeCoren.tier3PolosVizinhos.every((p) => p.categoria !== 'cuidador') &&
+    cascadeCoren.candidatosBloqueadosRn09Count >= 1 &&
+    cascadeCoren.totalCandidatos ===
+      cascadeCoren.tier1FavoritosPolo.length +
+      cascadeCoren.tier2RespostaRapida15m.length +
+      cascadeCoren.tier3PolosVizinhos.length &&
+    cascadeCuidador.totalCandidatos > 0 &&
+    !JSON.stringify(cascadeCoren).includes('cpfHash');
+  push(
+    'QA-287',
+    'Arquiteto & Decompositor',
+    'Onda 10 / Cascata Emergencial Furo de Escala',
+    'buildEmergencyCoverageCascade prioriza favoritos -> resposta rápida <= 15m -> vizinhos respeitando RN-09 e A8',
+    'true',
+    String(cascadeOk287),
+    cascadeOk287
+  );
+
+  // QA-288: Onda 10 — Passagem de Turno 60s (Token Opaco CSPRNG, 12h Expiração, Bloqueio LGPD Art. 11)
+  const handoffBlockedCid = validateAndBuildFastHandoffCard({
+    conversaId: 'conv-288',
+    autorPerfilId: 'pro-ana-cardoso',
+    autorNome: 'Ana',
+    destinatarioPerfilId: 'pro-clara-tecnica',
+    observacoesGerais: 'Paciente com CID-10 e diagnóstico restrito',
+  });
+  const handoffBlockedPhone = validateAndBuildFastHandoffCard({
+    conversaId: 'conv-288',
+    autorPerfilId: 'pro-ana-cardoso',
+    autorNome: 'Ana',
+    destinatarioPerfilId: 'pro-clara-tecnica',
+    observacoesGerais: 'Ligar para 11 98765-4321 com urgência',
+  });
+  const handoffValid = validateAndBuildFastHandoffCard({
+    conversaId: 'conv-288',
+    autorPerfilId: 'pro-ana-cardoso',
+    autorNome: 'Ana',
+    destinatarioPerfilId: 'pro-clara-tecnica',
+    observacoesGerais: 'Rotina tranquila, aceitou bem a hidratação e repouso',
+  });
+  const handoffValidCard = handoffValid.ok ? handoffValid.cartao : null;
+  const handoffOk288 =
+    handoffBlockedCid.ok === false &&
+    handoffBlockedCid.codigoErro === 'HANDOFF_CLINICAL_RECORD_BLOCKED' &&
+    handoffBlockedPhone.ok === false &&
+    handoffBlockedPhone.codigoErro === 'HANDOFF_PII_BLOCKED' &&
+    handoffValid.ok === true &&
+    handoffValidCard !== null &&
+    handoffValidCard.tokenAcessoHash.length >= 16 &&
+    handoffValidCard.itens.length > 0 &&
+    handoffValidCard.status === 'ativo' &&
+    (handoffValidCard.validoAteMs ?? 0) > (handoffValidCard.criadoEmMs ?? 0) &&
+    FAST_HANDOFF_DEFAULT_ITEMS.length >= 3;
+  push(
+    'QA-288',
+    'Validador Segurança & LGPD',
+    'Onda 10 / Passagem de Turno 60s & LGPD Art. 11',
+    'validateAndBuildFastHandoffCard gera cartão 12h seguro e bloqueia terminologia clínica/CID e PII de contato',
+    'true',
+    String(handoffOk288),
+    handoffOk288
+  );
+
+  // QA-289: Onda 10 — Ciclo de Vida da Passagem 60s (ativo, expirado, revogado)
+  const baseCard289 = handoffValidCard!;
+  const agoraRef = Date.now();
+  const cardAtivo = verifyFastHandoffCardStatus(baseCard289, agoraRef);
+  const cardExpirado = verifyFastHandoffCardStatus(
+    { ...baseCard289, validoAteMs: agoraRef - 1000 },
+    agoraRef
+  );
+  const cardRevogado = verifyFastHandoffCardStatus(
+    { ...baseCard289, revogado: true },
+    agoraRef
+  );
+  const lifecycleOk289 =
+    cardAtivo.status === 'ativo' &&
+    cardExpirado.status === 'expirado' &&
+    cardRevogado.status === 'revogado';
+  push(
+    'QA-289',
+    'Implementador',
+    'Onda 10 / Ciclo de Vida Passagem 60s',
+    'verifyFastHandoffCardStatus transiciona com precisão entre ativo, expirado (12h) e revogado',
+    'true',
+    String(lifecycleOk289),
+    lifecycleOk289
+  );
+
+  // QA-290: Governança J5 / Onda 10 — Zero-Drift SSoT Final (290 QA + 159 CloudOps = 449)
+  const baselineTotals290 = getBaselineVerificationTotals();
+  const zeroDriftPass290 =
+    BASELINE_QA_COUNT === results.length + 1 &&
+    baselineTotals290.qaTotal === 290 &&
+    baselineTotals290.serverTotal === 159 &&
+    baselineTotals290.combinedTotal === 449;
+  push(
+    'QA-290',
+    'QA Crítico',
+    'Governança J5 / Zero-Drift SSoT Final (449/449)',
+    'BASELINE_QA_COUNT e getBaselineVerificationTotals permanecem exatamente sincronizados em 290 QA + 159 CloudOps = 449',
+    'true',
+    String(zeroDriftPass290),
+    zeroDriftPass290
   );
 
   return results;

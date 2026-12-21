@@ -6073,12 +6073,14 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         const mapMatch = routerSrc.match(/const ROUTE_ALLOWED_METHODS[\s\S]*?\n\};/);
         assert.ok(mapMatch, 'ROUTE_ALLOWED_METHODS must exist');
         const keys = [...mapMatch[0].matchAll(/'(\/[^']+)'\s*:/g)].map((m) => m[1]);
-        assert.equal(keys.length, 35);
+        assert.equal(keys.length, 37);
         assert.ok(keys.includes('/api/suporte/ticket'));
         assert.ok(keys.includes('/api/avaliacao/bilateral'));
         assert.ok(keys.includes('/api/plantao/diario'));
         assert.ok(keys.includes('/api/plantao/plano-b'));
         assert.ok(keys.includes('/api/indicacao/credito-verificado'));
+        assert.ok(keys.includes('/api/emergencia/cascata'));
+        assert.ok(keys.includes('/api/plantao/passagem'));
         assert.ok(routerSrc.includes('handleProgrammaticCategoryAreaSsrRequest'));
         assert.ok(routerSrc.includes('handleHomeVitrineSsrRequest'));
       },
@@ -6888,6 +6890,318 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.equal(apiPlanB.ok, true);
         assert.equal(apiRoute, 'https://api.carelinksp.com.br/api/plantao/plano-b');
         assert.equal(apiIdempotencyHeader, 'idem-planb-api-1');
+      },
+    },
+    {
+      name: 'R-144a: Edge HTTP POST /api/emergencia/cascata enforces RBAC, 3-tier cascade, RN-09 & A8 projection',
+      fn: async () => {
+        const baseCtx: WorkerRouterContext = {
+          env: { cursorSecret: 'router-cursor-onda10' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId: null,
+            isAdmin: false,
+            actor: {
+              id: 'anon',
+              role: 'family_pf',
+              nome: 'Visitante',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: false,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            areas: AREAS_CATALOG,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        // 1. Unauthenticated -> 401
+        const unauthReq = new Request('https://carelinksp.com.br/api/emergencia/cascata', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ poloId: 'sp-zs-moema' }),
+        });
+        const unauthRes = await dispatchWorkerHttpRequest(unauthReq, baseCtx);
+        assert.equal(unauthRes.status, 401);
+
+        // 2. Family PF without canceledShiftId -> 403
+        const pfNoCancelCtx: WorkerRouterContext = {
+          ...baseCtx,
+          auth: {
+            ...baseCtx.auth,
+            authenticatedUserId: 'user-pf-1',
+            actor: {
+              id: 'user-pf-1',
+              role: 'family_pf',
+              nome: 'Família Moema',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: true,
+            },
+          },
+        };
+        const pfNoCancelReq = new Request('https://carelinksp.com.br/api/emergencia/cascata', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ poloId: 'sp-zs-moema' }),
+        });
+        const pfNoCancelRes = await dispatchWorkerHttpRequest(pfNoCancelReq, pfNoCancelCtx);
+        assert.equal(pfNoCancelRes.status, 403);
+        const pfNoCancelJson = (await pfNoCancelRes.json()) as { code: string };
+        assert.equal(pfNoCancelJson.code, 'PF_EMERGENCY_SUBSTITUTION_ONLY');
+
+        // 3. PJ without active subscription -> 402
+        const pjInactiveCtx: WorkerRouterContext = {
+          ...baseCtx,
+          auth: {
+            ...baseCtx.auth,
+            authenticatedUserId: 'user-pj-1',
+            actor: {
+              id: 'user-pj-1',
+              role: 'company_pj',
+              nome: 'Clínica Sem Plano',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: true,
+            },
+          },
+        };
+        const pjInactiveReq = new Request('https://carelinksp.com.br/api/emergencia/cascata', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ poloId: 'sp-zs-moema' }),
+        });
+        const pjInactiveRes = await dispatchWorkerHttpRequest(pjInactiveReq, pjInactiveCtx);
+        assert.equal(pjInactiveRes.status, 402);
+        const pjInactiveJson = (await pjInactiveRes.json()) as { code: string };
+        assert.equal(pjInactiveJson.code, 'PJ_SUBSCRIPTION_REQUIRED');
+
+        // 4. PJ with active subscription -> 200 OK with 3-tier cascade
+        const pjActiveCtx: WorkerRouterContext = {
+          ...baseCtx,
+          auth: {
+            ...baseCtx.auth,
+            authenticatedUserId: 'user-pj-active',
+            actor: {
+              id: 'user-pj-active',
+              role: 'company_pj',
+              nome: 'ILPI Jardins',
+              pjAssinaturaAtiva: true,
+              linkedProfessionalId: '',
+              sessaoAutenticada: true,
+            },
+          },
+        };
+        const pjActiveReq = new Request('https://carelinksp.com.br/api/emergencia/cascata', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            poloId: 'sp-zs-moema',
+            turno: 'diurno',
+            exigeCoren: true,
+          }),
+        });
+        const pjActiveRes = await dispatchWorkerHttpRequest(pjActiveReq, pjActiveCtx);
+        assert.equal(pjActiveRes.status, 200);
+        const pjActiveJson = (await pjActiveRes.json()) as {
+          ok: boolean;
+          cascata: {
+            poloId: string;
+            tier1FavoritosPolo: Array<{ categoria: string }>;
+            tier2RespostaRapidaPolo: Array<{ categoria: string }>;
+            tier3PolosVizinhos: Array<{ categoria: string }>;
+            tempoMedioRespostaMin: number;
+            totalCandidatos: number;
+          };
+        };
+        assert.equal(pjActiveJson.ok, true);
+        assert.ok(pjActiveJson.cascata.totalCandidatos > 0);
+        assert.ok(pjActiveJson.cascata.tempoMedioRespostaMin > 0);
+        const allCandidates = [
+          ...pjActiveJson.cascata.tier1FavoritosPolo,
+          ...pjActiveJson.cascata.tier2RespostaRapidaPolo,
+          ...pjActiveJson.cascata.tier3PolosVizinhos,
+        ];
+        assert.ok(allCandidates.every((c) => c.categoria !== 'cuidador'));
+        assert.ok(allCandidates.every((c) => !('cpf' in c) && !('telefone' in c) && !('email' in c)));
+
+        // 5. Client parity (sandbox and api)
+        const sandboxClient = createCareLinkApiClient({ mode: 'sandbox' });
+        const sandboxRes = await sandboxClient.requestEmergencyCascade({
+          actor: pjActiveCtx.auth.actor,
+          poloId: 'sp-zs-moema',
+        });
+        assert.equal(sandboxRes.ok, true);
+        assert.ok((sandboxRes.cascata?.totalCandidatos ?? 0) > 0);
+
+        let dispatchedRoute = '';
+        const apiClient = createCareLinkApiClient({
+          mode: 'api',
+          baseUrl: 'https://api.carelinksp.com.br',
+          fetchImpl: async (input) => {
+            dispatchedRoute = String(input);
+            return new Response(JSON.stringify({ ok: true, cascata: { totalCandidatos: 5 } }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          },
+        });
+        const apiRes = await apiClient.requestEmergencyCascade({
+          actor: pjActiveCtx.auth.actor,
+          poloId: 'sp-zs-moema',
+        });
+        assert.equal(apiRes.ok, true);
+        assert.equal(dispatchedRoute, 'https://api.carelinksp.com.br/api/emergencia/cascata');
+      },
+    },
+    {
+      name: 'R-144b: Edge HTTP /api/plantao/passagem enforces LGPD Art. 11, 12h expiry, 1-tap revocation & client parity',
+      fn: async () => {
+        const baseCtx: WorkerRouterContext = {
+          env: { cursorSecret: 'router-cursor-passagem-10' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 1,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId: 'user-pro-1',
+            isAdmin: false,
+            actor: {
+              id: 'user-pro-1',
+              role: 'professional',
+              nome: 'Enfermeira Ana',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: 'pro-1',
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            areas: AREAS_CATALOG,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        // 1. Violating LGPD Art. 11 with CID/prontuario -> 422
+        const piiReq = new Request('https://carelinksp.com.br/api/plantao/passagem', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            conversaId: 'conv-1',
+            itens: [{ id: 'rotina_medicamentosa', label: 'Rotina de medicamentos', concluido: true }],
+            observacoesOperacionais: 'Paciente com CID F03 e prontuario 12345 transferido',
+          }),
+        });
+        const piiRes = await dispatchWorkerHttpRequest(piiReq, baseCtx);
+        assert.equal(piiRes.status, 422);
+        const piiJson = (await piiRes.json()) as { code: string };
+        assert.equal(piiJson.code, 'HANDOFF_CLINICAL_RECORD_BLOCKED');
+
+        // 2. Safe creation -> 200 OK with opaque token hash & 12h validity
+        const validReq = new Request('https://carelinksp.com.br/api/plantao/passagem', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            conversaId: 'conv-1',
+            itens: [
+              { id: 'rotina_medicamentosa', label: 'Rotina de medicamentos', concluido: true },
+              { id: 'orientacoes_mobilidade', label: 'Mobilidade e transferências', concluido: true },
+            ],
+            observacoesOperacionais: 'Passagem realizada com a equipe diurna sem intercorrências operacionais.',
+          }),
+        });
+        const validRes = await dispatchWorkerHttpRequest(validReq, baseCtx);
+        assert.equal(validRes.status, 200);
+        const validJson = (await validRes.json()) as {
+          ok: boolean;
+          cartao: {
+            id: string;
+            tokenAcessoHash: string;
+            status: string;
+            expiraEmIso: string;
+            itens: Array<{ id: string; label: string; concluido: boolean }>;
+            observacoesOperacionais?: string;
+          };
+        };
+        assert.equal(validJson.ok, true);
+        const token = validJson.cartao.tokenAcessoHash;
+        assert.ok(token && token.length >= 16);
+        assert.equal(validJson.cartao.status, 'ativo');
+
+        // 3. Read via dynamic route GET /api/plantao/passagem/:token -> 200 OK
+        const readReq = new Request(`https://carelinksp.com.br/api/plantao/passagem/${token}`, {
+          method: 'GET',
+        });
+        const readRes = await dispatchWorkerHttpRequest(readReq, baseCtx);
+        assert.equal(readRes.status, 200);
+        const readJson = (await readRes.json()) as { ok: boolean; cartao: { id: string; status: string } };
+        assert.equal(readJson.ok, true);
+        assert.equal(readJson.cartao.status, 'ativo');
+
+        // 4. 1-tap Revocation -> POST /api/plantao/passagem with action: 'revogar'
+        const revokeReq = new Request('https://carelinksp.com.br/api/plantao/passagem', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'revogar',
+            token,
+          }),
+        });
+        const revokeRes = await dispatchWorkerHttpRequest(revokeReq, baseCtx);
+        assert.equal(revokeRes.status, 200);
+        const revokeJson = (await revokeRes.json()) as { ok: boolean; code: string };
+        assert.equal(revokeJson.ok, true);
+        assert.equal(revokeJson.code, 'HANDOFF_REVOKED');
+
+        // 5. Subsequent read returns 410 Gone (HANDOFF_REVOKED)
+        const readAfterRevoke = await dispatchWorkerHttpRequest(readReq, baseCtx);
+        assert.equal(readAfterRevoke.status, 410);
+        const readAfterRevokeJson = (await readAfterRevoke.json()) as { code: string };
+        assert.equal(readAfterRevokeJson.code, 'HANDOFF_REVOKED');
+
+        // 6. Client parity (sandbox and api)
+        const sandboxClient = createCareLinkApiClient({ mode: 'sandbox' });
+        const sandboxCreated = await sandboxClient.createFastHandoff({
+          actor: baseCtx.auth.actor,
+          conversaId: 'conv-1',
+          itens: [{ id: 'rotina_medicamentosa', label: 'Rotina', concluido: true }],
+        });
+        assert.equal(sandboxCreated.ok, true);
+        assert.ok(sandboxCreated.cartao?.tokenAcessoHash);
+
+        const sandboxRead = await sandboxClient.getFastHandoff(sandboxCreated.cartao.tokenAcessoHash);
+        assert.equal(sandboxRead.ok, true);
+        assert.equal(sandboxRead.cartao?.status, 'ativo');
+
+        const sandboxRevoked = await sandboxClient.revokeFastHandoff(sandboxCreated.cartao.tokenAcessoHash);
+        assert.equal(sandboxRevoked.ok, true);
+
+        const sandboxReadRevoked = await sandboxClient.getFastHandoff(sandboxCreated.cartao.tokenAcessoHash);
+        assert.equal(sandboxReadRevoked.ok, false);
+        assert.equal(sandboxReadRevoked.code, 'HANDOFF_REVOKED');
       },
     },
   ];

@@ -22,6 +22,7 @@ import {
   validateModerationReportInput,
 } from './carelinkRules';
 import { createFamilyShareLink } from './shiftProtocol';
+import { AREAS_CATALOG, SEED_PROFESSIONALS } from '../data/seedData';
 import type {
   AnchorClusterId,
   AreaOption,
@@ -39,7 +40,11 @@ import type {
   StructuredShiftProposal,
   FamilyShareLink,
   PublicFamilyShareView,
+  FastHandoffCard,
+  EmergencyCoverageCascadeResult,
 } from '../types/carelink';
+import { buildEmergencyCoverageCascade } from './cycleAndOpsEngine';
+import { validateAndBuildFastHandoffCard } from './shiftProtocol';
 
 export type CareLinkDataMode = 'sandbox' | 'api';
 
@@ -76,7 +81,10 @@ export type CareLinkApiRoute =
   | '/api/suporte/ticket'
   | '/api/plantao/plano-b'
   | '/api/plantao/familia-link'
-  | `/api/familia/acompanhar/${string}`;
+  | `/api/familia/acompanhar/${string}`
+  | '/api/emergencia/cascata'
+  | '/api/plantao/passagem'
+  | `/api/plantao/passagem/${string}`;
 
 export interface CareLinkApiRequestSpec {
   route: CareLinkApiRoute;
@@ -1107,6 +1115,7 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
   let baseUrl = normalizeApiBaseUrl(config?.baseUrl ?? resolveDefaultBaseUrl());
   const timeoutMs = config?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const sandbox = createCareLinkSandboxAdapter();
+  const sandboxFastHandoffCards = new Map<string, FastHandoffCard>();
   // Kept strictly in memory (never localStorage/sessionStorage)
   let inMemoryBearerToken: string | null = null;
 
@@ -1970,6 +1979,204 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
       return requestJson({
         route: `/api/familia/acompanhar/${encodeURIComponent(rawToken.trim())}`,
         method: 'GET',
+      });
+    },
+
+    async requestEmergencyCascade(params: {
+      actor?: CurrentActor;
+      poloId?: string;
+      areaId?: string;
+      turno?: string;
+      exigeCoren?: boolean;
+      categoria?: ProfessionalCategory;
+      canceledShiftId?: string;
+      favoriteIds?: readonly string[];
+      localProfiles?: readonly (ProfessionalProfile | PublicProfessionalCard)[];
+      areasCatalog?: readonly AreaOption[];
+    }): Promise<
+      CareLinkApiResult<{
+        cascade?: EmergencyCoverageCascadeResult;
+        cascata?: EmergencyCoverageCascadeResult;
+      }> & {
+        cascade?: EmergencyCoverageCascadeResult;
+        cascata?: EmergencyCoverageCascadeResult;
+      }
+    > {
+      const area = params.areaId || params.poloId || 'sp-zs-moema';
+      if (mode === 'sandbox') {
+        const cascade = buildEmergencyCoverageCascade({
+          areaId: area,
+          turno: params.turno,
+          exigeCoren: Boolean(params.exigeCoren),
+          categoria: params.categoria,
+          professionals: params.localProfiles ?? SEED_PROFESSIONALS,
+          favoriteIds: params.favoriteIds,
+          areasCatalog: params.areasCatalog ?? AREAS_CATALOG,
+        });
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'EMERGENCY_CASCADE_SANDBOX',
+          data: { cascade, cascata: cascade },
+          cascade,
+          cascata: cascade,
+        };
+      }
+      return requestJson({
+        route: '/api/emergencia/cascata',
+        method: 'POST',
+        body: { ...params, areaId: area },
+      });
+    },
+
+    async createFastHandoff(params: {
+      conversaId: string;
+      turno?: string;
+      bairroReferencia?: string;
+      itemIds?: string[];
+      itens?: Array<{ id: string; label?: string; concluido?: boolean } | string>;
+      observacoesOperacionais?: string;
+      actor?: CurrentActor;
+      autorId?: string;
+      autorNome?: string;
+      autorRole?: 'professional' | 'company_pj' | 'family_pf';
+    }): Promise<
+      CareLinkApiResult<{
+        card?: FastHandoffCard;
+        token?: string;
+        expiresAtIso?: string;
+      }> & {
+        cartao?: FastHandoffCard;
+        card?: FastHandoffCard;
+      }
+    > {
+      const resolvedItemIds: string[] =
+        Array.isArray(params.itemIds) && params.itemIds.length > 0
+          ? params.itemIds
+          : Array.isArray(params.itens)
+          ? params.itens.map((it) => (typeof it === 'string' ? it : it.id))
+          : [];
+
+      if (mode === 'sandbox') {
+        const res = validateAndBuildFastHandoffCard({
+          conversaId: params.conversaId,
+          autorId: params.actor?.id ?? params.autorId ?? 'anon',
+          autorNome: params.actor?.nome ?? params.autorNome ?? 'Plantonista CareLink',
+          autorRole: params.actor?.role ?? params.autorRole ?? 'professional',
+          turno: params.turno ?? 'diurno',
+          bairroReferencia: params.bairroReferencia ?? 'São Paulo',
+          itemIds: resolvedItemIds,
+          observacoesOperacionais: params.observacoesOperacionais,
+        });
+        if (!res.ok) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 422,
+            code: res.code,
+            userMessage: res.reason,
+            retryable: false,
+          };
+        }
+        if (res.card) {
+          sandboxFastHandoffCards.set(res.card.token, res.card);
+          sandboxFastHandoffCards.set(res.card.tokenAcessoHash, res.card);
+        }
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'FAST_HANDOFF_CREATED_SANDBOX',
+          data: {
+            card: res.card,
+            token: res.token,
+            expiresAtIso: res.expiresAtIso,
+          },
+          cartao: res.card,
+          card: res.card,
+        } as CareLinkApiResult<{ card?: FastHandoffCard }> & {
+          cartao?: FastHandoffCard;
+          card?: FastHandoffCard;
+        };
+      }
+      return requestJson({
+        route: '/api/plantao/passagem',
+        method: 'POST',
+        body: params,
+      });
+    },
+
+    async getFastHandoff(
+      params: string | { token: string }
+    ): Promise<
+      CareLinkApiResult<{ card?: FastHandoffCard; cartao?: FastHandoffCard }> & {
+        cartao?: FastHandoffCard;
+        card?: FastHandoffCard;
+      }
+    > {
+      const cleanToken = (typeof params === 'string' ? params : params.token).trim();
+      if (mode === 'sandbox') {
+        const found = sandboxFastHandoffCards.get(cleanToken);
+        if (!found) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 404,
+            code: 'HANDOFF_NOT_FOUND',
+            userMessage: 'Cartão de passagem de turno não encontrado.',
+            retryable: false,
+          };
+        }
+        if (found.revogado || found.status === 'revogado') {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 410,
+            code: 'HANDOFF_REVOKED',
+            userMessage: 'Este cartão de passagem foi revogado pelo autor.',
+            retryable: false,
+          };
+        }
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'FAST_HANDOFF_SANDBOX',
+          data: { card: found, cartao: found },
+          card: found,
+          cartao: found,
+        };
+      }
+      return requestJson({
+        route: `/api/plantao/passagem/${encodeURIComponent(cleanToken)}`,
+        method: 'GET',
+      });
+    },
+
+    async revokeFastHandoff(
+      params: string | { token: string },
+      _actor?: unknown
+    ): Promise<CareLinkApiResult<{ revoked?: boolean }>> {
+      const cleanToken = (typeof params === 'string' ? params : params.token).trim();
+      if (mode === 'sandbox') {
+        const found = sandboxFastHandoffCards.get(cleanToken);
+        if (found) {
+          found.revogado = true;
+          found.status = 'revogado';
+        }
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'HANDOFF_REVOKED_SANDBOX',
+          data: { revoked: true },
+        };
+      }
+      return requestJson({
+        route: '/api/plantao/passagem',
+        method: 'POST',
+        body: { action: 'revogar', token: cleanToken },
       });
     },
   };

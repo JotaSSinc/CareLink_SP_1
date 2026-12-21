@@ -9,6 +9,7 @@ import type {
   ReferralState,
   ShiftProposalWindow,
   SpecialtyOption,
+  FastHandoffCard,
 } from '../types/carelink';
 import {
   buildAuditTelemetryEnvelope,
@@ -32,6 +33,10 @@ import {
   handleEvidenceRetentionPurgeRequest,
   handleEvidenceSignedDownloadRequest,
   handleEvidenceUploadIntent,
+  handleEmergencyCascadeRequest,
+  handleFastHandoffCreateRequest,
+  handleFastHandoffGetRequest,
+  handleFastHandoffRevokeRequest,
   handleBilateralReviewRequest,
   handleHealthzRequest,
   handleHomeVitrineSsrRequest,
@@ -123,6 +128,7 @@ export interface WorkerRouterContext {
     blockedHashes?: ReadonlySet<string>;
     webhookStore: WebhookEventStore;
     recentChatTimestampsMs?: number[];
+    fastHandoffCards?: FastHandoffCard[];
   };
   hooks?: {
     submitChatRpc?: (params: { profissionalId: string; conteudoSanitizado: string }) => {
@@ -282,6 +288,8 @@ const ROUTE_ALLOWED_METHODS: Record<string, readonly string[]> = {
   '/api/plantao/diario': ['POST'],
   '/api/plantao/plano-b': ['POST'],
   '/api/indicacao/credito-verificado': ['POST'],
+  '/api/emergencia/cascata': ['POST'],
+  '/api/plantao/passagem': ['GET', 'POST'],
 };
 
 /**
@@ -426,6 +434,39 @@ ${ssr.metaHtml}
     return new Response(homeSsr.html, {
       status: 200,
       headers: homeSsr.headers,
+    });
+  }
+
+  // Dynamic Route: GET /api/plantao/passagem/:token (Onda 10: Leitura de Cartão 60s)
+  const fastHandoffMatch = pathname.match(/^\/api\/plantao\/passagem\/([a-zA-Z0-9_-]+)$/);
+  if (fastHandoffMatch && fastHandoffMatch[1] !== 'revogar') {
+    if (method !== 'GET') {
+      emitTelemetry(ctx, request, '/api/plantao/passagem/:token', 405, 'method_not_allowed', startedAtMs);
+      return buildJsonResponse({
+        status: 405,
+        body: { code: 'METHOD_NOT_ALLOWED', allow: ['GET'] },
+        headers: { Allow: 'GET, OPTIONS' },
+        allowOrigin,
+      });
+    }
+    const token = fastHandoffMatch[1];
+    const res = handleFastHandoffGetRequest({
+      token,
+      cards: ctx.data.fastHandoffCards ?? [],
+      nowMs,
+    });
+    emitTelemetry(ctx, request, '/api/plantao/passagem/:token', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        ok: res.httpStatus === 200,
+        code: res.code,
+        reason: res.reason,
+        card: res.card,
+        cartao: res.card,
+      },
+      headers: res.headers,
+      allowOrigin,
     });
   }
 
@@ -1669,6 +1710,140 @@ ${ssr.metaHtml}
         publicTargetCard: res.publicTargetCard,
         remainingPfSlots: res.remainingPfSlots,
         activationRecord: res.activationRecord,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/emergencia/cascata (Onda 10: Furo de Escala & Cascata Emergencial)
+  if (pathname === '/api/emergencia/cascata') {
+    const res = handleEmergencyCascadeRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      areaId:
+        typeof payload.areaId === 'string' && payload.areaId
+          ? payload.areaId
+          : typeof payload.poloId === 'string'
+            ? payload.poloId
+            : '',
+      turno: typeof payload.turno === 'string' ? payload.turno : undefined,
+      exigeCoren: Boolean(payload.exigeCoren),
+      categoria:
+        typeof payload.categoria === 'string'
+          ? (payload.categoria as ProfessionalCategory)
+          : undefined,
+      canceledShiftId:
+        typeof payload.canceledShiftId === 'string' ? payload.canceledShiftId : undefined,
+      favoriteIds: Array.isArray(payload.favoriteIds) ? payload.favoriteIds : undefined,
+      alreadyContactedIds: Array.isArray(payload.alreadyContactedIds)
+        ? payload.alreadyContactedIds
+        : undefined,
+      profiles: ctx.data.profiles,
+      areas: ctx.data.areas,
+    });
+    emitTelemetry(ctx, request, '/api/emergencia/cascata', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        ok: res.httpStatus === 200,
+        code: res.code,
+        reason: res.reason,
+        cascade: res.cascade,
+        cascata: res.cascade,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/plantao/passagem (Onda 10: Criação / Revogação de Passagem 60s)
+  if (pathname === '/api/plantao/passagem' && method === 'POST') {
+    if (payload.action === 'revogar' || typeof payload.tokenParaRevogar === 'string') {
+      const token =
+        typeof payload.token === 'string'
+          ? payload.token
+          : typeof payload.tokenParaRevogar === 'string'
+            ? payload.tokenParaRevogar
+            : '';
+      const res = handleFastHandoffRevokeRequest({
+        authenticatedUserId: ctx.auth.authenticatedUserId,
+        token,
+        cards: ctx.data.fastHandoffCards ?? [],
+        nowIso: ctx.runtime.nowIso,
+      });
+      emitTelemetry(ctx, request, '/api/plantao/passagem', res.httpStatus, res.code, startedAtMs);
+      return buildJsonResponse({
+        status: res.httpStatus,
+        body: { ok: res.httpStatus === 200, code: res.code, reason: res.reason },
+        headers: res.headers,
+        allowOrigin,
+      });
+    }
+
+    const res = handleFastHandoffCreateRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      body: {
+        conversaId: typeof payload.conversaId === 'string' ? payload.conversaId : '',
+        turno: typeof payload.turno === 'string' ? payload.turno : undefined,
+        bairroReferencia:
+          typeof payload.bairroReferencia === 'string' ? payload.bairroReferencia : undefined,
+        itemIds: Array.isArray(payload.itemIds)
+          ? (payload.itemIds as unknown[]).filter((id): id is string => typeof id === 'string')
+          : Array.isArray(payload.itens)
+          ? (payload.itens as Array<{ id?: unknown } | unknown>)
+              .map((it) => (typeof it === 'string' ? it : typeof it === 'object' && it && 'id' in it && typeof it.id === 'string' ? it.id : ''))
+              .filter(Boolean)
+          : [],
+        observacoesOperacionais:
+          typeof payload.observacoesOperacionais === 'string'
+            ? payload.observacoesOperacionais
+            : undefined,
+      },
+      nowMs,
+      nowIso: ctx.runtime.nowIso,
+    });
+    if (res.httpStatus === 200 && res.card) {
+      if (!ctx.data.fastHandoffCards) {
+        ctx.data.fastHandoffCards = [];
+      }
+      ctx.data.fastHandoffCards.push(res.card);
+    }
+    emitTelemetry(ctx, request, '/api/plantao/passagem', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        ok: res.httpStatus === 200,
+        code: res.code,
+        reason: res.reason,
+        card: res.card,
+        cartao: res.card,
+        token: res.token,
+        expiresAtIso: res.expiresAtIso,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // GET /api/plantao/passagem?token=...
+  if (pathname === '/api/plantao/passagem' && method === 'GET') {
+    const token = url.searchParams.get('token') ?? '';
+    const res = handleFastHandoffGetRequest({
+      token,
+      cards: ctx.data.fastHandoffCards ?? [],
+      nowMs,
+    });
+    emitTelemetry(ctx, request, '/api/plantao/passagem', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        ok: res.httpStatus === 200,
+        code: res.code,
+        reason: res.reason,
+        card: res.card,
+        cartao: res.card,
       },
       headers: res.headers,
       allowOrigin,

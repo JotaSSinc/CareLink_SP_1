@@ -125,6 +125,10 @@ export interface ProfessionalProfile {
   taxaConclusaoPlantoesPct?: number;
   plantoesConcluidosRede?: number;
   indicacoesValidadasCount?: number;
+  cancelamentosTardios12h?: number;
+  confiabilidadeEscalaBps?: number;
+  confiabilidadeStatus?: ScaleReliabilityStatus;
+  confiabilidadeEscala?: ScaleReliabilityResult;
   avaliacoes: ReviewItem[];
   evidenciaNomeArquivo?: string;
   evidenciaVerificadaEmIso?: string;
@@ -136,6 +140,71 @@ export interface ProfessionalProfile {
   apelacaoPendente?: boolean;
   apelacaoMotivo?: string;
   bloqueadoPorModeracao?: boolean;
+}
+
+export type ScaleReliabilityStatus =
+  | 'em_construcao'
+  | 'confiavel'
+  | 'excelente'
+  | 'alerta'
+  | 'alta'
+  | 'regular'
+  | 'atencao';
+
+export interface ScaleReliabilityResult {
+  bps: number;
+  status: ScaleReliabilityStatus;
+  label: string;
+  nivelLabel: string;
+  pctFormatted: string;
+  confiavel: boolean;
+  totalEventos: number;
+}
+
+export interface FastHandoffItem {
+  id: string;
+  label: string;
+  concluido: boolean;
+}
+
+export interface FastHandoffCard {
+  id: string;
+  token: string;
+  tokenAcessoHash: string;
+  conversaId: string;
+  autorId: string;
+  autorNome: string;
+  autorRole: 'professional' | 'company_pj' | 'family_pf';
+  turno: string;
+  bairroReferencia: string;
+  itensChecklist: FastHandoffItem[];
+  itens: FastHandoffItem[];
+  observacoesOperacionais: string;
+  criadoEmIso: string;
+  criadoEmMs?: number;
+  expiraEmIso: string;
+  validoAteMs?: number;
+  status: 'ativo' | 'expirado' | 'revogado';
+  revogado: boolean;
+  revogadoEmIso?: string;
+}
+
+export interface EmergencyCoverageCascadeResult {
+  primaryPoleId: string | null;
+  primaryPoleLabel: string;
+  neighborPoleIds: string[];
+  tier1Favorites: PublicProfessionalCard[];
+  tier1FavoritosPolo: PublicProfessionalCard[];
+  tier2FastResponsePole: PublicProfessionalCard[];
+  tier2RespostaRapidaPolo: PublicProfessionalCard[];
+  tier2RespostaRapida15m: PublicProfessionalCard[];
+  tier3NeighborPoles: PublicProfessionalCard[];
+  tier3PolosVizinhos: PublicProfessionalCard[];
+  allCandidates: PublicProfessionalCard[];
+  totalAvailable: number;
+  totalCandidatos: number;
+  tempoMedioRespostaMin: number;
+  candidatosBloqueadosRn09Count: number;
 }
 
 /**
@@ -156,6 +225,7 @@ export type PublicProfessionalCard = Omit<
   | 'apelacaoPendente'
   | 'apelacaoMotivo'
   | 'bloqueadoPorModeracao'
+  | 'cancelamentosTardios12h'
 >;
 
 export interface ChatMessage {

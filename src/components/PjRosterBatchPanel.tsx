@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 import { AREAS_CATALOG, MACRO_ZONES, SPECIALTIES_CATALOG } from '../data/seedData';
 import {
@@ -18,6 +19,7 @@ import {
   getWeeklyShiftFlags,
   SHIFT_PROPOSAL_WINDOWS,
 } from '../lib/carelinkRules';
+import { carelinkApi } from '../lib/carelinkApi';
 import {
   buildPjBatchInvitePlan,
   buildPjWeeklyCoverageGrid,
@@ -28,6 +30,7 @@ import {
 import type {
   Conversation,
   CurrentActor,
+  EmergencyCoverageCascadeResult,
   MacroZoneId,
   PjRosterAssignments,
   PjRosterListId,
@@ -89,6 +92,40 @@ export function PjRosterBatchPanel({
     kind: 'ok' | 'error';
     text: string;
   } | null>(null);
+
+  const [showEmergencyModal, setShowEmergencyModal] = useState(false);
+  const [emergencyLoading, setEmergencyLoading] = useState(false);
+  const [emergencyResult, setEmergencyResult] = useState<EmergencyCoverageCascadeResult | null>(null);
+  const [emergencyPoloId, setEmergencyPoloId] = useState<string>('sp-zs-moema');
+  const [emergencyTurno, setEmergencyTurno] = useState<'diurno' | 'noturno' | 'qualquer'>('diurno');
+  const [emergencyExigeCoren, setEmergencyExigeCoren] = useState<boolean>(false);
+  const [emergencyError, setEmergencyError] = useState<string | null>(null);
+
+  const handleRunEmergencyCascade = async (overrideParams?: {
+    poloId?: string;
+    turno?: 'diurno' | 'noturno' | 'qualquer';
+    exigeCoren?: boolean;
+  }) => {
+    setEmergencyLoading(true);
+    setEmergencyError(null);
+    try {
+      const res = await carelinkApi.requestEmergencyCascade({
+        actor,
+        poloId: overrideParams?.poloId ?? emergencyPoloId,
+        turno: overrideParams?.turno ?? emergencyTurno,
+        exigeCoren: overrideParams?.exigeCoren ?? emergencyExigeCoren,
+      });
+      if (!res.ok) {
+        setEmergencyError(res.userMessage || res.code || 'Não foi possível acionar a cascata emergencial.');
+      } else if (res.cascata) {
+        setEmergencyResult(res.cascata);
+      }
+    } catch {
+      setEmergencyError('Falha temporária ao mobilizar rede emergencial.');
+    } finally {
+      setEmergencyLoading(false);
+    }
+  };
 
   const selectedSpecialty = useMemo(
     () => SPECIALTIES_CATALOG.find((s) => s.id === selectedSpecId) ?? null,
@@ -237,6 +274,23 @@ export function PjRosterBatchPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              if (!actor.pjAssinaturaAtiva && onOpenCheckoutPj) {
+                onOpenCheckoutPj();
+                return;
+              }
+              setShowEmergencyModal(true);
+              if (!emergencyResult) {
+                void handleRunEmergencyCascade();
+              }
+            }}
+            className="min-h-[44px] px-4 py-2 rounded-full border border-amber-500/30 bg-amber-500/10 text-xs font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-500/20 active:scale-[0.98] carelink-spring inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Zap className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+            <span>Furo de escala</span>
+          </button>
           <button
             type="button"
             onClick={() => setShowManageMembers((v) => !v)}
@@ -850,6 +904,276 @@ export function PjRosterBatchPanel({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Modal de Furo de Escala (Cascata Emergencial) */}
+      {showEmergencyModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cascata emergencial contra furo de escala"
+          onClick={() => setShowEmergencyModal(false)}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0d0d12]/60 backdrop-blur-sm p-0 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="carelink-sheet-enter w-full sm:max-w-2xl max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-6 pb-safe shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-600 dark:text-amber-400 inline-flex items-center gap-1.5">
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>Cobertura Imediata · Furo de Escala</span>
+                </p>
+                <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white">
+                  Cascata Emergencial de Cobertura
+                </h3>
+                <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] mt-0.5">
+                  Mobilização hierarquizada: 1º Favoritos do Polo → 2º Resposta Rápida (≤ 15 min) → 3º Polos Vizinhos.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowEmergencyModal(false)}
+                aria-label="Fechar cascata emergencial"
+                className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f7f7f9] dark:hover:bg-white/[0.06] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Filtros da cascata */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3 rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.05] dark:border-white/[0.08]">
+              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66] dark:text-[#9a9aad]">
+                <span>Região / Polo</span>
+                <select
+                  value={emergencyPoloId}
+                  onChange={(e) => {
+                    setEmergencyPoloId(e.target.value);
+                    void handleRunEmergencyCascade({ poloId: e.target.value });
+                  }}
+                  className="w-full min-h-[44px] px-3 py-1.5 text-xs bg-white dark:bg-[#101018] text-[#0d0d12] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                >
+                  {AREAS_CATALOG.slice(0, 16).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.nome} ({a.zonaLabel})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66] dark:text-[#9a9aad]">
+                <span>Turno</span>
+                <select
+                  value={emergencyTurno}
+                  onChange={(e) => {
+                    const t = e.target.value as 'diurno' | 'noturno' | 'qualquer';
+                    setEmergencyTurno(t);
+                    void handleRunEmergencyCascade({ turno: t });
+                  }}
+                  className="w-full min-h-[44px] px-3 py-1.5 text-xs bg-white dark:bg-[#101018] text-[#0d0d12] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                >
+                  <option value="diurno">Diurno</option>
+                  <option value="noturno">Noturno</option>
+                  <option value="qualquer">Qualquer turno</option>
+                </select>
+              </label>
+
+              <div className="flex flex-col justify-end">
+                <label className="min-h-[44px] flex items-center gap-2 px-3 py-2 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={emergencyExigeCoren}
+                    onChange={(e) => {
+                      setEmergencyExigeCoren(e.target.checked);
+                      void handleRunEmergencyCascade({ exigeCoren: e.target.checked });
+                    }}
+                    className="w-4 h-4 accent-[#820ad1]"
+                  />
+                  <span className="text-[11px] font-semibold text-[#0d0d12] dark:text-white leading-tight">
+                    Exige Coren-SP
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            {emergencyError && (
+              <div
+                role="alert"
+                className="rounded-2xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900 font-medium"
+              >
+                {emergencyError}
+              </div>
+            )}
+
+            {/* Exibição dos resultados */}
+            {emergencyLoading ? (
+              <div className="p-8 text-center text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
+                Mobilizando rede e calculando tempos de resposta...
+              </div>
+            ) : emergencyResult ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-mono text-[#5e5e66] dark:text-[#9a9aad] tabular-nums">
+                    Total mobilizado: <strong>{emergencyResult.totalCandidatos}</strong> profissional(is) · Tempo médio:{' '}
+                    <strong>{emergencyResult.tempoMedioRespostaMin} min</strong>
+                  </span>
+                </div>
+
+                {/* Tier 1: Favoritos do Polo */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-900 dark:text-amber-300 text-[11px] font-bold uppercase tracking-wide">
+                      1º Escalão · Favoritos da Clínica
+                    </span>
+                    <span className="text-xs text-[#5e5e66] dark:text-[#9a9aad]">
+                      ({emergencyResult.tier1FavoritosPolo.length})
+                    </span>
+                  </div>
+                  {emergencyResult.tier1FavoritosPolo.length === 0 ? (
+                    <p className="text-xs text-[#73737c] dark:text-[#78788a] italic pl-2">
+                      Nenhum favorito ativo nesta região/turno. Avançando para o 2º escalão.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {emergencyResult.tier1FavoritosPolo.map((pro) => (
+                        <div
+                          key={pro.id}
+                          className="p-3 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-300/60 dark:border-amber-700/40 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-[#0d0d12] dark:text-white truncate">
+                              {pro.nomePublico}
+                            </p>
+                            <p className="text-[11px] text-[#5e5e66] dark:text-[#9a9aad]">
+                              {CATEGORY_LABELS[pro.categoria]} · {pro.areaPrincipalId.replace(/_/g, ' ')}
+                            </p>
+                            <span className="inline-block mt-0.5 text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                              {pro.confiabilidadeStatus === 'excelente' ? 'Alta confiabilidade' : 'Confiável'}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onToggleRosterMember(activeListId, pro.id);
+                              setShowEmergencyModal(false);
+                            }}
+                            className="min-h-[44px] px-3 rounded-full bg-amber-600 text-white font-semibold hover:bg-amber-700 text-xs shrink-0 cursor-pointer"
+                          >
+                            + Selecionar
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Tier 2: Resposta Rápida no Polo */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#820ad1]/15 text-[#6807aa] dark:text-[#c084fc] text-[11px] font-bold uppercase tracking-wide">
+                      2º Escalão · Resposta Rápida (≤ 15 min)
+                    </span>
+                    <span className="text-xs text-[#5e5e66] dark:text-[#9a9aad]">
+                      ({emergencyResult.tier2RespostaRapidaPolo.length})
+                    </span>
+                  </div>
+                  {emergencyResult.tier2RespostaRapidaPolo.length === 0 ? (
+                    <p className="text-xs text-[#73737c] dark:text-[#78788a] italic pl-2">
+                      Nenhum profissional com resposta rápida livre nesta ala.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {emergencyResult.tier2RespostaRapidaPolo.map((pro) => (
+                        <div
+                          key={pro.id}
+                          className="p-3 rounded-2xl bg-white dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-[#0d0d12] dark:text-white truncate">
+                              {pro.nomePublico}
+                            </p>
+                            <p className="text-[11px] text-[#5e5e66] dark:text-[#9a9aad]">
+                              {CATEGORY_LABELS[pro.categoria]} · {pro.areaPrincipalId.replace(/_/g, ' ')}
+                            </p>
+                            <span className="inline-block mt-0.5 text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#6807aa] dark:text-[#e9d5ff]">
+                              Resposta rápida ≤ 15 min
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onToggleRosterMember(activeListId, pro.id);
+                              setShowEmergencyModal(false);
+                            }}
+                            className="min-h-[44px] px-3 rounded-full bg-[#820ad1] text-white font-semibold hover:bg-[#6807aa] text-xs shrink-0 cursor-pointer"
+                          >
+                            + Selecionar
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Tier 3: Polos Vizinhos */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full bg-black/[0.06] dark:bg-white/[0.08] text-[#3a3a40] dark:text-[#d4d4e0] text-[11px] font-bold uppercase tracking-wide">
+                      3º Escalão · Polos Vizinhos
+                    </span>
+                    <span className="text-xs text-[#5e5e66] dark:text-[#9a9aad]">
+                      ({emergencyResult.tier3PolosVizinhos.length})
+                    </span>
+                  </div>
+                  {emergencyResult.tier3PolosVizinhos.length === 0 ? (
+                    <p className="text-xs text-[#73737c] dark:text-[#78788a] italic pl-2">
+                      Sem candidatos adicionais nos polos adjacentes.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {emergencyResult.tier3PolosVizinhos.map((pro) => (
+                        <div
+                          key={pro.id}
+                          className="p-3 rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-[#0d0d12] dark:text-white truncate">
+                              {pro.nomePublico}
+                            </p>
+                            <p className="text-[11px] text-[#5e5e66] dark:text-[#9a9aad]">
+                              {CATEGORY_LABELS[pro.categoria]} · {pro.areaPrincipalId.replace(/_/g, ' ')}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onToggleRosterMember(activeListId, pro.id);
+                              setShowEmergencyModal(false);
+                            }}
+                            className="min-h-[44px] px-3 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-[#0d0d12] dark:text-white font-semibold hover:border-[#820ad1] text-xs shrink-0 cursor-pointer"
+                          >
+                            + Selecionar
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : null}
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setShowEmergencyModal(false)}
+                className="min-h-[44px] px-5 rounded-full border border-black/[0.08] dark:border-white/[0.1] bg-white dark:bg-[#161622] text-xs font-semibold text-[#0d0d12] dark:text-white cursor-pointer"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </section>

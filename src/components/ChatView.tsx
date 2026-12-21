@@ -13,6 +13,8 @@ import {
   Star,
   Users,
   X,
+  Clock,
+  Zap,
 } from 'lucide-react';
 import { AREAS_CATALOG } from '../data/seedData';
 import {
@@ -44,6 +46,7 @@ import {
   saveChatMessageDraft,
 } from '../lib/cycleAndOpsEngine';
 import {
+  FAST_HANDOFF_DEFAULT_ITEMS,
   SHIFT_DIARY_SAFE_ITEMS,
   validateAndBuildShiftDiaryEntry,
   type ShiftAgreementStatus,
@@ -51,6 +54,9 @@ import {
 import type {
   Conversation,
   CurrentActor,
+  EmergencyCoverageCascadeResult,
+  FastHandoffCard,
+  FastHandoffItem,
   PraiseTagId,
   ProfessionalProfile,
   PublicProfessionalCard,
@@ -207,6 +213,25 @@ export function ChatView({
   const [diaryEntriesByConv, setDiaryEntriesByConv] = useState<
     Record<string, Array<{ id: string; resumoEstruturado: string; horarioIso: string }>>
   >({});
+
+  // Onda 10: Passagem de Turno em 60 Segundos
+  const [showHandoffModal, setShowHandoffModal] = useState(false);
+  const [handoffItems, setHandoffItems] = useState<FastHandoffItem[]>(
+    FAST_HANDOFF_DEFAULT_ITEMS.map((item) => ({ ...item, concluido: true }))
+  );
+  const [handoffObs, setHandoffObs] = useState('');
+  const [handoffError, setHandoffError] = useState<string | null>(null);
+  const [handoffLoading, setHandoffLoading] = useState(false);
+  const [activeHandoffCard, setActiveHandoffCard] = useState<FastHandoffCard | null>(null);
+  const [handoffRevoking, setHandoffRevoking] = useState(false);
+
+  // Onda 10: Cascata Emergencial / Furo de Escala (no chat)
+  const [showEmergencyChatModal, setShowEmergencyChatModal] = useState(false);
+  const [_emergencyTargetCanceledId, setEmergencyTargetCanceledId] = useState<string | null>(null);
+  const [emergencyChatLoading, setEmergencyChatLoading] = useState(false);
+  const [emergencyChatResult, setEmergencyChatResult] = useState<EmergencyCoverageCascadeResult | null>(null);
+  const [emergencyChatError, setEmergencyChatError] = useState<string | null>(null);
+
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   // Mobile ergonomics: jump straight to the thread when a conversation is opened externally
@@ -286,6 +311,66 @@ export function ChatView({
     setLocalHealthConsent(true);
     setErrorMsg(null);
     onAcceptHealthChatConsent?.();
+  };
+
+  const handleCreateFastHandoff = async () => {
+    if (!activeConv) return;
+    setHandoffLoading(true);
+    setHandoffError(null);
+    try {
+      const res = await carelinkApi.createFastHandoff({
+        actor,
+        conversaId: activeConv.id,
+        itens: handoffItems,
+        observacoesOperacionais: handoffObs.trim() || undefined,
+      });
+      if (!res.ok) {
+        setHandoffError(res.userMessage || res.code || 'Erro ao gerar passagem de turno.');
+      } else if (res.cartao) {
+        setActiveHandoffCard(res.cartao);
+      }
+    } catch {
+      setHandoffError('Falha temporária ao gerar cartão de passagem.');
+    } finally {
+      setHandoffLoading(false);
+    }
+  };
+
+  const handleRevokeFastHandoff = async (token: string) => {
+    setHandoffRevoking(true);
+    try {
+      const res = await carelinkApi.revokeFastHandoff(token, actor);
+      if (res.ok && activeHandoffCard) {
+        setActiveHandoffCard({ ...activeHandoffCard, status: 'revogado' });
+      }
+    } finally {
+      setHandoffRevoking(false);
+    }
+  };
+
+  const handleTriggerEmergencyCascadeInChat = async (canceledShiftId: string) => {
+    if (!activeConv) return;
+    setEmergencyTargetCanceledId(canceledShiftId);
+    setShowEmergencyChatModal(true);
+    setEmergencyChatLoading(true);
+    setEmergencyChatError(null);
+    try {
+      const targetPolo = activePro?.areaPrincipalId || 'paulista_centro';
+      const res = await carelinkApi.requestEmergencyCascade({
+        actor,
+        poloId: targetPolo,
+        canceledShiftId,
+      });
+      if (!res.ok) {
+        setEmergencyChatError(res.userMessage || res.code || 'Não foi possível acionar a cascata de cobertura.');
+      } else if (res.cascata) {
+        setEmergencyChatResult(res.cascata);
+      }
+    } catch {
+      setEmergencyChatError('Falha ao acionar rede de cobertura.');
+    } finally {
+      setEmergencyChatLoading(false);
+    }
   };
 
   // Live anti-contact guard feedback before the user submits
@@ -715,17 +800,30 @@ export function ChatView({
                     (activeConv.mensagens.some((m) => m.propostaStatus === 'aceita') ||
                       (activeConv.plantaoConfirmadoContratante &&
                         activeConv.plantaoConfirmadoProfissional)) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDiaryError(null);
-                          setShowDiaryModal(true);
-                        }}
-                        className="min-h-[44px] px-3.5 py-2 rounded-full bg-[#f6eefc] text-xs font-semibold text-[#6807aa] hover:bg-[#ecdcf8] transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
-                      >
-                        <ClipboardCheck className="w-3.5 h-3.5" />
-                        Diário ({(diaryEntriesByConv[activeConv.id] ?? []).length})
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHandoffError(null);
+                            setShowHandoffModal(true);
+                          }}
+                          className="min-h-[44px] px-3.5 py-2 rounded-full bg-[#f7f7f9] text-xs font-semibold text-[#0d0d12] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
+                        >
+                          <Clock className="w-3.5 h-3.5 text-[#820ad1]" />
+                          Passagem 60s
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDiaryError(null);
+                            setShowDiaryModal(true);
+                          }}
+                          className="min-h-[44px] px-3.5 py-2 rounded-full bg-[#f6eefc] text-xs font-semibold text-[#6807aa] hover:bg-[#ecdcf8] transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
+                        >
+                          <ClipboardCheck className="w-3.5 h-3.5" />
+                          Diário ({(diaryEntriesByConv[activeConv.id] ?? []).length})
+                        </button>
+                      </>
                     )}
                   {actor.role === 'professional' &&
                     !isPaywallBlocked &&
@@ -1063,6 +1161,22 @@ export function ChatView({
                                               : 'Sua vez de responder'}
                                           </span>
                                         </div>
+                                        {proposalStatus === 'recusada' && actor.role !== 'professional' && (
+                                          <div className="pt-1">
+                                            <button
+                                              type="button"
+                                              onClick={() => handleTriggerEmergencyCascadeInChat(msg.id)}
+                                              className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                                                isMine
+                                                  ? 'bg-amber-400/20 text-white border border-white/20 hover:bg-amber-400/30'
+                                                  : 'bg-amber-500/15 border border-amber-500/30 text-amber-900 hover:bg-amber-500/25'
+                                              }`}
+                                            >
+                                              <Zap className="w-3.5 h-3.5 text-amber-600" />
+                                              <span>Buscar substituição (Furo de Escala)</span>
+                                            </button>
+                                          </div>
+                                        )}
                                         {!isMine && proposalStatus === 'pendente' && (
                                           <div className="flex flex-wrap items-center gap-2">
                                             <button
@@ -2061,6 +2175,270 @@ export function ChatView({
               </div>
             )}
           </form>
+        </div>
+      )}
+
+      {/* Modal: Passagem de Turno em 60 Segundos */}
+      {showHandoffModal && activeConv && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Passagem de turno em 60 segundos"
+          onClick={() => setShowHandoffModal(false)}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0d0d12]/60 backdrop-blur-sm p-0 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-lg max-h-[90dvh] overflow-y-auto carelink-slim-scroll bg-white dark:bg-[#101018] rounded-t-[28px] sm:rounded-[28px] border border-black/[0.08] dark:border-white/[0.1] p-6 space-y-4 shadow-2xl carelink-sheet-enter pb-safe"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] dark:text-[#c084fc] inline-flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Passagem Rápida · 60 Segundos</span>
+                </p>
+                <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white">
+                  Cartão Temporário de Passagem
+                </h3>
+                <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] mt-0.5">
+                  Checklist operacional padronizado com validade de 12 horas e revogação em 1 toque.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar passagem de turno"
+                onClick={() => setShowHandoffModal(false)}
+                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f7f7f9] dark:hover:bg-white/[0.06] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Proteção LGPD Art. 11 */}
+            <div className="rounded-2xl bg-[#f6eefc]/80 dark:bg-[#820ad1]/15 border border-[#d9b8f1] dark:border-[#820ad1]/30 p-3 text-xs text-[#350458] dark:text-[#e9d5ff] flex items-start gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0 mt-0.5" />
+              <span className="leading-snug">
+                <strong>Proteção de dados de saúde:</strong> Apenas alinhamento operacional de rotina. É vedado incluir CPF, telefone, diagnósticos clínicos ou CID.
+              </span>
+            </div>
+
+            {activeHandoffCard ? (
+              <div className="space-y-4">
+                <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-900 dark:text-emerald-300">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-700" />
+                      Cartão de passagem emitido
+                    </span>
+                    <span
+                      className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full ${
+                        activeHandoffCard.status === 'ativo'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-rose-600 text-white'
+                      }`}
+                    >
+                      {activeHandoffCard.status === 'ativo' ? 'Ativo (12h)' : 'Revogado'}
+                    </span>
+                  </div>
+
+                  <div className="text-xs text-emerald-950 dark:text-emerald-200 space-y-1 font-mono">
+                    <p>Token de acesso: {activeHandoffCard.tokenAcessoHash.slice(0, 16)}...</p>
+                    <p>Expira em: {new Date(activeHandoffCard.expiraEmIso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} (12h de validade)</p>
+                  </div>
+
+                  <div className="pt-2 border-t border-emerald-200/60 dark:border-emerald-800/40 space-y-1">
+                    <p className="text-[11px] font-semibold text-emerald-900 dark:text-emerald-300">Itens verificados:</p>
+                    <div className="space-y-1">
+                      {activeHandoffCard.itens.map((it) => (
+                        <div key={it.id} className="text-xs text-emerald-950 dark:text-emerald-100 flex items-center gap-2">
+                          <span>{it.concluido ? '✓' : '○'}</span>
+                          <span>{it.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {activeHandoffCard.observacoesOperacionais && (
+                    <p className="text-xs text-emerald-900 dark:text-emerald-300 pt-1 border-t border-emerald-200/60 dark:border-emerald-800/40">
+                      Nota: {activeHandoffCard.observacoesOperacionais}
+                    </p>
+                  )}
+                </div>
+
+                {activeHandoffCard.status === 'ativo' && (
+                  <button
+                    type="button"
+                    disabled={handoffRevoking}
+                    onClick={() => handleRevokeFastHandoff(activeHandoffCard.tokenAcessoHash)}
+                    className="w-full min-h-[44px] rounded-full border border-rose-300 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-800 cursor-pointer disabled:opacity-50"
+                  >
+                    {handoffRevoking ? 'Revogando...' : 'Revogar acesso imediato'}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleCreateFastHandoff();
+                }}
+                className="space-y-4"
+              >
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-[#0d0d12] dark:text-white">
+                    Checklist de rotina (5 itens essenciais):
+                  </p>
+                  {handoffItems.map((item) => (
+                    <label
+                      key={item.id}
+                      className="flex items-center gap-2.5 rounded-xl border border-black/[0.08] dark:border-white/[0.1] px-3 py-2 text-xs text-[#0d0d12] dark:text-white cursor-pointer hover:bg-[#f7f7f9] dark:hover:bg-white/[0.03]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={item.concluido}
+                        onChange={() =>
+                          setHandoffItems((prev) =>
+                            prev.map((it) => (it.id === item.id ? { ...it, concluido: !it.concluido } : it))
+                          )
+                        }
+                        className="w-4 h-4 accent-[#820ad1]"
+                      />
+                      <span>{item.label}</span>
+                    </label>
+                  ))}
+                </div>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-[#0d0d12] dark:text-white">
+                    Orientações operacionais (opcional)
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={220}
+                    value={handoffObs}
+                    onChange={(e) => setHandoffObs(e.target.value)}
+                    placeholder="Ex.: Chaves entregues na recepção, rotina conferida."
+                    className="w-full min-h-[44px] px-3.5 py-2 text-xs bg-[#f7f7f9] dark:bg-[#161622] text-[#0d0d12] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  />
+                </label>
+
+                {handoffError && (
+                  <p role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                    {handoffError}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={handoffLoading}
+                  className="w-full min-h-[44px] rounded-full bg-[#820ad1] text-xs font-semibold text-white hover:bg-[#6807aa] disabled:opacity-50 cursor-pointer"
+                >
+                  {handoffLoading ? 'Gerando cartão...' : 'Gerar Cartão de Passagem (12h)'}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Cascata Emergencial / Furo de Escala (no Chat) */}
+      {showEmergencyChatModal && activeConv && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cascata emergencial contra furo de escala no chat"
+          onClick={() => setShowEmergencyChatModal(false)}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0d0d12]/60 backdrop-blur-sm p-0 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-lg max-h-[90dvh] overflow-y-auto carelink-slim-scroll bg-white dark:bg-[#101018] rounded-t-[28px] sm:rounded-[28px] border border-black/[0.08] dark:border-white/[0.1] p-6 space-y-4 shadow-2xl carelink-sheet-enter pb-safe"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-600 dark:text-amber-400 inline-flex items-center gap-1.5">
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>Substituição Imediata · Furo de Escala</span>
+                </p>
+                <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white">
+                  Rede de Cobertura Emergencial
+                </h3>
+                <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] mt-0.5">
+                  Mobilizando substituição imediata com profissionais verificados na região.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar substituição emergencial"
+                onClick={() => setShowEmergencyChatModal(false)}
+                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f7f7f9] dark:hover:bg-white/[0.06] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {emergencyChatError && (
+              <p role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                {emergencyChatError}
+              </p>
+            )}
+
+            {emergencyChatLoading ? (
+              <div className="p-8 text-center text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
+                Localizando profissionais com disponibilidade imediata na região...
+              </div>
+            ) : emergencyChatResult ? (
+              <div className="space-y-3">
+                <div className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] flex items-center justify-between">
+                  <span>Total mobilizado: <strong>{emergencyChatResult.totalCandidatos}</strong></span>
+                  <span>Tempo médio: <strong>{emergencyChatResult.tempoMedioRespostaMin} min</strong></span>
+                </div>
+
+                {/* Mostra primeiros candidatos recomendados */}
+                {[
+                  ...emergencyChatResult.tier1FavoritosPolo,
+                  ...emergencyChatResult.tier2RespostaRapidaPolo,
+                  ...emergencyChatResult.tier3PolosVizinhos,
+                ].slice(0, 6).map((pro) => (
+                  <div
+                    key={pro.id}
+                    className="p-3 rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f7f7f9] dark:bg-[#161622] flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-[#0d0d12] dark:text-white truncate">
+                        {pro.nomePublico}
+                      </p>
+                      <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
+                        {CATEGORY_LABELS[pro.categoria]} · {pro.areaPrincipalId.replace(/_/g, ' ')}
+                      </p>
+                    </div>
+                    {onStartBackupChat && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onStartBackupChat(pro, { sourceConversationId: activeConv.id });
+                          setShowEmergencyChatModal(false);
+                        }}
+                        className="min-h-[44px] px-3.5 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] shrink-0 cursor-pointer"
+                      >
+                        Iniciar contato
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setShowEmergencyChatModal(false)}
+                className="min-h-[44px] px-5 rounded-full border border-black/[0.08] dark:border-white/[0.1] text-xs font-semibold text-[#0d0d12] dark:text-white cursor-pointer"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
