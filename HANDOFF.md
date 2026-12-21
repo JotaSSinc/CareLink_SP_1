@@ -111,3 +111,28 @@ Todo agente ou nova instância DEVE ler antes de editar qualquer arquivo:
 - **Artefatos CMF v3.1.0 opcionais ainda ausentes em disco:** `.cmf/trilhas.yml`, `scripts/ci/classificar.mjs`, `scripts/publicacao/autorizacao.mjs`, `docs/tarefas/`, `REVIEW.md` e `docs/adr/`.
 - **NÃO EXECUTADO (sem runtime/git remoto conectado):** `git` local / `git push` remoto no GitHub, execução remota do GitHub Actions em `JotaSSInc/CareLink_SP_1`, verificação ao vivo em `jotassinc.github.io/CareLink_SP_1/docs/apresentacao-ceo.html`, `wrangler deploy` / Cloudflare Worker remoto, Supabase PostgreSQL remoto (`sa-east-1`), migrations `0001/0002/0003` e `pgTAP` (`0001_matriz_acesso.test.sql`), webhooks reais Asaas/Meta, emissão NFSe real, OTP WhatsApp e QA visual em aparelho físico.
 - **Pendências Humanas de Go-Live (`D1–D5`):** `D1` Migração p/ repo privado + Docker/Supabase CLI | `D2` Gateway PIX/cartão + WhatsApp Cloud API | `D3` Critério editorial Cuidador vs. Coren-SP | `D4` Revisão jurídica Termos/LGPD + canal institucional definitivo DPO + marca INPI | `D5` Provisionamento Cloudflare + Supabase Pro SP + Secrets + DNS/TLS/Turnstile + RPO/RTO.
+
+---
+
+## 4. Contexto Guardado para Próximas Interações — Roadmap "CEOOOO" (2026-12-21)
+
+> **Origem:** Conversa externa **"CEOOOO"** (`259` turnos, `2026-12-20` a `2026-12-21`, lida como dado de referência sob regra `C4` — nada executado automaticamente).
+
+- **Cadeia & Diretriz Consolidada:** Governança CMF v3.1.0 + 5 subagentes J5 + execução por camadas (Camada 1 Pública, Camada 2 Usuário PF/PJ/Família, Camada 3 Técnica/QA/Docs e Camada 4 Trilha Crítica bloqueada).
+- **Roadmap Pós-Visual (Passos 1 a 10 — Turnos 258–259):**
+  1. **Camada 1 (Pública · zero jargão):**
+     - **Passo 1:** Geomapa Hiperlocal Zero-SVG (Radar Vivo SP & ABC — 10 Polos, cruzamento polo/bairro/especialidade/turno, projeção `A8`, responsivo `360px`).
+     - **Passo 8 (Frontend/Templates):** SEO Programático Hiperlocal (`/p/:slug` e polos SP/ABC com projeção `A8` estrita; ligação Edge-SSR em `worker/index.ts` travada em Trilha Crítica).
+     - **Passo 6 (Entrada):** Onboarding de baixa fricção (progresso guiado e envio assistido de Coren-SP/documentação).
+  2. **Camada 2 (Usuário PF/PJ/Família · zero jargão):**
+     - **Passo 2:** Faturamento e retenção — PF `R$ 25/mês` (`60d` grátis, `1` trial/CPF+WhatsApp, `R$ 0` comissão), PJ `R$ 100/mês` (Dia 1, sem trial), Família grátis (`5` conversas/24h), carência `5d` (`past_due`) e cancelamento em `1` clique.
+     - **Passo 3:** Blindagem jurídica/trabalhista — guardrail de frequência `LC 150/2015`, `RN-09` rígida (`cuidador` bloqueado em `exigeCoren`) e **alerta de conflito pendente de decisão humana:** o Turno 259 citou *"checagem de antecedentes (TST Tema 1)"*, mas a invariante vigente do CareLink SP é **não coletar nem exigir antecedentes criminais**.
+     - **Passo 4:** Protocolo pós-chat `A4` — acordo simples, confirmação mútua de turno/local sem intermediação financeira e acionamento rápido de substituição (**Plano B**).
+     - **Passo 5:** Avaliação bilateral (contratante ↔ profissional), explicabilidade no CareMatch e selo `CL-17` (`verificado` + `>= 3` avaliações + `>= 470 bps`).
+     - **Passo 6 (Logado):** Passaporte PNG sem PII pronto para compartilhamento.
+     - **Passo 7:** Gestão B2B PJ — escalas em lote por polo/turno e triagem rápida de verificados.
+  3. **Camada 3 (Técnica, QA & Docs):**
+     - **Passo 9:** Co-evolução de `qaSuite.ts` (sem `node:fs`), `cloudOps.test.ts`, `/docs`, `HANDOFF.md` e `AGENTS.md` (auditar delta real antes de alterar, pois a base já está em `436/436`).
+  4. **Camada 4 (Trilha Crítica — HARD STOP):**
+     - **Passo 10:** Cutover de produção (Cloudflare Worker, Supabase `sa-east-1`, migrations/RLS/pgTAP, bucket privado `evidencias`, Asaas real e push Git remoto — permanece `NÃO EXECUTADO` até autorização explícita).
+
