@@ -593,14 +593,14 @@ export function ChatView({
                 onChange={(e) => setConvSearch(e.target.value)}
                 aria-label="Buscar conversa"
                 placeholder="Buscar contato..."
-                className="w-full min-h-[44px] pl-9 pr-3 py-2 text-xs bg-[#f7f7f9] border border-transparent rounded-full focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white"
+                className="w-full min-h-[44px] pl-9 pr-3 py-2 text-xs bg-[#f7f7f9] dark:bg-[#161622] text-[#0d0d12] dark:text-white placeholder:text-[#73737c] dark:placeholder:text-[#78788a] border border-transparent dark:border-white/[0.08] rounded-full focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc] focus:bg-white dark:focus:bg-[#1b1b2a]"
               />
             </div>
           </div>
 
-          <div className="divide-y divide-black/[0.05] flex-1 overflow-y-auto">
+          <div className="divide-y divide-black/[0.05] dark:divide-white/[0.08] flex-1 overflow-y-auto">
             {visibleConversations.length === 0 ? (
-              <div className="p-8 text-center text-sm text-[#5e5e66]">
+              <div className="p-8 text-center text-sm text-[#5e5e66] dark:text-[#a1a1b2]">
                 Nenhuma conversa iniciada ainda. Escolha um profissional em Explorar.
               </div>
             ) : (
@@ -626,7 +626,9 @@ export function ChatView({
                       setShowReportForm(false);
                     }}
                     className={`w-full text-left p-4 flex items-center gap-3.5 transition-colors cursor-pointer ${
-                      isSelected ? 'bg-[#820ad1]/[0.06]' : 'hover:bg-[#f7f7f9]'
+                      isSelected
+                        ? 'bg-[#820ad1]/[0.07] dark:bg-[#820ad1]/18'
+                        : 'hover:bg-[#f7f7f9] dark:hover:bg-white/[0.04]'
                     }`}
                   >
                     <Avatar

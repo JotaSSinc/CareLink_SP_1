@@ -13,32 +13,32 @@ const TONE_CLASSES: Record<
   { container: string; badge: string; title: string; body: string; cta: string }
 > = {
   purple: {
-    container: 'bg-[#f6eefc] border-[#d9b8f1]',
-    badge: 'bg-white text-[#6807aa] border-[#d9b8f1]',
-    title: 'text-[#0d0d12]',
-    body: 'text-[#3a3a40]',
-    cta: 'bg-[#820ad1] text-white hover:bg-[#6807aa]',
+    container: 'bg-[#f6eefc] dark:bg-[#820ad1]/15 border-[#d9b8f1] dark:border-[#c084fc]/30',
+    badge: 'bg-white dark:bg-[#161622] text-[#6807aa] dark:text-[#e9d5ff] border-[#d9b8f1] dark:border-[#c084fc]/30',
+    title: 'text-[#0d0d12] dark:text-white',
+    body: 'text-[#3a3a40] dark:text-[#d4d4e0]',
+    cta: 'bg-[#820ad1] text-white hover:bg-[#9520e8]',
   },
   emerald: {
-    container: 'bg-emerald-50/85 border-emerald-200',
-    badge: 'bg-white text-emerald-800 border-emerald-200',
-    title: 'text-emerald-950',
-    body: 'text-emerald-900',
+    container: 'bg-emerald-50/85 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/25',
+    badge: 'bg-white dark:bg-[#161622] text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30',
+    title: 'text-emerald-950 dark:text-emerald-200',
+    body: 'text-emerald-900 dark:text-emerald-300/90',
     cta: 'bg-emerald-700 text-white hover:bg-emerald-800',
   },
   amber: {
-    container: 'bg-amber-50 border-amber-200',
-    badge: 'bg-white text-amber-900 border-amber-300',
-    title: 'text-amber-950',
-    body: 'text-amber-900',
-    cta: 'bg-amber-800 text-white hover:bg-amber-900',
+    container: 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30',
+    badge: 'bg-white dark:bg-[#161622] text-amber-900 dark:text-amber-300 border-amber-300 dark:border-amber-500/30',
+    title: 'text-amber-950 dark:text-amber-200',
+    body: 'text-amber-900 dark:text-amber-300/90',
+    cta: 'bg-amber-700 text-white hover:bg-amber-800',
   },
   rose: {
-    container: 'bg-rose-50 border-rose-200',
-    badge: 'bg-white text-rose-800 border-rose-200',
-    title: 'text-rose-950',
-    body: 'text-rose-900',
-    cta: 'bg-[#820ad1] text-white hover:bg-[#6807aa]',
+    container: 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30',
+    badge: 'bg-white dark:bg-[#161622] text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-500/30',
+    title: 'text-rose-950 dark:text-rose-200',
+    body: 'text-rose-900 dark:text-rose-300/90',
+    cta: 'bg-[#820ad1] text-white hover:bg-[#9520e8]',
   },
 };
 
@@ -85,7 +85,7 @@ export function AccountStatusBanner({
                 <span
                   key={idx}
                   className={`h-2 w-4 rounded-full transition-colors ${
-                    used ? 'bg-[#820ad1]' : 'bg-black/10'
+                    used ? 'bg-[#820ad1] dark:bg-[#c084fc]' : 'bg-black/10 dark:bg-white/15'
                   }`}
                 />
               );
@@ -116,7 +116,7 @@ export function AccountStatusBanner({
             <button
               type="button"
               onClick={onSecondaryAction}
-              className="min-h-[44px] px-4 py-2 rounded-full border border-black/10 bg-white text-xs font-semibold text-[#3a3a40] hover:border-rose-300 hover:text-rose-700 active:scale-[0.98] carelink-spring cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-full border border-black/10 dark:border-white/15 bg-white dark:bg-[#161622] text-xs font-semibold text-[#3a3a40] dark:text-[#d4d4e0] hover:border-rose-300 hover:text-rose-700 dark:hover:text-rose-300 active:scale-[0.98] carelink-spring cursor-pointer"
             >
               {banner.secondaryCtaLabel}
             </button>

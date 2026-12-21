@@ -1,12 +1,14 @@
 # HANDOFF — CareLink SP (CMF v3.1.0)
 
-> ⚡ **Nota J5 (Camada de Subagentes):** Integrados 6 subagentes base em `/.agents/subagentes/j5/` (Manifesto, Design Unslop, UX Writing & A11y, Component Architecture, Prompt Master, Session Continuity) com suíte de testes 100% verde (`435/435`, `FAIL=0`).
+> ✨ **Elevação Visual · Ultravioleta Couture & Obsidiana Anodizada (2026-12-21 · Trilha Padrão):** Alternância **Porcelana / Obsidiana** (`@custom-variant dark` + persistência `carelink_sp_theme_v1`) no app principal, WelcomeGate estilo Concierge Privado com cartão assinatura Ultravioleta, barra inferior móvel fixa encostada na base (estilo Nubank/iOS), correção de overflow 360px no cabeçalho/paginação, carrossel horizontal de clusters âncora e cards galeria limpos em `DirectoryView.tsx`, harmonização de drawers/modais/chat/perfil, Hub Executivo `/ceo` em vidro obsidiana sem truncamento mobile e Apresentação CEO (`docs/apresentacao-ceo.html`) em Keynote Obsidiana com contador mobile `01 / 08`, fallback `@media print` claro e métricas atualizadas para **`436/436`** (zero `<svg>` / zero `mermaid`, Trilha Crítica intocada).
 
-- **Atualizado em:** `2026-12-20` (**ONDA 4 concluída** em Trilha Padrão · **`435/435` testes verdes: `281/281` QA + `154/154` CloudOps, `FAIL=0`**)
+> ⚡ **Nota J5 (Camada de Subagentes · 2026-12-21):** Formalizados os **8 papéis operacionais** (`Orquestrador Master`, `Check Master`, `Executor AI Studio` + 5 subagentes modulares J5 em `/.agents/subagentes/j5/`) com contratos explícitos (`Entrada`, `Saída`, `Escopo Permitido`, `Hard Stop`) em `AGENTS.md`, vitrine consolidada em `README.md` e verificação estática `R-142a` em `src/server/cloudOps.test.ts` (**`436/436` testes verdes: `281/281` QA + `155/155` CloudOps, `FAIL=0`**).
+
+- **Atualizado em:** `2026-12-21` (**Elevação Visual Ultravioleta Couture & Obsidiana Anodizada** sobre base **ONDA 4 + J5** · **`436/436` testes verdes: `281/281` QA + `155/155` CloudOps, `FAIL=0`**)
 - **Responsável:** `J. Strass` (`[EMAIL_REDACTADO]`)
 - **Applet ID:** `e0939842-c6b4-40a7-9f1d-a530969e965f`
-- **Etapa atual:** `E6` (**ONDA 4 — Onboarding Nubank Flow `< 3 min`, Guia Visual de Foto, Delayed Sign-Up Estrito & Prova de Liquidez PJ Pré-Paywall** · **`11/11` requisitos em `'detalhado'`** · **`435/435` testes determinísticos verdes: `281/281` QA + `154/154` CloudOps, `FAIL=0`**)
-- **Trilha ativa:** **Trilha Padrão SOMENTE** na Onda 4 (`src/**`, `HANDOFF.md`, `AGENTS.md`). Todos os arquivos de **`Trilha Crítica`** (`.github/**`, `infra/**`, `metadata.json`, `worker/index.ts`, `wrangler.toml`, `package.json`, `.cmf/**`, `scripts/**`) e ações em nuvem externa permaneceram **TRAVADOS e intocados** nesta entrega.
+- **Etapa atual:** `E6` (**Elevação Visual Ultravioleta Couture & Obsidiana Anodizada**, preservando **ONDA 4 + J5** intactas · **`11/11` requisitos em `'detalhado'`** · **`436/436` testes determinísticos verdes: `281/281` QA + `155/155` CloudOps, `FAIL=0`**)
+- **Trilha ativa:** **Trilha Padrão SOMENTE** (`src/index.css`, `src/App.tsx`, `src/components/{BrandLogo,WelcomeGateView,DirectoryView,InAppAlertsBell,SupportHelpSheet,ProfileDrawer,CheckoutModal,AccountStatusBanner,ChatView,ProfileOnboardingView,ExecutiveHubView}.tsx`, `docs/apresentacao-ceo.html`, `HANDOFF.md`). Todos os arquivos de **`Trilha Crítica`** (`.github/**`, `infra/**`, `metadata.json`, `worker/index.ts`, `wrangler.toml`, `package.json`, `bun.lock`, `.cmf/**`, `scripts/**`) e ações em nuvem externa permaneceram **TRAVADOS e intocados** nesta entrega.
 - **Arquitetura alvo (inegociável):** Cloudflare Worker único (SSR + BFF + Cron · runtime 100% Web Standard em `src/server/*`) + Supabase PostgreSQL (`sa-east-1`, schemas `api`/`app` com RLS + bucket privado `evidencias` `TTL <= 180s`). Sem Firebase, sem VPS dedicada, sem n8n e sem Redis separado (`infra/GO_LIVE_RUNBOOK.md`).
 
 ---
@@ -99,13 +101,13 @@ Todo agente ou nova instância DEVE ler antes de editar qualquer arquivo:
 
 ## 3. Estado de Verificação (`Gate E5`) & Pendências Externas
 
-- **Verificado localmente (após a última edição — ONDA 4):**
+- **Verificado localmente (após a última edição — Governança 8 Papéis J5 + `R-142a` · `2026-12-21`):**
   - `npx tsc --noEmit`: **`0 erros`**
   - `qaSuite.ts`: **`281/281` (`FAIL=0`)**
-  - `cloudOps.test.ts`: **`154/154` (`FAIL=0`)**
-  - Total combinado: **`435/435` (`FAIL=0`)**
+  - `cloudOps.test.ts`: **`155/155` (`FAIL=0`)** (incluindo `R-142a` leitura estática de `AGENTS.md` e `.agents/subagentes/j5/*.md` em Node, preservando `src/server/{security,webhooks,supabaseStore,workerAdapter,workerRouter}.ts` 100% Web Standard)
+  - Total combinado: **`436/436` (`FAIL=0`)**
   - Build estrito (`ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build`): **aprovado**
-  - Auditorias de higiene: `SERVER_SECRETS_IN_BUNDLE=0` (`dist/` e `docs/`), `JARGON_HITS=0` nas Camadas 1–2 e `ExecutiveHubView.tsx`, `NEW_VISUALS_SVG_MERMAID=0`, `TS_ANY=0`, `EMAIL_LEAK_HITS=0`.
+  - Auditorias de higiene: `SERVER_SECRETS_IN_BUNDLE=0`, `JARGON_HITS=0`, `TS_ANY=0`, `EMAIL_LEAK_HITS=0`.
 - **Artefatos CMF v3.1.0 opcionais ainda ausentes em disco:** `.cmf/trilhas.yml`, `scripts/ci/classificar.mjs`, `scripts/publicacao/autorizacao.mjs`, `docs/tarefas/`, `REVIEW.md` e `docs/adr/`.
 - **NÃO EXECUTADO (sem runtime/git remoto conectado):** `git` local / `git push` remoto no GitHub, execução remota do GitHub Actions em `JotaSSInc/CareLink_SP_1`, verificação ao vivo em `jotassinc.github.io/CareLink_SP_1/docs/apresentacao-ceo.html`, `wrangler deploy` / Cloudflare Worker remoto, Supabase PostgreSQL remoto (`sa-east-1`), migrations `0001/0002/0003` e `pgTAP` (`0001_matriz_acesso.test.sql`), webhooks reais Asaas/Meta, emissão NFSe real, OTP WhatsApp e QA visual em aparelho físico.
 - **Pendências Humanas de Go-Live (`D1–D5`):** `D1` Migração p/ repo privado + Docker/Supabase CLI | `D2` Gateway PIX/cartão + WhatsApp Cloud API | `D3` Critério editorial Cuidador vs. Coren-SP | `D4` Revisão jurídica Termos/LGPD + canal institucional definitivo DPO + marca INPI | `D5` Provisionamento Cloudflare + Supabase Pro SP + Secrets + DNS/TLS/Turnstile + RPO/RTO.

@@ -97,21 +97,19 @@ ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build
 
 ![Cadeia de Comando CMF v3.1.0](docs/assets/cadeia-comando-cmf.jpg)
 
-> *Representação conceitual J5 subordinada ao CMF v3.1.0: na escrita em disco prevalecem C9 (1 escritor por vez) e C19 (sem enxame autônomo sem autorização).*
+> *Representação conceitual J5 subordinada ao CMF v3.1.0 do Christian: na escrita em disco prevalecem `C9` (1 escritor por vez) e `C19` (sem enxame autônomo sem autorização). Contratos completos em [`AGENTS.md`](AGENTS.md) e estado vivo em [`HANDOFF.md`](HANDOFF.md).*
 
 ```mermaid
 flowchart TD
-    A["1. Você (Estratégia)"] --> B["2. Gemini (Orquestrador Master)"]
+    A["1. Você (Estratégia)"] --> B["2. Orquestrador Master (Gemini)"]
     B --> C["3. Check Master (Modo CMF · Somente Leitura)"]
-    C --> D["4. AI Studio (Executor)"]
-    D --> E["Swarm 6×6×6 (ZERG IT)"]
+    C --> D["4. Executor AI Studio"]
+    D --> E["5 Subagentes J5 (Fatias Isoladas · ZERG IT)"]
 ```
 
-**Resumo Operacional dos 4 Níveis + Gatilho ZERG:**
-1. **Você (Estratégia):** Define diretrizes e decisões macro.
-2. **Gemini (Orquestrador Master):** Coordena fluxos e fatiamento.
-3. **Check Master (Modo CMF):** Valida travas de segurança e invariantes estritos.
-4. **AI Studio (Executor):** Executa o código serializado.
-*Gatilho:* `ZERG [FATIA]` aciona a execução atômica em disco.
+| Camada | Papéis Operacionais (8) | Governança & Referência |
+| :--- | :--- | :--- |
+| **Comando & Auditoria (3)** | `Orquestrador Master` · `Check Master` *(somente leitura)* · `Executor AI Studio` *(Trilha Padrão, 1 arquivo por vez)* | [`AGENTS.md`](AGENTS.md#11-papéis-operacionais--contratos-j5-8-papéis--subordinados-ao-cmf-v310) |
+| **Subagentes Modulares J5 (5)** | `j5-design-unslop.md` · `j5-ux-writing-a11y.md` · `j5-component-architecture.md` · `j5-prompt-master-gemini.md` · `j5-session-continuity.md` | [`.agents/subagentes/j5/README.md`](.agents/subagentes/j5/README.md) · [`HANDOFF.md`](HANDOFF.md) |
 
-
+*Gatilho operacional:* `ZERG [FATIA]` aciona execução atômica em Trilha Padrão com verificação obrigatória no Gate `E5`.

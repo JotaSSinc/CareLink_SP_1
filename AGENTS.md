@@ -16,6 +16,23 @@ Antes de propor planos ou modificar código, execute a leitura canônica em disc
 7. [`README.md#cadeia-de-comando-e-orquestração-cmf-v310`](README.md#cadeia-de-comando-e-orquestração-cmf-v310) — Camada J5 de orquestração (4 níveis: Você, Gemini, Check Master, AI Studio) e protocolo `ZERG [FATIA]`.
 8. `/.agents/subagentes/j5/README.md` — Camada J5 de subagentes especializados (Design unslop, UX writing/a11y, component architecture, prompt master, session continuity).
 
+### 1.1 Papéis Operacionais & Contratos J5 (8 Papéis · Subordinados ao CMF v3.1.0)
+
+> **Regra de Subordinação e Isolamento (CMF v3.1.0 do Christian):** prevalecem **`C9`** (1 escritor por vez em disco), **`C19`** (sem enxame autônomo sem autorização explícita) e **isolamento estrito por fatia** (cada subagente atua apenas sobre a própria fatia, sem reescrever arquivos fora do escopo).
+
+| Papel | Entrada | Saída | Escopo Permitido | Hard Stop (Trilha Crítica) |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Orquestrador Master** | Diretriz do Responsável, `/HANDOFF.md` e `/AGENTS.md` | Plano de fatia vertical (`ZERG [FATIA]`) e critérios de aceite | Decomposição de escopo, priorização e roteamento em Trilha Padrão | Bloqueia qualquer mudança em Trilha Crítica ou ação externa/nuvem sem `"Autorizo Trilha Crítica"` (`C14`) |
+| **2. Check Master** | Diff real em disco e saída literal do Gate `E5` | Parecer binário (`Observado` / bloqueio) com achados `S1–S4` | **Somente leitura**: auditoria de invariantes, `C6–C8`, `C12` e separação de papéis (`C15`) | Proibido editar arquivos; trava imediatamente em drift, segredo exposto, PII real ou violação de Trilha Crítica |
+| **3. Executor AI Studio** | Prompt da fatia aprovada + estado verificado em disco (`E0`) | Diffs mínimos 1 arquivo por vez (`C9`), testes verdes e stdout literal do Gate `E5` | Trilha Padrão (`src/**`, `docs/**`, `.agents/subagentes/j5/**`, `README.md`, `AGENTS.md`, `HANDOFF.md`) | Nunca altera `.github/**`, `infra/**`, `worker/index.ts`, `wrangler.toml`, `package.json`, `bun.lock`, `metadata.json`, `.cmf/**`, `scripts/ci/**` |
+| **4. `j5-design-unslop.md`** *(J5)* | Componente visual ou CSS com excesso decorativo/desalinhamento | Layout enxuto *Quiet Luxury + `#820AD1`*, `100dvh + pb-safe`, contraste `>= 4,5:1` | Apenas estilização/layout da própria fatia em `src/index.css` e `src/components/*` | Zero `<svg>` inline novo, zero dependência npm nova e zero alteração de regra de negócio/Trilha Crítica |
+| **5. `j5-ux-writing-a11y.md`** *(J5)* | Textos, rótulos, erros ou estados acessíveis de Camadas 1–2 | Microcopy humano em 3 partes, WCAG 2.2 AA (`>= 44×44px`, `:focus-visible`, `aria-live`, `JARGON_HITS=0`) | Apenas copy e acessibilidade da própria fatia em componentes públicos | Proibido expor termos internos (`REQ-*`, `RN-09`, `CL-17`, `A4`, `A8`) ou alterar Trilha Crítica |
+| **6. `j5-component-architecture.md`** *(J5)* | Componente monolítico ou regra acoplada em JSX | Funções puras SSoT em `src/lib/*`, subcomponentes coesos e tipagem estrita (`TS_ANY=0`) | Apenas refatoração modular da própria fatia em `src/lib/*` e `src/components/*` | Proibido importar Node-only/DOM em `src/server/*`, alterar contratos BFF críticos ou tocar em Trilha Crítica |
+| **7. `j5-prompt-master-gemini.md`** *(J5)* | Contexto técnico, limites de cota (RPM/TPM) e objetivo da fatia | Prompt compacto (contexto primeiro → instrução curta) anti-429 e zero desperdício | Apenas estruturação de prompts e documentação J5 da própria fatia | Nunca inventa resultado (`C6–C8`), nunca reduz travas de segurança nem autoriza Trilha Crítica |
+| **8. `j5-session-continuity.md`** *(J5)* | Troca de sessão, compactação ou protocolo de 3 erros | Checkpoint incremental em `/HANDOFF.md` (`C2`) preservando histórico intacto | Apenas registros de continuidade da própria fatia em `/HANDOFF.md` e `.agents/subagentes/j5/*` | Proibido apagar histórico anterior, mascarar `NÃO EXECUTADO` ou editar arquivos de Trilha Crítica |
+
+- **Invariantes Inegociáveis Preservadas em Todas as Fatias:** **Profissional `R$ 25/mês`** (`60d` grátis, `1 trial/CPF+WhatsApp`, `R$ 0` comissão); **Clínicas/ILPIs PJ `R$ 100/mês`** (sem trial, Dia 1); **Famílias PF gratuitas** (cota `5` novos chats/24h · `A5`); projeção pública `A8` sem PII; chat blindado `A4`; `RN-09` (cuidador bloqueado em `exigeCoren`); `CL-17` (`verificado` + `>= 3` avaliações + `>= 470 bps`); carência `5d`; cancelamento em 1 clique; **sem antecedentes criminais**; 3 camadas (`JARGON_HITS=0` nas Camadas 1–2); arquitetura **Cloudflare Worker único + Supabase `sa-east-1`**.
+
 ---
 
 ## 2. Arquitetura Alvo Inegociável
@@ -43,8 +60,8 @@ Antes de propor planos ou modificar código, execute a leitura canônica em disc
 | Primitivas Edge & Segurança | `src/server/security.ts` | JWT Web Crypto, magic bytes, CSP nonce (`img-src` CARTO/OSM sem wildcard em script), rate limit, anti-poluição JSON, PII scrub. |
 | Requisitos (`11/11`) & Seeds | `src/data/seedData.ts` | Dados sintéticos somente; proibido PII real (`C12`). |
 | Manutenção Contínua (`M1–M6`) | `docs/manutencao.md` | Calendário de rotinas, severidades `S1–S4`, pós-incidente 5 dias úteis, ANPD 3 dias úteis (Res. 15/2024) e DPO (Res. 18/2024). |
-| Métricas Executivas, Hub `/ceo`, Retenção (`CURR`) & Guardrails A/B | `src/lib/qualityMetrics.ts` + `src/components/{ExecutiveHubView,ExecutiveLiquidityCockpit}.tsx` | Single Source of Truth dos gráficos CSS (`435/435`), Hub Executivo Camada 3 (`/ceo`), classificador de retenção (5 segmentos + `CURR`) e cockpit Camada 3 (`/admin`) marcado como *Simulação / Sessão Local (`Cloud/Prod: NÃO EXECUTADO`)*. |
-| Suites de Verificação | `src/lib/qaSuite.ts` + `src/server/cloudOps.test.ts` | Toda regra alterada exige teste determinístico co-evoluído (`281/281` + `154/154` = `435/435`). |
+| Métricas Executivas, Hub `/ceo`, Retenção (`CURR`) & Guardrails A/B | `src/lib/qualityMetrics.ts` + `src/components/{ExecutiveHubView,ExecutiveLiquidityCockpit}.tsx` | Single Source of Truth dos gráficos CSS (`436/436`), Hub Executivo Camada 3 (`/ceo`), classificador de retenção (5 segmentos + `CURR`) e cockpit Camada 3 (`/admin`) marcado como *Simulação / Sessão Local (`Cloud/Prod: NÃO EXECUTADO`)*. |
+| Suites de Verificação | `src/lib/qaSuite.ts` + `src/server/cloudOps.test.ts` | Toda regra alterada exige teste determinístico co-evoluído (`281/281` + `155/155` = `436/436`). |
 
 ---
 

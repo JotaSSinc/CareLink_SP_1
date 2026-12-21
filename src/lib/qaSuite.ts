@@ -4920,19 +4920,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 154 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 155 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 154 &&
+    CLOUDOPS_TOTAL_COUNT === 155 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 154 &&
+    post225Metrics.combinedPassed === results.length + 155 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
     'Single Source / Coerência Fatia 30–37 & Onda 4',
-    'qualityMetrics reflete exatos 154 testes CloudOps + suíte QA ao vivo sem drift',
+    'qualityMetrics reflete exatos 155 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -6968,18 +6968,18 @@ export function runQaSuite(): QaTestCase[] {
     sandboxApiProofOk280
   );
 
-  // Onda 4 (QA-281): Zero-Drift final SSoT verification (281 QA + 154 CloudOps = 435)
+  // Onda 4 + Governança J5 (QA-281): Zero-Drift final SSoT verification (281 QA + 155 CloudOps = 436)
   const baselineTotals281 = getBaselineVerificationTotals();
   const zeroDriftPass281 =
     BASELINE_QA_COUNT === results.length + 1 &&
     baselineTotals281.qaTotal === 281 &&
-    baselineTotals281.serverTotal === 154 &&
-    baselineTotals281.combinedTotal === 435;
+    baselineTotals281.serverTotal === 155 &&
+    baselineTotals281.combinedTotal === 436;
   push(
     'QA-281',
     'QA Crítico',
-    'Onda 4 / Zero-Drift SSoT Final (435/435)',
-    'BASELINE_QA_COUNT e getBaselineVerificationTotals permanecem exatamente sincronizados em 281 QA + 154 CloudOps = 435',
+    'Governança J5 / Zero-Drift SSoT Final (436/436)',
+    'BASELINE_QA_COUNT e getBaselineVerificationTotals permanecem exatamente sincronizados em 281 QA + 155 CloudOps = 436',
     'true',
     String(zeroDriftPass281),
     zeroDriftPass281

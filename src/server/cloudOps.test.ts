@@ -6618,6 +6618,39 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         );
       },
     },
+    {
+      name: 'R-142a: Static disk check verifies 8 operational roles and Entrada/Saída/Escopo/Hard Stop contracts in AGENTS.md',
+      fn: () => {
+        const agentsMd = readFileSync('AGENTS.md', 'utf8');
+        const requiredRoles = [
+          'Orquestrador Master',
+          'Check Master',
+          'Executor AI Studio',
+          'j5-design-unslop.md',
+          'j5-ux-writing-a11y.md',
+          'j5-component-architecture.md',
+          'j5-prompt-master-gemini.md',
+          'j5-session-continuity.md',
+        ];
+        for (const role of requiredRoles) {
+          assert.ok(agentsMd.includes(role), `AGENTS.md missing required role: ${role}`);
+        }
+        for (const contractCol of ['Entrada', 'Saída', 'Escopo', 'Hard Stop']) {
+          assert.ok(agentsMd.includes(contractCol), `AGENTS.md missing contract column: ${contractCol}`);
+        }
+        assert.ok(agentsMd.includes('C9'), 'AGENTS.md must enforce C9');
+        assert.ok(agentsMd.includes('C19'), 'AGENTS.md must enforce C19');
+        assert.ok(agentsMd.includes('R$ 25/mês'), 'AGENTS.md must preserve Pro R$ 25/mês invariant');
+        assert.ok(agentsMd.includes('R$ 100/mês'), 'AGENTS.md must preserve PJ R$ 100/mês invariant');
+        assert.ok(agentsMd.includes('sem antecedentes criminais'), 'AGENTS.md must preserve no criminal background check invariant');
+
+        // Confirm all 5 modular J5 subagent specs exist on disk
+        for (const j5File of requiredRoles.slice(3)) {
+          const content = readFileSync(`.agents/subagentes/j5/${j5File}`, 'utf8');
+          assert.ok(content.length > 0, `Missing J5 subagent file: ${j5File}`);
+        }
+      },
+    },
   ];
 
   let passed = 0;

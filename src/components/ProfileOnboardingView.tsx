@@ -765,7 +765,7 @@ export function ProfileOnboardingView({
         </div>
 
         <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-          <div className="flex items-center gap-1 bg-white border border-black/[0.06] p-1 rounded-full">
+          <div className="flex items-center gap-1 bg-white dark:bg-[#101018] border border-black/[0.06] dark:border-white/[0.09] p-1 rounded-full">
             <button
               type="button"
               aria-pressed={accountKind === 'professional'}
@@ -776,7 +776,7 @@ export function ProfileOnboardingView({
               className={`min-h-[44px] px-4 py-1.5 rounded-full text-xs font-semibold carelink-spring whitespace-nowrap cursor-pointer ${
                 accountKind === 'professional'
                   ? 'bg-[#820ad1] text-white'
-                  : 'text-[#3a3a40] hover:text-[#0d0d12]'
+                  : 'text-[#3a3a40] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
               }`}
             >
               Profissional
@@ -791,7 +791,7 @@ export function ProfileOnboardingView({
               className={`min-h-[44px] px-4 py-1.5 rounded-full text-xs font-semibold carelink-spring whitespace-nowrap cursor-pointer ${
                 accountKind === 'company_pj'
                   ? 'bg-[#820ad1] text-white'
-                  : 'text-[#3a3a40] hover:text-[#0d0d12]'
+                  : 'text-[#3a3a40] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
               }`}
             >
               Empresa PJ
@@ -801,11 +801,11 @@ export function ProfileOnboardingView({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section className="min-w-0 lg:col-span-7 bg-white rounded-[28px] p-5 sm:p-8 space-y-5 carelink-surface">
+        <section className="min-w-0 lg:col-span-7 bg-white dark:bg-[#101018] rounded-[28px] p-5 sm:p-8 space-y-5 carelink-surface">
           {/* Endowed Progress Bar */}
-          <div className="space-y-2 bg-[#f7f7f9] rounded-2xl p-3.5 sm:p-4">
+          <div className="space-y-2 bg-[#f7f7f9] dark:bg-[#161622] border border-transparent dark:border-white/[0.06] rounded-2xl p-3.5 sm:p-4">
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-[#0d0d12]">
+              <span className="font-semibold text-[#0d0d12] dark:text-white">
                 {createdSlug
                   ? 'Perfil publicado na vitrine!'
                   : accountKind === 'company_pj'
@@ -814,7 +814,7 @@ export function ProfileOnboardingView({
                   ? 'Etapa 1 de 2 · Você já começou bem'
                   : 'Quase pronto · Último passo para publicar'}
               </span>
-              <span className="font-mono font-bold text-[#820ad1] tabular-nums">
+              <span className="font-mono font-bold text-[#820ad1] dark:text-[#c084fc] tabular-nums">
                 {endowedPercent}%
               </span>
             </div>
@@ -822,7 +822,7 @@ export function ProfileOnboardingView({
               aria-label="Progresso do cadastro"
               max={100}
               value={endowedPercent}
-              className="w-full h-2 rounded-full overflow-hidden [&::-webkit-progress-bar]:bg-[#e6e6eb] [&::-webkit-progress-value]:bg-[#820ad1] [&::-moz-progress-bar]:bg-[#820ad1]"
+              className="w-full h-2 rounded-full overflow-hidden [&::-webkit-progress-bar]:bg-[#e6e6eb] dark:[&::-webkit-progress-bar]:bg-white/10 [&::-webkit-progress-value]:bg-[#820ad1] dark:[&::-webkit-progress-value]:bg-[#a855f7] [&::-moz-progress-bar]:bg-[#820ad1]"
             />
             {draftRestored && !createdSlug && (
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[#5e5e66]">

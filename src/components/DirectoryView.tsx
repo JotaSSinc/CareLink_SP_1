@@ -156,7 +156,7 @@ function EditorialCardMedia({
   return (
     <div
       className={`relative aspect-[4/3] w-full overflow-hidden ${
-        showPhoto ? 'bg-[#14141c]' : 'bg-[#f6eefc]'
+        showPhoto ? 'bg-[#0b0b12]' : 'bg-[#f6eefc] dark:bg-[#161026]'
       }`}
     >
       {showPhoto ? (
@@ -168,38 +168,46 @@ function EditorialCardMedia({
             decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
+            className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.04]"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/40 via-black/10 to-transparent"
+            className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/45 via-black/15 to-transparent"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/45 via-black/15 to-transparent"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#07070c]/92 via-[#07070c]/42 to-transparent"
           />
         </>
       ) : (
-        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#f6eefc] via-[#fbf8fe] to-white text-[#0d0d12] px-4">
-          <div className="w-16 h-16 rounded-2xl border border-[#820ad1]/25 bg-white shadow-[0_8px_20px_rgba(130,10,209,0.12)] flex items-center justify-center font-display text-2xl font-extrabold text-[#820ad1] tracking-tight">
+        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#f6eefc] via-[#fbf8fe] to-white dark:from-[#1b0c30] dark:via-[#120d1f] dark:to-[#0c0c14] text-[#0d0d12] dark:text-white px-4">
+          <div className="w-16 h-16 rounded-2xl border border-[#820ad1]/25 dark:border-[#c084fc]/30 bg-white dark:bg-[#181226] shadow-[0_10px_24px_rgba(130,10,209,0.16)] flex items-center justify-center font-display text-2xl font-extrabold text-[#820ad1] dark:text-[#d8b4fe] tracking-tight">
             {visualFallback.iniciais}
           </div>
-          <span className="mt-2.5 text-xs font-semibold text-[#3a3a40]">
+          <span className="mt-2.5 text-xs font-semibold text-[#3a3a40] dark:text-[#d4d4e0]">
             {visualFallback.categoriaLabel}
           </span>
-          <span className="mt-0.5 text-[11px] font-medium text-[#6807aa]">
+          <span className="mt-0.5 text-[11px] font-medium text-[#6807aa] dark:text-[#c084fc]">
             {visualFallback.credentialLabel}
           </span>
         </div>
       )}
 
-      {/* Top-left: Rating */}
-      <div className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full backdrop-blur-md bg-white/95 border border-black/[0.06] text-[#0d0d12] text-xs font-semibold tabular-nums shadow-[0_2px_10px_rgba(13,13,18,0.10)]">
+      {/* Top-left: Frosted Glass Rating */}
+      <div
+        className={`absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full backdrop-blur-md text-xs font-semibold tabular-nums ${
+          showPhoto
+            ? 'bg-[#09090f]/60 border border-white/15 text-white'
+            : 'bg-white/90 dark:bg-[#161622]/90 border border-black/[0.06] dark:border-white/[0.1] text-[#0d0d12] dark:text-white'
+        }`}
+      >
         {totalAvaliacoes > 0 ? (
           <>
-            <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
             <span>{notaMedia.toFixed(1)}</span>
-            <span className="text-[#5e5e66] font-normal">({totalAvaliacoes})</span>
+            <span className={showPhoto ? 'text-white/70 font-normal' : 'text-[#52525b] dark:text-[#a1a1b2] font-normal'}>
+              ({totalAvaliacoes})
+            </span>
           </>
         ) : (
           <span>Novo</span>
@@ -220,57 +228,68 @@ function EditorialCardMedia({
             e.stopPropagation();
             onToggleFavorite();
           }}
-          className={`absolute top-2 right-2 w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-md shadow-[0_2px_10px_rgba(13,13,18,0.14)] active:scale-[0.92] carelink-spring cursor-pointer ${
+          className={`absolute top-2 right-2 w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-md active:scale-[0.92] carelink-spring cursor-pointer ${
             isFavorite
-              ? 'bg-white text-[#820ad1] border border-[#d9b8f1]'
+              ? 'bg-white text-[#820ad1] border border-[#d9b8f1] shadow-[0_4px_14px_rgba(130,10,209,0.28)]'
               : showPhoto
-              ? 'bg-[#0d0d12]/60 text-white hover:bg-[#0d0d12]/80'
-              : 'bg-white/95 text-[#3a3a40] border border-black/[0.08] hover:text-[#820ad1]'
+              ? 'bg-[#09090f]/55 border border-white/15 text-white hover:bg-[#09090f]/80'
+              : 'bg-white/90 dark:bg-[#161622]/90 text-[#3a3a40] dark:text-[#d4d4e0] border border-black/[0.08] dark:border-white/[0.1] hover:text-[#820ad1]'
           }`}
         >
           <Heart className={`w-4 h-4 ${isFavorite ? 'fill-[#820ad1] carelink-heart-pop' : ''}`} />
         </button>
       )}
 
-      {/* Bottom-left: Subtle activity indicator */}
-      {(availableToday || fastReply) && (
-        <div className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full backdrop-blur-md bg-white/95 border border-black/[0.06] text-[#0d0d12] text-[11px] font-semibold shadow-[0_2px_10px_rgba(13,13,18,0.10)]">
-          <span
-            aria-hidden="true"
-            className={`w-2 h-2 rounded-full ${availableToday ? 'bg-emerald-600' : 'bg-[#820ad1]'}`}
-          />
-          <span>{availableToday ? 'Disponível hoje' : 'Resposta rápida'}</span>
-        </div>
-      )}
+      {/* Bottom Editorial Veil Identity: subtle availability + discreet credential trigger */}
+      <div className="absolute inset-x-3 bottom-2.5 flex items-center justify-between gap-2">
+        {(availableToday || fastReply) ? (
+          <div
+            className={`inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-tight ${
+              showPhoto ? 'text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]' : 'text-[#0d0d12] dark:text-white'
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`w-2 h-2 rounded-full ${
+                availableToday
+                  ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]'
+                  : 'bg-[#c084fc] shadow-[0_0_8px_rgba(192,132,252,0.85)]'
+              }`}
+            />
+            <span>{availableToday ? 'Disponível hoje' : 'Resposta rápida'}</span>
+          </div>
+        ) : (
+          <span />
+        )}
 
-      {/* Bottom-right: Clickable Credential Badge with Popover */}
-      <button
-        type="button"
-        aria-expanded={credentialPopoverOpen}
-        aria-label={`Ver detalhes da credencial de ${pro.nomePublico}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggleCredentialPopover();
-        }}
-        className={`absolute bottom-2.5 right-3 min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full backdrop-blur-md text-[11px] font-semibold transition-colors cursor-pointer after:content-[''] after:absolute after:-inset-2 ${
-          showPhoto
-            ? 'bg-[#0d0d12]/80 text-white hover:bg-[#0d0d12]'
-            : 'bg-white/95 border border-[#d9b8f1] text-[#4e0580] hover:bg-[#f6eefc]'
-        }`}
-      >
-        <span>{visualFallback.credentialLabel}</span>
-        <Info className={`w-3 h-3 ${showPhoto ? 'text-[#d9b8f1]' : 'text-[#820ad1]'}`} />
-      </button>
+        <button
+          type="button"
+          aria-expanded={credentialPopoverOpen}
+          aria-label={`Ver detalhes da credencial de ${pro.nomePublico}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleCredentialPopover();
+          }}
+          className={`relative min-h-[28px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full backdrop-blur-md text-[11px] font-semibold transition-colors cursor-pointer after:content-[''] after:absolute after:-inset-2 ${
+            showPhoto
+              ? 'bg-white/14 border border-white/20 text-white hover:bg-white/24'
+              : 'bg-white/95 dark:bg-[#181826] border border-[#d9b8f1] dark:border-[#c084fc]/30 text-[#4e0580] dark:text-[#e9d5ff] hover:bg-[#f6eefc]'
+          }`}
+        >
+          <span>{visualFallback.credentialLabel}</span>
+          <Info className={`w-3 h-3 ${showPhoto ? 'text-[#e9d5ff]' : 'text-[#820ad1] dark:text-[#c084fc]'}`} />
+        </button>
+      </div>
 
       {credentialPopoverOpen && (
         <div
           role="dialog"
           aria-label="Explicação da verificação"
           onClick={(e) => e.stopPropagation()}
-          className="absolute inset-x-3 bottom-12 z-20 rounded-2xl bg-white/98 backdrop-blur-md border border-[#d9b8f1] p-3 shadow-[0_12px_30px_rgba(13,13,18,0.24)] text-[11px] text-[#3a3a40] space-y-1"
+          className="absolute inset-x-3 bottom-12 z-20 rounded-2xl bg-white/98 dark:bg-[#12121c]/98 backdrop-blur-xl border border-[#d9b8f1] dark:border-[#c084fc]/30 p-3 shadow-[0_14px_34px_rgba(0,0,0,0.34)] text-[11px] text-[#3a3a40] dark:text-[#c8c8d8] space-y-1"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-[#4e0580]">
+            <span className="font-semibold text-[#4e0580] dark:text-[#d8b4fe]">
               {pro.categoria === 'cuidador'
                 ? 'Documento conferido pela curadoria'
                 : 'Coren-SP conferido pela curadoria'}
@@ -279,7 +298,7 @@ function EditorialCardMedia({
               type="button"
               onClick={onToggleCredentialPopover}
               aria-label="Fechar explicação"
-              className="min-w-[44px] min-h-[44px] -mr-2 -my-2 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f7f7f9] cursor-pointer"
+              className="min-w-[44px] min-h-[44px] -mr-2 -my-2 rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f7f7f9] dark:hover:bg-white/10 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -863,68 +882,71 @@ export function DirectoryView({
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      {/* Clean First Fold: Discreet Mode Switcher + Search + Pedido em 3 toques + Filtros */}
+      {/* Quiet Luxury First Fold: Single Editorial Ribbon + Sculpted Search + Single-Row Cluster Carousel */}
       <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-2 text-xs text-[#5e5e66]">
-            <span className="font-semibold text-[#0d0d12]">
-              Modo: {effectivePersona.modeLabel}
+        <div className="flex items-center justify-between gap-3 text-xs text-[#52525b] dark:text-[#a1a1b2]">
+          <div className="inline-flex items-center gap-2 min-w-0">
+            <span className="font-semibold text-[#0d0d12] dark:text-white truncate">
+              {effectivePersona.modeLabel}
             </span>
             {onSwitchEntryMode && (
-              <button
-                type="button"
-                onClick={onSwitchEntryMode}
-                className="min-h-[44px] px-3.5 rounded-full bg-white border border-black/[0.08] text-xs font-semibold text-[#820ad1] hover:border-[#820ad1] hover:bg-[#f6eefc]/60 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
-              >
-                ← Início · Trocar perfil
-              </button>
+              <>
+                <span aria-hidden="true" className="text-black/25 dark:text-white/25">
+                  ·
+                </span>
+                <button
+                  type="button"
+                  onClick={onSwitchEntryMode}
+                  className="min-h-[44px] px-1 inline-flex items-center text-xs font-semibold text-[#820ad1] dark:text-[#c084fc] hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  Trocar perfil
+                </button>
+              </>
             )}
           </div>
           {onOpenVideo && (
             <button
               type="button"
               onClick={onOpenVideo}
-              className="min-h-[44px] px-4 rounded-full bg-white border border-black/[0.08] text-xs font-semibold text-[#0d0d12] hover:border-[#820ad1] hover:text-[#820ad1] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] px-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[#3a3a40] dark:text-[#d4d4e0] hover:text-[#820ad1] dark:hover:text-[#d8b4fe] cursor-pointer whitespace-nowrap shrink-0"
             >
-              <PlayCircle className="w-4 h-4 text-[#820ad1]" />
+              <PlayCircle className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
               <span>Como funciona</span>
             </button>
           )}
         </div>
 
         <div className="space-y-2">
-          <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-[#0d0d12] leading-[1.12] tracking-[-0.03em] text-balance">
+          <h1 className="font-display text-[26px] sm:text-[40px] font-extrabold text-[#0d0d12] dark:text-white leading-[1.08] tracking-[-0.035em] text-balance">
             {effectivePersona.heroTitle}
           </h1>
-          <p className="text-sm sm:text-base text-[#5e5e66] leading-relaxed max-w-2xl text-pretty">
+          <p className="text-sm sm:text-base text-[#52525b] dark:text-[#a1a1b2] leading-relaxed max-w-2xl text-pretty">
             {effectivePersona.heroSubtitle}
           </p>
-          <p className="text-xs sm:text-sm text-[#4a4a52] flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-mono font-semibold text-[#820ad1] tabular-nums whitespace-nowrap">
+          <p className="text-xs sm:text-sm text-[#52525b] dark:text-[#a1a1b2] leading-snug">
+            <span className="font-mono font-semibold text-[#820ad1] dark:text-[#c084fc] tabular-nums">
               {verifiedFilteredCount}{' '}
               {verifiedFilteredCount === 1
                 ? 'profissional verificado'
                 : 'profissionais verificados'}
             </span>
-            <span aria-hidden="true" className="text-black/25">
-              ·
-            </span>
-            <span className="font-medium text-[#3a3a40] whitespace-nowrap">
+            {' · '}
+            <span className="font-medium text-[#27272e] dark:text-[#e5e5ef]">
               R$ 0 comissão por plantão
             </span>
           </p>
         </div>
 
-        {/* Airbnb-style Hyperlocal Pill Search Bar (Mobile 360px clean, zero overflow) */}
+        {/* Sculpted Hyperlocal Command Search Bar (Porcelain & Obsidian) */}
         <form
           onSubmit={handlePillSearchSubmit}
           role="search"
           aria-label="Busca hiperlocal por bairro e turno"
-          className="bg-white rounded-[26px] sm:rounded-full p-2 border border-black/[0.08] shadow-[0_10px_30px_rgba(13,13,18,0.06)] flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-0"
+          className="bg-white dark:bg-[#101018] rounded-[24px] sm:rounded-full p-2 carelink-surface focus-within:border-[#820ad1] dark:focus-within:border-[#c084fc] focus-within:ring-2 focus-within:ring-[#820ad1]/15 dark:focus-within:ring-[#c084fc]/20 transition-all flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-0"
         >
           {/* Segment 1: Neighborhood / Specialty */}
           <div className="flex-1 min-w-0 flex items-center gap-2.5 pl-3 pr-1.5">
-            <MapPin className="w-4 h-4 text-[#820ad1] shrink-0" />
+            <MapPin className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
             <input
               type="text"
               maxLength={80}
@@ -932,14 +954,14 @@ export function DirectoryView({
               onChange={(e) => setBusca(e.target.value)}
               aria-label="Qual bairro em SP ou ABC?"
               placeholder="Qual bairro em SP ou ABC?"
-              className="w-full min-w-0 min-h-[44px] bg-transparent text-sm text-[#0d0d12] placeholder:text-[#6e6e78] focus:outline-none"
+              className="w-full min-w-0 min-h-[44px] bg-transparent text-sm text-[#0d0d12] dark:text-white placeholder:text-[#6e6e78] dark:placeholder:text-[#7c7c90] focus:outline-none"
             />
             {busca && (
               <button
                 type="button"
                 onClick={() => setBusca('')}
                 aria-label="Limpar busca"
-                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f7f7f9] cursor-pointer shrink-0"
+                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#52525b] dark:text-[#a1a1b2] hover:bg-[#f4f3f8] dark:hover:bg-white/10 cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -948,13 +970,13 @@ export function DirectoryView({
 
           <span
             aria-hidden="true"
-            className="hidden sm:block w-px h-7 bg-black/[0.08] shrink-0 mx-1"
+            className="hidden sm:block w-px h-7 bg-black/[0.08] dark:bg-white/[0.1] shrink-0 mx-1"
           />
 
           {/* Segment 2: Shift + Primary Search CTA */}
           <div className="flex items-center gap-2 sm:pl-2">
-            <label className="relative flex-1 sm:flex-initial flex items-center gap-1.5 bg-[#f7f7f9] sm:bg-transparent rounded-full pl-3 pr-2 min-h-[44px] min-w-0">
-              <Clock className="w-3.5 h-3.5 text-[#820ad1] shrink-0" />
+            <label className="relative flex-1 sm:flex-initial flex items-center gap-1.5 bg-[#f4f3f8] dark:bg-white/[0.05] sm:bg-transparent dark:sm:bg-transparent rounded-full pl-3 pr-2 min-h-[44px] min-w-0">
+              <Clock className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
               <span className="sr-only">Turno desejado</span>
               <select
                 value={turno}
@@ -963,7 +985,7 @@ export function DirectoryView({
                   setTurno(e.target.value as DirectoryShiftFilter);
                 }}
                 aria-label="Selecionar turno"
-                className="w-full sm:w-auto min-h-[44px] bg-transparent text-xs sm:text-sm font-medium text-[#0d0d12] pr-2 focus:outline-none cursor-pointer"
+                className="w-full sm:w-auto min-h-[44px] bg-transparent text-xs sm:text-sm font-medium text-[#0d0d12] dark:text-white pr-2 focus:outline-none cursor-pointer [&>option]:bg-white dark:[&>option]:bg-[#12121c] [&>option]:text-[#0d0d12] dark:[&>option]:text-white"
               >
                 {SHIFT_FILTER_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -975,7 +997,7 @@ export function DirectoryView({
 
             <button
               type="submit"
-              className="min-h-[44px] px-5 rounded-full bg-[#820ad1] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-[0_6px_18px_rgba(130,10,209,0.22)] hover:bg-[#6807aa] active:scale-[0.97] carelink-spring cursor-pointer shrink-0 whitespace-nowrap"
+              className="min-h-[44px] px-5 rounded-full bg-[#820ad1] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-[0_8px_22px_rgba(130,10,209,0.32)] hover:bg-[#6807aa] active:scale-[0.97] carelink-spring cursor-pointer shrink-0 whitespace-nowrap"
             >
               <Search className="w-4 h-4 shrink-0" />
               <span>Buscar</span>
@@ -983,12 +1005,12 @@ export function DirectoryView({
           </div>
         </form>
 
-        {/* 4 Anchor Geographic Liquidity Clusters (1-tap shortcuts with real session counts) + Secondary Controls */}
+        {/* Single-Row Horizontal Snap Cluster Strip (saves ~130px vertical space on mobile) + Refined Actions */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
           <div
             role="group"
             aria-label="Atalhos das 4 regiões âncora"
-            className="flex flex-wrap items-center gap-2"
+            className="flex items-center gap-2 overflow-x-auto no-scrollbar snap-x snap-mandatory -mx-4 px-4 sm:mx-0 sm:px-0 py-0.5"
           >
             {anchorClusterMetrics.map((metric) => {
               const isSelected = cluster === metric.cluster.id;
@@ -999,22 +1021,22 @@ export function DirectoryView({
                   aria-pressed={isSelected}
                   onClick={() => handleSelectAnchorCluster(metric.cluster.id)}
                   title={`${metric.cluster.label} (${metric.cluster.subtitle})`}
-                  className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-2 carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] ${
+                  className={`snap-start shrink-0 min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-2 carelink-spring cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] dark:focus-visible:ring-[#c084fc] ${
                     isSelected
-                      ? 'bg-[#0d0d12] text-white border-[#0d0d12] shadow-[0_6px_16px_rgba(13,13,18,0.14)]'
+                      ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white border-[#0d0d12] dark:border-[#a855f7] shadow-[0_6px_18px_rgba(13,13,18,0.18)]'
                       : metric.hasZeroAvailability
-                      ? 'bg-white text-[#5e5e66] border-dashed border-black/20 hover:border-[#820ad1] hover:text-[#6807aa]'
-                      : 'bg-white text-[#0d0d12] border-black/[0.08] hover:border-[#820ad1] hover:text-[#6807aa]'
+                      ? 'bg-white/75 dark:bg-[#101018]/75 text-[#646470] dark:text-[#8c8c9e] border-dashed border-black/20 dark:border-white/15 hover:border-[#820ad1] dark:hover:border-[#c084fc]'
+                      : 'bg-white dark:bg-[#101018] text-[#0d0d12] dark:text-[#e5e5ef] border-black/[0.08] dark:border-white/[0.1] hover:border-[#820ad1] dark:hover:border-[#c084fc] hover:text-[#6807aa] dark:hover:text-white'
                   }`}
                 >
-                  <span className="truncate">{metric.cluster.label}</span>
+                  <span>{metric.cluster.label}</span>
                   <span
                     className={`font-mono text-[11px] font-bold tabular-nums px-1.5 py-0.5 rounded-md ${
                       isSelected
-                        ? 'bg-[#820ad1] text-white'
+                        ? 'bg-[#820ad1] dark:bg-white/20 text-white'
                         : metric.hasZeroAvailability
-                        ? 'bg-black/[0.06] text-[#5e5e66]'
-                        : 'bg-[#f6eefc] text-[#6807aa]'
+                        ? 'bg-black/[0.06] dark:bg-white/[0.08] text-[#52525b] dark:text-[#9a9aad]'
+                        : 'bg-[#f6eefc] dark:bg-[#820ad1]/25 text-[#6807aa] dark:text-[#d8b4fe]'
                     }`}
                   >
                     {metric.totalDisponiveis}
@@ -1031,12 +1053,12 @@ export function DirectoryView({
                 setUnifiedRequestTab('match');
                 setShowQuickShiftSheet(true);
               }}
-              className="flex-1 sm:flex-initial min-h-[44px] px-4 rounded-full bg-[#f6eefc] border border-[#d9b8f1] text-[#4e0580] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#ecdcf8] active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap"
+              className="flex-1 sm:flex-initial min-h-[44px] px-4 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 border border-[#d9b8f1] dark:border-[#c084fc]/30 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/30 active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap"
             >
-              <Sparkles className="w-4 h-4 text-[#820ad1] shrink-0" />
+              <Sparkles className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
               <span>Pedido em 3 toques</span>
               {isCareMatchCustomActive && (
-                <span className="w-2 h-2 rounded-full bg-[#820ad1]" aria-hidden="true" />
+                <span className="w-2 h-2 rounded-full bg-[#820ad1] dark:bg-[#c084fc]" aria-hidden="true" />
               )}
             </button>
 
@@ -1045,12 +1067,12 @@ export function DirectoryView({
               onClick={() => setShowFilterSheet(true)}
               aria-label="Abrir filtros rápidos"
               aria-expanded={showFilterSheet}
-              className="relative min-h-[44px] px-4 rounded-full bg-white border border-black/[0.09] text-[#0d0d12] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:border-[#820ad1] hover:text-[#820ad1] active:scale-[0.97] carelink-spring shrink-0 cursor-pointer whitespace-nowrap"
+              className="relative min-h-[44px] px-4 rounded-full bg-white dark:bg-[#101018] border border-black/[0.09] dark:border-white/[0.1] text-[#0d0d12] dark:text-[#f5f5f8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:border-[#820ad1] dark:hover:border-[#c084fc] hover:text-[#820ad1] dark:hover:text-[#d8b4fe] active:scale-[0.97] carelink-spring shrink-0 cursor-pointer whitespace-nowrap"
             >
-              <SlidersHorizontal className="w-4 h-4 text-[#820ad1]" />
+              <SlidersHorizontal className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc]" />
               <span>Filtros</span>
               {activeAdvancedCount > 0 && (
-                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#0d0d12] text-white font-mono text-[10px] font-bold tabular-nums flex items-center justify-center">
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#0d0d12] dark:bg-[#820ad1] text-white font-mono text-[10px] font-bold tabular-nums flex items-center justify-center">
                   {activeAdvancedCount}
                 </span>
               )}
@@ -1062,7 +1084,7 @@ export function DirectoryView({
         {selectedClusterMetric && selectedClusterMetric.hasZeroAvailability && expandNeighbors && (
           <div
             role="status"
-            className="rounded-2xl border border-[#d9b8f1] bg-[#f6eefc]/75 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-[#350458]"
+            className="rounded-2xl border border-[#d9b8f1] dark:border-[#c084fc]/30 bg-[#f6eefc]/75 dark:bg-[#820ad1]/15 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-[#350458] dark:text-[#e9d5ff]"
           >
             <p className="leading-relaxed">
               <strong>{selectedClusterMetric.cluster.label}</strong> está com{' '}
@@ -1082,7 +1104,7 @@ export function DirectoryView({
                     disponivel24h,
                   })
                 }
-                className="min-h-[44px] px-4 rounded-full bg-white border border-[#d9b8f1] text-[#6807aa] font-semibold inline-flex items-center gap-1.5 hover:bg-[#ecdcf8] shrink-0 cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-4 rounded-full bg-white dark:bg-[#161622] border border-[#d9b8f1] dark:border-[#c084fc]/30 text-[#6807aa] dark:text-[#e9d5ff] font-semibold inline-flex items-center gap-1.5 hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/30 shrink-0 cursor-pointer whitespace-nowrap"
               >
                 <BellPlus className="w-3.5 h-3.5" />
                 <span>Avisar quando surgir</span>
@@ -1101,17 +1123,17 @@ export function DirectoryView({
           areasCatalog: AREAS_CATALOG,
         });
         return (
-          <section className="rounded-[24px] border border-[#d9b8f1] bg-gradient-to-br from-[#f6eefc] via-white to-white p-5 space-y-3.5 carelink-surface">
+          <section className="rounded-[24px] border border-[#d9b8f1] dark:border-[#c084fc]/30 bg-gradient-to-br from-[#f6eefc] via-white to-white dark:from-[#1b0d2f] dark:via-[#11111a] dark:to-[#101018] p-5 space-y-3.5 carelink-surface">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
               <div className="space-y-1 min-w-0">
-                <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#6807aa]">
-                  <Building2 className="w-3.5 h-3.5 text-[#820ad1]" />
+                <p className="inline-flex items-center gap-1.5 font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.12em] text-[#6807aa] dark:text-[#d8b4fe]">
+                  <Building2 className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
                   Oferta real verificada antes da assinatura PJ
                 </p>
-                <h2 className="font-display text-base sm:text-lg font-bold text-[#0d0d12] leading-snug">
+                <h2 className="font-display text-base sm:text-lg font-bold text-[#0d0d12] dark:text-white leading-snug">
                   {pjProof.headline}
                 </h2>
-                <p className="text-xs text-[#4f4f58] leading-relaxed">
+                <p className="text-xs text-[#4f4f58] dark:text-[#a1a1b2] leading-relaxed">
                   {pjProof.subcopy}
                 </p>
               </div>
@@ -1119,7 +1141,7 @@ export function DirectoryView({
                 <button
                   type="button"
                   onClick={() => onOpenCheckoutPj(areaId !== 'todas' ? areaId : undefined)}
-                  className="min-h-[44px] px-5 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring shrink-0 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-5 rounded-full bg-[#820ad1] text-white text-xs font-semibold shadow-[0_8px_20px_rgba(130,10,209,0.3)] hover:bg-[#6807aa] active:scale-[0.98] carelink-spring shrink-0 cursor-pointer whitespace-nowrap"
                 >
                   Ativar plano PJ · R$ 100/mês
                 </button>
@@ -1138,7 +1160,7 @@ export function DirectoryView({
                     if (matched) setZona(matched.zonaMacro);
                   }
                 }}
-                className="w-full min-h-[44px] px-3 py-2 text-xs font-medium bg-white border border-[#d9b8f1] rounded-xl text-[#0d0d12] focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                className="w-full min-h-[44px] px-3 py-2 text-xs font-medium bg-white dark:bg-[#161622] border border-[#d9b8f1] dark:border-white/[0.12] rounded-xl text-[#0d0d12] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
               >
                 <option value="todas">Toda São Paulo e Grande ABC</option>
                 {AREAS_CATALOG.map((a) => (
@@ -1147,21 +1169,21 @@ export function DirectoryView({
                   </option>
                 ))}
               </select>
-              <div className="rounded-xl bg-[#f7f7f9] px-3 py-2 flex items-baseline justify-between gap-2">
-                <span className="text-[11px] text-[#5e5e66]">Verificados no polo</span>
-                <span className="font-mono text-sm font-bold text-[#0d0d12] tabular-nums">
+              <div className="rounded-xl bg-[#f4f3f8] dark:bg-white/[0.05] px-3 py-2 flex items-baseline justify-between gap-2">
+                <span className="text-[11px] text-[#52525b] dark:text-[#9a9aad]">Verificados no polo</span>
+                <span className="font-mono text-sm font-bold text-[#0d0d12] dark:text-white tabular-nums">
                   {pjProof.primaryPoleVerified}
                 </span>
               </div>
-              <div className="rounded-xl bg-[#f7f7f9] px-3 py-2 flex items-baseline justify-between gap-2">
-                <span className="text-[11px] text-[#5e5e66]">Polos vizinhos</span>
-                <span className="font-mono text-sm font-bold text-[#820ad1] tabular-nums">
+              <div className="rounded-xl bg-[#f4f3f8] dark:bg-white/[0.05] px-3 py-2 flex items-baseline justify-between gap-2">
+                <span className="text-[11px] text-[#52525b] dark:text-[#9a9aad]">Polos vizinhos</span>
+                <span className="font-mono text-sm font-bold text-[#820ad1] dark:text-[#c084fc] tabular-nums">
                   {pjProof.neighborPolesVerified}
                 </span>
               </div>
-              <div className="rounded-xl bg-[#f7f7f9] px-3 py-2 flex items-baseline justify-between gap-2">
-                <span className="text-[11px] text-[#5e5e66]">Livres em 24h</span>
-                <span className="font-mono text-sm font-bold text-emerald-700 tabular-nums">
+              <div className="rounded-xl bg-[#f4f3f8] dark:bg-white/[0.05] px-3 py-2 flex items-baseline justify-between gap-2">
+                <span className="text-[11px] text-[#52525b] dark:text-[#9a9aad]">Livres em 24h</span>
+                <span className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                   {pjProof.primaryPoleAvailable24h}
                 </span>
               </div>
@@ -1176,19 +1198,19 @@ export function DirectoryView({
         pjRosters &&
         onToggleRosterMember &&
         onDispatchBatchInvite && (
-          <section className="bg-white rounded-[24px] border border-[#d9b8f1] overflow-hidden carelink-surface">
+          <section className="bg-white dark:bg-[#101018] rounded-[24px] border border-[#d9b8f1] dark:border-[#c084fc]/30 overflow-hidden carelink-surface">
             <button
               type="button"
               aria-expanded={showPjBatchAccordion}
               onClick={() => setShowPjBatchAccordion((v) => !v)}
-              className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f6eefc]/45 transition-colors cursor-pointer"
+              className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f6eefc]/45 dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="w-10 h-10 rounded-2xl bg-[#f6eefc] text-[#820ad1] flex items-center justify-center shrink-0">
+                <span className="w-10 h-10 rounded-2xl bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#820ad1] dark:text-[#c084fc] flex items-center justify-center shrink-0">
                   <Building2 className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
-                  <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#0d0d12] break-words">
+                  <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#0d0d12] dark:text-white break-words">
                     Escala Rápida &amp; Convite em Lote (PJ)
                   </p>
                   <p className="text-xs text-[#5e5e66] leading-snug">
@@ -1223,7 +1245,7 @@ export function DirectoryView({
       {/* Editorial Portrait Cards Directory */}
       <section id="diretorio" className="space-y-4 scroll-mt-20">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display text-lg sm:text-2xl font-bold text-[#0d0d12] tracking-[-0.02em]">
+          <h2 className="font-display text-lg sm:text-2xl font-bold text-[#0d0d12] dark:text-white tracking-[-0.025em]">
             Profissionais em São Paulo e Grande ABC
           </h2>
           <div className="flex flex-wrap items-center gap-3">
@@ -1231,14 +1253,14 @@ export function DirectoryView({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="min-h-[44px] px-2 text-xs font-semibold text-[#820ad1] hover:underline cursor-pointer"
+                className="min-h-[44px] px-2 text-xs font-semibold text-[#820ad1] dark:text-[#c084fc] hover:underline cursor-pointer"
               >
                 Limpar filtros
               </button>
             )}
             <span
               aria-live="polite"
-              className="text-xs font-mono font-semibold text-[#5e5e66] tabular-nums"
+              className="text-xs font-mono font-semibold text-[#52525b] dark:text-[#a1a1b2] tabular-nums"
             >
               {filteredPros.length} {filteredPros.length === 1 ? 'resultado' : 'resultados'}
             </span>
@@ -1512,20 +1534,20 @@ export function DirectoryView({
             {[0, 1, 2].map((slot) => (
               <div
                 key={slot}
-                className="h-80 rounded-[28px] border border-black/[0.06] carelink-shimmer"
+                className="h-80 rounded-[26px] border border-black/[0.06] dark:border-white/[0.08] carelink-shimmer"
               />
             ))}
           </div>
         ) : filteredPros.length === 0 ? (
-          <div className="bg-white rounded-[28px] p-6 sm:p-10 text-center space-y-4 carelink-surface">
-            <div className="w-12 h-12 rounded-2xl bg-[#f6eefc] text-[#820ad1] mx-auto flex items-center justify-center">
+          <div className="bg-white dark:bg-[#101018] rounded-[26px] p-6 sm:p-10 text-center space-y-4 carelink-surface">
+            <div className="w-12 h-12 rounded-2xl bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#820ad1] dark:text-[#c084fc] mx-auto flex items-center justify-center">
               <Sparkles className="w-5 h-5" />
             </div>
             <div className="space-y-1.5">
-              <h3 className="font-display text-lg font-bold text-[#0d0d12]">
+              <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white">
                 Nenhum profissional encontrado com essa combinação
               </h3>
-              <p className="text-sm text-[#5e5e66] max-w-md mx-auto">
+              <p className="text-sm text-[#52525b] dark:text-[#a1a1b2] max-w-md mx-auto">
                 {apenasFavoritos && activeFavoriteCount === 0
                   ? 'Você ainda não favoritou nenhum perfil. Toque no coração nos cards para montar sua lista.'
                   : categoria === 'cuidador' && selectedSpecialty?.exigeCoren
@@ -1548,7 +1570,7 @@ export function DirectoryView({
                 <button
                   type="button"
                   onClick={clearShiftAndBadgeFilters}
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs sm:text-sm font-semibold hover:bg-[#ecdcf8] active:scale-[0.98] carelink-spring cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs sm:text-sm font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/30 active:scale-[0.98] carelink-spring cursor-pointer"
                 >
                   Limpar filtro de turno/selo
                 </button>
@@ -1563,7 +1585,7 @@ export function DirectoryView({
                       disponivel24h,
                     })
                   }
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white border border-black/[0.1] text-[#0d0d12] text-xs sm:text-sm font-semibold hover:border-[#820ad1] hover:text-[#820ad1] active:scale-[0.98] carelink-spring cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white dark:bg-[#161622] border border-black/[0.1] dark:border-white/[0.12] text-[#0d0d12] dark:text-white text-xs sm:text-sm font-semibold hover:border-[#820ad1] dark:hover:border-[#c084fc] hover:text-[#820ad1] dark:hover:text-[#d8b4fe] active:scale-[0.98] carelink-spring cursor-pointer"
                 >
                   <BellPlus className="w-4 h-4" />
                   Salvar alerta de disponibilidade
@@ -1572,7 +1594,7 @@ export function DirectoryView({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="min-h-[44px] inline-flex items-center px-5 py-2.5 rounded-full text-[#5e5e66] hover:text-[#0d0d12] text-xs sm:text-sm font-semibold cursor-pointer"
+                className="min-h-[44px] inline-flex items-center px-5 py-2.5 rounded-full text-[#52525b] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white text-xs sm:text-sm font-semibold cursor-pointer"
               >
                 Ver toda São Paulo
               </button>
@@ -1612,7 +1634,7 @@ export function DirectoryView({
                     tabIndex={0}
                     role="button"
                     aria-label={`Abrir perfil de ${pro.nomePublico}`}
-                    className="carelink-stagger-card carelink-card-lift bg-white rounded-[28px] overflow-hidden carelink-surface active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] cursor-pointer flex flex-col justify-between group"
+                    className="carelink-stagger-card carelink-card-lift bg-white dark:bg-[#101018] rounded-[26px] overflow-hidden carelink-surface active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] dark:focus-visible:ring-[#c084fc] cursor-pointer flex flex-col justify-between group"
                   >
                     <div>
                       <EditorialCardMedia
@@ -1629,56 +1651,50 @@ export function DirectoryView({
                         }
                       />
 
-                      <div className="p-4 sm:p-5 space-y-2.5">
+                      <div className="p-5 sm:p-6 space-y-3">
                         <div className="space-y-1">
                           <div className="flex items-start justify-between gap-2">
-                            <h3 className="font-display text-lg font-bold leading-snug text-[#0d0d12] tracking-[-0.02em] group-hover:text-[#820ad1] transition-colors break-words min-w-0">
+                            <h3 className="font-display text-[17px] sm:text-lg font-bold leading-snug text-[#0d0d12] dark:text-white tracking-[-0.025em] group-hover:text-[#820ad1] dark:group-hover:text-[#d8b4fe] transition-colors break-words min-w-0">
                               {pro.nomePublico}{' '}
-                              <span className="font-sans font-normal text-sm text-[#5e5e66]">
+                              <span className="font-sans font-normal text-sm text-[#646470] dark:text-[#9a9aad]">
                                 · {areaPrincipal?.nome || 'SP'}
                               </span>
                             </h3>
                             {isCareMatchCustomActive && matchEntry && (
-                              <span className="font-mono text-xs font-bold tabular-nums px-2 py-0.5 rounded-lg bg-[#f6eefc] text-[#6807aa] shrink-0">
+                              <span className="font-mono text-xs font-bold tabular-nums px-2 py-0.5 rounded-md bg-[#f6eefc] dark:bg-[#820ad1]/25 text-[#6807aa] dark:text-[#e9d5ff] shrink-0">
                                 {matchEntry.score}%
                               </span>
                             )}
                           </div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-xs sm:text-sm text-[#5e5e66]">
+
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                            <span className="font-medium text-[#3a3a40] dark:text-[#c8c8d8]">
                               {CATEGORY_LABELS[pro.categoria]}
-                            </p>
+                            </span>
                             {metrics.seloRecomendacao && (
-                              <span className="carelink-selo-badge inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#f6eefc] border border-[#d9b8f1] text-[#6807aa] text-[11px] font-semibold">
-                                <ShieldCheck className="w-3 h-3 text-[#820ad1]" />
-                                Selo Recomendado
+                              <span className="inline-flex items-center gap-1 font-semibold text-[#820ad1] dark:text-[#d8b4fe]">
+                                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                                <span>Selo Recomendado</span>
                               </span>
                             )}
                             {!metrics.seloRecomendacao && isNewlyVerifiedBoostEligible(pro) && (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#EFE2FA] text-[#6807AA] text-[11px] font-semibold">
-                                Novo verificado
+                              <span className="font-semibold text-[#6807aa] dark:text-[#c084fc]">
+                                · Verificado
                               </span>
                             )}
                           </div>
                         </div>
 
-                        {/* Max 3 Specialty Micro-tags + +N indicator */}
+                        {/* Clean Editorial Specialties Line (replaces cluttered box chips) */}
                         {visibleSpecs.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {visibleSpecs.map((label) => (
-                              <span
-                                key={label}
-                                className="px-2 py-0.5 rounded-md bg-[#f7f7f9] text-[#3a3a40] text-[11px] font-medium leading-snug break-words"
-                              >
-                                {label}
-                              </span>
-                            ))}
+                          <p className="text-[13px] text-[#52525b] dark:text-[#9a9aad] leading-relaxed line-clamp-2">
+                            {visibleSpecs.join(' · ')}
                             {extraSpecsCount > 0 && (
-                              <span className="px-2 py-0.5 rounded-md bg-[#f6eefc] text-[#6807aa] font-mono text-[11px] font-semibold tabular-nums">
+                              <span className="font-mono text-[11px] font-semibold text-[#820ad1] dark:text-[#c084fc] ml-1.5 tabular-nums">
                                 +{extraSpecsCount}
                               </span>
                             )}
-                          </div>
+                          </p>
                         )}
 
                         {clinicalSkillBadges.length > 0 && (
@@ -1689,11 +1705,11 @@ export function DirectoryView({
                             {clinicalSkillBadges.map((badge) => (
                               <span
                                 key={badge.id}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#f6eefc] border border-[#d9b8f1]/80 text-[#4e0580] text-[10px] font-semibold leading-snug"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#f6eefc]/75 dark:bg-[#820ad1]/15 border border-[#d9b8f1]/55 dark:border-[#c084fc]/25 text-[#4e0580] dark:text-[#e9d5ff] text-[10px] font-semibold leading-snug"
                               >
-                                <Check className="w-2.5 h-2.5 text-[#820ad1] shrink-0" />
+                                <Check className="w-2.5 h-2.5 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
                                 <span>{badge.label}</span>
-                                <span className="font-mono text-[#6807aa] tabular-nums">
+                                <span className="font-mono text-[#6807aa] dark:text-[#d8b4fe] tabular-nums">
                                   {badge.count}
                                 </span>
                               </span>
@@ -1703,9 +1719,9 @@ export function DirectoryView({
                       </div>
                     </div>
 
-                    <div className="px-4 sm:px-5 pb-4 pt-3 border-t border-black/[0.05] flex items-center justify-between gap-2 text-xs">
-                      <span className="text-[#5e5e66] font-mono tabular-nums inline-flex items-center gap-1.5 shrink-0">
-                        <Clock className="w-3.5 h-3.5 text-[#820ad1] shrink-0" />
+                    <div className="px-5 sm:px-6 pb-5 pt-3.5 border-t border-black/[0.05] dark:border-white/[0.07] flex items-center justify-between gap-2 text-xs">
+                      <span className="text-[#52525b] dark:text-[#9a9aad] font-mono tabular-nums inline-flex items-center gap-1.5 shrink-0">
+                        <Clock className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
                         <span>~{pro.tempoRespostaMin} min</span>
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
@@ -1721,10 +1737,10 @@ export function DirectoryView({
                             e.stopPropagation();
                             toggleCompareProfile(pro);
                           }}
-                          className={`min-h-[44px] px-3 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 active:scale-[0.96] carelink-spring cursor-pointer whitespace-nowrap ${
+                          className={`min-h-[44px] px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 active:scale-[0.96] carelink-spring cursor-pointer whitespace-nowrap ${
                             isCompared
                               ? 'bg-[#820ad1] text-white'
-                              : 'bg-[#f7f7f9] text-[#3a3a40] hover:bg-[#ecdcf8] hover:text-[#6807aa]'
+                              : 'bg-[#f4f3f8] dark:bg-white/[0.06] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/25 hover:text-[#6807aa] dark:hover:text-white'
                           }`}
                         >
                           {isCompared ? (
@@ -1734,9 +1750,9 @@ export function DirectoryView({
                           )}
                           <span>{isCompared ? 'No comparador' : 'Comparar'}</span>
                         </button>
-                        <span className="font-semibold text-[#820ad1] inline-flex items-center gap-1 whitespace-nowrap">
-                          Ver perfil
-                          <ArrowRight className="w-3.5 h-3.5" />
+                        <span className="min-h-[44px] px-4 py-1.5 rounded-full bg-[#0d0d12] dark:bg-[#820ad1] text-white group-hover:bg-[#820ad1] dark:group-hover:bg-[#9d35ee] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors shadow-[0_6px_16px_rgba(13,13,18,0.16)] dark:shadow-[0_6px_18px_rgba(130,10,209,0.34)]">
+                          <span>Ver perfil</span>
+                          <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
                         </span>
                       </div>
                     </div>
@@ -1747,14 +1763,14 @@ export function DirectoryView({
 
             {filteredPros.length > 0 && (
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
-                <p className="text-xs font-mono text-[#5e5e66] tabular-nums">
+                <p className="text-xs font-mono text-[#52525b] dark:text-[#9a9aad] tabular-nums">
                   {pagedPros.length} de {filteredPros.length} exibidos
                 </p>
                 {pagedPros.length < filteredPros.length && (
                   <button
                     type="button"
                     onClick={() => setVisibleLimit((n) => n + 6)}
-                    className="min-h-[44px] px-6 py-2.5 rounded-full bg-white border border-black/[0.08] text-sm font-semibold text-[#0d0d12] hover:border-[#820ad1] hover:text-[#820ad1] active:scale-[0.98] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1]"
+                    className="min-h-[44px] px-6 py-2.5 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.12] text-sm font-semibold text-[#0d0d12] dark:text-white hover:border-[#820ad1] dark:hover:border-[#c084fc] hover:text-[#820ad1] dark:hover:text-[#d8b4fe] active:scale-[0.98] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1]"
                   >
                     Carregar mais ({filteredPros.length - pagedPros.length})
                   </button>
@@ -1766,22 +1782,22 @@ export function DirectoryView({
       </section>
 
       {/* Expandable Regional Availability Chip — Radar SP & Grande ABC (10 polos) */}
-      <section className="bg-white rounded-[24px] border border-black/[0.07] overflow-hidden carelink-surface">
+      <section className="bg-white dark:bg-[#101018] rounded-[24px] overflow-hidden carelink-surface">
         <button
           type="button"
           aria-expanded={showRadarMatrix}
           onClick={() => setShowRadarMatrix((v) => !v)}
-          className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f7f7f9] transition-colors cursor-pointer"
+          className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f4f3f8] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-2xl bg-[#f6eefc] text-[#820ad1] flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 rounded-2xl bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#820ad1] dark:text-[#c084fc] flex items-center justify-center shrink-0">
               <MapPin className="w-4 h-4" />
             </span>
             <div className="min-w-0">
-              <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#0d0d12] break-words">
+              <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#0d0d12] dark:text-white break-words">
                 Ver disponibilidade por região · 10 polos
               </p>
-              <p className="text-xs text-[#5e5e66] leading-snug">
+              <p className="text-xs text-[#52525b] dark:text-[#9a9aad] leading-snug">
                 {cluster !== 'todos'
                   ? `Cluster selecionado: ${getAnchorClusterDefinition(cluster).label}`
                   : selectedPoleId !== 'todas'
@@ -1791,13 +1807,13 @@ export function DirectoryView({
             </div>
           </div>
           <ChevronDown
-            className={`w-4 h-4 text-[#820ad1] shrink-0 transition-transform duration-150 ${
+            className={`w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0 transition-transform duration-150 ${
               showRadarMatrix ? 'rotate-180' : ''
             }`}
           />
         </button>
         {showRadarMatrix && (
-          <div className="border-t border-black/[0.06] p-3 sm:p-5 bg-[#f7f7f9]/50">
+          <div className="border-t border-black/[0.06] dark:border-white/[0.08] p-3 sm:p-5 bg-[#f8f7fa]/60 dark:bg-[#0b0b12]/70">
             <SpCoverageRadar
               professionals={publishedPros}
               selectedPoleId={selectedPoleId}
@@ -1840,34 +1856,34 @@ export function DirectoryView({
       </section>
 
       {/* Free Economy Calculator Accordion (Delayed Sign-Up: accessible without login) */}
-      <section className="bg-white rounded-[24px] border border-black/[0.07] overflow-hidden carelink-surface">
+      <section className="bg-white dark:bg-[#101018] rounded-[24px] overflow-hidden carelink-surface">
         <button
           type="button"
           aria-expanded={showEconomyCalc}
           onClick={() => setShowEconomyCalc((v) => !v)}
-          className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f7f7f9] transition-colors cursor-pointer"
+          className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f4f3f8] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-2xl bg-[#f6eefc] text-[#820ad1] flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 rounded-2xl bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#820ad1] dark:text-[#c084fc] flex items-center justify-center shrink-0">
               <Calculator className="w-4 h-4" />
             </span>
             <div className="min-w-0">
-              <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#0d0d12] break-words">
+              <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#0d0d12] dark:text-white break-words">
                 Simular economia real · Comissão zero
               </p>
-              <p className="text-xs text-[#5e5e66] leading-snug">
+              <p className="text-xs text-[#52525b] dark:text-[#9a9aad] leading-snug">
                 Compare assinatura fixa sem comissão vs. intermediação tradicional — sem precisar de cadastro
               </p>
             </div>
           </div>
           <ChevronDown
-            className={`w-4 h-4 text-[#820ad1] shrink-0 transition-transform duration-150 ${
+            className={`w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0 transition-transform duration-150 ${
               showEconomyCalc ? 'rotate-180' : ''
             }`}
           />
         </button>
         {showEconomyCalc && (
-          <div className="border-t border-black/[0.06] p-3 sm:p-5 bg-[#f7f7f9]/50">
+          <div className="border-t border-black/[0.06] dark:border-white/[0.08] p-3 sm:p-5 bg-[#f8f7fa]/60 dark:bg-[#0b0b12]/70">
             <EconomyCalculatorCard
               primaryActionLabel={
                 isCompanyPj ? 'Ativar plano PJ · R$ 100/mês' : 'Começar meus 60 dias grátis'
@@ -1887,25 +1903,25 @@ export function DirectoryView({
       {/* Quick Filter Bottom Sheet (Airbnb-style modal) */}
       {showFilterSheet && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm"
           onClick={() => setShowFilterSheet(false)}
           role="dialog"
           aria-modal="true"
           aria-label="Filtros do diretório"
         >
           <div
-            className="carelink-sheet-enter w-full sm:max-w-lg bg-white rounded-t-[28px] sm:rounded-[28px] max-h-[88dvh] flex flex-col overflow-hidden shadow-[0_20px_60px_rgba(13,13,18,0.22)] pb-safe"
+            className="carelink-sheet-enter w-full sm:max-w-lg bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] rounded-t-[28px] sm:rounded-[28px] max-h-[88dvh] flex flex-col overflow-hidden shadow-[0_20px_60px_rgba(0,0,0,0.45)] pb-safe"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-6 py-4 border-b border-black/[0.06] flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-[#0d0d12] tracking-[-0.02em]">
+            <div className="px-6 py-4 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between">
+              <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white tracking-[-0.02em]">
                 Filtrar profissionais
               </h3>
               <button
                 type="button"
                 onClick={() => setShowFilterSheet(false)}
                 aria-label="Fechar filtros"
-                className="w-10 h-10 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f7f7f9] cursor-pointer"
+                className="w-11 h-11 rounded-full flex items-center justify-center text-[#52525b] dark:text-[#a1a1b2] hover:bg-[#f4f3f8] dark:hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1913,7 +1929,7 @@ export function DirectoryView({
 
             <div className="p-6 space-y-5 overflow-y-auto">
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#0d0d12]">Macrorregião</label>
+                <label className="text-xs font-semibold text-[#0d0d12] dark:text-[#e5e5ef]">Macrorregião</label>
                 <select
                   value={zona}
                   onChange={(e) => {
@@ -1921,7 +1937,7 @@ export function DirectoryView({
                     setZona(e.target.value as 'todas' | MacroZoneId);
                     setAreaId('todas');
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f7f7f9] border border-black/[0.06] rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.1] text-[#0d0d12] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
                 >
                   {MACRO_ZONES.map((z) => (
                     <option key={z.id} value={z.id}>
@@ -1932,14 +1948,14 @@ export function DirectoryView({
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#0d0d12]">Bairro oficial</label>
+                <label className="text-xs font-semibold text-[#0d0d12] dark:text-[#e5e5ef]">Bairro oficial</label>
                 <select
                   value={areaId}
                   onChange={(e) => {
                     triggerFilterShimmer();
                     setAreaId(e.target.value);
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f7f7f9] border border-black/[0.06] rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.1] text-[#0d0d12] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
                 >
                   <option value="todas">Todos os bairros</option>
                   {areasForZone.map((a) => (
@@ -1951,14 +1967,14 @@ export function DirectoryView({
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#0d0d12]">Categoria</label>
+                <label className="text-xs font-semibold text-[#0d0d12] dark:text-[#e5e5ef]">Categoria</label>
                 <select
                   value={categoria}
                   onChange={(e) => {
                     triggerFilterShimmer();
                     setCategoria(e.target.value as 'todas' | ProfessionalCategory);
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f7f7f9] border border-black/[0.06] rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.1] text-[#0d0d12] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
                 >
                   <option value="todas">Todas as categorias</option>
                   <option value="enfermeiro">Enfermeiro(a)</option>
@@ -1969,14 +1985,14 @@ export function DirectoryView({
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#0d0d12]">Modalidade</label>
+                <label className="text-xs font-semibold text-[#0d0d12] dark:text-[#e5e5ef]">Modalidade</label>
                 <select
                   value={modalidade}
                   onChange={(e) => {
                     triggerFilterShimmer();
                     setModalidade(e.target.value as DirectoryModalityFilter);
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f7f7f9] border border-black/[0.06] rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.1] text-[#0d0d12] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
                 >
                   {MODALITY_FILTER_OPTIONS.map((opt) => (
                     <option key={opt.id} value={opt.id}>
@@ -1987,14 +2003,14 @@ export function DirectoryView({
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#0d0d12]">Especialidade ou procedimento</label>
+                <label className="text-xs font-semibold text-[#0d0d12] dark:text-[#e5e5ef]">Especialidade ou procedimento</label>
                 <select
                   value={especialidadeId}
                   onChange={(e) => {
                     triggerFilterShimmer();
                     setEspecialidadeId(e.target.value);
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f7f7f9] border border-black/[0.06] rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.1] text-[#0d0d12] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
                 >
                   <option value="todas">Todas as especialidades e procedimentos</option>
                   <optgroup label="Plantões e Pós-operatório">
@@ -2015,14 +2031,14 @@ export function DirectoryView({
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#0d0d12]">Turno / disponibilidade</label>
+                <label className="text-xs font-semibold text-[#0d0d12] dark:text-[#e5e5ef]">Turno / disponibilidade</label>
                 <select
                   value={turno}
                   onChange={(e) => {
                     triggerFilterShimmer();
                     setTurno(e.target.value as DirectoryShiftFilter);
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f7f7f9] border border-black/[0.06] rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.1] text-[#0d0d12] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
                 >
                   {SHIFT_FILTER_OPTIONS.map((opt) => (
                     <option key={opt.id} value={opt.id}>
@@ -2033,14 +2049,14 @@ export function DirectoryView({
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#0d0d12]">Ordenação</label>
+                <label className="text-xs font-semibold text-[#0d0d12] dark:text-[#e5e5ef]">Ordenação</label>
                 <select
                   value={ordenacao}
                   onChange={(e) => {
                     triggerFilterShimmer();
                     setOrdenacao(e.target.value as DirectorySortMode);
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f7f7f9] border border-black/[0.06] rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.1] text-[#0d0d12] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
                 >
                   <option value="ranking">Ranking justo</option>
                   <option value="avaliacoes">Mais avaliações</option>
@@ -2048,8 +2064,8 @@ export function DirectoryView({
                 </select>
               </div>
 
-              <label className="flex items-center justify-between gap-3 bg-[#f7f7f9] rounded-2xl px-4 py-3 cursor-pointer">
-                <span className="text-xs font-semibold text-[#0d0d12]">
+              <label className="flex items-center justify-between gap-3 bg-[#f4f3f8] dark:bg-[#161622] border border-transparent dark:border-white/[0.06] rounded-2xl px-4 py-3 cursor-pointer">
+                <span className="text-xs font-semibold text-[#0d0d12] dark:text-[#f5f5f8]">
                   Disponível nas próximas 24h
                 </span>
                 <input
@@ -2063,8 +2079,8 @@ export function DirectoryView({
                 />
               </label>
 
-              <label className="flex items-center justify-between gap-3 bg-[#f7f7f9] rounded-2xl px-4 py-3 cursor-pointer">
-                <span className="text-xs font-semibold text-[#0d0d12]">
+              <label className="flex items-center justify-between gap-3 bg-[#f4f3f8] dark:bg-[#161622] border border-transparent dark:border-white/[0.06] rounded-2xl px-4 py-3 cursor-pointer">
+                <span className="text-xs font-semibold text-[#0d0d12] dark:text-[#f5f5f8]">
                   Apenas profissionais com Selo ativo
                 </span>
                 <input
@@ -2078,8 +2094,8 @@ export function DirectoryView({
                 />
               </label>
 
-              <label className="flex items-center justify-between gap-3 bg-[#f7f7f9] rounded-2xl px-4 py-3 cursor-pointer">
-                <span className="text-xs font-semibold text-[#0d0d12]">
+              <label className="flex items-center justify-between gap-3 bg-[#f4f3f8] dark:bg-[#161622] border border-transparent dark:border-white/[0.06] rounded-2xl px-4 py-3 cursor-pointer">
+                <span className="text-xs font-semibold text-[#0d0d12] dark:text-[#f5f5f8]">
                   Apenas meus Favoritos ({activeFavoriteCount})
                 </span>
                 <input
@@ -2094,18 +2110,18 @@ export function DirectoryView({
               </label>
             </div>
 
-            <div className="px-6 py-4 border-t border-black/[0.06] bg-white flex items-center justify-between gap-3">
+            <div className="px-6 py-4 border-t border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#101018] flex items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={resetFilters}
-                className="min-h-[44px] px-4 text-xs font-semibold text-[#5e5e66] hover:text-[#0d0d12] cursor-pointer"
+                className="min-h-[44px] px-4 text-xs font-semibold text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white cursor-pointer"
               >
                 Limpar tudo
               </button>
               <button
                 type="button"
                 onClick={() => setShowFilterSheet(false)}
-                className="min-h-[46px] px-6 rounded-full bg-[#820ad1] text-white text-sm font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer"
+                className="min-h-[46px] px-6 rounded-full bg-[#820ad1] text-white text-sm font-semibold hover:bg-[#9520e8] active:scale-[0.98] carelink-spring cursor-pointer"
               >
                 Ver {filteredPros.length} {filteredPros.length === 1 ? 'profissional' : 'profissionais'}
               </button>
@@ -2119,7 +2135,7 @@ export function DirectoryView({
         <div
           role="region"
           aria-label="Barra do comparador de profissionais"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[min(94vw,540px)] rounded-full bg-[#0d0d12] text-white px-3.5 py-2 shadow-[0_14px_36px_rgba(13,13,18,0.28)] flex items-center justify-between gap-3"
+          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[min(94vw,540px)] rounded-full bg-[#0d0d12] dark:bg-[#161622] border border-white/10 text-white px-3.5 py-2 shadow-[0_14px_36px_rgba(0,0,0,0.4)] flex items-center justify-between gap-3"
         >
           <div className="min-w-0 flex items-center gap-2.5">
             <div className="flex items-center -space-x-2 shrink-0">
@@ -2173,22 +2189,22 @@ export function DirectoryView({
       {/* Side-by-Side Comparison Sheet (Public Data Only) */}
       {showCompareSheet && comparedPros.length > 0 && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-sm"
           onClick={() => setShowCompareSheet(false)}
           role="dialog"
           aria-modal="true"
           aria-label="Comparar profissionais selecionados"
         >
           <div
-            className="carelink-sheet-enter w-full sm:max-w-4xl bg-white rounded-t-[28px] sm:rounded-[28px] max-h-[90dvh] flex flex-col overflow-hidden shadow-[0_20px_60px_rgba(13,13,18,0.22)] pb-safe"
+            className="carelink-sheet-enter w-full sm:max-w-4xl bg-white dark:bg-[#101018] border border-black/[0.06] dark:border-white/[0.09] rounded-t-[28px] sm:rounded-[28px] max-h-[90dvh] flex flex-col overflow-hidden shadow-[0_20px_60px_rgba(0,0,0,0.45)] pb-safe"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-6 py-4 border-b border-black/[0.06] flex items-center justify-between gap-3">
+            <div className="px-6 py-4 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3">
               <div>
-                <h3 className="font-display text-lg font-bold text-[#0d0d12] tracking-[-0.02em]">
+                <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white tracking-[-0.02em]">
                   Comparar lado a lado ({comparedPros.length}/3)
                 </h3>
-                <p className="text-xs text-[#5e5e66]">
+                <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
                   Compatibilidade CareMatch, credencial, Selo Recomendado, tempo de resposta, turnos e bairros — sem exposição de dados pessoais.
                 </p>
               </div>
@@ -2196,7 +2212,7 @@ export function DirectoryView({
                 type="button"
                 onClick={() => setShowCompareSheet(false)}
                 aria-label="Fechar comparador"
-                className="w-10 h-10 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f7f7f9] cursor-pointer"
+                className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f4f3f8] dark:hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2218,15 +2234,15 @@ export function DirectoryView({
                 return (
                   <div
                     key={pro.id}
-                    className="rounded-2xl border border-black/[0.08] bg-[#f7f7f9]/65 p-4 flex flex-col justify-between gap-4"
+                    className="rounded-2xl border border-black/[0.08] dark:border-white/[0.08] bg-[#f7f7f9]/80 dark:bg-[#161622] p-4 flex flex-col justify-between gap-4"
                   >
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h4 className="font-display text-base font-bold leading-snug text-[#0d0d12] break-words">
+                          <h4 className="font-display text-base font-bold leading-snug text-[#0d0d12] dark:text-white break-words">
                             {pro.nomePublico}
                           </h4>
-                          <p className="text-xs text-[#5e5e66]">{CATEGORY_LABELS[pro.categoria]}</p>
+                          <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2]">{CATEGORY_LABELS[pro.categoria]}</p>
                         </div>
                         <button
                           type="button"
@@ -2236,27 +2252,27 @@ export function DirectoryView({
                             if (remaining.length === 0) setShowCompareSheet(false);
                           }}
                           aria-label={`Remover ${pro.nomePublico} do comparador`}
-                          className="w-9 h-9 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-white cursor-pointer shrink-0"
+                          className="w-9 h-9 rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-white dark:hover:bg-white/10 cursor-pointer shrink-0"
                         >
                           <X className="w-4 h-4" />
                         </button>
                       </div>
 
-                      <dl className="space-y-2 text-xs border-t border-black/[0.06] pt-3">
+                      <dl className="space-y-2 text-xs border-t border-black/[0.06] dark:border-white/[0.08] pt-3">
                         {(() => {
                           const match = careMatchById.get(pro.id);
                           return match ? (
                             <div className="flex items-center justify-between gap-2">
-                              <dt className="text-[#5e5e66]">CareMatch</dt>
-                              <dd className="font-mono font-bold tabular-nums text-[#820ad1]">
+                              <dt className="text-[#5e5e66] dark:text-[#a1a1b2]">CareMatch</dt>
+                              <dd className="font-mono font-bold tabular-nums text-[#820ad1] dark:text-[#c084fc]">
                                 {match.score}% ({match.proximityLabel})
                               </dd>
                             </div>
                           ) : null;
                         })()}
                         <div className="flex items-center justify-between gap-2">
-                          <dt className="text-[#5e5e66]">Credencial</dt>
-                          <dd className="font-semibold text-[#0d0d12]">
+                          <dt className="text-[#5e5e66] dark:text-[#a1a1b2]">Credencial</dt>
+                          <dd className="font-semibold text-[#0d0d12] dark:text-white">
                             {pro.statusVerificacao === 'verificado'
                               ? pro.categoria === 'cuidador'
                                 ? 'Doc. Ativo'
@@ -2265,8 +2281,8 @@ export function DirectoryView({
                           </dd>
                         </div>
                         <div className="flex items-center justify-between gap-2">
-                          <dt className="text-[#5e5e66]">Nota & avaliações</dt>
-                          <dd className="font-semibold text-[#0d0d12] tabular-nums inline-flex items-center gap-1">
+                          <dt className="text-[#5e5e66] dark:text-[#a1a1b2]">Nota & avaliações</dt>
+                          <dd className="font-semibold text-[#0d0d12] dark:text-white tabular-nums inline-flex items-center gap-1">
                             {metrics.totalAvaliacoes > 0 ? (
                               <>
                                 <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
@@ -2278,44 +2294,46 @@ export function DirectoryView({
                           </dd>
                         </div>
                         <div className="flex items-center justify-between gap-2">
-                          <dt className="text-[#5e5e66]">Selo Recomendado</dt>
+                          <dt className="text-[#5e5e66] dark:text-[#a1a1b2]">Selo Recomendado</dt>
                           <dd
                             className={`font-semibold ${
-                              metrics.seloRecomendacao ? 'text-[#820ad1]' : 'text-[#5e5e66]'
+                              metrics.seloRecomendacao
+                                ? 'text-[#820ad1] dark:text-[#c084fc]'
+                                : 'text-[#5e5e66] dark:text-[#a1a1b2]'
                             }`}
                           >
                             {metrics.seloRecomendacao ? 'Ativo' : 'Em formação'}
                           </dd>
                         </div>
                         <div className="flex items-center justify-between gap-2">
-                          <dt className="text-[#5e5e66]">Tempo de resposta</dt>
-                          <dd className="font-mono tabular-nums text-[#0d0d12]">
+                          <dt className="text-[#5e5e66] dark:text-[#a1a1b2]">Tempo de resposta</dt>
+                          <dd className="font-mono tabular-nums text-[#0d0d12] dark:text-white">
                             ~{pro.tempoRespostaMin} min
                           </dd>
                         </div>
                         <div className="pt-1">
-                          <dt className="text-[#5e5e66] mb-0.5 flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5 text-[#820ad1]" />
+                          <dt className="text-[#5e5e66] dark:text-[#a1a1b2] mb-0.5 flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
                             Turnos disponíveis
                           </dt>
-                          <dd className="text-[#0d0d12] font-medium leading-snug">
+                          <dd className="text-[#0d0d12] dark:text-white font-medium leading-snug">
                             {shiftLabels.length > 0 ? shiftLabels.join(' · ') : pro.disponibilidadeTexto}
                             {shifts.disponivelProximas24h ? ' · Livre 24h' : ''}
                           </dd>
                         </div>
                         <div className="pt-1">
-                          <dt className="text-[#5e5e66] mb-0.5 flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5 text-[#820ad1]" />
+                          <dt className="text-[#5e5e66] dark:text-[#a1a1b2] mb-0.5 flex items-center gap-1">
+                            <MapPin className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
                             Bairros atendidos
                           </dt>
-                          <dd className="text-[#3a3a40] leading-snug">
+                          <dd className="text-[#3a3a40] dark:text-[#c7c7d4] leading-snug">
                             {allAreas.join(' · ') || 'São Paulo'}
                           </dd>
                         </div>
                       </dl>
                     </div>
 
-                    <div className="space-y-2 pt-2 border-t border-black/[0.06]">
+                    <div className="space-y-2 pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
                       {onStartChat && (
                         <button
                           type="button"
@@ -2323,7 +2341,7 @@ export function DirectoryView({
                             setShowCompareSheet(false);
                             onStartChat(pro);
                           }}
-                          className="w-full min-h-[44px] px-4 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="w-full min-h-[44px] px-4 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#9520e8] active:scale-[0.98] carelink-spring inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
                           Iniciar conversa
@@ -2335,7 +2353,7 @@ export function DirectoryView({
                           setShowCompareSheet(false);
                           onSelectProfile(pro);
                         }}
-                        className="w-full min-h-[44px] px-4 py-2 rounded-full bg-white border border-black/[0.08] text-[#0d0d12] text-xs font-semibold hover:border-[#820ad1] cursor-pointer"
+                        className="w-full min-h-[44px] px-4 py-2 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.12] text-[#0d0d12] dark:text-white text-xs font-semibold hover:border-[#820ad1] dark:hover:border-[#c084fc] cursor-pointer"
                       >
                         Abrir ficha completa
                       </button>
@@ -2354,22 +2372,22 @@ export function DirectoryView({
           role="dialog"
           aria-modal="true"
           aria-label="Pedido em 3 toques"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0d0d12]/55 backdrop-blur-sm p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#06060a]/70 backdrop-blur-sm p-0 sm:p-4"
           onClick={() => setShowQuickShiftSheet(false)}
         >
           <div
-            className="w-full sm:max-w-3xl max-h-[90dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white border border-black/[0.08] p-4 sm:p-7 pb-safe shadow-[0_24px_60px_rgba(13,13,18,0.28)] space-y-4 sm:space-y-5"
+            className="w-full sm:max-w-3xl max-h-[90dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-7 pb-safe shadow-[0_24px_60px_rgba(0,0,0,0.45)] space-y-4 sm:space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
+                <p className="font-mono text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] text-[#820ad1] dark:text-[#c084fc]">
                   3 toques · R$ 0 de comissão
                 </p>
-                <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] tracking-tight mt-0.5">
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] dark:text-white tracking-tight mt-0.5">
                   Pedido em 3 toques
                 </h2>
-                <p className="text-xs text-[#5e5e66] mt-0.5">
+                <p className="text-xs text-[#52525b] dark:text-[#a1a1b2] mt-0.5">
                   Compare compatibilidade por bairro e turno ou envie um pedido direto no chat protegido.
                 </p>
               </div>
@@ -2377,7 +2395,7 @@ export function DirectoryView({
                 type="button"
                 onClick={() => setShowQuickShiftSheet(false)}
                 aria-label="Fechar Pedido em 3 toques"
-                className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f7f7f9] cursor-pointer shrink-0"
+                className="w-11 h-11 rounded-full flex items-center justify-center text-[#52525b] dark:text-[#a1a1b2] hover:bg-[#f4f3f8] dark:hover:bg-white/10 cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2386,7 +2404,7 @@ export function DirectoryView({
             <div
               role="tablist"
               aria-label="Modo do pedido"
-              className="grid grid-cols-2 p-1 rounded-full bg-[#f2f2f6]"
+              className="grid grid-cols-2 p-1 rounded-full bg-[#f2f2f6] dark:bg-white/[0.06]"
             >
               <button
                 type="button"
@@ -2395,8 +2413,8 @@ export function DirectoryView({
                 onClick={() => setUnifiedRequestTab('match')}
                 className={`min-h-[44px] rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                   unifiedRequestTab === 'match'
-                    ? 'bg-white text-[#0d0d12] shadow-sm'
-                    : 'text-[#5e5e66] hover:text-[#0d0d12]'
+                    ? 'bg-white dark:bg-[#1c1c2a] text-[#0d0d12] dark:text-white shadow-sm'
+                    : 'text-[#52525b] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
                 }`}
               >
                 Busca inteligente
@@ -2408,8 +2426,8 @@ export function DirectoryView({
                 onClick={() => setUnifiedRequestTab('rapido')}
                 className={`min-h-[44px] rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                   unifiedRequestTab === 'rapido'
-                    ? 'bg-white text-[#0d0d12] shadow-sm'
-                    : 'text-[#5e5e66] hover:text-[#0d0d12]'
+                    ? 'bg-white dark:bg-[#1c1c2a] text-[#0d0d12] dark:text-white shadow-sm'
+                    : 'text-[#52525b] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
                 }`}
               >
                 Convite direto
