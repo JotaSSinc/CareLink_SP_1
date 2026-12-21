@@ -125,55 +125,69 @@ export function ExecutiveHubView({
           </div>
         </section>
 
-        {/* Bloco Comparativo de Impacto AI-DLC (CMF Studio) */}
-        <section aria-label="Comparativo de impacto AI-DLC" className="space-y-4">
+        {/* Bloco Comparativo dos 4 Blocos de Prova Comercial (AI-DLC) */}
+        <section aria-label="4 Blocos de Prova Comercial AI-DLC" className="space-y-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2 px-0.5">
             <h2 className="font-display text-lg sm:text-xl font-bold text-white tracking-[-0.03em]">
-              Impacto AI-DLC Auditado vs. Sprint Tradicional
+              4 Blocos de Prova Comercial — AI-DLC Auditado
             </h2>
             <span className="text-xs text-[#c2c4d4] font-mono tabular-nums">
-              Framework CMF v3.1.0 · 4 Pilares
+              Framework CMF v3.1.0 · Swarm 6×6
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <article className="rounded-[24px] obsidian-glass-panel p-5 sm:p-6 space-y-2">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[#e9d5ff]">
-                Ciclo de Entrega
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <article className="rounded-[24px] obsidian-glass-panel p-5 space-y-2">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.11em] text-[#e9d5ff]">
+                01 · Ciclo em Horas (AI-DLC)
               </p>
-              <p className="font-display text-xl sm:text-2xl font-extrabold text-white tracking-[-0.03em] tabular-nums">
-                Horas <span className="text-sm font-semibold text-[#c2c4d4]">vs. 2 semanas</span>
+              <p className="font-display text-xl font-extrabold text-white tracking-[-0.03em] tabular-nums">
+                Horas <span className="text-xs font-semibold text-[#c2c4d4]">vs. 2 sem</span>
               </p>
-              <p className="text-xs sm:text-sm text-[#c8cad6] leading-relaxed">
-                Fatias verticais propostas e executadas em horas sob Swarm 6×6, com humanos no
-                comando da arquitetura e dos Hard Stops de Trilha Crítica.
-              </p>
-            </article>
-
-            <article className="rounded-[24px] obsidian-glass-panel p-5 sm:p-6 space-y-2">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[#e9d5ff]">
-                Rastreabilidade &amp; LGPD
-              </p>
-              <p className="font-display text-xl sm:text-2xl font-extrabold text-white tracking-[-0.03em] tabular-nums">
-                30d / 7d / 0d <span className="text-sm font-semibold text-[#c2c4d4]">by Design</span>
-              </p>
-              <p className="text-xs sm:text-sm text-[#c8cad6] leading-relaxed">
-                Projeção pública sem PII, chat blindado, retenção automatizada de evidências e
-                isolamento total das Camadas 1, 2 e 3.
+              <p className="text-xs sm:text-[13px] text-[#c8cad6] leading-relaxed">
+                Fatias verticais entregues em horas, com humanos no comando da arquitetura e dos
+                Hard Stops de Trilha Crítica.
               </p>
             </article>
 
-            <article className="rounded-[24px] obsidian-glass-panel p-5 sm:p-6 space-y-2">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[#e9d5ff]">
-                Custo &amp; Prova Determinística
+            <article className="rounded-[24px] obsidian-glass-panel p-5 space-y-2">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.11em] text-[#e9d5ff]">
+                02 · Economia de Overhead
               </p>
-              <p className="font-display text-xl sm:text-2xl font-extrabold text-white tracking-[-0.03em] tabular-nums">
+              <p className="font-display text-xl font-extrabold text-white tracking-[-0.03em] tabular-nums">
+                Swarm 6×6 <span className="text-xs font-semibold text-[#c2c4d4]">enxuto</span>
+              </p>
+              <p className="text-xs sm:text-[13px] text-[#c8cad6] leading-relaxed">
+                Economia de contexto/tokens, zero retrabalho estrutural e stack Cloudflare +
+                Supabase sem VPS/n8n/Redis ocioso.
+              </p>
+            </article>
+
+            <article className="rounded-[24px] obsidian-glass-panel p-5 space-y-2">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.11em] text-[#e9d5ff]">
+                03 · LGPD &amp; Risco Blindado
+              </p>
+              <p className="font-display text-xl font-extrabold text-white tracking-[-0.03em] tabular-nums">
+                30d / 7d / 0d <span className="text-xs font-semibold text-[#c2c4d4]">by Design</span>
+              </p>
+              <p className="text-xs sm:text-[13px] text-[#c8cad6] leading-relaxed">
+                Projeção A8 sem PII, chat A4, trava RN-09, aderência LC 150/2015 e TST Tema 1 com
+                isolamento total das 3 camadas.
+              </p>
+            </article>
+
+            <article className="rounded-[24px] obsidian-glass-panel p-5 space-y-2">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.11em] text-[#e9d5ff]">
+                04 · Gate E5 Zero Segredos
+              </p>
+              <p className="font-display text-xl font-extrabold text-white tracking-[-0.03em] tabular-nums">
                 {verificationTotals.combinedTotal}/{verificationTotals.combinedTotal}{' '}
-                <span className="text-sm font-semibold text-emerald-300">· 0 segredos</span>
+                <span className="text-xs font-semibold text-emerald-300">· 0 segredos</span>
               </p>
-              <p className="text-xs sm:text-sm text-[#c8cad6] leading-relaxed">
-                Cloudflare Worker único + Supabase SP (sem VPS/n8n/Redis ocioso) e build estrito
-                validado pelo Gate E5 antes de qualquer relato.
+              <p className="text-xs sm:text-[13px] text-[#c8cad6] leading-relaxed">
+                Zero &ldquo;pronto no grito&rdquo;: tipagem estrita, build{' '}
+                <code className="text-[#e9d5ff]">ALLOW_DEMO_RESET=false</code> e auditoria de{' '}
+                <code className="text-[#e9d5ff]">dist/</code>.
               </p>
             </article>
           </div>
@@ -292,8 +306,8 @@ export function ExecutiveHubView({
                   Deck Comercial CMF Studio (JSSINC × Christian)
                 </h3>
                 <p className="text-sm text-[#c8cad6] leading-relaxed">
-                  Apresentação executiva de 8 slides (Modo Slide, Modo Corrido e PDF): tese AI-DLC,
-                  Design Nível 3, prova viva CareLink SP, transparência Zero-Bluff e Tiers B2B.
+                  Apresentação executiva de 11 slides (Modo Slide, Modo Corrido e PDF): 4 KPIs
+                  AI-DLC, Blindagem B2B, Objeções C-Level, Calculadora de Ciclo e Governança de IP.
                 </p>
               </div>
               <div className="min-h-[44px] pt-3.5 border-t border-white/[0.1] flex items-center justify-between text-sm font-semibold text-[#f3e8ff] group-hover:text-white">
@@ -315,7 +329,7 @@ export function ExecutiveHubView({
                   </span>
                   <div className="space-y-1 min-w-0">
                     <p className="text-[11px] font-mono text-[#c2c4d4] tabular-nums">
-                      05 · /engenharia · QA &amp; Simulação Sintética
+                      05 · /dev · /engenharia · QA &amp; Simulação Sintética
                     </p>
                     <h3 className="font-display text-lg sm:text-xl font-bold text-white leading-snug tracking-[-0.03em]">
                       Ambiente Técnico, Suíte QA &amp; Massa Sintética (44/80)
@@ -326,8 +340,8 @@ export function ExecutiveHubView({
                     </p>
                   </div>
                 </div>
-                <span className="min-h-[44px] px-4 rounded-full bg-white/[0.08] border border-white/[0.14] text-sm font-semibold text-[#f3e8ff] group-hover:text-white inline-flex items-center justify-center gap-2 shrink-0">
-                  <span>Abrir /engenharia</span>
+                <span className="min-h-[44px] px-4 rounded-full bg-white/[0.08] border border-white/[0.14] text-sm font-semibold text-[#f3e8ff] group-hover:text-white inline-flex items-center justify-center gap-2 shrink-0 whitespace-nowrap">
+                  <span>Abrir /dev · /engenharia</span>
                   <ArrowUpRight className="w-4 h-4 shrink-0 text-[#d8b4fe] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </span>
               </button>

@@ -36,7 +36,8 @@ type DocId =
   | 'lgpd'
   | 'qa'
   | 'roadmap'
-  | 'tech-sim';
+  | 'tech-sim'
+  | 'cmf-studio';
 
 interface NavMeta {
   id: Exclude<DocId, 'overview'>;
@@ -61,6 +62,7 @@ const NAV_ORDER: DocId[] = [
   'qa',
   'roadmap',
   'tech-sim',
+  'cmf-studio',
 ];
 
 function buildChapters(unified: UnifiedQualityMetrics): NavMeta[] {
@@ -127,6 +129,15 @@ function buildChapters(unified: UnifiedQualityMetrics): NavMeta[] {
       fileName: 'Camada 3 · Espelho Executivo',
       searchText:
         'ambiente tecnico simulador financeiro saas mrr arr break-even infra cloud grafico donut barras maturidade pilares radar liquidez mix sintetico kill switches whatsapp chat checkout fila coren denuncias s2 lgpd 30d 7d 0d outbox personas pj pf mariana camila',
+    },
+    {
+      id: 'cmf-studio',
+      num: '08',
+      title: 'Modelo Comercial CMF Studio (AI-DLC)',
+      subtitle: 'Matriz de 4 KPIs (Velocidade, Custo, Compliance, Gate E5), 3 SKUs B2B, Governança de IP e Zero-Bluff.',
+      fileName: 'docs/apresentacao-ceo.html · Camada 3',
+      searchText:
+        `cmf studio ai-dlc swarm 6x6 velocidade custo overhead tokens compliance lgpd lc 150 tst tema 1 rn-09 gate e5 ${unified.combinedTotal} tier 1 tier 2 tier 3 cmf audit sprint retainer parceria jssinc christian cris crm bi ip propriedade intelectual anti-lock-in objecoes c-level calculadora nao executado cutover`,
     },
   ];
 }
@@ -625,7 +636,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                 { val: 'R$ 25', label: 'Pro/mês · PJ R$ 100', accent: false },
                 { val: `${unified.qaPassed}/${unified.qaTotal}`, label: 'Suíte QA (Regras/UX)', accent: false },
                 { val: `${unified.cloudOpsPassed}/${unified.cloudOpsTotal}`, label: `CloudOps · Total ${unified.combinedPassed}/${unified.combinedTotal}`, accent: false },
-                { val: '52 rotas', label: 'Edge BFF (39 cliente)', accent: false },
+                { val: '55 rotas', label: 'Edge BFF (44 cliente)', accent: false },
               ].map((kpi) => (
                 <div
                   key={kpi.label}
@@ -641,6 +652,65 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                   <p className="mt-1 text-xs leading-snug text-[#5e5e66]">{kpi.label}</p>
                 </div>
               ))}
+            </section>
+
+            {/* Bloco Objetivo: Matriz de 4 KPIs Comerciais CMF Studio (AI-DLC) */}
+            <section className="rounded-[24px] border border-[rgba(15,17,23,0.08)] bg-white p-5 sm:p-6 shadow-[0_2px_12px_rgba(15,17,23,0.03)] print:shadow-none print:break-inside-avoid">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] pb-3">
+                <div>
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6d0eb5]">
+                    Modelo Comercial CMF Studio · AI-DLC Auditado
+                  </p>
+                  <h2 className="mt-0.5 font-display text-base sm:text-lg font-bold tracking-[-0.03em] text-[#111318]">
+                    Matriz de 4 KPIs Comerciais (JSSINC × Christian)
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSelect('cmf-studio')}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#111318] px-4 text-xs font-semibold text-white hover:bg-[#232632] cursor-pointer whitespace-nowrap print:hidden"
+                >
+                  Abrir Capítulo 08 · CMF Studio
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {[
+                  {
+                    kicker: '01 · Velocidade',
+                    metric: 'Horas vs. 2 sem',
+                    desc: 'Fatias verticais auditadas sob AI-DLC sem overhead de sprints manuais.',
+                  },
+                  {
+                    kicker: '02 · Custo (Swarm 6×6)',
+                    metric: 'Zero retrabalho',
+                    desc: 'Contexto enxuto, stack Cloudflare + Supabase sem VPS/n8n/Redis ocioso.',
+                  },
+                  {
+                    kicker: '03 · Compliance',
+                    metric: '30d / 7d / 0d',
+                    desc: 'LGPD by design (A8/A4), LC 150/2015, TST Tema 1 e trava RN-09.',
+                  },
+                  {
+                    kicker: '04 · Gate E5',
+                    metric: `${unified.combinedPassed}/${unified.combinedTotal} · 0 segredos`,
+                    desc: 'Build estrito ALLOW_DEMO_RESET=false · Cutover Cloud: NÃO EXECUTADO.',
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.kicker}
+                    className="rounded-2xl border border-[#e2e2ea] bg-[#faf9f7] p-4"
+                  >
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-[#6d0eb5]">
+                      {item.kicker}
+                    </p>
+                    <p className="mt-1 font-display text-base font-extrabold tracking-[-0.03em] text-[#111318] tabular-nums">
+                      {item.metric}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-[#434753]">{item.desc}</p>
+                  </div>
+                ))}
+              </div>
             </section>
 
             {/* Clickable 6-Agent Summary Strip */}
@@ -712,7 +782,9 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                             ? FileCode2
                             : entry.id === 'tech-sim'
                               ? SlidersHorizontal
-                              : Rocket;
+                              : entry.id === 'cmf-studio'
+                                ? TrendingUp
+                                : Rocket;
                 const isHighlight = entry.id === 'tech-sim';
                 return (
                   <button
@@ -1683,6 +1755,183 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                     </tr>
                   </tbody>
                 </table>
+              </div>
+            </section>
+          </div>
+
+          {/* 08: MODELO COMERCIAL CMF STUDIO (AI-DLC) */}
+          <div className={sectionClass('cmf-studio')}>
+            <section className="rounded-[24px] border border-[rgba(15,17,23,0.08)] bg-white p-6 shadow-[0_2px_12px_rgba(15,17,23,0.03)] sm:p-8 print:shadow-none print:break-inside-avoid">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-black/[0.06] pb-5">
+                <div className="max-w-2xl">
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6d0eb5]">
+                    Capítulo 08 · Modelo Comercial CMF Studio (AI-DLC Auditado)
+                  </p>
+                  <h2 className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold tracking-[-0.03em] text-[#111318]">
+                    CareLink SP como prova viva da fábrica de software B2B
+                  </h2>
+                  <p className="mt-2 text-sm leading-relaxed text-[#434753]">
+                    Estrutura comercial e de rastreabilidade para a parceria{' '}
+                    <strong>JSSINC × Christian (Cris)</strong>: 4 KPIs de diretoria, 3 SKUs
+                    modulares a calibrar, governança de IP anti-lock-in e fronteira Zero-Bluff.
+                  </p>
+                </div>
+                <a
+                  href={CEO_DECK_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#6d0eb5] px-5 text-xs font-semibold text-white hover:bg-[#570993] whitespace-nowrap print:hidden"
+                >
+                  Abrir Deck 11 Slides + Calculadora
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+
+              {/* Matriz de 4 KPIs */}
+              <div className="mt-6">
+                <h3 className="font-display text-base font-bold text-[#111318]">
+                  Matriz de 4 KPIs (Velocidade, Custo, Compliance, Gate E5)
+                </h3>
+                <div className="mt-3 overflow-x-auto rounded-2xl border border-[#e2e2ea]">
+                  <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+                    <thead className="bg-[#faf9f7] font-mono text-[10px] uppercase tracking-[0.08em] text-[#6d0eb5]">
+                      <tr className="border-b border-[#e2e2ea]">
+                        <th className="px-4 py-3">KPI Executivo</th>
+                        <th className="px-4 py-3">Mecanismo CMF v3.1.0</th>
+                        <th className="px-4 py-3">Evidência no CareLink SP</th>
+                      </tr>
+                    </thead>
+                    <tbody className="text-[#434753]">
+                      <tr className="border-b border-[#e2e2ea]">
+                        <td className="px-4 py-3 font-semibold text-[#111318]">
+                          1. Velocidade (AI-DLC)
+                        </td>
+                        <td className="px-4 py-3">
+                          Fatias verticais propostas e executadas em horas vs. sprints de 2 semanas.
+                        </td>
+                        <td className="px-4 py-3 tabular-nums">
+                          55 endpoints Edge (44 cliente), 3 camadas isoladas e massa sintética 44/80.
+                        </td>
+                      </tr>
+                      <tr className="border-b border-[#e2e2ea]">
+                        <td className="px-4 py-3 font-semibold text-[#111318]">
+                          2. Eficiência de Custo (Swarm 6×6)
+                        </td>
+                        <td className="px-4 py-3">
+                          Economia de contexto/tokens, 1 escritor por vez (C9) e zero retrabalho estrutural.
+                        </td>
+                        <td className="px-4 py-3">
+                          Cloudflare Worker único + Supabase SP (sem VPS, Firebase, n8n ou Redis ocioso).
+                        </td>
+                      </tr>
+                      <tr className="border-b border-[#e2e2ea]">
+                        <td className="px-4 py-3 font-semibold text-[#111318]">
+                          3. Compliance Blindado
+                        </td>
+                        <td className="px-4 py-3">
+                          LGPD + Trabalhista by Design desde a camada de tipos e servidor.
+                        </td>
+                        <td className="px-4 py-3 tabular-nums">
+                          A8 sem PII, chat A4, retenção 30d/7d/0d, LC 150/2015, TST Tema 1 e RN-09.
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="px-4 py-3 font-semibold text-[#111318]">
+                          4. Garantia Determinística (Gate E5)
+                        </td>
+                        <td className="px-4 py-3">
+                          Tipagem estrita, suíte automatizada, build <code>ALLOW_DEMO_RESET=false</code> e varredura de bundle.
+                        </td>
+                        <td className="px-4 py-3 tabular-nums">
+                          <strong>
+                            {unified.combinedPassed}/{unified.combinedTotal}
+                          </strong>{' '}
+                          locais verdes ({unified.qaPassed} QA + {unified.cloudOpsPassed} CloudOps, FAIL=
+                          {unified.combinedFailed}) · 0 segredos em <code>dist/</code>.
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* 3 SKUs Comerciais + Governança de IP */}
+              <div className="mt-6 grid gap-4 md:grid-cols-3">
+                {[
+                  {
+                    sku: 'SKU 01 · CMF Audit (Tier 1)',
+                    title: 'Auditoria & Governança CMF',
+                    desc: 'Diagnóstico executivo de arquitetura, LGPD e risco técnico + implantação do fluxo AI-DLC e Gate E5.',
+                  },
+                  {
+                    sku: 'SKU 02 · AI-DLC Sprint (Tier 2)',
+                    title: 'MVP Auditado em Ondas',
+                    desc: 'Entrega acelerada em fatias verticais com Design Nível 3, portal /docs vivo e zero regressão.',
+                  },
+                  {
+                    sku: 'SKU 03 · Retainer (Tier 3)',
+                    title: 'Fábrica Contínua / Parceria',
+                    desc: 'Operação recorrente sob Swarm 6×6 supervisionado, manutenção M1–M6 e painel executivo mensal.',
+                  },
+                ].map((tier) => (
+                  <article
+                    key={tier.sku}
+                    className="rounded-2xl border border-[#e2e2ea] bg-[#faf9f7] p-4"
+                  >
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-[#6d0eb5]">
+                      {tier.sku}
+                    </p>
+                    <h4 className="mt-1 font-display text-sm font-bold text-[#111318]">
+                      {tier.title}
+                    </h4>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[#434753]">{tier.desc}</p>
+                  </article>
+                ))}
+              </div>
+
+              {/* Governança de IP + Zero-Bluff */}
+              <div className="mt-6 grid gap-4 md:grid-cols-2">
+                <article className="rounded-2xl border border-[#e2e2ea] bg-white p-5">
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-[#6d0eb5]">
+                    Governança de IP &amp; Parceria (Proposta)
+                  </p>
+                  <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-[#434753]">
+                    <li>
+                      <strong className="text-[#111318]">3 Ativos Separados:</strong> IP base do
+                      Framework CMF, caso-piloto CareLink SP e código-fonte integralmente do cliente
+                      B2B (anti-lock-in).
+                    </li>
+                    <li>
+                      <strong className="text-[#111318]">JSSINC:</strong> Arquitetura, engenharia,
+                      execução AI-DLC, Design Nível 3 e validação Gate E5.
+                    </li>
+                    <li>
+                      <strong className="text-[#111318]">Christian (Cris):</strong> Estratégia
+                      comercial, CRM/BI, precificação dos 3 SKUs e abertura de contas-âncora.
+                    </li>
+                  </ul>
+                </article>
+
+                <article className="rounded-2xl border border-amber-300/70 bg-amber-50/70 p-5">
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-amber-900">
+                    Fronteira Zero-Bluff · Itens NÃO EXECUTADOS (Trilha Crítica)
+                  </p>
+                  <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-amber-950">
+                    <li>
+                      <strong>Banco Remoto:</strong> migrations SQL no Supabase Pro (
+                      <code>sa-east-1</code>) e <code>pgTAP</code> remoto —{' '}
+                      <strong>NÃO EXECUTADO</strong>.
+                    </li>
+                    <li>
+                      <strong>Edge &amp; Integrações:</strong> deploy Cloudflare Worker em produção,
+                      webhooks reais Asaas/NFSe e WhatsApp Cloud API — <strong>NÃO EXECUTADO</strong>.
+                    </li>
+                    <li>
+                      <strong>Operação Comercial:</strong> clientes reais pagantes, validação
+                      jurídica final e Git remoto — <strong>NÃO EXECUTADO</strong>.
+                    </li>
+                  </ul>
+                </article>
               </div>
             </section>
           </div>

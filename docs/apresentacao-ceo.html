@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>CMF Studio — Apresentação Executiva AI-DLC Auditado · Caso-Piloto CareLink SP</title>
-  <meta name="description" content="Proposta executiva CMF Studio (JSSINC × Christian): fábrica de software B2B governada por IA sob AI-DLC e Framework CMF v3.1.0, comprovada pelo caso-piloto CareLink SP com 505/505 verificações locais aprovadas, Design Editorial Nível 3, LGPD por desenho e política Zero-Bluff." />
+  <title>CMF Studio — Apresentação Executiva B2B (AI-DLC Auditado) · Caso-Piloto CareLink SP</title>
+  <meta name="description" content="Deck comercial executivo CMF Studio (JSSINC × Christian): fábrica de software B2B governada por IA sob AI-DLC e Framework CMF v3.1.0, comprovada pelo caso-piloto CareLink SP (505/505 verificações locais, LGPD by design, Matriz de Objeções C-Level, Calculadora de Ciclo & Retrabalho e Governança de IP)." />
   <link rel="icon" type="image/jpeg" href="./assets/carelink-logo.jpeg" />
   <link rel="apple-touch-icon" href="./assets/carelink-logo.jpeg" />
   <style>
@@ -65,7 +65,7 @@
       color: #ffffff;
       overflow-wrap: anywhere;
     }
-    p, li, td, th, span, strong, a { overflow-wrap: anywhere; }
+    p, li, td, th, span, strong, a, label { overflow-wrap: anywhere; }
     p { margin: 0 0 12px; }
     ul, ol { margin: 0; padding-left: 18px; }
     li { margin-bottom: 8px; color: var(--ink-soft); }
@@ -174,7 +174,7 @@
     .progress-track { height: 2px; width: 100%; background: rgba(255, 255, 255, 0.08); }
     .progress-fill {
       height: 100%;
-      width: 12.5%;
+      width: 9.09%;
       background: linear-gradient(90deg, #6d0eb5, #c084fc);
       transition: width 260ms var(--ease);
     }
@@ -244,21 +244,21 @@
     }
 
     .hero-title {
-      font-size: clamp(1.75rem, 4.2vw, 3.1rem);
+      font-size: clamp(1.75rem, 4.2vw, 3.05rem);
       font-weight: 800;
       line-height: 1.06;
       margin-bottom: 14px;
       text-wrap: balance;
     }
     .slide-title {
-      font-size: clamp(1.45rem, 3vw, 2.3rem);
+      font-size: clamp(1.45rem, 3vw, 2.25rem);
       font-weight: 800;
       line-height: 1.09;
       margin-bottom: 10px;
       text-wrap: balance;
     }
     .lead {
-      font-size: clamp(0.95rem, 1.4vw, 1.08rem);
+      font-size: clamp(0.95rem, 1.4vw, 1.06rem);
       color: var(--ink-soft);
       max-width: 78ch;
       line-height: 1.62;
@@ -274,6 +274,7 @@
       .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
       .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
     }
+    .grid-gap-top { margin-top: 16px; }
 
     .card {
       background: rgba(255, 255, 255, 0.035);
@@ -312,7 +313,7 @@
 
     .kpi-val {
       font-family: var(--font-display);
-      font-size: clamp(1.45rem, 2.6vw, 2.05rem);
+      font-size: clamp(1.4rem, 2.5vw, 2rem);
       font-weight: 800;
       letter-spacing: -0.03em;
       color: #ffffff;
@@ -320,6 +321,83 @@
       line-height: 1.08;
     }
     .kpi-sub { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+
+    /* Interactive Calculator (Slide 09) */
+    .calc-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+    @media (min-width: 900px) {
+      .calc-layout { grid-template-columns: 1.05fr 1.25fr; align-items: stretch; }
+    }
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .slider-group:last-of-type { border-bottom: none; }
+    .slider-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.9rem;
+    }
+    .slider-head label { color: var(--ink); font-weight: 600; }
+    .slider-value {
+      font-family: var(--font-mono);
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--accent-bright);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .slider-input {
+      width: 100%;
+      min-height: 44px;
+      accent-color: #c084fc;
+      cursor: pointer;
+      margin: 0;
+    }
+    .slider-input:focus-visible { outline: 2px solid #c084fc; outline-offset: 2px; border-radius: 8px; }
+    .slider-scale {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .calc-results {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+    @media (min-width: 600px) {
+      .calc-results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .calc-metric-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+      font-size: 0.86rem;
+      color: var(--ink-soft);
+    }
+    .calc-metric-row strong {
+      color: #ffffff;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .calc-delta {
+      grid-column: 1 / -1;
+    }
 
     /* Tables */
     .table-wrap {
@@ -383,13 +461,13 @@
     .dock-dots {
       display: none;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
     }
-    @media (min-width: 640px) {
+    @media (min-width: 720px) {
       .dock-dots { display: flex; }
     }
     .dot-btn {
-      min-width: 34px;
+      min-width: 28px;
       min-height: 44px;
       background: transparent;
       border: none;
@@ -399,6 +477,7 @@
       justify-content: center;
       padding: 0;
     }
+    .dot-btn:focus-visible { outline: 2px solid #c084fc; outline-offset: 2px; border-radius: 8px; }
     .dot-pill {
       display: block;
       height: 8px;
@@ -408,7 +487,7 @@
       transition: width 200ms var(--ease), background-color 200ms var(--ease);
     }
     .dot-btn[aria-current="step"] .dot-pill {
-      width: 24px;
+      width: 22px;
       background: #c084fc;
     }
     .dock-counter {
@@ -428,7 +507,7 @@
         color: #111318 !important;
         color-scheme: light;
       }
-      .deck-bar, .deck-dock, .progress-track { display: none !important; }
+      .deck-bar, .deck-dock, .progress-track, .no-print { display: none !important; }
       .deck-stage { padding: 0 !important; max-width: 100% !important; }
       .slide {
         display: block !important;
@@ -438,20 +517,23 @@
         box-shadow: none !important;
         border-radius: 14px !important;
         min-height: auto !important;
-        padding: 22px !important;
-        margin-bottom: 18px !important;
+        padding: 20px !important;
+        margin-bottom: 16px !important;
         page-break-inside: avoid;
         break-inside: avoid;
       }
       .slide + .slide { page-break-before: always; break-before: page; }
-      h1, h2, h3, h4, .kpi-val, td strong, .callout-strip strong { color: #111318 !important; }
-      .lead, p, li, td, .kpi-sub, .callout-strip { color: #363945 !important; }
-      .slide-kicker, .card-label, th, code { color: #6d0eb5 !important; }
+      h1, h2, h3, h4, .kpi-val, td strong, .callout-strip strong, .slider-head label, .calc-metric-row strong {
+        color: #111318 !important;
+      }
+      .lead, p, li, td, .kpi-sub, .callout-strip, .calc-metric-row, .slider-scale { color: #363945 !important; }
+      .slide-kicker, .card-label, th, code, .slider-value { color: #6d0eb5 !important; }
       .card, .card-accent, .card-ok, .card-warn, .callout-strip, .table-wrap {
         background: #faf9f7 !important;
         border-color: #d4d6e0 !important;
       }
       code { background: #f2eef8 !important; border-color: #d9b8f1 !important; }
+      .slider-input { display: none !important; }
     }
   </style>
 </head>
@@ -485,146 +567,146 @@
 
   <main class="deck-stage" id="deckStage">
     <!-- SLIDE 01: CAPA & TESE -->
-    <section class="slide active" data-slide="1" aria-label="Slide 1 de 8 — Capa e Tese">
+    <section class="slide active" data-slide="1" aria-label="Slide 1 de 11 — Capa e Tese">
       <div class="slide-top">
-        <span class="slide-kicker">Proposta Executiva · JSSINC × Christian (Cris)</span>
-        <span class="slide-num">01 / 08</span>
+        <span class="slide-kicker">01 · Proposta Executiva · JSSINC × Christian (Cris)</span>
+        <span class="slide-num">01 / 11</span>
       </div>
 
       <h1 class="hero-title">
         CMF Studio — Engenharia de Software na Velocidade da IA, com Governança de Auditoria
       </h1>
       <p class="lead">
-        Não vendemos telas geradas por prompt solto. Operamos uma <strong>fábrica de software B2B sob AI-DLC (AI-Driven Development Lifecycle) e Framework CMF v3.1.0</strong> — comprovada ao vivo pelo caso-piloto <strong>CareLink SP</strong>, com arquitetura enxuta, Design Editorial Nível 3, LGPD por desenho e qualidade determinística.
+        Substituímos sprints manuais lentas e protótipos frágeis por uma <strong>fábrica de software B2B sob AI-DLC (AI-Driven Development Lifecycle) e Framework CMF v3.1.0</strong> — comprovada ao vivo pelo caso-piloto <strong>CareLink SP</strong>, com rentabilidade, previsibilidade industrial e redução de risco jurídico.
       </p>
 
       <div class="grid-4">
-        <article class="card card-accent">
-          <span class="card-label">Caso-Piloto Auditado</span>
+        <article class="card card-ok">
+          <span class="card-label">Observado · Local</span>
           <div class="kpi-val tabular">505 / 505</div>
           <p class="kpi-sub">Verificações locais verdes (326 QA + 179 CloudOps, FAIL=0).</p>
         </article>
-        <article class="card">
+        <article class="card card-accent">
           <span class="card-label">Velocidade AI-DLC</span>
           <div class="kpi-val">Horas</div>
-          <p class="kpi-sub">Fatias verticais entregues em horas vs. sprints rígidas de 2 semanas.</p>
+          <p class="kpi-sub">Fatias verticais testáveis em horas vs. sprints rígidas de 2 semanas.</p>
         </article>
         <article class="card">
           <span class="card-label">Isolamento Real</span>
           <div class="kpi-val tabular">3 Camadas</div>
-          <p class="kpi-sub">Vitrine pública, área do usuário e governança executiva sem vazamento.</p>
+          <p class="kpi-sub">Vitrine pública, área do usuário e governança sem vazamento de PII.</p>
         </article>
-        <article class="card">
-          <span class="card-label">Segredos no Bundle</span>
-          <div class="kpi-val tabular">0</div>
-          <p class="kpi-sub">Build estrito com zero credenciais em <code>dist/</code> e zero PII real.</p>
+        <article class="card card-warn">
+          <span class="card-label">Cutover Nuvem</span>
+          <div class="kpi-val">NÃO EXEC.</div>
+          <p class="kpi-sub">Supabase Pro remoto, Worker produção e Asaas aguardam Trava 7.</p>
         </article>
       </div>
 
       <div class="callout-strip">
-        <span><strong>Tese central:</strong> A IA acelera a construção em 10×; o método CMF v3.1.0 garante previsibilidade, margem e risco jurídico controlado.</span>
-        <span class="mono">Caso-piloto: CareLink SP · Status Nuvem: NÃO EXECUTADO</span>
+        <span><strong>Tese central:</strong> A IA acelera a construção de software; o método CMF v3.1.0 garante margem, rastreabilidade e proteção jurídica.</span>
+        <span class="mono">Zero-Bluff · Observado (505/505 local) · Cutover Nuvem: NÃO EXECUTADO</span>
       </div>
     </section>
 
     <!-- SLIDE 02: O PROBLEMA -->
-    <section class="slide" data-slide="2" aria-label="Slide 2 de 8 — O Problema de Mercado">
+    <section class="slide" data-slide="2" aria-label="Slide 2 de 11 — O Problema">
       <div class="slide-top">
         <span class="slide-kicker">02 · O Dilema das Empresas B2B</span>
-        <span class="slide-num">02 / 08</span>
+        <span class="slide-num">02 / 11</span>
       </div>
 
-      <h2 class="slide-title">Sprint Ágil lenta demais vs. Vibe Coding perigoso demais</h2>
+      <h2 class="slide-title">Por que Sprints tradicionais e Vibe Coding falham</h2>
       <p class="lead">
-        O ciclo tradicional de 2 semanas nasceu para um gargalo que não existe mais: digitação humana. Ao tentar acelerar sem método, times caem no <em>Vibe Coding</em> — entregando protótipos frágeis que não sobrevivem a auditoria, LGPD ou escala real.
+        A sprint de 2 semanas nasceu para um gargalo de digitação que deixou de existir. Mas acelerar sem método empurra times para o <em>Vibe Coding</em> — software genérico que não passa em auditoria, LGPD ou operação real.
       </p>
 
       <div class="grid-3">
         <article class="card">
-          <span class="card-label">Nível 1 · Vibe Coding</span>
-          <h3>Velocidade sem controle</h3>
+          <span class="card-label">Sprint Ágil Tradicional (2 Semanas)</span>
+          <h3>Lenta e com alto overhead fixo</h3>
           <ul>
-            <li>Prompt solto gera interface genérica com cara de template de IA.</li>
-            <li>Dívida técnica invisível, regressões silenciosas e build quebrado.</li>
-            <li>Risco imediato de vazamento de dados pessoais (LGPD) e chaves no frontend.</li>
+            <li>Ciclos longos de cerimônia antes de entregar valor verificável ao cliente.</li>
+            <li>Custo fixo alto de coordenação para pequenas mudanças de negócio.</li>
+            <li>Baixa previsibilidade quando escopo e compliance mudam no meio da rota.</li>
           </ul>
         </article>
 
         <article class="card">
-          <span class="card-label">Nível 2 · Design System Isolado</span>
-          <h3>Aparência organizada, risco aberto</h3>
+          <span class="card-label">Nível 1 · Vibe Coding (Prompt Solto)</span>
+          <h3>Velocidade sem governo nem lastro</h3>
           <ul>
-            <li>Tokens visuais e componentes consistentes, mas sem governança de engenharia.</li>
-            <li>Regras de negócio duplicadas entre interface e servidor.</li>
-            <li>Sem trilhas de risco, sem trava humana em áreas críticas e sem prova reproduzível.</li>
+            <li>Interface genérica com cara de template de IA e inconsistência mobile.</li>
+            <li>Dívida técnica invisível, regressões silenciosas e build quebrado.</li>
+            <li>Risco imediato de vazamento de PII (LGPD) e segredos expostos em <code>dist/</code>.</li>
           </ul>
         </article>
 
         <article class="card card-accent">
-          <span class="card-label">Nível 3 · CMF Studio (AI-DLC)</span>
-          <h3>Velocidade da IA com rigor de auditoria</h3>
+          <span class="card-label">Nível 3 · CMF Studio (AI-DLC Auditado)</span>
+          <h3>Execução em horas com Hard Stop humano</h3>
           <ul>
-            <li>Orquestração <strong>Swarm 6×6</strong> em fatias verticais testáveis.</li>
-            <li>Separação rígida entre <strong>Trilha Padrão</strong> e <strong>Trilha Crítica (Hard Stop)</strong>.</li>
+            <li>IA executa fatias verticais sob orquestração <strong>Swarm 6×6</strong>.</li>
+            <li>Humano governa arquitetura, regras de negócio e <strong>Trilha Crítica</strong>.</li>
             <li><strong>Design Editorial Nível 3</strong>, LGPD por desenho e aprovação via <strong>Gate E5</strong>.</li>
           </ul>
         </article>
       </div>
 
       <div class="callout-strip">
-        <span><strong>Oportunidade comercial:</strong> Diretores querem o ganho de produtividade da IA, mas não podem assumir passivo jurídico, vazamento de dados ou software descartável.</span>
+        <span><strong>Posicionamento comercial:</strong> Entregamos o ganho de velocidade da IA que o conselho exige, com o rigor de auditoria que jurídico e TI exigem.</span>
       </div>
     </section>
 
-    <!-- SLIDE 03: O MÉTODO -->
-    <section class="slide" data-slide="3" aria-label="Slide 3 de 8 — O Método AI-DLC e 4 Pilares">
+    <!-- SLIDE 03: OS 4 BLOCOS DE PROVA COMERCIAL (KPIs PARA CEO) -->
+    <section class="slide" data-slide="3" aria-label="Slide 3 de 11 — Os 4 Blocos de Prova Comercial">
       <div class="slide-top">
-        <span class="slide-kicker">03 · O Método — AI-DLC + Framework CMF v3.1.0</span>
-        <span class="slide-num">03 / 08</span>
+        <span class="slide-kicker">03 · Os 4 Blocos de Prova Comercial — KPIs que Vendem para CEO</span>
+        <span class="slide-num">03 / 11</span>
       </div>
 
-      <h2 class="slide-title">IA executa em horas; humanos governam arquitetura e Hard Stops</h2>
+      <h2 class="slide-title">Velocidade, custo controlado, compliance blindado e prova determinística</h2>
       <p class="lead">
-        No <strong>AI-DLC Auditado</strong>, o humano sai da digitação repetitiva e assume o comando cirúrgico de arquitetura, regras de negócio, orçamento e travas de publicação. Toda entrega nasce sustentada por <strong>4 pilares obrigatórios</strong>:
+        No <strong>AI-DLC + Framework CMF v3.1.0</strong>, toda conversa comercial se ancora em quatro métricas verificáveis que protegem caixa, prazo e reputação executiva.
       </p>
 
       <div class="grid-2">
-        <article class="card">
-          <span class="card-label">Pilar 01 · Orquestração Check Master (Swarm 6×6)</span>
-          <h3>Execução em fatias verticais cirúrgicas</h3>
-          <p>Cada mudança entra isolada, revisada contra regressão e acoplada a testes determinísticos — mantendo o build verde a cada entrega.</p>
-        </article>
-
-        <article class="card">
-          <span class="card-label">Pilar 02 · Arquitetura Enxuta &amp; LGPD by Design</span>
-          <h3>Cloudflare Worker único + Supabase SP</h3>
-          <p>SSR + BFF + Cron no Worker com PostgreSQL <code>sa-east-1</code> (RLS estrito) e cofre privado de evidências (retenção <strong>30d</strong> verificado / <strong>7d</strong> rejeitado / <strong>0d</strong> anonimizado). Sem Firebase, VPS, n8n ou Redis ocioso.</p>
-        </article>
-
-        <article class="card">
-          <span class="card-label">Pilar 03 · Qualidade Determinística (Gate E5 + Zero-Bluff)</span>
-          <h3>Prova executada, nunca parecer</h3>
-          <p>Nada é declarado concluído sem <code>tsc --noEmit</code>, suítes automatizadas 100% verdes, build estrito (<code>ALLOW_DEMO_RESET=false</code>) e auditoria de zero segredos em <code>dist/</code>.</p>
-        </article>
-
         <article class="card card-accent">
-          <span class="card-label">Pilar 04 · Design Nível 3 + Fronteira de Trilhas</span>
-          <h3>Produto de mercado com Hard Stop real</h3>
-          <p><strong>Trilha Padrão</strong> acelera UI, regras e docs; <strong>Trilha Crítica</strong> (banco, auth, billing, deploy, CI) permanece travada até autorização humana explícita.</p>
+          <span class="card-label">KPI 01 · Velocidade de Entrega (AI-DLC)</span>
+          <h3>Ciclo reduzido de semanas para horas</h3>
+          <p>Fatias verticais completas (regra, servidor, interface e teste) entregues em horas sem esperar o fechamento de sprints quinzenais, mantendo o produto sempre compilável.</p>
+        </article>
+
+        <article class="card">
+          <span class="card-label">KPI 02 · Eficiência de Custo (Swarm 6×6)</span>
+          <h3>Orquestração enxuta e zero retrabalho estrutural</h3>
+          <p>Contexto cirúrgico com economia de tokens, diffs mínimos em 1 escritor por vez (<code>C9</code>) e infraestrutura enxuta (Cloudflare Worker + Supabase SP, sem VPS/n8n/Redis ocioso).</p>
+        </article>
+
+        <article class="card">
+          <span class="card-label">KPI 03 · Conformidade Blindada (LGPD + Trabalhista)</span>
+          <h3>Proteção jurídica nativa no código</h3>
+          <p>Projeção pública <code>A8</code> sem PII, chat <code>A4</code> antifraude, retenção automatizada <strong>30d</strong> verificado / <strong>7d</strong> rejeitado / <strong>0d</strong> anonimizado, além de <strong>LC 150/2015</strong>, <strong>TST Tema 1</strong> e trava clínica <strong>RN-09</strong>.</p>
+        </article>
+
+        <article class="card card-ok">
+          <span class="card-label">KPI 04 · Garantia Determinística (Gate E5)</span>
+          <h3>Zero "pronto no grito"</h3>
+          <p>Nenhuma entrega fecha sem <code>tsc --noEmit</code> limpo, suíte automatizada verde (<strong class="tabular">505/505</strong> locais), build estrito (<code>ALLOW_DEMO_RESET=false</code>) e <strong class="tabular">0</strong> segredos em <code>dist/</code>.</p>
         </article>
       </div>
     </section>
 
-    <!-- SLIDE 04: DESIGN NÍVEL 3 -->
-    <section class="slide" data-slide="4" aria-label="Slide 4 de 8 — Design Nível 3 vs Template de IA">
+    <!-- SLIDE 04: DESIGN NÍVEL 3 VS TEMPLATE DE IA -->
+    <section class="slide" data-slide="4" aria-label="Slide 4 de 11 — Design Nível 3 vs Template de IA">
       <div class="slide-top">
-        <span class="slide-kicker">04 · Acabamento Editorial — Nível 3</span>
-        <span class="slide-num">04 / 08</span>
+        <span class="slide-kicker">04 · Acabamento Editorial — Design Nível 3</span>
+        <span class="slide-num">04 / 11</span>
       </div>
 
-      <h2 class="slide-title">Design Nível 3 vs. Template de IA: credibilidade desde o primeiro toque</h2>
+      <h2 class="slide-title">Design Nível 3 vs. Template de IA: autoridade desde o primeiro toque</h2>
       <p class="lead">
-        Clientes B2B e usuários finais reconhecem em segundos quando um app foi montado sem critério visual. O padrão editorial do CMF Studio traduz sofisticação técnica em calma, clareza e conversão.
+        Compradores B2B e clientes finais percebem em segundos quando um produto foi montado com template genérico. O Design Nível 3 do CMF Studio traduz rigor de engenharia em clareza, calma e conversão.
       </p>
 
       <div class="table-wrap">
@@ -638,23 +720,23 @@
           </thead>
           <tbody>
             <tr>
-              <td><strong>Paleta &amp; Superfícies</strong></td>
-              <td>Gradientes saturados, cartões pesados e blocos roxos/neon competindo com o texto.</td>
-              <td><strong>Porcelana Seda (#FAF9F7)</strong> + cartões elevados <code>#FFFFFF</code> com hairline 8%, tinta <strong>Obsidiana (#111318)</strong> e acento ultravioleta cirúrgico.</td>
+              <td><strong>Superfícies &amp; Paleta</strong></td>
+              <td>Blocos roxos/neon chapados, gradientes pesados e ruído visual competindo com a leitura.</td>
+              <td><strong>Porcelana Seda (#FAF9F7)</strong> + cartões elevados <code>#FFFFFF</code> com hairline 8%, tinta <strong>Obsidiana (#111318)</strong> e ultravioleta cirúrgico.</td>
             </tr>
             <tr>
-              <td><strong>Tipografia &amp; Métricas</strong></td>
-              <td>Números desalinhados, quebras estranhas em preços e excesso de selos repetitivos.</td>
-              <td>Títulos em <code>-0.03em</code>, todos os valores em <code>tabular-nums</code> e hierarquia limpa sem ruído decorativo.</td>
+              <td><strong>Tipografia &amp; Números</strong></td>
+              <td>Preços desalinhados, quebras estranhas em <code>R$</code> e excesso de badges repetitivos.</td>
+              <td>Títulos em <code>-0.03em</code>, 100% dos preços e indicadores em <code>tabular-nums</code> e hierarquia limpa sem ruído.</td>
             </tr>
             <tr>
-              <td><strong>Ergonomia Mobile 360px</strong></td>
-              <td>Cabeçalhos cortados, CTAs duplicados e botões pequenos difíceis de tocar.</td>
-              <td>Reflow 360px sem overflow, alvos táteis <strong>&ge; 44×44px</strong>, contraste WCAG <strong>&ge; 4,5:1</strong> e supressão inteligente de CTA duplicado.</td>
+              <td><strong>Mobile 360px &amp; A11y</strong></td>
+              <td>Cabeçalhos estourando lateralmente, CTAs duplicados e contraste insuficiente.</td>
+              <td>Reflow 360px sem corte, alvos táteis <strong>&ge; 44×44px</strong>, contraste WCAG <strong>&ge; 4,5:1</strong> e supressão automática de CTA duplicado.</td>
             </tr>
             <tr>
-              <td><strong>Separação de Linguagem</strong></td>
-              <td>Termos de engenharia, logs e badges técnicos vazando para o usuário final.</td>
+              <td><strong>Higiene &amp; Camadas</strong></td>
+              <td>Termos técnicos internos e SVGs soltos vazando na interface do cliente final.</td>
               <td><strong>Zero jargão técnico nas Camadas 1 e 2</strong>, zero novos <code>&lt;svg&gt;</code> inline e governança isolada na Camada 3.</td>
             </tr>
           </tbody>
@@ -663,15 +745,15 @@
     </section>
 
     <!-- SLIDE 05: PROVA DE VALOR VIVA (CARELINK SP) -->
-    <section class="slide" data-slide="5" aria-label="Slide 5 de 8 — Prova de Valor Viva CareLink SP">
+    <section class="slide" data-slide="5" aria-label="Slide 5 de 11 — Prova de Valor Viva CareLink SP">
       <div class="slide-top">
         <span class="slide-kicker">05 · Prova de Valor Viva — Caso-Piloto CareLink SP</span>
-        <span class="slide-num">05 / 08</span>
+        <span class="slide-num">05 / 11</span>
       </div>
 
       <h2 class="slide-title">CareLink SP: SaaS B2B2C de saúde auditado ponta a ponta</h2>
       <p class="lead">
-        Construído integralmente sob o método CMF Studio como vitrine executável: um diretório regional de enfermagem e cuidados em São Paulo e Grande ABC com regras regulatórias, privacidade LGPD e operação multi-perfil.
+        Construído integralmente sob o método CMF Studio como demonstração executável: um diretório regional de enfermagem e cuidados em São Paulo e Grande ABC com regras regulatórias, privacidade LGPD e operação multi-perfil.
       </p>
 
       <div class="grid-3">
@@ -681,189 +763,370 @@
           <ul>
             <li><strong>Profissional:</strong> <span class="mono">R$ 25/mês</span> (<span class="mono">60d</span> grátis, 1 trial/CPF+WhatsApp, <span class="mono">R$ 0</span> comissão).</li>
             <li><strong>Clínica / ILPI (PJ):</strong> <span class="mono">R$ 100/mês</span> (sem trial, cobrança Dia 1).</li>
-            <li><strong>Família (PF):</strong> acesso gratuito (cota <span class="mono">5</span> novos chats/24h).</li>
+            <li><strong>Família (PF):</strong> gratuito (cota <span class="mono">5</span> novas conversas/24h).</li>
             <li>Carência <span class="mono">5d</span> (<code>past_due</code>) e cancelamento em <strong>1 clique</strong>.</li>
           </ul>
         </article>
 
         <article class="card">
-          <span class="card-label">Segurança &amp; Privacidade LGPD</span>
-          <h3>Proteção por Desenho</h3>
+          <span class="card-label">Compliance &amp; Operação</span>
+          <h3>Proteção Clínica e Trabalhista</h3>
           <ul>
-            <li>Vitrine pública <strong>A8</strong> sem telefone, CPF, e-mail ou Coren literal.</li>
-            <li>Chat blindado <strong>A4</strong> contra evasão e alerta antifraude preventivo.</li>
-            <li>Trava clínica <strong>RN-09</strong> (cuidador bloqueado em vagas Coren) e Selo <strong>CL-17</strong> meritocrático.</li>
-            <li>Retenção de evidências <span class="mono">30d / 7d / 0d</span> e exclusão/exportação LGPD Art. 18.</li>
+            <li>Trava <strong>RN-09</strong>: cuidador bloqueado em demandas privativas de Coren-SP.</li>
+            <li>Selo meritocrático <strong>CL-17</strong> (verificado + &ge; 3 avaliações + &ge; 470 bps).</li>
+            <li>Aderência à <strong>LC 150/2015</strong> e <strong>TST Tema 1</strong> (sem vínculo CLT ou ponto GPS).</li>
+            <li>Sem coleta de antecedentes criminais e exclusão/exportação LGPD Art. 18.</li>
           </ul>
         </article>
 
         <article class="card card-accent">
-          <span class="card-label">Escopo Verificado no Repositório</span>
+          <span class="card-label">Escopo Auditado em Disco</span>
           <h3>Arquitetura em 3 Camadas</h3>
           <ul>
-            <li><strong>Camada 1 (Pública):</strong> <code>/</code>, <code>/sou-enfermeiro</code>, <code>/p/:slug</code> e páginas hiperlocais.</li>
+            <li><strong>Camada 1 (Pública):</strong> <code>/</code>, <code>/sou-enfermeiro</code>, <code>/p/:slug</code> e rotas hiperlocais.</li>
             <li><strong>Camada 2 (Usuário):</strong> Explorar, CareMatch, Radar SP/ABC, Chat, Acordo &amp; Escala PJ.</li>
-            <li><strong>Camada 3 (Governança):</strong> <code>/ceo</code>, <code>/admin</code>, <code>/engenharia</code>, <code>/docs</code> e este deck.</li>
-            <li><strong>Evidência atual:</strong> <span class="mono">505/505</span> testes (<span class="mono">326</span> QA + <span class="mono">179</span> CloudOps), <span class="mono">55</span> endpoints Edge e massa sintética <span class="mono">44/80</span> pros.</li>
+            <li><strong>Camada 3 (Governança):</strong> <code>/ceo</code>, <code>/admin</code>, <code>/dev</code>, <code>/engenharia</code>, <code>/docs</code> e este deck.</li>
+            <li><strong>Evidência real:</strong> <span class="mono">505/505</span> testes, <span class="mono">55</span> endpoints Edge (<span class="mono">44</span> cliente) e massa sintética <span class="mono">44/80</span> pros.</li>
           </ul>
         </article>
       </div>
     </section>
 
-    <!-- SLIDE 06: TRANSPARÊNCIA ZERO-BLUFF -->
-    <section class="slide" data-slide="6" aria-label="Slide 6 de 8 — Transparência Zero-Bluff">
+    <!-- SLIDE 06: OFERTA COMERCIAL B2B (3 TIERS / SKUs) -->
+    <section class="slide" data-slide="6" aria-label="Slide 6 de 11 — Oferta Comercial B2B">
       <div class="slide-top">
-        <span class="slide-kicker">06 · Política Zero-Bluff (C6–C8)</span>
-        <span class="slide-num">06 / 08</span>
+        <span class="slide-kicker">06 · Oferta Comercial B2B — 3 SKUs CMF Studio</span>
+        <span class="slide-num">06 / 11</span>
       </div>
 
-      <h2 class="slide-title">Separação honesta: o que está auditado vs. o que entra no cutover Cloud</h2>
+      <h2 class="slide-title">Três SKUs modulares para vender velocidade auditada a empresas</h2>
       <p class="lead">
-        Confiança executiva nasce da transparência radical. Nunca maquiamos ambiente local auditado como produção em nuvem — cada fronteira tem status explícito e critério objetivo de liberação.
+        Portfólio estruturado em três portas de entrada — do diagnóstico rápido à operação contínua — com escopo previsível, documentação viva e entrega validada por Gate E5 em cada marco.
+      </p>
+
+      <div class="grid-3">
+        <article class="card">
+          <span class="card-label">SKU 01 · CMF Audit (Tier 1)</span>
+          <h3>Auditoria &amp; Governança CMF</h3>
+          <p>Diagnóstico executivo de arquitetura, LGPD, custos de nuvem e risco de código atual, seguido da implantação do fluxo AI-DLC + Gate E5.</p>
+          <ul>
+            <li>Mapa priorizado de riscos (dados, regressão e lock-in).</li>
+            <li>Separação Trilha Padrão vs. Trilha Crítica (Hard Stop).</li>
+            <li>Playbook operacional e checklist de liberação.</li>
+          </ul>
+        </article>
+
+        <article class="card card-accent">
+          <span class="card-label">SKU 02 · AI-DLC Sprint (Tier 2)</span>
+          <h3>MVP ou Reestruturação Auditada</h3>
+          <p>Construção acelerada de produto B2B ou plataforma crítica em ondas verticais, com Design Nível 3, arquitetura enxuta e suíte determinística.</p>
+          <ul>
+            <li>Entregas semanais auditadas via Gate E5 (zero regressão).</li>
+            <li>Stack aberta (Cloudflare + Supabase) sem custo ocioso.</li>
+            <li>Portal <code>/docs</code> vivo + Hub Executivo <code>/ceo</code>.</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <span class="card-label">SKU 03 · Retainer (Tier 3)</span>
+          <h3>Fábrica Contínua / Parceria</h3>
+          <p>Operação recorrente de evolução assistida com Swarm 6×6 supervisionado, manutenção estruturada (M1–M6) e painel executivo mensal.</p>
+          <ul>
+            <li>Evolução contínua sem degradar arquitetura nem LGPD.</li>
+            <li>Auditoria permanente de regressão, segredos e custo Cloud.</li>
+            <li>Governança executiva pronta para sócios e conselho.</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="callout-strip">
+        <span><strong>Nota Zero-Bluff:</strong> Os 3 SKUs acima constituem <strong>proposta comercial a calibrar</strong> conjuntamente entre JSSINC × Christian conforme porte e complexidade de cada conta.</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 07: FECHAMENTO B2B (1/5) — BLINDAGEM PARA O 1º CLIENTE B2B -->
+    <section class="slide" data-slide="7" aria-label="Slide 7 de 11 — Blindagem para o 1º Cliente B2B">
+      <div class="slide-top">
+        <span class="slide-kicker">07 · Fechamento B2B · Blindagem Arquitetural &amp; Zero-Bluff</span>
+        <span class="slide-num">07 / 11</span>
+      </div>
+
+      <h2 class="slide-title">Blindagem para o 1º Cliente B2B: LGPD by design e transparência total</h2>
+      <p class="lead">
+        Arquitetura em <strong>3 camadas isoladas</strong> sobre <strong>Cloudflare Worker único + Supabase PostgreSQL (<code>sa-east-1</code>)</strong> com RLS estrito, bucket privado <code>evidencias</code> (retenção <strong>30d / 7d / 0d</strong>), projeção pública <code>A8</code> e chat blindado <code>A4</code>.
       </p>
 
       <div class="grid-2">
         <article class="card card-ok">
-          <span class="card-label">Executado &amp; Observado (Local Auditado)</span>
-          <h3>Pronto e provado em disco</h3>
+          <span class="card-label">Observado · Auditado Localmente (505/505)</span>
+          <h3>Provado em disco via Gate E5</h3>
           <ul>
-            <li><strong>Verificação determinística:</strong> <span class="mono">505/505</span> aprovadas (<span class="mono">326</span> QA + <span class="mono">179</span> CloudOps, <span class="mono">FAIL=0</span>).</li>
-            <li><strong>Compilação &amp; Tipagem:</strong> <code>npx tsc --noEmit</code> com <span class="mono">0</span> erros e build estrito (<code>ALLOW_DEMO_RESET=false</code>) verde.</li>
-            <li><strong>Auditoria de Bundle:</strong> <span class="mono">0</span> segredos de servidor em <code>dist/</code> e <span class="mono">0</span> novos <code>&lt;svg&gt;</code> inline.</li>
-            <li><strong>Dados Sintéticos (C12):</strong> base de teste gerada por semente determinística (<span class="mono">44</span> padrão / <span class="mono">80</span> stress), sem nenhum CPF, telefone ou e-mail real.</li>
-            <li><strong>Design Nível 3:</strong> revisão editorial em <code>/</code>, <code>/sou-enfermeiro</code>, carrossel e <code>/ceo</code> com mobile 360px sem corte.</li>
+            <li><strong>Suítes determinísticas:</strong> <span class="mono">505/505</span> aprovadas (<span class="mono">326</span> QA + <span class="mono">179</span> CloudOps, <span class="mono">FAIL=0</span>).</li>
+            <li><strong>Tipagem &amp; Build estrito:</strong> <code>npx tsc --noEmit</code> limpo e build <code>ALLOW_DEMO_RESET=false</code> aprovado.</li>
+            <li><strong>Privacidade &amp; Bundle:</strong> <span class="mono">0</span> segredos em <code>dist/</code>, <span class="mono">0</span> jargão técnico em Camadas 1–2 e <span class="mono">0</span> PII real (<code>C12</code>).</li>
+            <li><strong>Regras &amp; Contratos:</strong> <code>A8</code>, <code>A4</code>, <code>RN-09</code>, <code>CL-17</code>, <code>LC 150/2015</code>, <code>TST Tema 1</code> e <span class="mono">55</span> endpoints Edge testados.</li>
           </ul>
         </article>
 
         <article class="card card-warn">
-          <span class="card-label">NÃO EXECUTADO (Trilha Crítica · Corte em Nuvem)</span>
-          <h3>Pendente de autorização e provisionamento</h3>
+          <span class="card-label">NÃO EXECUTADO · Pendente de Cutover Nuvem</span>
+          <h3>Fronteira explícita de Trilha Crítica</h3>
           <ul>
-            <li><strong>Banco Remoto:</strong> execução das migrations SQL no Supabase Pro (<code>sa-east-1</code>) e validação remota de RLS / <code>pgTAP</code>.</li>
-            <li><strong>Edge em Produção:</strong> deploy real do Cloudflare Worker, DNS, TLS e chaves em cofre de produção.</li>
-            <li><strong>Integrações Reais:</strong> webhooks reais de pagamento (Asaas PIX/cartão), emissão fiscal NFSe e mensageria WhatsApp Cloud API.</li>
+            <li><strong>Banco Remoto:</strong> aplicação das migrations SQL no Supabase Pro (<code>sa-east-1</code>) e validação remota de RLS / <code>pgTAP</code>.</li>
+            <li><strong>Edge Produção:</strong> deploy real do Cloudflare Worker, domínio, DNS, TLS e segredos em cofre de produção.</li>
+            <li><strong>Integrações Reais:</strong> webhooks reais Asaas (PIX/cartão), NFSe e WhatsApp Cloud API.</li>
             <li><strong>Operação Comercial:</strong> clientes reais pagantes, validação jurídica final dos Termos/LGPD e repositório Git remoto.</li>
           </ul>
         </article>
       </div>
 
       <div class="callout-strip">
-        <span><strong>Trava de Governança:</strong> Nenhum item da coluna direita é tocado sem o comando explícito humano de liberação da Trilha Crítica.</span>
+        <span><strong>Regra de Ouro (C6–C8):</strong> Jamais vendemos ambiente local auditado como produção em nuvem. A coluna direita só avança sob autorização explícita de Trilha Crítica.</span>
       </div>
     </section>
 
-    <!-- SLIDE 07: OFERTA COMERCIAL B2B -->
-    <section class="slide" data-slide="7" aria-label="Slide 7 de 8 — Oferta Comercial B2B CMF Studio">
+    <!-- SLIDE 08: FECHAMENTO B2B (2/5) — MATRIZ DE OBJEÇÕES C-LEVEL -->
+    <section class="slide" data-slide="8" aria-label="Slide 8 de 11 — Matriz de Objeções C-Level">
       <div class="slide-top">
-        <span class="slide-kicker">07 · Oferta Comercial B2B — Pacotes CMF Studio</span>
-        <span class="slide-num">07 / 08</span>
+        <span class="slide-kicker">08 · Fechamento B2B · Matriz de Objeções C-Level</span>
+        <span class="slide-num">08 / 11</span>
       </div>
 
-      <h2 class="slide-title">Três formatos comerciais para vender governança e entrega em AI-DLC</h2>
+      <h2 class="slide-title">Respostas objetivas para CEO, CTO, Segurança e Jurídico</h2>
       <p class="lead">
-        Proposta de portfólio modular para empresas que precisam sair de entregas lentas ou corrigir risco de software gerado sem governança — com escopo previsível e evidência auditável em cada marco.
+        As três objeções que travam compras de software com IA em empresas médias e grandes — respondidas com mecanismos verificáveis no código, não com promessas comerciais.
       </p>
 
       <div class="grid-3">
         <article class="card">
-          <span class="card-label">Tier 1 · Entrada Rápida</span>
-          <h3>Auditoria &amp; Governança CMF</h3>
-          <p>Diagnóstico executivo de arquitetura, privacidade LGPD e riscos de código atual, seguido da implantação do fluxo AI-DLC + Gate E5 no time do cliente.</p>
+          <span class="card-label">Objeção 01 · Segurança &amp; PII</span>
+          <h3>“IA vai vazar dados sensíveis ou chaves da empresa?”</h3>
+          <p><strong>Mecanismo CMF:</strong> Homologação opera exclusivamente com dados sintéticos (<code>C12</code>), chaves de servidor nunca entram em <code>VITE_*</code> nem no frontend, e o bundle passa por varredura automática.</p>
           <ul>
-            <li>Mapa de riscos (dados, custo de nuvem e dívida técnica).</li>
-            <li>Separação Trilha Padrão vs. Trilha Crítica.</li>
-            <li>Playbook operacional e checklist de liberação.</li>
+            <li><strong>Prova atual:</strong> <span class="mono">0</span> segredos em <code>dist/</code>, projeção <code>A8</code> sem PII e cofre privado com retenção <code>30d/7d/0d</code>.</li>
           </ul>
         </article>
 
         <article class="card card-accent">
-          <span class="card-label">Tier 2 · Produto Novo / Reestruturação</span>
-          <h3>Sprint AI-DLC (MVP Auditado)</h3>
-          <p>Construção acelerada de produto B2B ou plataforma interna em ondas verticais, com Design Editorial Nível 3, arquitetura enxuta e suíte determinística.</p>
+          <span class="card-label">Objeção 02 · Anti-Lock-in</span>
+          <h3>“Ficaremos reféns de plataforma proprietária ou caixa-preta?”</h3>
+          <p><strong>Mecanismo CMF:</strong> Código limpo em TypeScript, React, SQL padrão PostgreSQL e Web Standard Edge — acompanhado por portal <code>/docs</code> vivo, matriz de contratos e <code>HANDOFF.md</code> auditável.</p>
           <ul>
-            <li>Entrega em ondas semanais auditadas via Gate E5.</li>
-            <li>Arquitetura Cloudflare + Supabase sem custo ocioso.</li>
-            <li>Documentação viva + Hub Executivo para diretoria.</li>
+            <li><strong>Prova atual:</strong> Zero dependência proprietária fechada; qualquer equipe sênior assume o repositório a qualquer momento.</li>
           </ul>
         </article>
 
-        <article class="card">
-          <span class="card-label">Tier 3 · Recorrência &amp; Escala</span>
-          <h3>Fábrica Contínua / Parceria</h3>
-          <p>Operação contínua de evolução de produto com Swarm 6×6 supervisionado, manutenção estruturada (M1–M6) e governança executiva mensal.</p>
+        <article class="card card-ok">
+          <span class="card-label">Objeção 03 · Garantia de Entrega</span>
+          <h3>“Como sei que a entrega não quebrou o resto do sistema?”</h3>
+          <p><strong>Mecanismo CMF:</strong> Toda fatia vertical passa pelo <strong>Gate E5 determinístico</strong> com testes co-evoluídos, build de produção estrito e bloqueio físico em Trilha Crítica.</p>
           <ul>
-            <li>Evolução de novas fatias sem quebrar a base.</li>
-            <li>Monitoramento de regressão, LGPD e custo Cloud.</li>
-            <li>Painel executivo atualizado para sócios e conselho.</li>
+            <li><strong>Prova atual:</strong> <span class="mono">505/505</span> testes automatizados verdes (<code>FAIL=0</code>) com stdout literal a cada ciclo.</li>
           </ul>
         </article>
       </div>
 
       <div class="callout-strip">
-        <span><strong>Nota Zero-Bluff:</strong> Pacotes acima constituem <strong>proposta comercial estruturada</strong> para validação conjunta JSSINC × Christian antes da precificação final por conta.</span>
+        <span><strong>Efeito na mesa de decisão:</strong> Reduz o atrito com TI e Jurídico logo na primeira reunião, encurtando o ciclo de aprovação do <strong>CMF Audit</strong>.</span>
       </div>
     </section>
 
-    <!-- SLIDE 08: MODELO DE PARCERIA & ROADMAP 30 DIAS -->
-    <section class="slide" data-slide="8" aria-label="Slide 8 de 8 — Modelo de Parceria e Roadmap de 30 Dias">
+    <!-- SLIDE 09: FECHAMENTO B2B (3/5) — CALCULADORA DE CICLO & RETRABALHO -->
+    <section class="slide" data-slide="9" aria-label="Slide 9 de 11 — Calculadora de Ciclo e Retrabalho">
       <div class="slide-top">
-        <span class="slide-kicker">08 · Parceria JSSINC × Christian &amp; Roadmap de 30 Dias</span>
-        <span class="slide-num">08 / 08</span>
+        <span class="slide-kicker">09 · Fechamento B2B · Premissa / Simulação Interativa</span>
+        <span class="slide-num">09 / 11</span>
       </div>
 
-      <h2 class="slide-title">Papéis complementares e plano de 30 dias para o 1º piloto comercial</h2>
+      <h2 class="slide-title">Calculadora de Ciclo &amp; Retrabalho (Tradicional vs. CMF Studio)</h2>
       <p class="lead">
-        Combinamos capacidade comprovada de engenharia auditada com tração executiva e relacionamento B2B — usando o CareLink SP como demonstração ao vivo em reuniões de decisão.
+        Ajuste os parâmetros do squad atual para comparar o esforço estimado de uma onda tradicional frente à faixa estimada de aceleração sob <strong>AI-DLC + Swarm 6×6</strong>.
       </p>
 
-      <div class="grid-2" style="margin-bottom: 16px;">
-        <article class="card card-accent">
-          <span class="card-label">JSSINC · Engenharia, Produto &amp; Método</span>
-          <h3>Arquitetura &amp; Fábrica CMF Studio</h3>
-          <ul>
-            <li>Orquestração técnica AI-DLC (Framework CMF v3.1.0 + Swarm 6×6).</li>
-            <li>Design Editorial Nível 3, LGPD por desenho e qualidade Gate E5.</li>
-            <li>Demonstração técnica ao vivo do caso-piloto CareLink SP e entrega das ondas.</li>
-          </ul>
+      <div class="calc-layout">
+        <div class="card">
+          <span class="card-label">Premissas da Onda · Ajuste ao Vivo</span>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label for="calcDevs">Devs no squad tradicional</label>
+              <span class="slider-value" id="calcDevsOut">5 devs</span>
+            </div>
+            <input type="range" id="calcDevs" class="slider-input" min="2" max="10" step="1" value="5" />
+            <div class="slider-scale"><span>2 devs</span><span>10 devs</span></div>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label for="calcWeeks">Semanas por onda tradicional</label>
+              <span class="slider-value" id="calcWeeksOut">6 semanas</span>
+            </div>
+            <input type="range" id="calcWeeks" class="slider-input" min="2" max="12" step="1" value="6" />
+            <div class="slider-scale"><span>2 sem</span><span>12 sem</span></div>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label for="calcRate">Custo-hora médio estimado</label>
+              <span class="slider-value" id="calcRateOut">R$ 180/h</span>
+            </div>
+            <input type="range" id="calcRate" class="slider-input" min="100" max="350" step="10" value="180" />
+            <div class="slider-scale"><span>R$ 100/h</span><span>R$ 350/h</span></div>
+          </div>
+
+          <div class="no-print" style="margin-top: 8px;">
+            <button type="button" id="calcResetBtn" class="btn">Restaurar premissas padrão</button>
+          </div>
+        </div>
+
+        <div class="calc-results" aria-live="polite">
+          <article class="card">
+            <span class="card-label">Modelo Tradicional (Base 40h/sem)</span>
+            <div class="kpi-val tabular" id="tradCostOut">R$ 216.000</div>
+            <p class="kpi-sub">Investimento estimado da onda com overhead convencional.</p>
+            <div class="calc-metric-row">
+              <span>Prazo estimado</span>
+              <strong id="tradTimeOut">6 semanas (30d úteis)</strong>
+            </div>
+            <div class="calc-metric-row">
+              <span>Esforço total</span>
+              <strong id="tradHoursOut">1.200 h</strong>
+            </div>
+          </article>
+
+          <article class="card card-accent">
+            <span class="card-label">Premissa · Faixa CMF Studio (AI-DLC)</span>
+            <div class="kpi-val tabular" id="cmfCostOut">R$ 86.400 – R$ 118.800</div>
+            <p class="kpi-sub">Faixa estimada (40%–55% do esforço) com Gate E5 e menos retrabalho.</p>
+            <div class="calc-metric-row">
+              <span>Ciclo estimado</span>
+              <strong id="cmfTimeOut">2,4 – 3,3 semanas</strong>
+            </div>
+            <div class="calc-metric-row">
+              <span>Esforço estimado</span>
+              <strong id="cmfHoursOut">480 – 660 h</strong>
+            </div>
+          </article>
+
+          <article class="card card-ok calc-delta">
+            <span class="card-label">Premissa / Simulação · Potencial de Economia &amp; Ganho de Ciclo</span>
+            <div class="kpi-val tabular" id="savingsCostOut">R$ 97.200 – R$ 129.600</div>
+            <div class="calc-metric-row">
+              <span>Redução estimada de custo e retrabalho</span>
+              <strong id="savingsPctOut">45% – 60% por onda</strong>
+            </div>
+            <div class="calc-metric-row">
+              <span>Tempo recuperado no calendário</span>
+              <strong id="savingsTimeOut">2,7 – 3,6 semanas ganhas</strong>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <div class="callout-strip">
+        <span><strong>Aviso obrigatório (Zero-Bluff):</strong> <strong>Simulação ilustrativa — premissa comercial, não garantia contratual.</strong> Os resultados reais variam conforme legado, integrações e escopo aprovado.</span>
+        <span class="mono">Premissa / Simulação · JS puro offline</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 10: FECHAMENTO B2B (4/5) — GOVERNANÇA DE IP & PARCERIA -->
+    <section class="slide" data-slide="10" aria-label="Slide 10 de 11 — Governança de IP e Parceria">
+      <div class="slide-top">
+        <span class="slide-kicker">10 · Fechamento B2B · Governança de IP &amp; Parceria JSSINC × Christian</span>
+        <span class="slide-num">10 / 11</span>
+      </div>
+
+      <h2 class="slide-title">Separação limpa de Propriedade Intelectual e papéis de parceria</h2>
+      <p class="lead">
+        Segurança societária e contratual desde o Dia 1: cada ativo tem dono explícito, evitando conflito entre o método CMF, o produto-piloto CareLink SP e os sistemas entregues a clientes B2B.
+      </p>
+
+      <div class="grid-3">
+        <article class="card">
+          <span class="card-label">Ativo de IP 01 · Método</span>
+          <h3>IP Base do Framework CMF</h3>
+          <p>Metodologia CMF v3.1.0, playbooks AI-DLC, arquitetura de governança Swarm 6×6 e critérios de auditoria permanecem como base metodológica licenciável nas operações.</p>
         </article>
 
         <article class="card">
-          <span class="card-label">Christian (Cris) · Estratégia &amp; Mercado B2B</span>
-          <h3>Posicionamento, Contas &amp; Fechamento</h3>
-          <ul>
-            <li>Validação de tese comercial, precificação dos Tiers 1–3 e narrativa de diretoria.</li>
-            <li>Abertura de contas-âncora B2B e condução de reuniões com decisores.</li>
-            <li>Governança comercial do contrato piloto e expansão de carteira.</li>
-          </ul>
+          <span class="card-label">Ativo de IP 02 · Caso-Piloto</span>
+          <h3>Produto CareLink SP</h3>
+          <p>Vertical proprietária de enfermagem e cuidados em São Paulo usada como vitrine viva auditada (<code>505/505</code>), com propriedade e trilha comercial independentes dos clientes B2B.</p>
+        </article>
+
+        <article class="card card-accent">
+          <span class="card-label">Ativo de IP 03 · Cliente B2B</span>
+          <h3>Código Entregue ao Cliente</h3>
+          <p>O código-fonte, schemas e documentação <code>/docs</code> produzidos para cada empresa contratante pertencem integralmente ao cliente (<strong>anti-lock-in contratual</strong>).</p>
         </article>
       </div>
 
-      <div class="grid-4">
-        <article class="card">
-          <span class="card-label">Semana 01</span>
-          <h3>Alinhamento &amp; Oferta</h3>
-          <p>Fechar tese, faixa de preço dos Tiers 1–3 e critérios de escopo do primeiro piloto B2B.</p>
+      <div class="grid-2 grid-gap-top">
+        <article class="card card-accent">
+          <span class="card-label">JSSINC · Engenharia &amp; Entrega Auditada</span>
+          <h3>Arquitetura, AI-DLC &amp; Gate E5</h3>
+          <ul>
+            <li>Arquitetura técnica, execução AI-DLC, Design Nível 3 e compliance LGPD.</li>
+            <li>Condução de demonstrações técnicas ao vivo e validação Gate E5 das ondas.</li>
+          </ul>
         </article>
+
         <article class="card">
-          <span class="card-label">Semana 02</span>
-          <h3>Lista de 5 Contas</h3>
-          <p>Agendar demonstrações executivas usando o CareLink SP + Hub <code>/ceo</code> ao vivo.</p>
-        </article>
-        <article class="card">
-          <span class="card-label">Semana 03</span>
-          <h3>Diagnóstico Tier 1</h3>
-          <p>Rodar diagnóstico inicial em 1–2 contas interessadas e apresentar proposta fechada.</p>
-        </article>
-        <article class="card">
-          <span class="card-label">Semana 04</span>
-          <h3>Kickoff do Piloto</h3>
-          <p>Iniciar a 1ª onda auditada CMF Studio e decidir janela de cutover Cloud (D1–D5).</p>
+          <span class="card-label">Christian (Cris) · Mercado, CRM/BI &amp; Contas</span>
+          <h3>Comercial, Estratégia &amp; Fechamento</h3>
+          <ul>
+            <li>Estratégia comercial, precificação/margem dos 3 SKUs (<strong>Audit</strong>, <strong>AI-DLC Sprint</strong>, <strong>Retainer</strong>).</li>
+            <li>CRM/BI de funil, abertura de contas-âncora B2B e condução de contratos.</li>
+          </ul>
         </article>
       </div>
 
       <div class="callout-strip">
-        <span><strong>Próximo passo imediato:</strong> Revisar este deck em conjunto e escolher as 3 primeiras empresas-alvo para demonstração ao vivo.</span>
-        <span class="bar-actions">
+        <span><strong>Proposta a calibrar:</strong> Split econômico por SKU (<strong>Audit</strong>, <strong>AI-DLC Sprint</strong>, <strong>Retainer</strong>) e minuta de IP definidos na Semana 1 do roadmap.</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 11: FECHAMENTO B2B (5/5) — ROADMAP DE 30 DIAS -->
+    <section class="slide" data-slide="11" aria-label="Slide 11 de 11 — Roadmap de 30 Dias">
+      <div class="slide-top">
+        <span class="slide-kicker">11 · Fechamento B2B · Roadmap de 30 Dias (1º Piloto Comercial)</span>
+        <span class="slide-num">11 / 11</span>
+      </div>
+
+      <h2 class="slide-title">Plano enxuto de 4 semanas para fechar o 1º diagnóstico pago</h2>
+      <p class="lead">
+        Sem esperar meses de preparação: usamos o CareLink SP auditado e este deck como ativos prontos de demonstração para converter a primeira conta-âncora em 30 dias.
+      </p>
+
+      <div class="grid-4">
+        <article class="card card-accent">
+          <span class="card-label">Semana 01</span>
+          <h3>Alinhamento IP &amp; Margem</h3>
+          <p>Fechar regra de IP, faixas comerciais dos 3 SKUs (Audit, AI-DLC Sprint, Retainer), margem-alvo e critérios de conta ideal.</p>
+        </article>
+
+        <article class="card">
+          <span class="card-label">Semana 02</span>
+          <h3>Validação Técnica &amp; Piloto</h3>
+          <p>Ensaiar o roteiro de demo ao vivo (App + <code>/ceo</code> + <code>/docs</code> + calculadora) e definir janela de cutover Cloud (D1–D5) do CareLink SP.</p>
+        </article>
+
+        <article class="card">
+          <span class="card-label">Semana 03</span>
+          <h3>Prospecção de 2–3 Contas</h3>
+          <p>Abordar 2–3 contas-âncora B2B com oferta de entrada <strong>CMF Audit</strong>, apresentando prova viva <code>505/505</code> e matriz de objeções.</p>
+        </article>
+
+        <article class="card card-ok">
+          <span class="card-label">Semana 04</span>
+          <h3>1º Diagnóstico Pago</h3>
+          <p>Kickoff do 1º <strong>CMF Audit</strong> contratado em execução, com entregável executivo e proposta natural de transição para <strong>AI-DLC Sprint</strong>.</p>
+        </article>
+      </div>
+
+      <div class="callout-strip">
+        <span><strong>Decisão imediata:</strong> Validar IP/margem na Semana 1 e listar as 2–3 primeiras contas-âncora para demonstração ao vivo.</span>
+        <span class="bar-actions no-print">
           <a class="btn btn-primary" href="/ceo">Ir ao Hub Executivo</a>
           <a class="btn btn-light" href="/">Ver CareLink SP</a>
         </span>
@@ -876,7 +1139,7 @@
       <button type="button" id="prevBtn" class="btn">← Anterior</button>
 
       <div class="dock-dots" id="dockDots" role="group" aria-label="Selecionar slide"></div>
-      <span class="dock-counter" id="dockCounter">01 / 08</span>
+      <span class="dock-counter" id="dockCounter">01 / 11</span>
 
       <button type="button" id="nextBtn" class="btn btn-primary">Próximo →</button>
     </div>
@@ -969,6 +1232,77 @@
         }
       });
 
+      /* Slide 09 — Pure-JS Interactive Cycle & Rework Calculator (Zero external libs) */
+      const calcDevs = document.getElementById('calcDevs');
+      const calcWeeks = document.getElementById('calcWeeks');
+      const calcRate = document.getElementById('calcRate');
+      const calcResetBtn = document.getElementById('calcResetBtn');
+
+      const fmtBRL = (val) =>
+        'R$ ' + Math.round(val).toLocaleString('pt-BR');
+      const fmtInt = (val) =>
+        Math.round(val).toLocaleString('pt-BR');
+      const fmtDec1 = (val) =>
+        val.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+      function updateCalculator() {
+        if (!calcDevs || !calcWeeks || !calcRate) return;
+        const devs = Number(calcDevs.value) || 5;
+        const weeks = Number(calcWeeks.value) || 6;
+        const rate = Number(calcRate.value) || 180;
+
+        const tradHours = devs * weeks * 40;
+        const tradCost = tradHours * rate;
+        const tradDays = weeks * 5;
+
+        // Premissa comercial conservadora: faixa AI-DLC = 40% a 55% do esforço/ciclo tradicional (redução de 45% a 60%)
+        const cmfMinRatio = 0.4;
+        const cmfMaxRatio = 0.55;
+        const cmfHoursMin = tradHours * cmfMinRatio;
+        const cmfHoursMax = tradHours * cmfMaxRatio;
+        const cmfCostMin = tradCost * cmfMinRatio;
+        const cmfCostMax = tradCost * cmfMaxRatio;
+        const cmfWeeksMin = weeks * cmfMinRatio;
+        const cmfWeeksMax = weeks * cmfMaxRatio;
+
+        const saveCostMin = tradCost - cmfCostMax;
+        const saveCostMax = tradCost - cmfCostMin;
+        const saveWeeksMin = weeks - cmfWeeksMax;
+        const saveWeeksMax = weeks - cmfWeeksMin;
+
+        const setText = (id, text) => {
+          const el = document.getElementById(id);
+          if (el) el.textContent = text;
+        };
+
+        setText('calcDevsOut', devs + ' devs');
+        setText('calcWeeksOut', weeks + (weeks === 1 ? ' semana' : ' semanas'));
+        setText('calcRateOut', fmtBRL(rate) + '/h');
+
+        setText('tradCostOut', fmtBRL(tradCost));
+        setText('tradTimeOut', weeks + ' semanas (' + tradDays + 'd úteis)');
+        setText('tradHoursOut', fmtInt(tradHours) + ' h');
+
+        setText('cmfCostOut', fmtBRL(cmfCostMin) + ' – ' + fmtBRL(cmfCostMax));
+        setText('cmfTimeOut', fmtDec1(cmfWeeksMin) + ' – ' + fmtDec1(cmfWeeksMax) + ' semanas');
+        setText('cmfHoursOut', fmtInt(cmfHoursMin) + ' – ' + fmtInt(cmfHoursMax) + ' h');
+
+        setText('savingsCostOut', fmtBRL(saveCostMin) + ' – ' + fmtBRL(saveCostMax));
+        setText('savingsPctOut', '45% – 60% por onda');
+        setText('savingsTimeOut', fmtDec1(saveWeeksMin) + ' – ' + fmtDec1(saveWeeksMax) + ' semanas ganhas');
+      }
+
+      calcDevs?.addEventListener('input', updateCalculator);
+      calcWeeks?.addEventListener('input', updateCalculator);
+      calcRate?.addEventListener('input', updateCalculator);
+      calcResetBtn?.addEventListener('click', () => {
+        if (calcDevs) calcDevs.value = '5';
+        if (calcWeeks) calcWeeks.value = '6';
+        if (calcRate) calcRate.value = '180';
+        updateCalculator();
+      });
+
+      updateCalculator();
       render();
     })();
   </script>
