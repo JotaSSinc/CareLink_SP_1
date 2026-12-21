@@ -111,6 +111,7 @@ import {
   verifyContentLengthAndJson,
   verifyEphemeralCursor,
   verifyMetaWebhookPostSignature,
+  verifyTokenConstantTime,
 } from './security';
 import {
   applyMutualShiftConfirmation,
@@ -681,7 +682,7 @@ export function buildEdgeSecurityHeaders(options?: {
   };
   if (options?.allowOrigin) {
     headers['Access-Control-Allow-Origin'] = options.allowOrigin;
-    headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
+    headers['Access-Control-Allow-Methods'] = 'GET, POST, DELETE, OPTIONS';
     headers['Access-Control-Allow-Headers'] = 'Authorization, Content-Type, X-Idempotency-Key';
   }
   return headers;
@@ -1754,6 +1755,7 @@ export function handleOnboardingCredentialRequest(params: {
  * R-116 (REQ-06): BFF handler contract for POST /api/avaliacao/replica-ou-contestacao.
  */
 export function handleReviewReplyOrContestRequest(params: {
+  authenticatedUserId?: string | null;
   actor: CurrentActor;
   targetPro: ProfessionalProfile | null;
   reviewId: string;
@@ -1771,6 +1773,9 @@ export function handleReviewReplyOrContestRequest(params: {
     'Cache-Control': 'private, no-store',
     'Content-Type': 'application/json; charset=utf-8',
   };
+  if (params.authenticatedUserId !== undefined && !params.authenticatedUserId?.trim()) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+  }
   const check = canReplyOrContestReview(params);
   if (!check.ok) {
     const httpStatus =
@@ -1798,6 +1803,7 @@ export function handleSuspensionAppealRequest(
   params:
     | {
         mode: 'submit';
+        authenticatedUserId?: string | null;
         actor: CurrentActor;
         profile: ProfessionalProfile | null;
         motivo: string;
@@ -1823,6 +1829,9 @@ export function handleSuspensionAppealRequest(
     'Content-Type': 'application/json; charset=utf-8',
   };
   if (params.mode === 'submit') {
+    if (params.authenticatedUserId !== undefined && !params.authenticatedUserId?.trim()) {
+      return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+    }
     const check = canSubmitSuspensionAppeal({
       actor: params.actor,
       profile: params.profile,
@@ -1885,6 +1894,8 @@ export function handleSubscriptionLifecycleRequest(
       }
     | {
         mode: 'evaluate_grace';
+        authenticatedUserId?: string | null;
+        isAdmin?: boolean;
         profile: ProfessionalProfile;
         elapsedDays: number;
       }
@@ -1921,7 +1932,11 @@ export function handleSubscriptionLifecycleRequest(
     if (params.authenticatedUserId !== params.profile.id) {
       return { httpStatus: 403, code: 'OWNERSHIP_REQUIRED', headers };
     }
-    const res = cancelSubscriptionOneClick(params.profile, params.remainingPaidDays ?? 7);
+    const clampedRemainingDays =
+      typeof params.remainingPaidDays === 'number' && Number.isFinite(params.remainingPaidDays)
+        ? Math.min(31, Math.max(0, Math.floor(params.remainingPaidDays)))
+        : 7;
+    const res = cancelSubscriptionOneClick(params.profile, clampedRemainingDays);
     if (!res.ok) {
       return { httpStatus: 409, code: res.code, headers };
     }
@@ -1955,6 +1970,14 @@ export function handleSubscriptionLifecycleRequest(
   }
 
   if (params.mode === 'evaluate_grace') {
+    if (params.authenticatedUserId !== undefined) {
+      if (!params.authenticatedUserId?.trim()) {
+        return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+      }
+      if (!params.isAdmin && params.authenticatedUserId.trim() !== params.profile.id.trim()) {
+        return { httpStatus: 403, code: 'OWNERSHIP_REQUIRED', headers };
+      }
+    }
     const graceResult = evaluateSubscriptionGraceLifecycle({
       assinaturaStatus: params.profile.assinaturaStatus,
       trialDiasRestantes: params.profile.trialDiasRestantes,
@@ -2150,6 +2173,7 @@ export function handleProfileSafeUpdateRequest(params: {
  * A4 sanitization, and recalculates Selo & rankScore returning A8 publicCard.
  */
 export function handleSubmitReviewRequest(params: {
+  authenticatedUserId?: string | null;
   actor: CurrentActor;
   conversation: Conversation | null;
   targetPro: ProfessionalProfile | null;
@@ -2172,7 +2196,11 @@ export function handleSubmitReviewRequest(params: {
     'Cache-Control': 'private, no-store',
     'Content-Type': 'application/json; charset=utf-8',
   };
-  if (!params.actor.sessaoAutenticada || !params.actor.id.trim()) {
+  if (
+    (params.authenticatedUserId !== undefined && !params.authenticatedUserId?.trim()) ||
+    !params.actor.sessaoAutenticada ||
+    !params.actor.id.trim()
+  ) {
     return {
       httpStatus: 401,
       code: 'UNAUTHENTICATED',
@@ -2251,6 +2279,7 @@ export function handleSubmitReviewRequest(params: {
  * and computes S2 auto-escalation (3+ open reports -> preventive suspension flag).
  */
 export function handleModerationReportRequest(params: {
+  authenticatedUserId?: string | null;
   actor: CurrentActor;
   alvoTipo: 'perfil' | 'conversa';
   targetProfile: ProfessionalProfile | null;
@@ -2273,7 +2302,11 @@ export function handleModerationReportRequest(params: {
     'Cache-Control': 'private, no-store',
     'Content-Type': 'application/json; charset=utf-8',
   };
-  if (!params.actor.sessaoAutenticada || !params.actor.id.trim()) {
+  if (
+    (params.authenticatedUserId !== undefined && !params.authenticatedUserId?.trim()) ||
+    !params.actor.sessaoAutenticada ||
+    !params.actor.id.trim()
+  ) {
     return {
       httpStatus: 401,
       code: 'UNAUTHENTICATED',
@@ -3359,6 +3392,7 @@ export function handleFastHandoffGetRequest(params: {
   const headers: Record<string, string> = {
     ...buildEdgeSecurityHeaders({ isJsonApi: true }),
     'Cache-Control': 'private, no-store',
+    'X-Robots-Tag': 'noindex, nofollow',
     'Content-Type': 'application/json; charset=utf-8',
   };
 
@@ -3367,7 +3401,7 @@ export function handleFastHandoffGetRequest(params: {
     return { httpStatus: 404, code: 'HANDOFF_NOT_FOUND', headers };
   }
 
-  const card = params.cards.find((c) => c.token === cleanToken);
+  const card = params.cards.find((c) => verifyTokenConstantTime(c.token, cleanToken));
   if (!card) {
     return {
       httpStatus: 404,
@@ -3423,7 +3457,7 @@ export function handleFastHandoffRevokeRequest(params: {
   }
 
   const cleanToken = (params.token || '').trim();
-  const card = params.cards.find((c) => c.token === cleanToken);
+  const card = params.cards.find((c) => verifyTokenConstantTime(c.token, cleanToken));
   if (!card) {
     return {
       httpStatus: 404,
@@ -3629,6 +3663,7 @@ export function handleShiftDiaryCreateRequest(params: {
  */
 export function handleVerifiedReferralCreditRequest(params: {
   authenticatedUserId: string | null;
+  isAdmin?: boolean;
   referrerProfile: ProfessionalProfile | null;
   referredProfile: ProfessionalProfile | null;
   alreadyCreditedKeys: ReadonlySet<string>;
@@ -3652,6 +3687,17 @@ export function handleVerifiedReferralCreditRequest(params: {
   }
   if (!params.referrerProfile || !params.referredProfile) {
     return { httpStatus: 404, code: 'REFERRAL_PROFILE_NOT_FOUND', headers };
+  }
+  if (
+    !params.isAdmin &&
+    params.authenticatedUserId.trim() !== params.referrerProfile.id.trim()
+  ) {
+    return {
+      httpStatus: 403,
+      code: 'REFERRAL_OWNER_OR_ADMIN_REQUIRED',
+      reason: 'Apenas o titular da indicação ou a curadoria pode confirmar este crédito.',
+      headers,
+    };
   }
   const evalRes = evaluateVerifiedReferralCredit({
     referrerProfile: params.referrerProfile,
@@ -4175,7 +4221,7 @@ export function handleFamilyShareLinkRevokeRequest(params: {
 
   const current = params.links[idx];
   const isOwner =
-    !current.criadoPorId || current.criadoPorId === params.authenticatedUserId;
+    Boolean(current.criadoPorId) && current.criadoPorId === params.authenticatedUserId;
   if (!isOwner && !params.isAdmin) {
     return {
       httpStatus: 403,
@@ -4349,9 +4395,20 @@ export function handlePjUnitsGetRequest(params: {
       headers,
     };
   }
-  const units =
+  const scopedInputUnits =
     params.units && params.units.length > 0
-      ? [...params.units]
+      ? params.isAdmin
+        ? [...params.units]
+        : params.units.filter(
+            (u) =>
+              !u.cnpjRaiz ||
+              u.cnpjRaiz === params.actor.id ||
+              u.cnpjRaiz === params.authenticatedUserId
+          )
+      : [];
+  const units =
+    scopedInputUnits.length > 0
+      ? scopedInputUnits
       : createDefaultPjUnits(params.actor.id);
   const totalMensalidadeBrl = units.filter((u) => u.ativa).length * 100;
   return {

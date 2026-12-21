@@ -306,8 +306,9 @@ export function ExecutiveHubView({
                   Deck Comercial CMF Studio (JSSINC × Christian)
                 </h3>
                 <p className="text-sm text-[#c8cad6] leading-relaxed">
-                  Apresentação executiva de 11 slides (Modo Slide, Modo Corrido e PDF): 4 KPIs
-                  AI-DLC, Blindagem B2B, Objeções C-Level, Calculadora de Ciclo e Governança de IP.
+                  Apresentação executiva de 12 slides (Modo Slide, Modo Corrido e PDF): 4 KPIs
+                  AI-DLC, Blindagem B2B, Certificação de Segurança (18 Pontos), Objeções C-Level,
+                  Calculadora de Ciclo e Governança de IP.
                 </p>
               </div>
               <div className="min-h-[44px] pt-3.5 border-t border-white/[0.1] flex items-center justify-between text-sm font-semibold text-[#f3e8ff] group-hover:text-white">

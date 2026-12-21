@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>CMF Studio — Apresentação Executiva B2B (AI-DLC Auditado) · Caso-Piloto CareLink SP</title>
-  <meta name="description" content="Deck comercial executivo CMF Studio (JSSINC × Christian): fábrica de software B2B governada por IA sob AI-DLC e Framework CMF v3.1.0, comprovada pelo caso-piloto CareLink SP (505/505 verificações locais, LGPD by design, Matriz de Objeções C-Level, Calculadora de Ciclo & Retrabalho e Governança de IP)." />
+  <meta name="description" content="Deck comercial executivo CMF Studio (JSSINC × Christian): fábrica de software B2B governada por IA sob AI-DLC e Framework CMF v3.1.0, comprovada pelo caso-piloto CareLink SP (515/515 verificações locais, certificação dos 18 vetores de segurança anti-vibe coding, LGPD by design, Matriz de Objeções C-Level, Calculadora de Ciclo & Retrabalho e Governança de IP)." />
   <link rel="icon" type="image/jpeg" href="./assets/carelink-logo.jpeg" />
   <link rel="apple-touch-icon" href="./assets/carelink-logo.jpeg" />
   <style>
@@ -174,7 +174,7 @@
     .progress-track { height: 2px; width: 100%; background: rgba(255, 255, 255, 0.08); }
     .progress-fill {
       height: 100%;
-      width: 9.09%;
+      width: 8.33%;
       background: linear-gradient(90deg, #6d0eb5, #c084fc);
       transition: width 260ms var(--ease);
     }
@@ -421,6 +421,54 @@
     td { color: var(--ink-soft); }
     td strong { color: #ffffff; }
 
+    /* 18-Point Security Certification Grid (Slide 08) */
+    .sec18-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    @media (min-width: 700px) {
+      .sec18-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; }
+    }
+    @media (min-width: 1020px) {
+      .sec18-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px 12px; }
+    }
+    .sec18-item {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.03);
+      font-size: 0.79rem;
+      line-height: 1.35;
+    }
+    .sec18-left { min-width: 0; }
+    .sec18-title {
+      display: block;
+      font-weight: 700;
+      color: #ffffff;
+      font-size: 0.81rem;
+    }
+    .sec18-ctrl {
+      display: block;
+      color: var(--muted);
+      font-size: 0.73rem;
+      margin-top: 2px;
+    }
+    .sec18-state {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+      color: var(--ok-ink);
+    }
+    .sec18-state.zero { color: var(--accent-bright); }
+    .sec18-state.cloud { color: var(--warn-ink); }
+
     /* Callout Footer Strip */
     .callout-strip {
       margin-top: 18px;
@@ -528,10 +576,16 @@
       }
       .lead, p, li, td, .kpi-sub, .callout-strip, .calc-metric-row, .slider-scale { color: #363945 !important; }
       .slide-kicker, .card-label, th, code, .slider-value { color: #6d0eb5 !important; }
-      .card, .card-accent, .card-ok, .card-warn, .callout-strip, .table-wrap {
+      .card, .card-accent, .card-ok, .card-warn, .callout-strip, .table-wrap, .sec18-item {
         background: #faf9f7 !important;
         border-color: #d4d6e0 !important;
       }
+      .sec18-title { color: #111318 !important; }
+      .sec18-ctrl { color: #363945 !important; }
+      .sec18-state { color: #14532d !important; }
+      .sec18-state.zero { color: #6d0eb5 !important; }
+      .sec18-state.cloud { color: #78350f !important; }
+      .sec18-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; }
       code { background: #f2eef8 !important; border-color: #d9b8f1 !important; }
       .slider-input { display: none !important; }
     }
@@ -567,10 +621,10 @@
 
   <main class="deck-stage" id="deckStage">
     <!-- SLIDE 01: CAPA & TESE -->
-    <section class="slide active" data-slide="1" aria-label="Slide 1 de 11 — Capa e Tese">
+    <section class="slide active" data-slide="1" aria-label="Slide 1 de 12 — Capa e Tese">
       <div class="slide-top">
         <span class="slide-kicker">01 · Proposta Executiva · JSSINC × Christian (Cris)</span>
-        <span class="slide-num">01 / 11</span>
+        <span class="slide-num">01 / 12</span>
       </div>
 
       <h1 class="hero-title">
@@ -583,13 +637,13 @@
       <div class="grid-4">
         <article class="card card-ok">
           <span class="card-label">Observado · Local</span>
-          <div class="kpi-val tabular">505 / 505</div>
-          <p class="kpi-sub">Verificações locais verdes (326 QA + 179 CloudOps, FAIL=0).</p>
+          <div class="kpi-val tabular">515 / 515</div>
+          <p class="kpi-sub">Verificações locais verdes (326 QA + 189 CloudOps, FAIL=0).</p>
         </article>
         <article class="card card-accent">
-          <span class="card-label">Velocidade AI-DLC</span>
-          <div class="kpi-val">Horas</div>
-          <p class="kpi-sub">Fatias verticais testáveis em horas vs. sprints rígidas de 2 semanas.</p>
+          <span class="card-label">Segurança Auditada</span>
+          <div class="kpi-val tabular">18 / 18</div>
+          <p class="kpi-sub">Vetores anti-vibe coding certificados localmente com prova em código.</p>
         </article>
         <article class="card">
           <span class="card-label">Isolamento Real</span>
@@ -605,15 +659,15 @@
 
       <div class="callout-strip">
         <span><strong>Tese central:</strong> A IA acelera a construção de software; o método CMF v3.1.0 garante margem, rastreabilidade e proteção jurídica.</span>
-        <span class="mono">Zero-Bluff · Observado (505/505 local) · Cutover Nuvem: NÃO EXECUTADO</span>
+        <span class="mono">Zero-Bluff · Observado (515/515 local · 18/18 segurança) · Cutover Nuvem: NÃO EXECUTADO</span>
       </div>
     </section>
 
     <!-- SLIDE 02: O PROBLEMA -->
-    <section class="slide" data-slide="2" aria-label="Slide 2 de 11 — O Problema">
+    <section class="slide" data-slide="2" aria-label="Slide 2 de 12 — O Problema">
       <div class="slide-top">
         <span class="slide-kicker">02 · O Dilema das Empresas B2B</span>
-        <span class="slide-num">02 / 11</span>
+        <span class="slide-num">02 / 12</span>
       </div>
 
       <h2 class="slide-title">Por que Sprints tradicionais e Vibe Coding falham</h2>
@@ -659,10 +713,10 @@
     </section>
 
     <!-- SLIDE 03: OS 4 BLOCOS DE PROVA COMERCIAL (KPIs PARA CEO) -->
-    <section class="slide" data-slide="3" aria-label="Slide 3 de 11 — Os 4 Blocos de Prova Comercial">
+    <section class="slide" data-slide="3" aria-label="Slide 3 de 12 — Os 4 Blocos de Prova Comercial">
       <div class="slide-top">
         <span class="slide-kicker">03 · Os 4 Blocos de Prova Comercial — KPIs que Vendem para CEO</span>
-        <span class="slide-num">03 / 11</span>
+        <span class="slide-num">03 / 12</span>
       </div>
 
       <h2 class="slide-title">Velocidade, custo controlado, compliance blindado e prova determinística</h2>
@@ -692,16 +746,16 @@
         <article class="card card-ok">
           <span class="card-label">KPI 04 · Garantia Determinística (Gate E5)</span>
           <h3>Zero "pronto no grito"</h3>
-          <p>Nenhuma entrega fecha sem <code>tsc --noEmit</code> limpo, suíte automatizada verde (<strong class="tabular">505/505</strong> locais), build estrito (<code>ALLOW_DEMO_RESET=false</code>) e <strong class="tabular">0</strong> segredos em <code>dist/</code>.</p>
+          <p>Nenhuma entrega fecha sem <code>tsc --noEmit</code> limpo, suíte automatizada verde (<strong class="tabular">515/515</strong> locais), certificação dos <strong class="tabular">18</strong> vetores de segurança, build estrito (<code>ALLOW_DEMO_RESET=false</code>) e <strong class="tabular">0</strong> segredos em <code>dist/</code>.</p>
         </article>
       </div>
     </section>
 
     <!-- SLIDE 04: DESIGN NÍVEL 3 VS TEMPLATE DE IA -->
-    <section class="slide" data-slide="4" aria-label="Slide 4 de 11 — Design Nível 3 vs Template de IA">
+    <section class="slide" data-slide="4" aria-label="Slide 4 de 12 — Design Nível 3 vs Template de IA">
       <div class="slide-top">
         <span class="slide-kicker">04 · Acabamento Editorial — Design Nível 3</span>
-        <span class="slide-num">04 / 11</span>
+        <span class="slide-num">04 / 12</span>
       </div>
 
       <h2 class="slide-title">Design Nível 3 vs. Template de IA: autoridade desde o primeiro toque</h2>
@@ -745,10 +799,10 @@
     </section>
 
     <!-- SLIDE 05: PROVA DE VALOR VIVA (CARELINK SP) -->
-    <section class="slide" data-slide="5" aria-label="Slide 5 de 11 — Prova de Valor Viva CareLink SP">
+    <section class="slide" data-slide="5" aria-label="Slide 5 de 12 — Prova de Valor Viva CareLink SP">
       <div class="slide-top">
         <span class="slide-kicker">05 · Prova de Valor Viva — Caso-Piloto CareLink SP</span>
-        <span class="slide-num">05 / 11</span>
+        <span class="slide-num">05 / 12</span>
       </div>
 
       <h2 class="slide-title">CareLink SP: SaaS B2B2C de saúde auditado ponta a ponta</h2>
@@ -786,17 +840,17 @@
             <li><strong>Camada 1 (Pública):</strong> <code>/</code>, <code>/sou-enfermeiro</code>, <code>/p/:slug</code> e rotas hiperlocais.</li>
             <li><strong>Camada 2 (Usuário):</strong> Explorar, CareMatch, Radar SP/ABC, Chat, Acordo &amp; Escala PJ.</li>
             <li><strong>Camada 3 (Governança):</strong> <code>/ceo</code>, <code>/admin</code>, <code>/dev</code>, <code>/engenharia</code>, <code>/docs</code> e este deck.</li>
-            <li><strong>Evidência real:</strong> <span class="mono">505/505</span> testes, <span class="mono">55</span> endpoints Edge (<span class="mono">44</span> cliente) e massa sintética <span class="mono">44/80</span> pros.</li>
+            <li><strong>Evidência real:</strong> <span class="mono">515/515</span> testes, <span class="mono">18/18</span> segurança, <span class="mono">55</span> endpoints Edge (<span class="mono">44</span> cliente) e massa sintética <span class="mono">44/80</span> pros.</li>
           </ul>
         </article>
       </div>
     </section>
 
     <!-- SLIDE 06: OFERTA COMERCIAL B2B (3 TIERS / SKUs) -->
-    <section class="slide" data-slide="6" aria-label="Slide 6 de 11 — Oferta Comercial B2B">
+    <section class="slide" data-slide="6" aria-label="Slide 6 de 12 — Oferta Comercial B2B">
       <div class="slide-top">
         <span class="slide-kicker">06 · Oferta Comercial B2B — 3 SKUs CMF Studio</span>
-        <span class="slide-num">06 / 11</span>
+        <span class="slide-num">06 / 12</span>
       </div>
 
       <h2 class="slide-title">Três SKUs modulares para vender velocidade auditada a empresas</h2>
@@ -844,11 +898,11 @@
       </div>
     </section>
 
-    <!-- SLIDE 07: FECHAMENTO B2B (1/5) — BLINDAGEM PARA O 1º CLIENTE B2B -->
-    <section class="slide" data-slide="7" aria-label="Slide 7 de 11 — Blindagem para o 1º Cliente B2B">
+    <!-- SLIDE 07: FECHAMENTO B2B (1/6) — BLINDAGEM PARA O 1º CLIENTE B2B -->
+    <section class="slide" data-slide="7" aria-label="Slide 7 de 12 — Blindagem para o 1º Cliente B2B">
       <div class="slide-top">
         <span class="slide-kicker">07 · Fechamento B2B · Blindagem Arquitetural &amp; Zero-Bluff</span>
-        <span class="slide-num">07 / 11</span>
+        <span class="slide-num">07 / 12</span>
       </div>
 
       <h2 class="slide-title">Blindagem para o 1º Cliente B2B: LGPD by design e transparência total</h2>
@@ -858,10 +912,10 @@
 
       <div class="grid-2">
         <article class="card card-ok">
-          <span class="card-label">Observado · Auditado Localmente (505/505)</span>
+          <span class="card-label">Observado · Auditado Localmente (515/515)</span>
           <h3>Provado em disco via Gate E5</h3>
           <ul>
-            <li><strong>Suítes determinísticas:</strong> <span class="mono">505/505</span> aprovadas (<span class="mono">326</span> QA + <span class="mono">179</span> CloudOps, <span class="mono">FAIL=0</span>).</li>
+            <li><strong>Suítes determinísticas:</strong> <span class="mono">515/515</span> aprovadas (<span class="mono">326</span> QA + <span class="mono">189</span> CloudOps, <span class="mono">FAIL=0</span>).</li>
             <li><strong>Tipagem &amp; Build estrito:</strong> <code>npx tsc --noEmit</code> limpo e build <code>ALLOW_DEMO_RESET=false</code> aprovado.</li>
             <li><strong>Privacidade &amp; Bundle:</strong> <span class="mono">0</span> segredos em <code>dist/</code>, <span class="mono">0</span> jargão técnico em Camadas 1–2 e <span class="mono">0</span> PII real (<code>C12</code>).</li>
             <li><strong>Regras &amp; Contratos:</strong> <code>A8</code>, <code>A4</code>, <code>RN-09</code>, <code>CL-17</code>, <code>LC 150/2015</code>, <code>TST Tema 1</code> e <span class="mono">55</span> endpoints Edge testados.</li>
@@ -885,11 +939,49 @@
       </div>
     </section>
 
-    <!-- SLIDE 08: FECHAMENTO B2B (2/5) — MATRIZ DE OBJEÇÕES C-LEVEL -->
-    <section class="slide" data-slide="8" aria-label="Slide 8 de 11 — Matriz de Objeções C-Level">
+    <!-- SLIDE 08: CERTIFICAÇÃO DE SEGURANÇA (18 PONTOS ANTI-VIBE CODING) -->
+    <section class="slide" data-slide="8" aria-label="Slide 8 de 12 — Certificação de Segurança 18 Pontos">
       <div class="slide-top">
-        <span class="slide-kicker">08 · Fechamento B2B · Matriz de Objeções C-Level</span>
-        <span class="slide-num">08 / 11</span>
+        <span class="slide-kicker">08 · Certificação de Segurança CEO · 18 Pontos Anti-Vibe Coding</span>
+        <span class="slide-num">08 / 12</span>
+      </div>
+
+      <h2 class="slide-title">18 vetores críticos auditados, endurecidos e testados em código</h2>
+      <p class="lead">
+        Resposta direta ao checklist de 18 falhas típicas de apps feitos sem método: <strong>16/18</strong> controles verificados/endurecidos em <code>src/server/*</code> + <strong>2/18</strong> com superfície zero de IA em runtime — respaldados por <strong class="tabular">515/515</strong> testes locais (<span class="mono">R-148a..R-148j</span>).
+      </p>
+
+      <div class="sec18-grid">
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">01 · SQL Injection</span><span class="sec18-ctrl">Validador PostgREST + RLS</span></div><span class="sec18-state cloud">LOCAL · NUVEM PEND.</span></div>
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">02 · Cross-Site Scripting</span><span class="sec18-ctrl">CSP nonce + sanitizeSafeHrefUrl</span></div><span class="sec18-state">VERIFICADO</span></div>
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">03 · CSRF</span><span class="sec18-ctrl">Origin + Sec-Fetch-Site fail-closed</span></div><span class="sec18-state">ENDURECIDO</span></div>
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">04 · SSRF</span><span class="sec18-ctrl">Bloqueio RFC1918/metadata/IPv6</span></div><span class="sec18-state">ENDURECIDO</span></div>
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">05 · Misconfigured CORS</span><span class="sec18-ctrl">Allowlist estrita, sem wildcard *</span></div><span class="sec18-state">ENDURECIDO</span></div>
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">06 · Remote Code Exec.</span><span class="sec18-ctrl">Zero eval/shell + Web Standard</span></div><span class="sec18-state">VERIFICADO</span></div>
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">07 · Prompt Injection</span><span class="sec18-ctrl">Sem chatbot/LLM em runtime</span></div><span class="sec18-state zero">ZERO IA</span></div>
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">08 · Session Hijacking</span><span class="sec18-ctrl">JWT Web Crypto + tempo constante</span></div><span class="sec18-state cloud">LOCAL · NUVEM PEND.</span></div>
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">09 · Exposed API Keys</span><span class="sec18-ctrl">0 segredos em dist/ e VITE_*</span></div><span class="sec18-state">VERIFICADO</span></div>
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">10 · Unauth. Endpoints</span><span class="sec18-ctrl">authenticatedUserId obrigatório</span></div><span class="sec18-state">ENDURECIDO</span></div>
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">11 · Mass Assignment</span><span class="sec18-ctrl">Cotas/flags derivados no servidor</span></div><span class="sec18-state">ENDURECIDO</span></div>
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">12 · Unverified Webhooks</span><span class="sec18-ctrl">HMAC + anti-replay + teto 64 KB</span></div><span class="sec18-state cloud">LOCAL · NUVEM PEND.</span></div>
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">13 · Public Buckets</span><span class="sec18-ctrl">evidencias privado · TTL ≤ 180s</span></div><span class="sec18-state cloud">LOCAL · NUVEM PEND.</span></div>
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">14 · Input Validation</span><span class="sec18-ctrl">Enums 422 + CPF/Coren + Art. 11</span></div><span class="sec18-state">ENDURECIDO</span></div>
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">15 · File Upload Valid.</span><span class="sec18-ctrl">Base64 cap + 5 MB + magic bytes</span></div><span class="sec18-state">ENDURECIDO</span></div>
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">16 · Excessive AI Perms</span><span class="sec18-ctrl">Zero agentes/ferramentas em prod</span></div><span class="sec18-state zero">ZERO IA</span></div>
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">17 · Privilege Escalation</span><span class="sec18-ctrl">Papel PJ/dono imposto no servidor</span></div><span class="sec18-state">ENDURECIDO</span></div>
+        <div class="sec18-item"><div class="sec18-left"><span class="sec18-title">18 · Auth Bypass</span><span class="sec18-ctrl">JWT alg:none bloqueado · build prod</span></div><span class="sec18-state cloud">LOCAL · NUVEM PEND.</span></div>
+      </div>
+
+      <div class="callout-strip">
+        <span><strong>Transparência Zero-Bluff:</strong> Itens de infraestrutura remota (Supabase Pro <code>pgTAP</code>, bucket em nuvem, Worker live, webhooks reais) permanecem <strong>NÃO EXECUTADOS</strong> até autorização explícita da Trilha Crítica. Matriz completa no Capítulo 09 do portal <code>/docs</code>.</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 09: FECHAMENTO B2B (3/6) — MATRIZ DE OBJEÇÕES C-LEVEL -->
+    <section class="slide" data-slide="9" aria-label="Slide 9 de 12 — Matriz de Objeções C-Level">
+      <div class="slide-top">
+        <span class="slide-kicker">09 · Fechamento B2B · Matriz de Objeções C-Level</span>
+        <span class="slide-num">09 / 12</span>
       </div>
 
       <h2 class="slide-title">Respostas objetivas para CEO, CTO, Segurança e Jurídico</h2>
@@ -903,7 +995,7 @@
           <h3>“IA vai vazar dados sensíveis ou chaves da empresa?”</h3>
           <p><strong>Mecanismo CMF:</strong> Homologação opera exclusivamente com dados sintéticos (<code>C12</code>), chaves de servidor nunca entram em <code>VITE_*</code> nem no frontend, e o bundle passa por varredura automática.</p>
           <ul>
-            <li><strong>Prova atual:</strong> <span class="mono">0</span> segredos em <code>dist/</code>, projeção <code>A8</code> sem PII e cofre privado com retenção <code>30d/7d/0d</code>.</li>
+            <li><strong>Prova atual:</strong> <span class="mono">0</span> segredos em <code>dist/</code>, <span class="mono">18/18</span> controles auditados, projeção <code>A8</code> sem PII e retenção <code>30d/7d/0d</code>.</li>
           </ul>
         </article>
 
@@ -921,7 +1013,7 @@
           <h3>“Como sei que a entrega não quebrou o resto do sistema?”</h3>
           <p><strong>Mecanismo CMF:</strong> Toda fatia vertical passa pelo <strong>Gate E5 determinístico</strong> com testes co-evoluídos, build de produção estrito e bloqueio físico em Trilha Crítica.</p>
           <ul>
-            <li><strong>Prova atual:</strong> <span class="mono">505/505</span> testes automatizados verdes (<code>FAIL=0</code>) com stdout literal a cada ciclo.</li>
+            <li><strong>Prova atual:</strong> <span class="mono">515/515</span> testes automatizados verdes (<code>FAIL=0</code>) com stdout literal a cada ciclo.</li>
           </ul>
         </article>
       </div>
@@ -931,11 +1023,11 @@
       </div>
     </section>
 
-    <!-- SLIDE 09: FECHAMENTO B2B (3/5) — CALCULADORA DE CICLO & RETRABALHO -->
-    <section class="slide" data-slide="9" aria-label="Slide 9 de 11 — Calculadora de Ciclo e Retrabalho">
+    <!-- SLIDE 10: FECHAMENTO B2B (4/6) — CALCULADORA DE CICLO & RETRABALHO -->
+    <section class="slide" data-slide="10" aria-label="Slide 10 de 12 — Calculadora de Ciclo e Retrabalho">
       <div class="slide-top">
-        <span class="slide-kicker">09 · Fechamento B2B · Premissa / Simulação Interativa</span>
-        <span class="slide-num">09 / 11</span>
+        <span class="slide-kicker">10 · Fechamento B2B · Premissa / Simulação Interativa</span>
+        <span class="slide-num">10 / 12</span>
       </div>
 
       <h2 class="slide-title">Calculadora de Ciclo &amp; Retrabalho (Tradicional vs. CMF Studio)</h2>
@@ -1029,11 +1121,11 @@
       </div>
     </section>
 
-    <!-- SLIDE 10: FECHAMENTO B2B (4/5) — GOVERNANÇA DE IP & PARCERIA -->
-    <section class="slide" data-slide="10" aria-label="Slide 10 de 11 — Governança de IP e Parceria">
+    <!-- SLIDE 11: FECHAMENTO B2B (5/6) — GOVERNANÇA DE IP & PARCERIA -->
+    <section class="slide" data-slide="11" aria-label="Slide 11 de 12 — Governança de IP e Parceria">
       <div class="slide-top">
-        <span class="slide-kicker">10 · Fechamento B2B · Governança de IP &amp; Parceria JSSINC × Christian</span>
-        <span class="slide-num">10 / 11</span>
+        <span class="slide-kicker">11 · Fechamento B2B · Governança de IP &amp; Parceria JSSINC × Christian</span>
+        <span class="slide-num">11 / 12</span>
       </div>
 
       <h2 class="slide-title">Separação limpa de Propriedade Intelectual e papéis de parceria</h2>
@@ -1051,7 +1143,7 @@
         <article class="card">
           <span class="card-label">Ativo de IP 02 · Caso-Piloto</span>
           <h3>Produto CareLink SP</h3>
-          <p>Vertical proprietária de enfermagem e cuidados em São Paulo usada como vitrine viva auditada (<code>505/505</code>), com propriedade e trilha comercial independentes dos clientes B2B.</p>
+          <p>Vertical proprietária de enfermagem e cuidados em São Paulo usada como vitrine viva auditada (<code>515/515</code> · <code>18/18</code> segurança), com propriedade e trilha comercial independentes dos clientes B2B.</p>
         </article>
 
         <article class="card card-accent">
@@ -1086,11 +1178,11 @@
       </div>
     </section>
 
-    <!-- SLIDE 11: FECHAMENTO B2B (5/5) — ROADMAP DE 30 DIAS -->
-    <section class="slide" data-slide="11" aria-label="Slide 11 de 11 — Roadmap de 30 Dias">
+    <!-- SLIDE 12: FECHAMENTO B2B (6/6) — ROADMAP DE 30 DIAS -->
+    <section class="slide" data-slide="12" aria-label="Slide 12 de 12 — Roadmap de 30 Dias">
       <div class="slide-top">
-        <span class="slide-kicker">11 · Fechamento B2B · Roadmap de 30 Dias (1º Piloto Comercial)</span>
-        <span class="slide-num">11 / 11</span>
+        <span class="slide-kicker">12 · Fechamento B2B · Roadmap de 30 Dias (1º Piloto Comercial)</span>
+        <span class="slide-num">12 / 12</span>
       </div>
 
       <h2 class="slide-title">Plano enxuto de 4 semanas para fechar o 1º diagnóstico pago</h2>
@@ -1114,7 +1206,7 @@
         <article class="card">
           <span class="card-label">Semana 03</span>
           <h3>Prospecção de 2–3 Contas</h3>
-          <p>Abordar 2–3 contas-âncora B2B com oferta de entrada <strong>CMF Audit</strong>, apresentando prova viva <code>505/505</code> e matriz de objeções.</p>
+          <p>Abordar 2–3 contas-âncora B2B com oferta de entrada <strong>CMF Audit</strong>, apresentando prova viva <code>515/515</code>, <code>18/18</code> segurança e matriz de objeções.</p>
         </article>
 
         <article class="card card-ok">
@@ -1139,7 +1231,7 @@
       <button type="button" id="prevBtn" class="btn">← Anterior</button>
 
       <div class="dock-dots" id="dockDots" role="group" aria-label="Selecionar slide"></div>
-      <span class="dock-counter" id="dockCounter">01 / 11</span>
+      <span class="dock-counter" id="dockCounter">01 / 12</span>
 
       <button type="button" id="nextBtn" class="btn btn-primary">Próximo →</button>
     </div>

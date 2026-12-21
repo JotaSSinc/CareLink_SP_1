@@ -28,6 +28,8 @@ import {
   buildAuditTelemetryEnvelope,
   generateCspNonce,
   isAllowedCorsOrigin,
+  sanitizeSafeHrefUrl,
+  validateCsrfOriginGuard,
   validateSignedDownloadUrl,
   verifyContentLengthAndJson,
 } from './security';
@@ -138,6 +140,7 @@ export interface WorkerRouterContext {
     isAdmin: boolean;
     actor: CurrentActor;
     userJwt?: string | null;
+    pjUnitRole?: PjUnitRole;
   };
   data: {
     profiles: ProfessionalProfile[];
@@ -240,10 +243,20 @@ function escapeHtmlText(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
+const MAX_EVIDENCE_BASE64_CHARS = 7_200_000;
+
 function decodeBase64ToBytes(rawBase64: string): Uint8Array | null {
   try {
+    if (rawBase64.length > MAX_EVIDENCE_BASE64_CHARS) {
+      return null;
+    }
     const normalized = rawBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
-    if (!normalized || normalized.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(normalized)) {
+    if (
+      !normalized ||
+      normalized.length > MAX_EVIDENCE_BASE64_CHARS ||
+      normalized.length % 4 !== 0 ||
+      !/^[A-Za-z0-9+/]*={0,2}$/.test(normalized)
+    ) {
       return null;
     }
     if (typeof Buffer !== 'undefined') {
@@ -362,6 +375,23 @@ export async function dispatchWorkerHttpRequest(
     return new Response(null, { status: preflight.httpStatus, headers: preflight.headers });
   }
 
+  // Anti-CSRF (Ponto 3): Fail-closed Origin & Fetch Metadata check on browser-callable mutations
+  const csrfCheck = validateCsrfOriginGuard({
+    method,
+    pathname,
+    requestOrigin: url.origin,
+    originHeader: request.headers.get('Origin'),
+    secFetchSiteHeader: request.headers.get('Sec-Fetch-Site'),
+    allowedOriginsCsv: ctx.env.allowedOriginsCsv,
+  });
+  if (!csrfCheck.ok) {
+    emitTelemetry(ctx, request, pathname, 403, csrfCheck.code, startedAtMs);
+    return buildJsonResponse({
+      status: 403,
+      body: { code: csrfCheck.code },
+    });
+  }
+
   // Public SSR Profile Route: GET /p/:slug
   if (pathname.startsWith('/p/')) {
     if (method !== 'GET') {
@@ -407,8 +437,8 @@ ${ssr.metaHtml}
   ${ssr.isNewVerifiedBoosted ? '<p data-badge="novo-verificado-14d">Novo verificado · 14 dias</p>' : ''}
   ${praiseItemsHtml ? `<ul aria-label="Principais elogios">${praiseItemsHtml}</ul>` : ''}
   <nav aria-label="Ações de compartilhamento">
-    <a href="${escapeHtmlText(ssr.whatsappShareUrl)}" rel="noopener noreferrer">Compartilhar no WhatsApp</a>
-    <a href="${escapeHtmlText(ssr.explainerVideoUrl)}">Ver vídeo explicativo (40s)</a>
+    <a href="${escapeHtmlText(sanitizeSafeHrefUrl(ssr.whatsappShareUrl) ?? '#')}" rel="noopener noreferrer">Compartilhar no WhatsApp</a>
+    <a href="${escapeHtmlText(sanitizeSafeHrefUrl(ssr.explainerVideoUrl) ?? '#')}">Ver vídeo explicativo (40s)</a>
   </nav>
 </main>
 <script nonce="${escapeHtmlText(policy.cspNonce ?? 'carelink-ssr-nonce')}" type="application/json" id="carelink-public-card">${escapeJsonForInlineHtmlScript(ssr.publicCard)}</script>
@@ -776,8 +806,16 @@ ${ssr.metaHtml}
     pathname === '/api/webhooks/meta'
   ) {
     const isMeta = pathname === '/webhooks/whatsapp' || pathname === '/api/webhooks/meta';
+    if (new TextEncoder().encode(rawBody).byteLength > 65_536) {
+      emitTelemetry(ctx, request, isMeta ? '/webhooks/whatsapp' : '/webhooks/pagamento', 413, 'PAYLOAD_TOO_LARGE', startedAtMs);
+      return buildJsonResponse({ status: 413, body: { code: 'PAYLOAD_TOO_LARGE' }, allowOrigin });
+    }
     const tsHeader = request.headers.get('X-Webhook-Timestamp');
-    const webhookTimestampSec = tsHeader && /^\d+$/.test(tsHeader) ? Number(tsHeader) : undefined;
+    if (tsHeader !== null && !/^\d+$/.test(tsHeader.trim())) {
+      emitTelemetry(ctx, request, isMeta ? '/webhooks/whatsapp' : '/webhooks/pagamento', 401, 'INVALID_WEBHOOK_TIMESTAMP', startedAtMs);
+      return buildJsonResponse({ status: 401, body: { code: 'INVALID_WEBHOOK_TIMESTAMP' }, allowOrigin });
+    }
+    const webhookTimestampSec = tsHeader ? Number(tsHeader.trim()) : undefined;
     const res = handleWebhookDispatchRouter({
       path: isMeta ? '/webhooks/whatsapp' : '/webhooks/pagamento',
       method: 'POST',
@@ -1181,6 +1219,7 @@ ${ssr.metaHtml}
       ? payload.tagsElogio.filter((t): t is string => typeof t === 'string')
       : undefined;
     const res = handleSubmitReviewRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
       actor: ctx.auth.actor,
       conversation,
       targetPro,
@@ -1217,6 +1256,7 @@ ${ssr.metaHtml}
     }
     const targetPro = ctx.data.profiles.find((p) => p.id === payload.targetProId) ?? null;
     const res = handleReviewReplyOrContestRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
       actor: ctx.auth.actor,
       targetPro,
       reviewId: payload.reviewId,
@@ -1253,15 +1293,19 @@ ${ssr.metaHtml}
     const targetProfile = profileLookupId
       ? ctx.data.profiles.find((p) => p.id === profileLookupId) ?? null
       : null;
+    // Anti-Mass Assignment (Ponto 11): derive PF 24h chat count from server timestamps, never client body
+    const serverPfChatsUsed24h = ctx.data.recentChatTimestampsMs
+      ? ctx.data.recentChatTimestampsMs.filter((ts) => Number.isFinite(ts) && ts >= nowMs - 86_400_000 && ts <= nowMs).length
+      : undefined;
     const res = handleModerationReportRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
       actor: ctx.auth.actor,
       alvoTipo: payload.alvoTipo,
       targetProfile,
       targetConversation,
       existingReports: ctx.data.reports ?? [],
       motivo: payload.motivo,
-      pfChatsUsed24h:
-        typeof payload.pfChatsUsed24h === 'number' ? payload.pfChatsUsed24h : undefined,
+      pfChatsUsed24h: serverPfChatsUsed24h,
       nowIso: ctx.runtime.nowIso,
     });
     emitTelemetry(ctx, request, '/api/denuncia/submeter', res.httpStatus, res.code, startedAtMs);
@@ -1289,6 +1333,7 @@ ${ssr.metaHtml}
       }
       const res = handleSuspensionAppealRequest({
         mode: 'submit',
+        authenticatedUserId: ctx.auth.authenticatedUserId,
         actor: ctx.auth.actor,
         profile,
         motivo: payload.motivo,
@@ -1427,6 +1472,10 @@ ${ssr.metaHtml}
       });
     }
     if (payload.mode === 'evaluate_grace' && typeof payload.elapsedDays === 'number') {
+      if (!ctx.auth.authenticatedUserId) {
+        emitTelemetry(ctx, request, '/api/assinatura/ciclo', 401, 'UNAUTHENTICATED', startedAtMs);
+        return buildJsonResponse({ status: 401, body: { code: 'UNAUTHENTICATED' }, allowOrigin });
+      }
       const profileId = typeof payload.profileId === 'string' ? payload.profileId : '';
       const profile = ctx.data.profiles.find((p) => p.id === profileId);
       if (!profile) {
@@ -1434,6 +1483,8 @@ ${ssr.metaHtml}
       }
       const res = handleSubscriptionLifecycleRequest({
         mode: 'evaluate_grace',
+        authenticatedUserId: ctx.auth.authenticatedUserId,
+        isAdmin: ctx.auth.isAdmin,
         profile,
         elapsedDays: payload.elapsedDays,
       });
@@ -1785,8 +1836,9 @@ ${ssr.metaHtml}
         ? payload.tags.filter((t): t is string => typeof t === 'string')
         : undefined,
       comentario: typeof payload.comentario === 'string' ? payload.comentario : undefined,
-      alreadySubmittedByActor: Boolean(payload.alreadySubmittedByActor),
-      hirerAlreadySubmitted: Boolean(payload.hirerAlreadySubmitted),
+      // Anti-Mass Assignment (Ponto 11): derive double-blind visibility strictly from server conversation state
+      alreadySubmittedByActor: false,
+      hirerAlreadySubmitted: Boolean(conv?.avaliacaoFeita),
       nowIso: ctx.runtime.nowIso,
     });
     emitTelemetry(ctx, request, '/api/avaliacao/bilateral', res.httpStatus, res.code, startedAtMs);
@@ -1838,6 +1890,7 @@ ${ssr.metaHtml}
         : null;
     const res = handleVerifiedReferralCreditRequest({
       authenticatedUserId: ctx.auth.authenticatedUserId,
+      isAdmin: ctx.auth.isAdmin,
       referrerProfile,
       referredProfile,
       alreadyCreditedKeys: ctx.data.alreadyProcessedReferralKeys ?? new Set<string>(),
@@ -2096,10 +2149,17 @@ ${ssr.metaHtml}
       'apos_cancelamento',
       'falha_tecnica',
     ];
-    const rawMotivo = typeof payload.motivo === 'string' ? payload.motivo : 'arrependimento_cdc_7d';
-    const motivo: BillingDisputeReason = (allowedReasons as readonly string[]).includes(rawMotivo)
-      ? (rawMotivo as BillingDisputeReason)
-      : 'falha_tecnica';
+    const rawMotivo = typeof payload.motivo === 'string' ? payload.motivo.trim() : '';
+    if (!(allowedReasons as readonly string[]).includes(rawMotivo)) {
+      emitTelemetry(ctx, request, '/api/assinatura/disputa', 422, 'INVALID_DISPUTE_REASON', startedAtMs);
+      return buildJsonResponse({
+        status: 422,
+        body: { ok: false, code: 'INVALID_DISPUTE_REASON', reason: 'Motivo de contestação inválido.' },
+        allowOrigin,
+      });
+    }
+    const motivo = rawMotivo as BillingDisputeReason;
+    // Anti-Mass Assignment (Ponto 11): never trust client-supplied auto-refund privilege booleans
     const res = handleBillingDisputeRequest({
       authenticatedUserId: ctx.auth.authenticatedUserId,
       actor: ctx.auth.actor,
@@ -2113,9 +2173,9 @@ ${ssr.metaHtml}
           typeof payload.transactionCreatedAtIso === 'string'
             ? payload.transactionCreatedAtIso
             : ctx.runtime.nowIso ?? new Date().toISOString(),
-        isFirstConfirmedCharge: Boolean(payload.isFirstConfirmedCharge),
-        hasDuplicateInSameCycle: Boolean(payload.hasDuplicateInSameCycle),
-        canceledBeforeCharge: Boolean(payload.canceledBeforeCharge),
+        isFirstConfirmedCharge: false,
+        hasDuplicateInSameCycle: false,
+        canceledBeforeCharge: false,
       },
       nowIso: ctx.runtime.nowIso,
     });
@@ -2144,15 +2204,40 @@ ${ssr.metaHtml}
       'coordenador_unidade',
       'rh_leitura',
     ];
-    const rawUnitRole = typeof payload.unitRole === 'string' ? payload.unitRole : 'gestor_matriz';
-    const unitRole: PjUnitRole = (validRoles as readonly string[]).includes(rawUnitRole)
-      ? (rawUnitRole as PjUnitRole)
-      : 'gestor_matriz';
-    const rawRespRole =
-      typeof payload.responsavelPapel === 'string' ? payload.responsavelPapel : 'coordenador_unidade';
-    const responsavelPapel: PjUnitRole = (validRoles as readonly string[]).includes(rawRespRole)
-      ? (rawRespRole as PjUnitRole)
-      : 'coordenador_unidade';
+    if (
+      payload.unitRole !== undefined &&
+      (typeof payload.unitRole !== 'string' ||
+        !(validRoles as readonly string[]).includes(payload.unitRole))
+    ) {
+      emitTelemetry(ctx, request, '/api/pj/unidades', 422, 'INVALID_PJ_UNIT_ROLE', startedAtMs);
+      return buildJsonResponse({
+        status: 422,
+        body: { ok: false, code: 'INVALID_PJ_UNIT_ROLE', reason: 'Papel organizacional PJ inválido.' },
+        allowOrigin,
+      });
+    }
+    if (
+      payload.responsavelPapel !== undefined &&
+      (typeof payload.responsavelPapel !== 'string' ||
+        !(validRoles as readonly string[]).includes(payload.responsavelPapel))
+    ) {
+      emitTelemetry(ctx, request, '/api/pj/unidades', 422, 'INVALID_PJ_UNIT_ROLE', startedAtMs);
+      return buildJsonResponse({
+        status: 422,
+        body: { ok: false, code: 'INVALID_PJ_UNIT_ROLE', reason: 'Papel do responsável inválido.' },
+        allowOrigin,
+      });
+    }
+    // Anti-Privilege Escalation (Ponto 17): server-assigned ctx.auth.pjUnitRole always overrides payload.unitRole
+    const unitRole: PjUnitRole =
+      ctx.auth.pjUnitRole ??
+      (typeof payload.unitRole === 'string'
+        ? (payload.unitRole as PjUnitRole)
+        : 'coordenador_unidade');
+    const responsavelPapel: PjUnitRole =
+      typeof payload.responsavelPapel === 'string'
+        ? (payload.responsavelPapel as PjUnitRole)
+        : 'coordenador_unidade';
     const res = handlePjUnitCreateRequest({
       authenticatedUserId: ctx.auth.authenticatedUserId,
       actor: ctx.auth.actor,
@@ -2341,10 +2426,16 @@ ${ssr.metaHtml}
       'higiene_conforto',
       'saida_passagem',
     ];
-    const rawStepId = typeof payload.stepId === 'string' ? payload.stepId : '';
-    const stepId = (validStepIds as readonly string[]).includes(rawStepId)
-      ? (rawStepId as OperationalRoutineStepId)
-      : ('chegada' as OperationalRoutineStepId);
+    const rawStepId = typeof payload.stepId === 'string' ? payload.stepId.trim() : '';
+    if (!(validStepIds as readonly string[]).includes(rawStepId)) {
+      emitTelemetry(ctx, request, '/api/plantao/roteiro', 422, 'INVALID_ROUTINE_STEP', startedAtMs);
+      return buildJsonResponse({
+        status: 422,
+        body: { ok: false, code: 'INVALID_ROUTINE_STEP', reason: 'Etapa de roteiro operacional inválida.' },
+        allowOrigin,
+      });
+    }
+    const stepId = rawStepId as OperationalRoutineStepId;
     const res = handleOperationalRoutineRequest({
       authenticatedUserId: ctx.auth.authenticatedUserId,
       actor: ctx.auth.actor,

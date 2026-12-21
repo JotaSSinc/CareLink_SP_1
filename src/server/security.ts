@@ -138,17 +138,203 @@ export function isDemoResetAllowed(env: {
 
 /**
  * Exact-origin CORS allowlist checker (never returns true for wildcard "*").
+ * Rejects malformed origins, credentials, paths, query strings and CRLF injection.
  */
 export function isAllowedCorsOrigin(
   origin: string | undefined,
   allowedOriginsCsv: string | undefined
 ): boolean {
   if (!origin || !allowedOriginsCsv) return false;
+  const trimmedOrigin = origin.trim();
+  if (!trimmedOrigin || /[\r\n\0\s]/.test(trimmedOrigin) || trimmedOrigin === '*') {
+    return false;
+  }
+  let parsedOrigin: URL;
+  try {
+    parsedOrigin = new URL(trimmedOrigin);
+    if (
+      (parsedOrigin.protocol !== 'https:' && parsedOrigin.protocol !== 'http:') ||
+      parsedOrigin.username ||
+      parsedOrigin.password ||
+      parsedOrigin.origin !== trimmedOrigin
+    ) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
   const allowlist = allowedOriginsCsv
     .split(',')
     .map((item) => item.trim())
-    .filter((item) => item.length > 0 && item !== '*');
-  return allowlist.includes(origin.trim());
+    .filter((item) => item.length > 0 && item !== '*' && !/[\r\n\0\s]/.test(item));
+  return allowlist.includes(parsedOrigin.origin);
+}
+
+/**
+ * Anti-SSRF (Ponto 4): Detects loopback, RFC1918 private, link-local, CGNAT,
+ * cloud-metadata, and IPv6 internal hostnames/addresses (including IPv4-mapped IPv6 and integer IPs).
+ */
+export function isPrivateOrMetadataHost(rawHostname: string): boolean {
+  const host = rawHostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return true;
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host === 'metadata.google.internal' ||
+    host === 'metadata.goog' ||
+    host === 'instance-data'
+  ) {
+    return true;
+  }
+
+  // Reject pure integer / hex obfuscated IPv4 literals (e.g. 2130706433, 0x7f000001)
+  if (/^(?:0x[0-9a-f]+|\d+)$/i.test(host)) {
+    return true;
+  }
+
+  // IPv4 literal check
+  const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (ipv4Match) {
+    const octets = ipv4Match.slice(1).map((n) => Number(n));
+    if (octets.some((o) => !Number.isInteger(o) || o < 0 || o > 255)) return true;
+    const [a, b] = octets;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true; // Cloud metadata / link-local
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+    if (a >= 224) return true; // Multicast / reserved
+    return false;
+  }
+
+  // IPv6 literal checks (loopback, unspecified, ULA, link-local, IPv4-mapped)
+  if (host.includes(':')) {
+    if (host === '::' || host === '::1' || /^0*:0*:0*:0*:0*:0*:0*:0*[01]$/.test(host)) {
+      return true;
+    }
+    if (
+      host.startsWith('fc') ||
+      host.startsWith('fd') ||
+      host.startsWith('fe8') ||
+      host.startsWith('fe9') ||
+      host.startsWith('fea') ||
+      host.startsWith('feb') ||
+      host.startsWith('ff')
+    ) {
+      return true;
+    }
+    const v4Mapped = /^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/i.exec(host);
+    if (v4Mapped) {
+      return isPrivateOrMetadataHost(v4Mapped[1]);
+    }
+    const v4MappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(host);
+    if (v4MappedHex) {
+      const hi = parseInt(v4MappedHex[1], 16);
+      const lo = parseInt(v4MappedHex[2], 16);
+      const dotted = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+      return isPrivateOrMetadataHost(dotted);
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Anti-SSRF (Ponto 4): Enforces HTTPS-only outbound requests to non-private, non-metadata hosts
+ * with zero embedded credentials or fragments.
+ */
+export function assertSafeOutboundHttpsUrl(
+  rawUrl: string
+): { ok: true; url: URL } | { ok: false; reason: string } {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || /[\r\n\0]/.test(trimmed)) {
+    return { ok: false, reason: 'MALFORMED_URL' };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') {
+      return { ok: false, reason: 'HTTPS_REQUIRED' };
+    }
+    if (parsed.username || parsed.password || parsed.hash) {
+      return { ok: false, reason: 'UNSAFE_URL_COMPONENT' };
+    }
+    if (isPrivateOrMetadataHost(parsed.hostname)) {
+      return { ok: false, reason: 'SSRF_PRIVATE_HOST_BLOCKED' };
+    }
+    return { ok: true, url: parsed };
+  } catch {
+    return { ok: false, reason: 'MALFORMED_URL' };
+  }
+}
+
+/**
+ * Anti-CSRF (Ponto 3): Fail-closed Origin & Fetch Metadata guard for browser-callable
+ * mutating endpoints (POST/PUT/PATCH/DELETE). Exempts server-to-server HMAC webhooks & cron.
+ */
+export function validateCsrfOriginGuard(params: {
+  method: string;
+  pathname: string;
+  requestOrigin: string;
+  originHeader?: string | null;
+  secFetchSiteHeader?: string | null;
+  allowedOriginsCsv?: string;
+}): { ok: true } | { ok: false; code: 'CSRF_ORIGIN_REJECTED' | 'CSRF_CROSS_SITE_REJECTED' } {
+  const method = params.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+    return { ok: true };
+  }
+  // Server-to-server endpoints authenticated by HMAC signature or Cron secret
+  if (
+    params.pathname.startsWith('/webhooks/') ||
+    params.pathname.startsWith('/api/webhooks/') ||
+    params.pathname.startsWith('/api/cron/')
+  ) {
+    return { ok: true };
+  }
+
+  const origin = params.originHeader?.trim();
+  const secFetchSite = params.secFetchSiteHeader?.trim().toLowerCase();
+
+  if (origin) {
+    const isSameOrigin = origin === params.requestOrigin;
+    const isAllowlisted = isAllowedCorsOrigin(origin, params.allowedOriginsCsv);
+    if (!isSameOrigin && !isAllowlisted) {
+      return { ok: false, code: 'CSRF_ORIGIN_REJECTED' };
+    }
+  }
+
+  if (secFetchSite === 'cross-site') {
+    const isAllowlisted = origin ? isAllowedCorsOrigin(origin, params.allowedOriginsCsv) : false;
+    if (!isAllowlisted) {
+      return { ok: false, code: 'CSRF_CROSS_SITE_REJECTED' };
+    }
+  }
+
+  return { ok: true };
+}
+
+/**
+ * Anti-XSS (Ponto 2): Validates dynamic href/src URLs against strict protocol allowlist,
+ * rejecting javascript:, vbscript:, data:, protocol-relative //evil.com, and control characters.
+ */
+export function sanitizeSafeHrefUrl(rawUrl: string | undefined | null): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const cleaned = rawUrl.trim();
+  if (!cleaned || /[\u0000-\u001f\u007f]/.test(cleaned)) return null;
+  if (cleaned.startsWith('/') && !cleaned.startsWith('//') && !cleaned.startsWith('/\\')) {
+    return cleaned;
+  }
+  try {
+    const parsed = new URL(cleaned);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -607,24 +793,18 @@ export function validateSignedDownloadUrl(params: {
   if (remainingSec > maxTtl) {
     return { ok: false, reason: 'SIGNED_URL_TTL_TOO_LONG' };
   }
-  try {
-    const parsed = new URL(params.rawUrl.trim());
-    if (parsed.protocol !== 'https:') {
-      return { ok: false, reason: 'HTTPS_REQUIRED' };
-    }
-    if (parsed.username || parsed.password || parsed.hash) {
-      return { ok: false, reason: 'UNSAFE_URL_COMPONENT' };
-    }
-    const hostOk = params.allowedHosts.some(
-      (h) => parsed.hostname.toLowerCase() === h.trim().toLowerCase()
-    );
-    if (!hostOk) {
-      return { ok: false, reason: 'HOST_NOT_ALLOWED' };
-    }
-    return { ok: true, url: parsed.toString(), remainingSec };
-  } catch {
-    return { ok: false, reason: 'MALFORMED_URL' };
+  const outbound = assertSafeOutboundHttpsUrl(params.rawUrl);
+  if (!outbound.ok) {
+    return { ok: false, reason: outbound.reason };
   }
+  const parsed = outbound.url;
+  const hostOk = params.allowedHosts.some(
+    (h) => parsed.hostname.toLowerCase() === h.trim().toLowerCase()
+  );
+  if (!hostOk) {
+    return { ok: false, reason: 'HOST_NOT_ALLOWED' };
+  }
+  return { ok: true, url: parsed.toString(), remainingSec };
 }
 
 // ============================================================================
@@ -717,9 +897,9 @@ async function resolveRs256Jwk(params: {
 
   if (keys.length === 0 && params.authIssuerUrl) {
     const issuerClean = params.authIssuerUrl.trim().replace(/\/+$/, '');
+    const safeIssuer = assertSafeOutboundHttpsUrl(issuerClean);
+    if (!safeIssuer.ok) return null;
     try {
-      const parsed = new URL(issuerClean);
-      if (parsed.protocol !== 'https:') return null;
       const jwksUrl = issuerClean.endsWith('/.well-known/jwks.json')
         ? issuerClean
         : `${issuerClean}/.well-known/jwks.json`;

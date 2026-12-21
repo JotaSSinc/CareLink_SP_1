@@ -1,4 +1,5 @@
 import {
+  assertSafeOutboundHttpsUrl,
   sanitizeEvidenceObjectPath,
   validateSignedDownloadUrl,
 } from './security';
@@ -22,12 +23,7 @@ export interface SupabaseEnvLike {
 export function resolvePersistenceMode(env: SupabaseEnvLike): PersistenceMode {
   const rawUrl = env.SUPABASE_URL?.trim();
   if (!rawUrl) return 'memory';
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'https:') return 'memory';
-  } catch {
-    return 'memory';
-  }
+  if (!assertSafeOutboundHttpsUrl(rawUrl).ok) return 'memory';
   const hasKey = Boolean(
     env.SUPABASE_ANON_KEY?.trim() || env.SUPABASE_SERVICE_ROLE_KEY?.trim()
   );
@@ -257,6 +253,54 @@ export interface SupabaseRestStore {
 }
 
 const SAFE_SQL_IDENT_RE = /^[a-z][a-z0-9_]{1,62}$/;
+const SAFE_POSTGREST_PARAM_KEY_RE = /^[a-z][a-z0-9_.-]{0,62}$/i;
+const SAFE_POSTGREST_PARAM_VAL_RE = /^[a-zA-Z0-9_.,:*()@%+-]{1,160}$/;
+
+/**
+ * Anti-SQL / PostgREST Filter Injection (Ponto 1):
+ * Validates queryString parameters before appending to Supabase REST URLs.
+ * Blocks SQL metacharacters (;, --, /*, quotes), path traversal (..), whitespace/CRLF,
+ * and boolean-logic filter overrides (`or=`, `and=`).
+ */
+export function validatePostgrestQueryString(
+  rawQuery?: string
+): { ok: true; normalizedQuery: string } | { ok: false; code: 'INVALID_POSTGREST_QUERY' } {
+  if (!rawQuery || !rawQuery.trim()) {
+    return { ok: true, normalizedQuery: '?select=*' };
+  }
+  const stripped = rawQuery.trim().replace(/^\?/, '');
+  if (
+    stripped.length > 512 ||
+    /[\s\r\n\0;'`"\\]/.test(stripped) ||
+    stripped.includes('..') ||
+    stripped.includes('--') ||
+    stripped.includes('/*') ||
+    stripped.includes('*/') ||
+    stripped.includes('/')
+  ) {
+    return { ok: false, code: 'INVALID_POSTGREST_QUERY' };
+  }
+  const segments = stripped.split('&').filter(Boolean);
+  if (segments.length === 0 || segments.length > 16) {
+    return { ok: false, code: 'INVALID_POSTGREST_QUERY' };
+  }
+  for (const seg of segments) {
+    const eqIdx = seg.indexOf('=');
+    if (eqIdx <= 0 || eqIdx === seg.length - 1) {
+      return { ok: false, code: 'INVALID_POSTGREST_QUERY' };
+    }
+    const key = seg.slice(0, eqIdx);
+    const val = seg.slice(eqIdx + 1);
+    const lowerKey = key.toLowerCase();
+    if (lowerKey === 'or' || lowerKey === 'and' || lowerKey === 'not.or' || lowerKey === 'not.and') {
+      return { ok: false, code: 'INVALID_POSTGREST_QUERY' };
+    }
+    if (!SAFE_POSTGREST_PARAM_KEY_RE.test(key) || !SAFE_POSTGREST_PARAM_VAL_RE.test(val)) {
+      return { ok: false, code: 'INVALID_POSTGREST_QUERY' };
+    }
+  }
+  return { ok: true, normalizedQuery: `?${segments.join('&')}` };
+}
 
 function buildAbsoluteStorageUrl(baseUrl: string, rawReturnedUrl: string): string {
   const trimmed = rawReturnedUrl.trim();
@@ -273,10 +317,11 @@ function buildAbsoluteStorageUrl(baseUrl: string, rawReturnedUrl: string): strin
  *   and private `evidencias` signed URL issuance after BFF ownership/admin authorization).
  */
 export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRestStore {
-  const parsed = new URL(config.supabaseUrl.trim());
-  if (parsed.protocol !== 'https:') {
-    throw new Error('SUPABASE_URL must use HTTPS.');
+  const safeSupabaseUrl = assertSafeOutboundHttpsUrl(config.supabaseUrl.trim());
+  if (!safeSupabaseUrl.ok) {
+    throw new Error(`SUPABASE_URL rejected (${safeSupabaseUrl.reason}).`);
   }
+  const parsed = safeSupabaseUrl.url;
   const baseUrl = `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
   const storageHost = parsed.hostname.toLowerCase();
   const anonKey = config.anonKey?.trim() || '';
@@ -361,8 +406,11 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
       if (!SAFE_SQL_IDENT_RE.test(params.relation)) {
         return { ok: false, httpStatus: 400, code: 'INVALID_RELATION_NAME' };
       }
-      const qs = params.queryString ? `?${params.queryString.replace(/^\?/, '')}` : '?select=*';
-      const res = await fetchFn(`${baseUrl}/rest/v1/${params.relation}${qs}`, {
+      const checkedQuery = validatePostgrestQueryString(params.queryString);
+      if (!checkedQuery.ok) {
+        return { ok: false, httpStatus: 400, code: checkedQuery.code };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/${params.relation}${checkedQuery.normalizedQuery}`, {
         method: 'GET',
         headers: {
           apikey: anonKey,

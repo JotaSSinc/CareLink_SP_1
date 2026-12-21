@@ -4971,19 +4971,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 179 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 189 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 179 &&
+    CLOUDOPS_TOTAL_COUNT === 189 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 179 &&
+    post225Metrics.combinedPassed === results.length + 189 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
-    'Single Source / Coerência Fatia 30–37 & Ondas 10–12 + F2-A/B + F3-A/B/C',
-    'qualityMetrics reflete exatos 179 testes CloudOps + suíte QA ao vivo sem drift',
+    'Single Source / Coerência Fatia 30–37 & Certificação 18 Pontos',
+    'qualityMetrics reflete exatos 189 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -7617,17 +7617,17 @@ export function runQaSuite(): QaTestCase[] {
     badgeStrictA8Ok
   );
 
-  // QA-298: Governança J5 — Verificação SSoT Coordenada (326 QA + 179 CloudOps = 505)
+  // QA-298: Governança J5 — Verificação SSoT Coordenada (326 QA + 189 CloudOps = 515)
   const totals298 = getBaselineVerificationTotals();
   const ssoFinalOk =
     totals298.qaTotal === 326 &&
-    totals298.serverTotal === 179 &&
-    totals298.combinedTotal === 505;
+    totals298.serverTotal === 189 &&
+    totals298.combinedTotal === 515;
   push(
     'QA-298',
     'QA Crítico',
-    'Governança J5 / SSoT Final Sincronizado (505/505)',
-    'qualityMetrics SSoT reflete exatamente 326 QA + 179 CloudOps = 505 testes verdes',
+    'Governança J5 / SSoT Final Sincronizado (515/515)',
+    'qualityMetrics SSoT reflete exatamente 326 QA + 189 CloudOps = 515 testes verdes',
     'true',
     String(ssoFinalOk),
     ssoFinalOk
@@ -8615,7 +8615,7 @@ export function runQaSuite(): QaTestCase[] {
     qa326Pass
   );
 
-  // QA-295: Governança J5 / Zero-Drift SSoT Final (326 QA + 179 CloudOps = 505)
+  // QA-295: Governança J5 / Zero-Drift SSoT Final (326 QA + 189 CloudOps = 515)
   const baselineTotals295 = getBaselineVerificationTotals();
   const routeBypasses295 =
     isBypassWelcomeRoute('/operacao') &&
@@ -8625,14 +8625,14 @@ export function runQaSuite(): QaTestCase[] {
   const zeroDriftPass295 =
     BASELINE_QA_COUNT === results.length + 1 &&
     baselineTotals295.qaTotal === 326 &&
-    baselineTotals295.serverTotal === 179 &&
-    baselineTotals295.combinedTotal === 505 &&
+    baselineTotals295.serverTotal === 189 &&
+    baselineTotals295.combinedTotal === 515 &&
     routeBypasses295;
   push(
     'QA-295',
     'QA Crítico',
-    'Governança J5 / Zero-Drift SSoT Final (505/505)',
-    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador) permanecem sincronizados em 505',
+    'Governança J5 / Zero-Drift SSoT Final (515/515)',
+    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador) permanecem sincronizados em 515',
     'true',
     String(zeroDriftPass295),
     zeroDriftPass295

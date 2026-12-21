@@ -8,6 +8,7 @@ import {
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
+  assertSafeOutboundHttpsUrl,
   buildAuditTelemetryEnvelope,
   buildLgpdDeletionHash,
   buildNonceCspHeader,
@@ -18,11 +19,14 @@ import {
   generateCspNonce,
   isAllowedCorsOrigin,
   isDemoResetAllowed,
+  isPrivateOrMetadataHost,
   redactPiiForLog,
   sanitizeEvidenceObjectPath,
   sanitizeRedirectReturnPath,
+  sanitizeSafeHrefUrl,
   signEphemeralCursor,
   stripPrototypePollutionKeys,
+  validateCsrfOriginGuard,
   validateEvidenceMagicBytes,
   validateSignedDownloadUrl,
   verifyContentLengthAndJson,
@@ -37,6 +41,7 @@ import {
   clampEvidenceSignedTtlSeconds,
   createSupabaseRestStore,
   resolvePersistenceMode,
+  validatePostgrestQueryString,
 } from './supabaseStore';
 import {
   buildWorkerRouterContext,
@@ -78,6 +83,9 @@ import {
   handleEvidenceRetentionPurgeRequest,
   handleEvidenceSignedDownloadRequest,
   handleEvidenceUploadIntent,
+  handleFamilyShareLinkRevokeRequest,
+  handleFastHandoffCreateRequest,
+  handleFastHandoffGetRequest,
   handleHealthzRequest,
   handleHomeVitrineSsrRequest,
   handleLgpdPrivacyRequest,
@@ -87,6 +95,7 @@ import {
   handleOnboardingCredentialRequest,
   handlePjBatchInviteRequest,
   handlePjLiquidityProofRequest,
+  handlePjUnitsGetRequest,
   handlePlanBSubstitutionRequest,
   handleProfileSafeUpdateRequest,
   handleProgrammaticCategoryAreaSsrRequest,
@@ -8804,6 +8813,595 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.ok(summary.uniqueFamiliesPf >= 15);
         assert.ok(summary.uniqueClinicsPj >= 10);
         assert.equal(summary.totalConversations, 33);
+      },
+    },
+    // =========================================================================
+    // 18-POINT SECURITY CERTIFICATION SUITE (R-148a .. R-148j)
+    // =========================================================================
+    {
+      name: 'R-148a: Ponto 1 (SQL/PostgREST Injection) — validatePostgrestQueryString & selectUserScoped reject filter/SQL injection',
+      fn: async () => {
+        const good = validatePostgrestQueryString('select=id,slug&limit=12&order=criado_em.desc');
+        assert.equal(good.ok, true);
+        for (const malicious of [
+          'select=*&or=(id.eq.1,is_admin.eq.true)',
+          'select=*;DROP TABLE users;--',
+          'select=*/*comment*/',
+          'select=../../etc/passwd',
+          "id=eq.' OR 1=1--",
+          'select=id\r\nX-Injected: 1',
+        ]) {
+          assert.equal(validatePostgrestQueryString(malicious).ok, false, `Should reject: ${malicious}`);
+        }
+        const store = createSupabaseRestStore({
+          supabaseUrl: 'https://proj-carelink.supabase.co',
+          anonKey: 'anon-key-test',
+          fetchImpl: async () => new Response('[]', { status: 200 }),
+        });
+        const blocked = await store.selectUserScoped({
+          userJwt: 'jwt.valid.token',
+          relation: 'vitrine_profissionais',
+          queryString: 'select=*&or=(id.neq.0)',
+        });
+        assert.equal(blocked.ok, false);
+        if (!blocked.ok) {
+          assert.equal(blocked.code, 'INVALID_POSTGREST_QUERY');
+        }
+      },
+    },
+    {
+      name: 'R-148b: Ponto 2 (XSS) — sanitizeSafeHrefUrl blocks javascript:/data:/vbscript: and runtime has zero unsafe DOM sinks',
+      fn: () => {
+        assert.equal(sanitizeSafeHrefUrl('https://wa.me/?text=oi'), 'https://wa.me/?text=oi');
+        assert.equal(sanitizeSafeHrefUrl('/p/ana-enfermeira'), '/p/ana-enfermeira');
+        for (const bad of [
+          'javascript:alert(1)',
+          'JAVASCRIPT:fetch(1)',
+          'vbscript:msgbox(1)',
+          'data:text/html,<script>alert(1)</script>',
+          '//evil.example/phish',
+          'https://ok.example/\nSet-Cookie: a=1',
+        ]) {
+          assert.equal(sanitizeSafeHrefUrl(bad), null, `Should reject unsafe href: ${bad}`);
+        }
+        for (const file of [
+          'src/App.tsx',
+          'src/server/workerRouter.ts',
+          'src/server/workerAdapter.ts',
+          'src/components/ChatView.tsx',
+          'src/components/ProfileDrawer.tsx',
+          'src/components/SupportHelpSheet.tsx',
+          'src/components/DocsPortalView.tsx',
+        ]) {
+          const content = readFileSync(file, 'utf8');
+          assert.equal(/dangerouslySetInnerHTML|innerHTML\s*=|outerHTML\s*=|document\.write\s*\(/.test(content), false, `Unsafe DOM sink in ${file}`);
+        }
+      },
+    },
+    {
+      name: 'R-148c: Pontos 3 & 5 (CSRF + CORS) — Cross-origin mutating requests blocked fail-closed (403); webhooks exempt; CORS rejects malformed origins',
+      fn: async () => {
+        assert.equal(isAllowedCorsOrigin('*', '*'), false);
+        assert.equal(isAllowedCorsOrigin('https://app.carelinksp.com.br/path', 'https://app.carelinksp.com.br'), false);
+        assert.equal(isAllowedCorsOrigin('https://user:pass@app.carelinksp.com.br', 'https://app.carelinksp.com.br'), false);
+        assert.equal(isAllowedCorsOrigin('https://app.carelinksp.com.br\r\nX-Test: 1', 'https://app.carelinksp.com.br'), false);
+
+        const csrfBlocked = validateCsrfOriginGuard({
+          method: 'POST',
+          pathname: '/api/perfil/editar',
+          requestOrigin: 'https://carelinksp.com.br',
+          originHeader: 'https://evil.example',
+          allowedOriginsCsv: 'https://app.carelinksp.com.br',
+        });
+        assert.equal(csrfBlocked.ok, false);
+
+        const fetchSiteBlocked = validateCsrfOriginGuard({
+          method: 'DELETE',
+          pathname: '/api/plantao/familia-link/lnk-1',
+          requestOrigin: 'https://carelinksp.com.br',
+          secFetchSiteHeader: 'cross-site',
+          allowedOriginsCsv: 'https://app.carelinksp.com.br',
+        });
+        assert.equal(fetchSiteBlocked.ok, false);
+
+        const webhookExempt = validateCsrfOriginGuard({
+          method: 'POST',
+          pathname: '/webhooks/pagamento',
+          requestOrigin: 'https://carelinksp.com.br',
+          originHeader: 'https://gateway.asaas.com',
+          allowedOriginsCsv: 'https://app.carelinksp.com.br',
+        });
+        assert.equal(webhookExempt.ok, true);
+
+        const pro = SEED_PROFESSIONALS[0];
+        const res403 = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/assinatura/ciclo', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Origin: 'https://attacker.example',
+            },
+            body: JSON.stringify({ mode: 'pause_30d', profileId: pro.id }),
+          }),
+          {
+            env: { cursorSecret: 'csrf-secret-148c', allowedOriginsCsv: 'https://app.carelinksp.com.br' },
+            runtime: {
+              dbOk: true,
+              outboxBacklogCount: 0,
+              auditCount24h: 0,
+              featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+              pitrEnabled: true,
+              backupBucketMirrorOk: true,
+              rpoMinutes: 10,
+              rtoMinutes: 30,
+            },
+            auth: {
+              authenticatedUserId: pro.id,
+              isAdmin: false,
+              actor: { id: pro.id, role: 'professional', nome: pro.nomePublico, pjAssinaturaAtiva: false, linkedProfessionalId: pro.id, sessaoAutenticada: true },
+            },
+            data: {
+              profiles: [pro],
+              areas: [...AREAS_CATALOG],
+              conversations: [],
+              outbox: [],
+              webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+            },
+          }
+        );
+        assert.equal(res403.status, 403);
+        const body = (await res403.json()) as { code: string };
+        assert.equal(body.code, 'CSRF_ORIGIN_REJECTED');
+      },
+    },
+    {
+      name: 'R-148d: Ponto 4 (SSRF) — Blocks loopback, RFC1918, cloud metadata & IPv6 internal targets across outbound URLs',
+      fn: () => {
+        for (const host of [
+          'localhost',
+          'sub.localhost',
+          '127.0.0.1',
+          '169.254.169.254',
+          '10.0.0.8',
+          '172.16.4.2',
+          '192.168.1.50',
+          '100.64.0.1',
+          '::1',
+          'fe80::1',
+          'fc00::1',
+          '::ffff:169.254.169.254',
+          'metadata.google.internal',
+          '2130706433',
+          '0x7f000001',
+        ]) {
+          assert.equal(isPrivateOrMetadataHost(host), true, `Must block private/metadata host: ${host}`);
+        }
+        assert.equal(isPrivateOrMetadataHost('abcxyz.supabase.co'), false);
+
+        const ssrfMeta = assertSafeOutboundHttpsUrl('https://169.254.169.254/latest/meta-data/');
+        assert.equal(ssrfMeta.ok, false);
+        assert.equal(resolvePersistenceMode({ SUPABASE_URL: 'https://127.0.0.1:54321', SUPABASE_ANON_KEY: 'k' }), 'memory');
+        assert.throws(() =>
+          createSupabaseRestStore({
+            supabaseUrl: 'https://169.254.169.254',
+            anonKey: 'k',
+          })
+        );
+        const signedBlocked = validateSignedDownloadUrl({
+          rawUrl: 'https://169.254.169.254/storage/v1/object/sign/evidencias/u/a.pdf',
+          allowedHosts: ['169.254.169.254'],
+          expiresAtSec: Math.floor(Date.now() / 1000) + 60,
+        });
+        assert.equal(signedBlocked.ok, false);
+      },
+    },
+    {
+      name: 'R-148e: Pontos 6, 7 & 16 (RCE, Prompt Injection, AI Permissions) — Zero eval/Function/exec and zero runtime LLM calls',
+      fn: () => {
+        for (const file of [
+          'src/App.tsx',
+          'src/lib/carelinkRules.ts',
+          'src/lib/carelinkApi.ts',
+          'src/server/security.ts',
+          'src/server/workerRouter.ts',
+          'src/server/workerAdapter.ts',
+          'src/server/supabaseStore.ts',
+          'worker/index.ts',
+        ]) {
+          const content = readFileSync(file, 'utf8');
+          assert.equal(/\beval\s*\(|new\s+Function\s*\(|child_process/.test(content), false, `Dynamic code exec forbidden in ${file}`);
+          assert.equal(/@google\/genai|GoogleGenAI|openai/i.test(content), false, `Runtime LLM surface forbidden in ${file}`);
+        }
+      },
+    },
+    {
+      name: 'R-148f: Pontos 8 & 13 (Session Hijacking & Private Storage) — Bearer in memory only, noindex/no-store on handoff, private evidencias bucket',
+      fn: async () => {
+        const apiSrc = readFileSync('src/lib/carelinkApi.ts', 'utf8');
+        assert.equal(apiSrc.includes('let inMemoryBearerToken: string | null = null;'), true);
+        assert.equal(/localStorage\.setItem\([^)]*token/i.test(apiSrc), false);
+
+        const migrationSql = readFileSync('infra/supabase/migrations/0001_carelink_sp_init.sql', 'utf8');
+        assert.equal(/insert into storage\.buckets[\s\S]*'evidencias'[\s\S]*false,\s*5242880/i.test(migrationSql), true);
+
+        const handoff = handleFastHandoffCreateRequest({
+          authenticatedUserId: 'pro-148f',
+          actor: { id: 'pro-148f', role: 'professional', nome: 'Ana', pjAssinaturaAtiva: false, linkedProfessionalId: 'pro-148f', sessaoAutenticada: true },
+          body: { conversaId: 'conv-148f', itemIds: ['rotina_alimentacao_ok'] },
+        });
+        assert.equal(handoff.httpStatus, 200);
+        const readRes = handleFastHandoffGetRequest({
+          token: handoff.token!,
+          cards: [handoff.card!],
+        });
+        assert.equal(readRes.httpStatus, 200);
+        assert.equal(readRes.headers['Cache-Control'], 'private, no-store');
+        assert.equal(readRes.headers['X-Robots-Tag'], 'noindex, nofollow');
+      },
+    },
+    {
+      name: 'R-148g: Pontos 10 & 18 (Unauthenticated Endpoints & Auth Bypass) — evaluate_grace enforces auth (401) & ownership (403); review rejects null JWT id',
+      fn: async () => {
+        const pro = { ...SEED_PROFESSIONALS[0], assinaturaStatus: 'past_due' as const, carenciaDiasRestantes: 5 };
+        const baseCtx = (uid: string | null, isAdmin = false): WorkerRouterContext => ({
+          env: { cursorSecret: 'auth-148g-secret' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+          },
+          auth: {
+            authenticatedUserId: uid,
+            isAdmin,
+            actor: { id: uid ?? 'stale-actor', role: 'family_pf', nome: 'User', pjAssinaturaAtiva: false, linkedProfessionalId: '', sessaoAutenticada: true },
+          },
+          data: {
+            profiles: [pro],
+            areas: [...AREAS_CATALOG],
+            conversations: [...SEED_CONVERSATIONS],
+            outbox: [],
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        });
+
+        const unauthGrace = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/assinatura/ciclo', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode: 'evaluate_grace', profileId: pro.id, elapsedDays: 2 }),
+          }),
+          baseCtx(null)
+        );
+        assert.equal(unauthGrace.status, 401);
+
+        const foreignGrace = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/assinatura/ciclo', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode: 'evaluate_grace', profileId: pro.id, elapsedDays: 2 }),
+          }),
+          baseCtx('other-user-999')
+        );
+        assert.equal(foreignGrace.status, 403);
+
+        const ownerGrace = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/assinatura/ciclo', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode: 'evaluate_grace', profileId: pro.id, elapsedDays: 2 }),
+          }),
+          baseCtx(pro.id)
+        );
+        assert.equal(ownerGrace.status, 200);
+
+        // Even if actor.sessaoAutenticada was stale=true, null authenticatedUserId MUST fail closed (401)
+        const unauthReview = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/avaliacao/submeter', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ conversaId: SEED_CONVERSATIONS[0].id, nota: 5, elogio: 'Excelente cuidado prestado.' }),
+          }),
+          baseCtx(null)
+        );
+        assert.equal(unauthReview.status, 401);
+      },
+    },
+    {
+      name: 'R-148h: Ponto 11 (Mass Assignment) — Ignores forged auto-refund booleans, forged double-blind flags & clamps remainingPaidDays',
+      fn: async () => {
+        const pro = { ...SEED_PROFESSIONALS[0], assinaturaStatus: 'ativo' as const };
+        const conv = {
+          ...SEED_CONVERSATIONS[0],
+          id: 'conv-148h',
+          profissionalId: pro.id,
+          avaliacaoFeita: false,
+          mensagens: [
+            { id: 'm1', remetente: 'profissional' as const, autorNome: pro.nomePublico, texto: 'Aceito.', criadoEm: '2026-12-20 10:00', propostaStatus: 'aceita' as const },
+          ],
+        };
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'mass-148h-secret' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowIso: '2026-12-21T12:00:00.000Z',
+          },
+          auth: {
+            authenticatedUserId: pro.id,
+            isAdmin: false,
+            actor: { id: pro.id, role: 'professional', nome: pro.nomePublico, pjAssinaturaAtiva: false, linkedProfessionalId: pro.id, sessaoAutenticada: true },
+          },
+          data: {
+            profiles: [pro],
+            areas: [...AREAS_CATALOG],
+            conversations: [conv],
+            outbox: [],
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+            billingDisputes: [],
+          },
+        };
+
+        // Attempt to self-grant automatic refund via client booleans
+        const disputeRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/assinatura/disputa', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              transactionId: 'tx_mass_148h',
+              valorMensalBrl: 25,
+              motivo: 'arrependimento_cdc_7d',
+              descricao: 'Solicitação dentro do prazo legal.',
+              transactionCreatedAtIso: '2026-12-20T12:00:00.000Z',
+              isFirstConfirmedCharge: true,
+              hasDuplicateInSameCycle: true,
+              canceledBeforeCharge: true,
+            }),
+          }),
+          ctx
+        );
+        assert.equal(disputeRes.status, 200);
+        const disputeJson = (await disputeRes.json()) as { dispute: { elegivelEstornoAutomatico: boolean } };
+        assert.equal(disputeJson.dispute.elegivelEstornoAutomatico, false);
+
+        // Attempt to force early double-blind reveal via client hirerAlreadySubmitted: true
+        const bilateralRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/avaliacao/bilateral', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              conversaId: conv.id,
+              clareza: 5,
+              pontualidade: 5,
+              segurancaAmbiente: 5,
+              hirerAlreadySubmitted: true,
+            }),
+          }),
+          ctx
+        );
+        assert.equal(bilateralRes.status, 200);
+        const bilateralJson = (await bilateralRes.json()) as { review: { ocultaDuploCego: boolean } };
+        assert.equal(bilateralJson.review.ocultaDuploCego, true);
+
+        // Attempt to inject 99999 remaining paid days on 1-click cancel
+        const cancelRes = handleSubscriptionLifecycleRequest({
+          mode: 'cancel_one_click',
+          authenticatedUserId: pro.id,
+          profile: pro,
+          remainingPaidDays: 99999,
+        });
+        assert.equal(cancelRes.httpStatus, 200);
+        assert.ok((cancelRes.updatedProfile?.carenciaDiasRestantes ?? 0) <= 31);
+      },
+    },
+    {
+      name: 'R-148i: Pontos 12, 14 & 15 (Webhooks, Strict Enums & Upload Guard) — Rejects malformed webhook timestamp, invalid enums & oversized payloads',
+      fn: async () => {
+        const pro = SEED_PROFESSIONALS[0];
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'enum-148i-secret', paymentHmacSecret: 'pay-secret-148i-long-key' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+          },
+          auth: {
+            authenticatedUserId: pro.id,
+            isAdmin: false,
+            actor: { id: pro.id, role: 'company_pj', nome: 'Clínica', pjAssinaturaAtiva: true, linkedProfessionalId: '', sessaoAutenticada: true },
+          },
+          data: {
+            profiles: [pro],
+            areas: [...AREAS_CATALOG],
+            conversations: [...SEED_CONVERSATIONS],
+            outbox: [],
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const badTsWebhook = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/webhooks/pagamento', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Webhook-Timestamp': 'not-a-timestamp' },
+            body: JSON.stringify({ eventId: 'ev1' }),
+          }),
+          ctx
+        );
+        assert.equal(badTsWebhook.status, 401);
+
+        const hugeWebhook = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/webhooks/pagamento', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: 'x'.repeat(70_000),
+          }),
+          ctx
+        );
+        assert.equal(hugeWebhook.status, 413);
+
+        const badDisputeEnum = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/assinatura/disputa', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              transactionId: 'tx_bad_enum',
+              valorMensalBrl: 25,
+              motivo: 'motivo_inventado_attacker',
+              descricao: 'Tentativa de enum inválido.',
+            }),
+          }),
+          ctx
+        );
+        assert.equal(badDisputeEnum.status, 422);
+
+        const badRoutineEnum = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/plantao/roteiro', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ conversaId: SEED_CONVERSATIONS[0].id, stepId: 'etapa_inexistente', concluido: true }),
+          }),
+          ctx
+        );
+        assert.equal(badRoutineEnum.status, 422);
+
+        const badRoleEnum = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/pj/unidades', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nomeUnidade: 'Unidade X', areaId: 'sp-zs-moema', unitRole: 'super_root' }),
+          }),
+          ctx
+        );
+        assert.equal(badRoleEnum.status, 422);
+
+        const hugeUpload = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/evidencias/upload-intent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              objectPath: `${pro.id}/doc.pdf`,
+              declaredMime: 'application/pdf',
+              bytesBase64: 'A'.repeat(70_000),
+            }),
+          }),
+          ctx
+        );
+        assert.equal(hugeUpload.status, 413);
+      },
+    },
+    {
+      name: 'R-148j: Ponto 17 (Privilege Escalation) — Blocks PJ role elevation, third-party referral credit & fail-open family link revocation',
+      fn: async () => {
+        const referrer = { ...SEED_PROFESSIONALS[0], id: 'pro-148j-ref', cpfHash: 'cpf-148j-1', whatsappHash: 'wa-148j-1' };
+        const referred = { ...SEED_PROFESSIONALS[1], id: 'pro-148j-new', cpfHash: 'cpf-148j-2', whatsappHash: 'wa-148j-2', statusVerificacao: 'verificado' as const, anonimizadoLgpd: false };
+
+        // Third-party attacker cannot claim referral credit for another user
+        const hijackedRef = handleVerifiedReferralCreditRequest({
+          authenticatedUserId: 'attacker-user-99',
+          isAdmin: false,
+          referrerProfile: referrer,
+          referredProfile: referred,
+          alreadyCreditedKeys: new Set(),
+        });
+        assert.equal(hijackedRef.httpStatus, 403);
+        assert.equal(hijackedRef.code, 'REFERRAL_OWNER_OR_ADMIN_REQUIRED');
+
+        // Link without criadoPorId must FAIL CLOSED (403) for non-admin
+        const orphanRevoke = handleFamilyShareLinkRevokeRequest({
+          authenticatedUserId: 'attacker-user-99',
+          isAdmin: false,
+          linkId: 'lnk-orphan-148j',
+          links: [
+            {
+              id: 'lnk-orphan-148j',
+              conversaId: 'conv-1',
+              criadoPorId: '',
+              tokenHashSha256: 'a'.repeat(64),
+              titulo: 'Plantão',
+              criadoEmIso: '2026-12-20T00:00:00.000Z',
+              expiraEmIso: '2026-12-22T00:00:00.000Z',
+              ttlHoras: 48,
+              revogadoEmIso: null,
+              profissionalPrimeiroNome: 'Ana',
+              categoriaLabel: 'Enfermeira',
+              verificado: true,
+              plantaoData: '2026-12-21',
+              turnoLabel: 'Diurno',
+              areaNome: 'Moema',
+              checkinHorario: null,
+              diarioEntradas: [],
+            },
+          ],
+        });
+        assert.equal(orphanRevoke.httpStatus, 403);
+
+        // Server-side pjUnitRole='coordenador_unidade' MUST block payload unitRole='gestor_matriz'
+        const pjEscalation = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/pj/unidades', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              nomeUnidade: 'Filial Indevida',
+              areaId: 'sp-zs-moema',
+              unitRole: 'gestor_matriz',
+            }),
+          }),
+          {
+            env: { cursorSecret: 'pj-esc-148j' },
+            runtime: {
+              dbOk: true,
+              outboxBacklogCount: 0,
+              auditCount24h: 0,
+              featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+              pitrEnabled: true,
+              backupBucketMirrorOk: true,
+              rpoMinutes: 10,
+              rtoMinutes: 30,
+            },
+            auth: {
+              authenticatedUserId: 'pj-coord-148j',
+              isAdmin: false,
+              pjUnitRole: 'coordenador_unidade',
+              actor: { id: 'pj-coord-148j', role: 'company_pj', nome: 'Clínica', pjAssinaturaAtiva: true, linkedProfessionalId: '', sessaoAutenticada: true },
+            },
+            data: {
+              profiles: [referrer],
+              areas: [...AREAS_CATALOG],
+              conversations: [],
+              outbox: [],
+              webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+              pjUnits: [],
+            },
+          }
+        );
+        assert.equal(pjEscalation.status, 403);
+
+        // GET /api/pj/unidades must NOT expose another PJ organization's units
+        const pjIsolated = handlePjUnitsGetRequest({
+          authenticatedUserId: 'pj-org-a',
+          isAdmin: false,
+          actor: { id: 'pj-org-a', role: 'company_pj', nome: 'Org A', pjAssinaturaAtiva: true, linkedProfessionalId: '', sessaoAutenticada: true },
+          units: [
+            { id: 'u-b', cnpjRaiz: 'pj-org-b', nomeUnidade: 'Unidade Secreta B', areaId: 'sp-zs-moema', mensalidadeBrl: 100, ativa: true, criadoEmIso: '2026-12-20T00:00:00.000Z', membros: [] },
+          ],
+        });
+        assert.equal(pjIsolated.httpStatus, 200);
+        assert.equal(pjIsolated.units?.some((u) => u.id === 'u-b'), false);
       },
     },
   ];

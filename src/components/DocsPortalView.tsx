@@ -15,6 +15,12 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { SEED_PROFESSIONALS } from '../data/seedData';
+import {
+  CRITICAL_TRACK_SECURITY_PENDING,
+  SECURITY_CERTIFICATION_ITEMS,
+  SECURITY_CERTIFICATION_SUMMARY,
+  type SecurityCertStatus,
+} from '../data/securityCertificationMatrix';
 import { computeRevenueSimulation, formatBRL, formatNumberBR } from '../lib/carelinkRules';
 import {
   computeUnifiedQualityMetrics,
@@ -37,7 +43,8 @@ type DocId =
   | 'qa'
   | 'roadmap'
   | 'tech-sim'
-  | 'cmf-studio';
+  | 'cmf-studio'
+  | 'seguranca-18';
 
 interface NavMeta {
   id: Exclude<DocId, 'overview'>;
@@ -63,6 +70,7 @@ const NAV_ORDER: DocId[] = [
   'roadmap',
   'tech-sim',
   'cmf-studio',
+  'seguranca-18',
 ];
 
 function buildChapters(unified: UnifiedQualityMetrics): NavMeta[] {
@@ -138,6 +146,15 @@ function buildChapters(unified: UnifiedQualityMetrics): NavMeta[] {
       fileName: 'docs/apresentacao-ceo.html · Camada 3',
       searchText:
         `cmf studio ai-dlc swarm 6x6 velocidade custo overhead tokens compliance lgpd lc 150 tst tema 1 rn-09 gate e5 ${unified.combinedTotal} tier 1 tier 2 tier 3 cmf audit sprint retainer parceria jssinc christian cris crm bi ip propriedade intelectual anti-lock-in objecoes c-level calculadora nao executado cutover`,
+    },
+    {
+      id: 'seguranca-18',
+      num: '09',
+      title: 'Certificação de Segurança (18 Pontos)',
+      subtitle: 'Auditoria completa dos 18 vetores críticos anti-vibe coding com evidência local e pendências de nuvem.',
+      fileName: 'Certificação CEO · 18 Vetores',
+      searchText:
+        'seguranca 18 pontos certificacao sql injection xss csrf ssrf cors rce prompt injection session hijacking api keys unauthenticated endpoints mass assignment webhooks storage buckets input validation file upload ai permissions privilege escalation authentication bypass vibe coding trilha critica',
     },
   ];
 }
@@ -365,6 +382,8 @@ function loadChecklistState(): Record<string, boolean> {
 export function DocsPortalView({ onBack }: DocsPortalViewProps) {
   const [activeId, setActiveId] = useState<DocId>('overview');
   const [query, setQuery] = useState('');
+  const [secFilter, setSecFilter] = useState<'all' | SecurityCertStatus>('all');
+  const [secSearch, setSecSearch] = useState('');
   const [simPj, setSimPj] = useState(200);
   const [simPros, setSimPros] = useState(3200);
   const [checkedMap, setCheckedMap] = useState<Record<string, boolean>>(() =>
@@ -413,6 +432,21 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
         c.searchText.includes(q)
     );
   }, [chapters, query]);
+
+  const filteredSecurityItems = useMemo(() => {
+    const term = secSearch.trim().toLowerCase();
+    return SECURITY_CERTIFICATION_ITEMS.filter((item) => {
+      if (secFilter !== 'all' && item.status !== secFilter) return false;
+      if (!term) return true;
+      return (
+        item.code.includes(term) ||
+        item.title.toLowerCase().includes(term) ||
+        item.category.toLowerCase().includes(term) ||
+        item.controlSummary.toLowerCase().includes(term) ||
+        item.localEvidence.toLowerCase().includes(term)
+      );
+    });
+  }, [secFilter, secSearch]);
 
   const checklistStats = useMemo(() => {
     let total = 0;
@@ -776,7 +810,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                       ? BookOpen
                       : entry.id === 'arquitetura'
                         ? Layers
-                        : entry.id === 'lgpd'
+                        : entry.id === 'lgpd' || entry.id === 'seguranca-18'
                           ? ShieldCheck
                           : entry.id === 'qa'
                             ? FileCode2
@@ -1782,7 +1816,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                   rel="noopener noreferrer"
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#6d0eb5] px-5 text-xs font-semibold text-white hover:bg-[#570993] whitespace-nowrap print:hidden"
                 >
-                  Abrir Deck 11 Slides + Calculadora
+                  Abrir Deck 12 Slides + Calculadora
                   <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               </div>
@@ -1932,6 +1966,207 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                     </li>
                   </ul>
                 </article>
+              </div>
+            </section>
+          </div>
+
+          {/* 09: CERTIFICAÇÃO DE SEGURANÇA (18 PONTOS) */}
+          <div className={sectionClass('seguranca-18')}>
+            <section className="rounded-[24px] border border-[rgba(15,17,23,0.08)] bg-white p-6 shadow-[0_2px_12px_rgba(15,17,23,0.03)] sm:p-8 print:shadow-none print:break-inside-avoid">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-black/[0.06] pb-5">
+                <div className="max-w-2xl">
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6d0eb5]">
+                    Capítulo 09 · Certificação de Segurança para o CEO · 18 Vetores
+                  </p>
+                  <h2 className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold tracking-[-0.03em] text-[#111318]">
+                    Matriz Auditada de 18 Controles Anti-Vibe Coding
+                  </h2>
+                  <p className="mt-2 text-sm leading-relaxed text-[#434753]">
+                    Auditoria ponto a ponto dos 18 vetores críticos discutidos com a diretoria.
+                    Cada controle separa o que já está verificado e testado localmente em{' '}
+                    <code className="text-[#111318]">src/server/*</code> do que depende de cutover em
+                    nuvem na Trilha Crítica (<strong>NÃO EXECUTADO</strong>).
+                  </p>
+                </div>
+                <a
+                  href={CEO_DECK_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#111318] px-5 text-xs font-semibold text-white hover:bg-[#232632] whitespace-nowrap print:hidden"
+                >
+                  Ver Slide no Deck CEO (12 Slides)
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+
+              {/* Faixa de KPIs da Certificação (zero pills, tabular-nums) */}
+              <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-2xl border border-[#e2e2ea] bg-[#faf9f7] p-4">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#5e5e66]">
+                    Vetores Auditados
+                  </p>
+                  <p className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[#111318] tabular-nums">
+                    {SECURITY_CERTIFICATION_SUMMARY.totalAudited}/18
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#5e5e66]">Cobertura integral da lista</p>
+                </div>
+                <div className="rounded-2xl border border-[#e2e2ea] bg-[#faf9f7] p-4">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#6d0eb5]">
+                    Controles Endurecidos
+                  </p>
+                  <p className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[#6d0eb5] tabular-nums">
+                    {SECURITY_CERTIFICATION_SUMMARY.verifiedOrHardenedLocal}/18
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#5e5e66]">
+                    + {SECURITY_CERTIFICATION_SUMMARY.zeroAiSurface}/18 sem superfície LLM
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-[#e2e2ea] bg-[#faf9f7] p-4">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#15803d]">
+                    Suíte Determinística
+                  </p>
+                  <p className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[#15803d] tabular-nums">
+                    {unified.combinedPassed}/{unified.combinedTotal}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#5e5e66] tabular-nums">
+                    {unified.qaPassed} QA + {unified.cloudOpsPassed} CloudOps (FAIL=
+                    {unified.combinedFailed})
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-amber-300/70 bg-amber-50/70 p-4">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-amber-900">
+                    Cutover em Nuvem
+                  </p>
+                  <p className="mt-1 font-mono text-sm font-extrabold text-amber-950">
+                    NÃO EXECUTADO
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-amber-900">
+                    Trilha Crítica 100% preservada
+                  </p>
+                </div>
+              </div>
+
+              {/* Filtros interativos e busca na matriz */}
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
+                <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filtrar controles de segurança">
+                  {[
+                    { id: 'all' as const, label: 'Todos (18)' },
+                    { id: 'hardened_local' as const, label: 'Endurecidos nesta rodada' },
+                    { id: 'verified_local' as const, label: 'Verificados local' },
+                    { id: 'zero_surface' as const, label: 'Superfície Zero IA (2)' },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={secFilter === tab.id}
+                      onClick={() => setSecFilter(tab.id)}
+                      className={`min-h-[40px] rounded-xl px-3.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        secFilter === tab.id
+                          ? 'bg-[#111318] text-white'
+                          : 'border border-[#e2e2ea] bg-white text-[#3a3a40] hover:bg-[#f7f7f9]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="relative w-full sm:w-64">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5e5e66]" />
+                  <input
+                    type="search"
+                    value={secSearch}
+                    onChange={(e) => setSecSearch(e.target.value)}
+                    placeholder="Filtrar vetor (ex.: CSRF, SSRF...)"
+                    aria-label="Filtrar matriz de 18 pontos de segurança"
+                    className="min-h-[40px] w-full rounded-xl border border-[#e2e2ea] bg-white pl-9 pr-3 text-xs text-[#111318] placeholder:text-[#73737c] focus:border-[#820ad1] focus:outline-none focus:ring-2 focus:ring-[#820ad1]/20"
+                  />
+                </div>
+              </div>
+
+              {/* Tabela dos 18 Controles */}
+              <div className="mt-4 overflow-x-auto rounded-2xl border border-[#e2e2ea]">
+                <table className="w-full min-w-[740px] border-collapse text-left text-xs">
+                  <thead className="bg-[#faf9f7] font-mono text-[10px] uppercase tracking-[0.08em] text-[#5e5e66]">
+                    <tr className="border-b border-[#e2e2ea]">
+                      <th className="px-3.5 py-3 w-12">#</th>
+                      <th className="px-3.5 py-3 w-48">Vetor de Risco</th>
+                      <th className="px-3.5 py-3 w-44">Status Auditado</th>
+                      <th className="px-3.5 py-3">Controle em Código &amp; Evidência Local</th>
+                      <th className="px-3.5 py-3 w-56">Dependência Nuvem (Trilha Crítica)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#e2e2ea] text-[#3a3a40]">
+                    {filteredSecurityItems.map((item) => (
+                      <tr key={item.id} className="align-top hover:bg-[#faf9fc]">
+                        <td className="px-3.5 py-3 font-mono font-bold text-[#6d0eb5] tabular-nums">
+                          {item.code}
+                        </td>
+                        <td className="px-3.5 py-3">
+                          <p className="font-semibold text-[#111318]">{item.title}</p>
+                          <p className="mt-0.5 font-mono text-[10px] text-[#5e5e66]">
+                            {item.category}
+                          </p>
+                        </td>
+                        <td className="px-3.5 py-3">
+                          <span
+                            className={`font-mono text-[11px] font-bold ${
+                              item.status === 'verified_local'
+                                ? 'text-[#15803d]'
+                                : item.status === 'hardened_local'
+                                  ? 'text-[#6d0eb5]'
+                                  : 'text-[#3a3a40]'
+                            }`}
+                          >
+                            {item.statusLabel}
+                          </span>
+                        </td>
+                        <td className="px-3.5 py-3 leading-relaxed">
+                          <p>{item.controlSummary}</p>
+                          <p className="mt-1 font-mono text-[10.5px] text-[#5e5e66] tabular-nums">
+                            Evidência: {item.localEvidence}
+                          </p>
+                        </td>
+                        <td className="px-3.5 py-3 text-[11.5px] leading-relaxed text-[#5e5e66]">
+                          {item.cloudPendingNote}
+                        </td>
+                      </tr>
+                    ))}
+                    {filteredSecurityItems.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-6 text-center text-xs text-[#5e5e66]">
+                          Nenhum vetor encontrado para o filtro atual.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Quadro explícito de Pendências da Trilha Crítica */}
+              <div className="mt-6 rounded-2xl border border-amber-300/70 bg-amber-50/70 p-5">
+                <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.1em] text-amber-900">
+                  Pendências de Trilha Crítica — Somente após autorização explícita (NÃO EXECUTADO)
+                </p>
+                <div className="mt-3 grid gap-3 md:grid-cols-3">
+                  {CRITICAL_TRACK_SECURITY_PENDING.map((pending) => (
+                    <div
+                      key={pending.area}
+                      className="rounded-xl border border-amber-200 bg-white/80 p-3.5"
+                    >
+                      <p className="font-display text-xs font-bold text-[#111318]">
+                        {pending.area}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[10px] text-amber-900">{pending.files}</p>
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#434753]">
+                        {pending.item}
+                      </p>
+                      <p className="mt-2 font-mono text-[10px] font-bold text-amber-900">
+                        Status: {pending.status}
+                      </p>
+                    </div>
+                  ))}
+                </div>
               </div>
             </section>
           </div>

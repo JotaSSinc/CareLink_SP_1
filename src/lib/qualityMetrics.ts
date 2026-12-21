@@ -364,7 +364,7 @@ export function resolveCardVisualFallback(
 // ============================================================================
 
 export const BASELINE_QA_COUNT = 326;
-export const CLOUDOPS_TOTAL_COUNT = 179;
+export const CLOUDOPS_TOTAL_COUNT = 189;
 
 export function getBaselineVerificationTotals(): {
   qaTotal: number;
