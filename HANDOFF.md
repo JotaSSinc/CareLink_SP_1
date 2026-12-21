@@ -1,5 +1,7 @@
 # HANDOFF — CareLink SP (CMF v3.1.0)
 
+> ⚡ **Nota J5 (Camada de Subagentes):** Integrados 6 subagentes base em `/.agents/subagentes/j5/` (Manifesto, Design Unslop, UX Writing & A11y, Component Architecture, Prompt Master, Session Continuity) com suíte de testes 100% verde (`435/435`, `FAIL=0`).
+
 - **Atualizado em:** `2026-12-20` (**ONDA 4 concluída** em Trilha Padrão · **`435/435` testes verdes: `281/281` QA + `154/154` CloudOps, `FAIL=0`**)
 - **Responsável:** `J. Strass` (`[EMAIL_REDACTADO]`)
 - **Applet ID:** `e0939842-c6b4-40a7-9f1d-a530969e965f`

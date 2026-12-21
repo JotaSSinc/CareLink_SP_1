@@ -93,29 +93,25 @@ ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build
 
 ---
 
-## Cadeia de Comando e Orquestração (Camada J5 · CMF v3.1.0)
+## Cadeia de Comando e Orquestração (CMF v3.1.0)
 
-![Cadeia de Comando CMF v3.1.0](docs/assets/cadeia-comando-cmf.png)
+![Cadeia de Comando CMF v3.1.0](docs/assets/cadeia-comando-cmf.jpg)
 
-> **Legenda:** Ilustração conceitual da decomposição operacional J5 (subordinada ao CMF v3.1.0 do Christian): na escrita em disco prevalecem C9 (um escritor por vez) e C19 (sem enxame autônomo sem autorização).
+> *Representação conceitual J5 subordinada ao CMF v3.1.0: na escrita em disco prevalecem C9 (1 escritor por vez) e C19 (sem enxame autônomo sem autorização).*
 
-```text
-       [ 1. VOCÊ (ESTRATÉGIA) ]
-                  │
-        [ 2. GEMINI (ORQUESTRADOR) ]
-                  │
-        [ 3. CHECK MASTER (MODO CMF) ]
-                  │
-         [ 4. AI STUDIO (EXECUTOR) ]
-                  │
-      ( SWARM 6x6x6 · ZERG IT )
-    /     |     |     |     \
-  [ ]   [ ]   [ ]   [ ]   [ ]
+```mermaid
+flowchart TD
+    A["1. Você (Estratégia)"] --> B["2. Gemini (Orquestrador Master)"]
+    B --> C["3. Check Master (Modo CMF · Somente Leitura)"]
+    C --> D["4. AI Studio (Executor)"]
+    D --> E["Swarm 6×6×6 (ZERG IT)"]
 ```
 
-**Resumo Operacional dos 4 Níveis e do Protocolo ZERG:**
-1. **Você (Estratégia):** Define diretrizes, direcionamento de negócio e aprovações finais.
-2. **Gemini (Orquestrador Master):** Coordena o fluxo macro e a decomposição de fatias.
-3. **Check Master (Modo CMF):** Valida rigorosamente as travas canônicas e invariantes (CMF v3.1.0).
-4. **AI Studio (Executor):** Executa o código em fatias verticais restritas sob o protocolo `ZERG [FATIA]` e C9 (um escritor por vez).
+**Resumo Operacional dos 4 Níveis + Gatilho ZERG:**
+1. **Você (Estratégia):** Define diretrizes e decisões macro.
+2. **Gemini (Orquestrador Master):** Coordena fluxos e fatiamento.
+3. **Check Master (Modo CMF):** Valida travas de segurança e invariantes estritos.
+4. **AI Studio (Executor):** Executa o código serializado.
+*Gatilho:* `ZERG [FATIA]` aciona a execução atômica em disco.
+
 
