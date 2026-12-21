@@ -1136,6 +1136,7 @@
         <button type="button" class="nav-item" data-go="qa"><span class="nav-num">05</span>QA &amp; Qualidade</button>
         <button type="button" class="nav-item" data-go="roadmap"><span class="nav-num">06</span>Roadmap &amp; Deploy</button>
         <button type="button" class="nav-item" data-go="tech-sim"><span class="nav-num">07</span>Ambiente Técnico &amp; Simulador</button>
+        <button type="button" class="nav-item" data-go="cmf-studio"><span class="nav-num">08</span>Modelo Comercial CMF Studio</button>
       </nav>
 
       <div class="side-card">
@@ -1174,7 +1175,7 @@
               target="_blank"
               rel="noopener noreferrer"
             >Abrir App CareLink SP ↗</a>
-            <a class="btn btn-dark" href="./apresentacao-ceo.html">Apresentação CEO (8 Slides) →</a>
+            <a class="btn btn-dark" href="./apresentacao-ceo.html">Apresentação CEO (11 Slides) →</a>
             <button type="button" class="btn" data-go="tech-sim">Simulador &amp; Gráficos</button>
             <button type="button" class="btn" data-go="roadmap">Checklist de Go-Live</button>
           </div>
@@ -1242,9 +1243,9 @@
           <h2>Explore os capítulos e o espelho executivo</h2>
           <div class="grid-3" style="margin-top:14px;">
             <a class="subcard clickable" href="./apresentacao-ceo.html" style="text-decoration:none;background:#0d0d12;border-color:#23232e;color:#fff;">
-              <span class="meta-top" style="color:#d9b8f1;">DECK STANDALONE · 8 SLIDES</span>
-              <h3 style="color:#fff;">Apresentação Executiva CEO ↗</h3>
-              <p style="color:#d1d1dc;">Versão apresentável com Modo Corrido, PDF limpo, simulador MRR/ARR editável e 5 decisões executivas.</p>
+              <span class="meta-top" style="color:#d9b8f1;">DECK STANDALONE · 11 SLIDES</span>
+              <h3 style="color:#fff;">Apresentação Executiva CEO (11 Slides) ↗</h3>
+              <p style="color:#d1d1dc;">Versão apresentável com Modo Corrido, PDF limpo, Calculadora Interativa de Ciclo, Objeções C-Level e Governança de IP.</p>
             </a>
             <button type="button" class="subcard clickable" data-go="ceo">
               <span class="meta-top">CAPÍTULO 01</span>
@@ -1280,6 +1281,11 @@
               <span class="meta-top">CAPÍTULO 07 · ESPELHO EXECUTIVO INTERATIVO</span>
               <h3>Ambiente Técnico &amp; Simulador Financeiro SaaS</h3>
               <p>Gráficos executivos em CSS (505/505), calculadora interativa de MRR/ARR vs. infra Cloud e mapa visual dos módulos operacionais + 4 personas.</p>
+            </button>
+            <button type="button" class="subcard clickable" data-go="cmf-studio" style="grid-column: 1 / -1; background: #0d0d12; border-color: #23232e; color: #fff;">
+              <span class="meta-top" style="color:#d9b8f1;">CAPÍTULO 08 · CMF STUDIO (AI-DLC AUDITADO)</span>
+              <h3 style="color:#fff;">Modelo Comercial CMF Studio &amp; Matriz de 4 KPIs</h3>
+              <p style="color:#d1d1dc;">Prova viva B2B para JSSINC × Christian: 4 KPIs de diretoria, 3 SKUs modulares (Audit, AI-DLC Sprint, Retainer), Governança de IP e fronteira Zero-Bluff.</p>
             </button>
           </div>
         </div>
@@ -2113,6 +2119,87 @@ git push -u origin main</pre>
         </div>
       </section>
 
+      {/* 08: MODELO COMERCIAL CMF STUDIO (AI-DLC) */}
+      <section class="section" id="sec-cmf-studio" data-title="08 · Modelo Comercial CMF Studio">
+        <div class="card">
+          <div class="card-header-row">
+            <div>
+              <span class="kicker">Capítulo 08 · CMF Studio (AI-DLC Auditado)</span>
+              <h2 class="section-title">CareLink SP como prova viva da fábrica de software B2B</h2>
+              <p class="section-desc">
+                Estrutura comercial e de rastreabilidade para a parceria <strong>JSSINC × Christian (Cris)</strong>: 4 KPIs de diretoria, 3 SKUs modulares a calibrar, governança de IP anti-lock-in e fronteira Zero-Bluff.
+              </p>
+            </div>
+            <a class="btn btn-primary" href="./apresentacao-ceo.html" target="_blank" rel="noopener noreferrer">
+              Abrir Deck 11 Slides ↗
+            </a>
+          </div>
+
+          <h3>Matriz de 4 KPIs (Velocidade, Custo, Compliance, Gate E5)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>KPI Executivo</th><th>Mecanismo CMF v3.1.0</th><th>Evidência no CareLink SP</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>1. Velocidade (AI-DLC)</strong></td>
+                  <td>Fatias verticais executadas em horas vs. sprints de 2 semanas.</td>
+                  <td class="tabular">55 endpoints Edge (44 cliente), 3 camadas isoladas e massa sintética 44/80.</td>
+                </tr>
+                <tr>
+                  <td><strong>2. Custo (Swarm 6×6)</strong></td>
+                  <td>Contexto enxuto, 1 escritor por vez (C9) e zero retrabalho estrutural.</td>
+                  <td>Cloudflare Worker único + Supabase SP (sem VPS, Firebase ou n8n).</td>
+                </tr>
+                <tr>
+                  <td><strong>3. Compliance</strong></td>
+                  <td>LGPD + Trabalhista by Design na arquitetura.</td>
+                  <td class="tabular">A8 sem PII, chat A4, retenção 30d/7d/0d, LC 150/2015, TST Tema 1 e RN-09.</td>
+                </tr>
+                <tr>
+                  <td><strong>4. Gate E5</strong></td>
+                  <td>Tipagem estrita, suíte automatizada e build estrito <code>ALLOW_DEMO_RESET=false</code>.</td>
+                  <td class="tabular"><strong>505/505</strong> locais verdes (326 QA + 179 CloudOps, FAIL=0) · 0 segredos em <code>dist/</code>.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 style="margin-top:20px;">Três SKUs Comerciais B2B</h3>
+          <div class="grid-3" style="margin-top:10px;">
+            <div class="subcard">
+              <span class="meta-top">SKU 01 · Tier 1</span>
+              <h3>CMF Audit</h3>
+              <p>Diagnóstico executivo de arquitetura, LGPD e risco técnico + implantação do fluxo AI-DLC e Gate E5.</p>
+            </div>
+            <div class="subcard" style="background:var(--accent-soft);border-color:var(--accent-line);">
+              <span class="meta-top">SKU 02 · Tier 2</span>
+              <h3>AI-DLC Sprint</h3>
+              <p>MVP ou produto acelerado em ondas verticais com Design Nível 3, portal /docs vivo e zero regressão.</p>
+            </div>
+            <div class="subcard">
+              <span class="meta-top">SKU 03 · Tier 3</span>
+              <h3>Retainer (Fábrica Contínua)</h3>
+              <p>Operação recorrente sob Swarm 6×6 supervisionado, manutenção M1–M6 e painel executivo mensal.</p>
+            </div>
+          </div>
+
+          <div class="grid-2" style="margin-top:16px;">
+            <div class="subcard">
+              <span class="meta-top">Governança de IP &amp; Parceria</span>
+              <h3>Ativos &amp; Papéis (JSSINC × Christian)</h3>
+              <p style="margin-top:6px;"><strong>3 Ativos:</strong> IP base CMF, piloto CareLink SP e código entregue ao cliente B2B (anti-lock-in).<br/><strong>JSSINC:</strong> Arquitetura, engenharia, AI-DLC e Gate E5.<br/><strong>Christian:</strong> Estratégia, CRM/BI, precificação e contas-âncora.</p>
+            </div>
+            <div class="subcard" style="background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn-ink);">
+              <span class="meta-top" style="color:var(--warn-solid);">Trilha Crítica · Zero-Bluff</span>
+              <h3 style="color:var(--warn-ink);">Itens NÃO EXECUTADOS em Nuvem</h3>
+              <p style="margin-top:6px;color:var(--warn-ink);">Migrations Supabase Pro (<code>sa-east-1</code>) e <code>pgTAP</code> remoto, deploy Worker produção, webhooks reais Asaas/NFSe, operação real e Git remoto — <strong>NÃO EXECUTADO</strong>.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <div class="section-nav-footer no-print">
         <button type="button" id="btn-prev" class="btn">← Anterior</button>
         <button type="button" id="btn-next" class="btn btn-primary">Próximo capítulo →</button>
@@ -2130,7 +2217,7 @@ git push -u origin main</pre>
       // Constante única da URL pública do aplicativo CareLink SP
       var PUBLISHED_APP_URL = 'https://ais-pre-k3ls3ep3dgsxtunwgobhu7-502106899410.us-west2.run.app';
 
-      var ORDER = ['overview', 'ceo', 'regras', 'arquitetura', 'lgpd', 'qa', 'roadmap', 'tech-sim'];
+      var ORDER = ['overview', 'ceo', 'regras', 'arquitetura', 'lgpd', 'qa', 'roadmap', 'tech-sim', 'cmf-studio'];
       var current = 'overview';
 
       var hostNow = window.location.hostname || '';
