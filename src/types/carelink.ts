@@ -628,3 +628,62 @@ export interface PjCoverageRiskForecast {
   favoritosCompativeisLivres: number;
   acaoRecomendada: string;
 }
+
+export type BillingDisputeReason =
+  | 'arrependimento_cdc_7d'
+  | 'cobranca_duplicada'
+  | 'apos_cancelamento'
+  | 'falha_tecnica';
+
+export interface BillingDisputeRequest {
+  id: string;
+  protocolo: string;
+  transactionId: string;
+  titularId: string;
+  motivo: BillingDisputeReason;
+  descricao: string;
+  valorContestadoBrl: number;
+  elegivelEstornoAutomatico: boolean;
+  status: 'aberta' | 'em_analise' | 'estornada' | 'recusada';
+  slaPrazoHorasUteis: number;
+  criadoEmIso: string;
+}
+
+export type PjUnitRole = 'gestor_matriz' | 'coordenador_unidade' | 'rh_leitura';
+
+export interface PjTeamMember {
+  id: string;
+  unidadeId: string;
+  nomeExibicao: string;
+  papel: PjUnitRole;
+  conviteStatus: 'ativo' | 'pendente';
+  adicionadoEmIso: string;
+}
+
+export interface PjOrganizationUnit {
+  id: string;
+  cnpjRaiz: string;
+  nomeUnidade: string;
+  areaId: string;
+  mensalidadeBrl: 100;
+  ativa: boolean;
+  membros: PjTeamMember[];
+  criadoEmIso: string;
+}
+
+export interface AssistedCredentialChecklistItem {
+  id: string;
+  label: string;
+  status: 'ok' | 'alerta' | 'bloqueio';
+  detalhe: string;
+}
+
+export interface AssistedCredentialChecklistResult {
+  requerRevisaoHumana: true;
+  autoAprovacaoPermitida: false;
+  categoria: ProfessionalCategory;
+  scoreProntidao: number;
+  recomendacao: 'pronto_para_aprovar' | 'solicitar_reenvio' | 'analise_manual';
+  itens: AssistedCredentialChecklistItem[];
+}
+

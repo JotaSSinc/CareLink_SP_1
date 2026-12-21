@@ -59,7 +59,7 @@ export const SPECIALTIES_CATALOG: SpecialtyOption[] = [
   { id: 'proc_banho_assistido', label: 'Banho assistido', exigeCoren: false, modalidade: 'procedimento_rapido', descricao: 'Higiene assistida e conforto seguro no leito ou aspersão (enfermagem e cuidadores).' },
 ];
 
-export const HERO_IMAGE_URL = '/src/assets/images/hero_carelink_sp_1797696362497.jpg';
+export const HERO_IMAGE_URL = '/src/assets/images/hero_carelink_sp_1797696362497.webp';
 
 export const SEED_PROFESSIONALS: ProfessionalProfile[] = [
   {
@@ -68,7 +68,7 @@ export const SEED_PROFESSIONALS: ProfessionalProfile[] = [
     nomeCompleto: 'Mariana Souza',
     nomePublico: 'Mariana S.',
     iniciais: 'MS',
-    avatarUrl: '/src/assets/images/pro_mariana_s_1797696362280.jpg',
+    avatarUrl: '/src/assets/images/pro_mariana_s_1797696362280.webp',
     categoria: 'tecnico',
     areaPrincipalId: 'sp-zs-moema',
     areasSecundariasIds: ['sp-zs-vila-mariana', 'sp-zs-brooklin', 'sp-zs-saude'],
@@ -126,7 +126,7 @@ export const SEED_PROFESSIONALS: ProfessionalProfile[] = [
     nomeCompleto: 'Rafael Camargo',
     nomePublico: 'Rafael C.',
     iniciais: 'RC',
-    avatarUrl: '/src/assets/images/pro_rafael_c_1797696363604.jpg',
+    avatarUrl: '/src/assets/images/pro_rafael_c_1797696363604.webp',
     categoria: 'enfermeiro',
     areaPrincipalId: 'sp-zs-brooklin',
     areasSecundariasIds: ['sp-zs-itaim', 'sp-zs-moema', 'sp-zo-pinheiros'],
@@ -184,7 +184,7 @@ export const SEED_PROFESSIONALS: ProfessionalProfile[] = [
     nomeCompleto: 'Beatriz Mendes',
     nomePublico: 'Beatriz M.',
     iniciais: 'BM',
-    avatarUrl: '/src/assets/images/pro_beatriz_m_1797696363144.jpg',
+    avatarUrl: '/src/assets/images/pro_beatriz_m_1797696363144.webp',
     categoria: 'cuidador',
     areaPrincipalId: 'abc-santo-andre',
     areasSecundariasIds: ['abc-sbc', 'abc-scs'],
@@ -240,7 +240,7 @@ export const SEED_PROFESSIONALS: ProfessionalProfile[] = [
     nomeCompleto: 'Lucas Andrade',
     nomePublico: 'Lucas A.',
     iniciais: 'LA',
-    avatarUrl: '/src/assets/images/pro_lucas_a_1797696369030.jpg',
+    avatarUrl: '/src/assets/images/pro_lucas_a_1797696369030.webp',
     categoria: 'enfermeiro',
     areaPrincipalId: 'sp-ce-bela-vista',
     areasSecundariasIds: ['sp-ce-higienopolis', 'sp-zo-pinheiros', 'sp-zs-vila-mariana'],

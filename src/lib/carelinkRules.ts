@@ -1,4 +1,8 @@
 import type {
+  AssistedCredentialChecklistItem,
+  AssistedCredentialChecklistResult,
+  BillingDisputeReason,
+  BillingDisputeRequest,
   AmbassadorTier,
   AnchorClusterId,
   AreaOption,
@@ -5564,5 +5568,261 @@ export function validateAndRegisterPeerEndorsement(
     endorsement,
   };
 }
+
+// =============================================================================
+// Governança de Regras, SLAs, Disputa Financeira & Checklist Assistido (D3/D4)
+// =============================================================================
+
+export const MODERATION_SLA_HOURS = {
+  incidentePiiAnpdDiasUteis: 3,
+  posIncidenteInternoDiasUteis: 5,
+  denunciaGraveTriagemHoras: 4,
+  filaCorenCuidadorHorasUteis: 24,
+  contestacaoAvaliacaoHorasUteis: 48,
+  disputaCobrancaHorasUteis: 48,
+  titularLgpdDias: 15,
+} as const;
+
+export const CAREGIVER_DOCUMENT_POLICY = {
+  cargaHorariaMinimaSugeridaHoras: 160,
+  formatosAceitos: ['application/pdf', 'image/jpeg', 'image/png'] as const,
+  tamanhoMaxBytes: 5 * 1024 * 1024,
+  tiposAceitos: ['certificado_curso', 'registro_experiencia_mei'] as const,
+  exigeRevisaoHumana: true as const,
+  permiteProcedimentoPrivativoCoren: false as const,
+  coletaAntecedentesCriminais: false as const,
+} as const;
+
+export const BILLING_DISPUTE_REASON_LABELS: Record<BillingDisputeReason, string> = {
+  arrependimento_cdc_7d: 'Arrependimento em até 7 dias (1ª cobrança)',
+  cobranca_duplicada: 'Cobrança duplicada no mesmo mês',
+  apos_cancelamento: 'Cobrança após cancelamento confirmado',
+  falha_tecnica: 'Indisponibilidade técnica prolongada',
+};
+
+export function evaluateRefundEligibility(input: {
+  motivo: BillingDisputeReason;
+  transactionCreatedAtIso: string;
+  nowIso?: string;
+  isFirstConfirmedCharge?: boolean;
+  hasDuplicateInSameCycle?: boolean;
+  canceledBeforeCharge?: boolean;
+}): {
+  elegivelEstornoAutomatico: boolean;
+  slaPrazoHorasUteis: number;
+  justificativa: string;
+} {
+  const nowMs = Date.parse(input.nowIso ?? new Date().toISOString());
+  const txMs = Date.parse(input.transactionCreatedAtIso);
+  const diffDays = Number.isFinite(nowMs) && Number.isFinite(txMs)
+    ? Math.max(0, (nowMs - txMs) / (1000 * 60 * 60 * 24))
+    : 999;
+
+  if (input.motivo === 'arrependimento_cdc_7d' && input.isFirstConfirmedCharge && diffDays <= 7) {
+    return {
+      elegivelEstornoAutomatico: true,
+      slaPrazoHorasUteis: MODERATION_SLA_HOURS.disputaCobrancaHorasUteis,
+      justificativa: 'Elegível ao direito de arrependimento (até 7 dias corridos da 1ª cobrança).',
+    };
+  }
+  if (input.motivo === 'cobranca_duplicada' && input.hasDuplicateInSameCycle) {
+    return {
+      elegivelEstornoAutomatico: true,
+      slaPrazoHorasUteis: MODERATION_SLA_HOURS.disputaCobrancaHorasUteis,
+      justificativa: 'Duplicidade confirmada na mesma competência mensal.',
+    };
+  }
+  if (input.motivo === 'apos_cancelamento' && input.canceledBeforeCharge) {
+    return {
+      elegivelEstornoAutomatico: true,
+      slaPrazoHorasUteis: MODERATION_SLA_HOURS.disputaCobrancaHorasUteis,
+      justificativa: 'Cobrança gerada após cancelamento confirmado.',
+    };
+  }
+  return {
+    elegivelEstornoAutomatico: false,
+    slaPrazoHorasUteis: MODERATION_SLA_HOURS.disputaCobrancaHorasUteis,
+    justificativa: 'Encaminhada para análise financeira humana em até 48 horas úteis.',
+  };
+}
+
+export function validateBillingDisputeRequest(input: {
+  titularId: string;
+  transactionId: string;
+  valorMensalBrl: number;
+  motivo: BillingDisputeReason;
+  descricao: string;
+  transactionCreatedAtIso: string;
+  existingDisputes?: readonly BillingDisputeRequest[];
+  isFirstConfirmedCharge?: boolean;
+  hasDuplicateInSameCycle?: boolean;
+  canceledBeforeCharge?: boolean;
+  nowIso?: string;
+}):
+  | { ok: true; httpStatus: 200; dispute: BillingDisputeRequest }
+  | { ok: false; httpStatus: 400 | 409 | 422; code: string; reason: string } {
+  const txId = normalizeUnicodeForSecurity(input.transactionId).trim();
+  const titularId = normalizeUnicodeForSecurity(input.titularId).trim();
+  if (!txId || !titularId) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      code: 'DISPUTE_MISSING_IDS',
+      reason: 'Selecione uma cobrança válida para abrir o protocolo.',
+    };
+  }
+  const alreadyOpen = (input.existingDisputes ?? []).some(
+    (d) => d.transactionId === txId && d.titularId === titularId && d.status !== 'recusada'
+  );
+  if (alreadyOpen) {
+    return {
+      ok: false,
+      httpStatus: 409,
+      code: 'DISPUTE_ALREADY_OPEN',
+      reason: 'Já existe uma contestação registrada para esta cobrança.',
+    };
+  }
+  const cleanDesc = normalizeUnicodeForSecurity(input.descricao).trim().slice(0, 400);
+  if (cleanDesc.length < 15) {
+    return {
+      ok: false,
+      httpStatus: 422,
+      code: 'DISPUTE_DESCRIPTION_SHORT',
+      reason: 'Descreva o motivo com pelo menos 15 caracteres para agilizar a análise.',
+    };
+  }
+  const sanitized = sanitizarMensagemChat(cleanDesc);
+  if (!sanitized.ok) {
+    return {
+      ok: false,
+      httpStatus: 422,
+      code: 'DISPUTE_CONTACT_BLOCKED',
+      reason: sanitized.motivo ?? 'Não inclua telefone, CPF ou links na justificativa.',
+    };
+  }
+  const eligibility = evaluateRefundEligibility({
+    motivo: input.motivo,
+    transactionCreatedAtIso: input.transactionCreatedAtIso,
+    nowIso: input.nowIso,
+    isFirstConfirmedCharge: input.isFirstConfirmedCharge,
+    hasDuplicateInSameCycle: input.hasDuplicateInSameCycle,
+    canceledBeforeCharge: input.canceledBeforeCharge,
+  });
+  const nowIso = input.nowIso ?? new Date().toISOString();
+  const safeSuffix = `${txId.replace(/[^a-zA-Z0-9]/g, '').slice(-6).toUpperCase() || 'TX'}${nowIso.slice(8, 10)}`;
+  return {
+    ok: true,
+    httpStatus: 200,
+    dispute: {
+      id: `disp_${txId.slice(0, 12)}_${nowIso.slice(0, 10)}`,
+      protocolo: `CL-EST-${safeSuffix}`,
+      transactionId: txId,
+      titularId,
+      motivo: input.motivo,
+      descricao: cleanDesc,
+      valorContestadoBrl: Math.max(0, Number(input.valorMensalBrl) || 0),
+      elegivelEstornoAutomatico: eligibility.elegivelEstornoAutomatico,
+      status: eligibility.elegivelEstornoAutomatico ? 'em_analise' : 'aberta',
+      slaPrazoHorasUteis: eligibility.slaPrazoHorasUteis,
+      criadoEmIso: nowIso,
+    },
+  };
+}
+
+export function evaluateAssistedCredentialChecklist(input: {
+  categoria: ProfessionalCategory;
+  corenNumero?: string;
+  evidenciaNomeArquivo?: string;
+  evidenciaMimeType?: string;
+  evidenciaSizeBytes?: number;
+  hasValidAvatar?: boolean;
+  isSuspendedOrBlocked?: boolean;
+}): AssistedCredentialChecklistResult {
+  const itens: AssistedCredentialChecklistItem[] = [];
+  const isCorenCategory = input.categoria !== 'cuidador';
+
+  // 1. Coerência categoria <-> Coren-SP ou documentação de cuidador
+  if (isCorenCategory) {
+    const corenVal = (input.corenNumero ?? '').trim();
+    const corenOk = validarNumeroCorenSP(corenVal, input.categoria).ok;
+    itens.push({
+      id: 'credencial_registro',
+      label: 'Registro Coren-SP',
+      status: corenOk ? 'ok' : 'bloqueio',
+      detalhe: corenOk
+        ? 'Formato Coren-SP compatível — confirmar situação ativa no portal oficial.'
+        : 'Número de Coren-SP ausente ou fora do padrão esperado.',
+    });
+  } else {
+    const fileOk = Boolean((input.evidenciaNomeArquivo ?? '').trim());
+    itens.push({
+      id: 'credencial_registro',
+      label: 'Comprovante de Cuidador (curso ou MEI)',
+      status: fileOk ? 'ok' : 'alerta',
+      detalhe: fileOk
+        ? `Anexo presente — validar carga horária (${CAREGIVER_DOCUMENT_POLICY.cargaHorariaMinimaSugeridaHoras}h sugeridas) ou experiência.`
+        : 'Sem certificado ou comprovante anexado ainda.',
+    });
+  }
+
+  // 2. Integridade básica de anexo privado
+  const mime = (input.evidenciaMimeType ?? '').toLowerCase();
+  const size = input.evidenciaSizeBytes ?? 0;
+  const hasFileName = Boolean((input.evidenciaNomeArquivo ?? '').trim());
+  const extOk = hasFileName && /\.(pdf|jpe?g|png)$/i.test(input.evidenciaNomeArquivo ?? '');
+  const mimeOk =
+    !mime ||
+    (CAREGIVER_DOCUMENT_POLICY.formatosAceitos as readonly string[]).includes(mime);
+  const sizeOk = size === 0 || size <= CAREGIVER_DOCUMENT_POLICY.tamanhoMaxBytes;
+  itens.push({
+    id: 'anexo_privado',
+    label: 'Formato e limite do anexo (<= 5 MB)',
+    status: !hasFileName ? 'alerta' : extOk && mimeOk && sizeOk ? 'ok' : 'bloqueio',
+    detalhe: !hasFileName
+      ? 'Aguardando envio do documento pelo profissional.'
+      : extOk && mimeOk && sizeOk
+      ? 'Extensão/MIME e tamanho dentro da política de cofre privado.'
+      : 'Anexo fora do padrão permitido (aceito apenas PDF, JPG ou PNG até 5 MB).',
+  });
+
+  // 3. Foto pública de perfil (sem misturar documento)
+  itens.push({
+    id: 'foto_publica',
+    label: 'Foto pública de apresentação',
+    status: input.hasValidAvatar ? 'ok' : 'alerta',
+    detalhe: input.hasValidAvatar
+      ? 'Foto carregada — confirmar que não contém documentos pessoais visíveis.'
+      : 'Perfil sem foto ainda (exibe monograma editorial seguro).',
+  });
+
+  // 4. Trava de moderação / antecedentes
+  itens.push({
+    id: 'politica_restricoes',
+    label: 'Situação da conta & política sem antecedentes',
+    status: input.isSuspendedOrBlocked ? 'bloqueio' : 'ok',
+    detalhe: input.isSuspendedOrBlocked
+      ? 'Conta suspensa ou bloqueada preventivamente pela moderação.'
+      : 'Nenhuma trava ativa. Não exigir nem armazenar antecedentes criminais.',
+  });
+
+  const okCount = itens.filter((i) => i.status === 'ok').length;
+  const hasBlocker = itens.some((i) => i.status === 'bloqueio');
+  const hasAlert = itens.some((i) => i.status === 'alerta');
+  const scoreProntidao = Math.round((okCount / itens.length) * 100);
+
+  return {
+    requerRevisaoHumana: true,
+    autoAprovacaoPermitida: false,
+    categoria: input.categoria,
+    scoreProntidao,
+    recomendacao: hasBlocker
+      ? 'solicitar_reenvio'
+      : hasAlert
+      ? 'analise_manual'
+      : 'pronto_para_aprovar',
+    itens,
+  };
+}
+
 
 

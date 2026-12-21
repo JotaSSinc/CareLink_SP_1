@@ -73,6 +73,7 @@ import {
   computePjBatchFunnelMetrics,
   computePrivateGrossIncomeSummary,
   createDefaultPjRosters,
+  createDefaultPjUnits,
   detectShiftScheduleConflicts,
   evaluateShiftCompletionEligibility,
   getPublicProfileUrl,
@@ -88,6 +89,7 @@ import {
   saveSafeOnboardingDraft,
   summarizePjBatchResponses,
   toggleProfileInPjRoster,
+  validatePjUnitCreation,
   type StorageLike,
 } from './cycleAndOpsEngine';
 import {
@@ -137,6 +139,7 @@ import {
   detectOutboxCycleAnomaly,
   encodeUint8ArrayToBase64,
   evaluateAcceptedProposalReviewShortcut,
+  evaluateAssistedCredentialChecklist,
   evaluateDelayedSignupAction,
   LGPD_HEALTH_DATA_NOTICE,
   evaluateAdminOperationAccess,
@@ -198,6 +201,7 @@ import {
   validarDisponibilidadeTexto,
   validarNomeExibicao,
   validarNumeroCorenSP,
+  validateBillingDisputeRequest,
   validarWhatsAppE164,
   validateAndRegisterPeerEndorsement,
   validateAndRegisterReferralEvent,
@@ -4942,19 +4946,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 161 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 164 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 161 &&
+    CLOUDOPS_TOTAL_COUNT === 164 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 161 &&
+    post225Metrics.combinedPassed === results.length + 164 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
-    'Single Source / Coerência Fatia 30–37 & Ondas 10–11',
-    'qualityMetrics reflete exatos 161 testes CloudOps + suíte QA ao vivo sem drift',
+    'Single Source / Coerência Fatia 30–37 & Ondas 10–12',
+    'qualityMetrics reflete exatos 164 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -7588,17 +7592,17 @@ export function runQaSuite(): QaTestCase[] {
     badgeStrictA8Ok
   );
 
-  // QA-298: Onda 12 — Verificação SSoT Coordenada (301 QA + 161 CloudOps = 462)
+  // QA-298: Governança J5 — Verificação SSoT Coordenada (304 QA + 164 CloudOps = 468)
   const totals298 = getBaselineVerificationTotals();
   const ssoFinalOk =
-    totals298.qaTotal === 301 &&
-    totals298.serverTotal === 161 &&
-    totals298.combinedTotal === 462;
+    totals298.qaTotal === 304 &&
+    totals298.serverTotal === 164 &&
+    totals298.combinedTotal === 468;
   push(
     'QA-298',
     'QA Crítico',
-    'Governança J5 / SSoT Final Sincronizado (462/462)',
-    'qualityMetrics SSoT reflete exatamente 301 QA + 161 CloudOps = 462 testes verdes',
+    'Governança J5 / SSoT Final Sincronizado (468/468)',
+    'qualityMetrics SSoT reflete exatamente 304 QA + 164 CloudOps = 468 testes verdes',
     'true',
     String(ssoFinalOk),
     ssoFinalOk
@@ -7698,18 +7702,144 @@ export function runQaSuite(): QaTestCase[] {
     posterPass301
   );
 
-  // QA-295: Governança J5 / Onda 12 — Zero-Drift SSoT Final (301 QA + 161 CloudOps = 462)
+  // QA-302: Contestação e Estorno de Cobrança (CDC 7d, duplicidade 409 e bloqueio contato 422)
+  const dispOk302 = validateBillingDisputeRequest({
+    titularId: 'usr-pf-302',
+    transactionId: 'tx_302_cdc',
+    valorMensalBrl: 25,
+    motivo: 'arrependimento_cdc_7d',
+    descricao: 'Solicito arrependimento dentro do prazo legal de sete dias.',
+    transactionCreatedAtIso: '2026-12-20T10:00:00.000Z',
+    isFirstConfirmedCharge: true,
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const dispDup302 = validateBillingDisputeRequest({
+    titularId: 'usr-pf-302',
+    transactionId: 'tx_302_cdc',
+    valorMensalBrl: 25,
+    motivo: 'arrependimento_cdc_7d',
+    descricao: 'Reabertura duplicada da mesma cobranca nao deve passar.',
+    transactionCreatedAtIso: '2026-12-20T10:00:00.000Z',
+    existingDisputes: dispOk302.ok ? [dispOk302.dispute] : [],
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const dispA4302 = validateBillingDisputeRequest({
+    titularId: 'usr-pf-302',
+    transactionId: 'tx_302_a4',
+    valorMensalBrl: 25,
+    motivo: 'falha_tecnica',
+    descricao: 'Me liga no 11 98888-7777 para resolver rapido.',
+    transactionCreatedAtIso: '2026-12-20T10:00:00.000Z',
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const qa302Pass =
+    dispOk302.ok &&
+    dispOk302.dispute.elegivelEstornoAutomatico &&
+    dispOk302.dispute.protocolo.startsWith('CL-EST-') &&
+    !dispDup302.ok &&
+    dispDup302.httpStatus === 409 &&
+    !dispA4302.ok &&
+    dispA4302.httpStatus === 422;
+  push(
+    'QA-302',
+    'Validador Segurança & LGPD',
+    'Governança Financeira / Contestação & Estorno CDC 7d',
+    'validateBillingDisputeRequest aprova CDC 7d (200), bloqueia duplicata (409) e contato/PII (422)',
+    'true',
+    String(qa302Pass),
+    qa302Pass
+  );
+
+  // QA-303: Gestão Multi-Unidade PJ (RBAC, mensalidade R$ 100/unidade e duplicata 409)
+  const baseUnits303 = createDefaultPjUnits('12345678');
+  const unitForb303 = validatePjUnitCreation({
+    cnpjRaiz: '12345678',
+    nomeUnidade: 'Unidade Jardins',
+    areaId: 'sp-zo-pinheiros',
+    existingUnits: baseUnits303,
+    actorRole: 'coordenador_unidade',
+  });
+  const unitOk303 = validatePjUnitCreation({
+    cnpjRaiz: '12345678',
+    nomeUnidade: 'Unidade Jardins',
+    areaId: 'sp-zo-pinheiros',
+    existingUnits: baseUnits303,
+    actorRole: 'gestor_matriz',
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const unitDup303 = validatePjUnitCreation({
+    cnpjRaiz: '12345678',
+    nomeUnidade: 'Unidade Moema (Matriz)',
+    areaId: 'sp-zs-moema',
+    existingUnits: baseUnits303,
+    actorRole: 'gestor_matriz',
+  });
+  const qa303Pass =
+    !unitForb303.ok &&
+    unitForb303.httpStatus === 403 &&
+    unitOk303.ok &&
+    unitOk303.totalMensalidadeBrl === 200 &&
+    !unitDup303.ok &&
+    unitDup303.httpStatus === 409;
+  push(
+    'QA-303',
+    'Implementador',
+    'B2B PJ / Gestão Multi-Unidade (R$ 100/unidade)',
+    'validatePjUnitCreation restringe criação ao gestor_matriz (403), soma R$ 200 (200) e barra duplicata (409)',
+    'true',
+    String(qa303Pass),
+    qa303Pass
+  );
+
+  // QA-304: Checklist Assistido de Credenciais (sem autoaprovação e sem antecedentes)
+  const chkOk304 = evaluateAssistedCredentialChecklist({
+    categoria: 'enfermeiro',
+    corenNumero: 'COREN-SP 123456-ENF',
+    evidenciaNomeArquivo: 'carteira_coren.pdf',
+    evidenciaMimeType: 'application/pdf',
+    evidenciaSizeBytes: 250_000,
+    hasValidAvatar: true,
+    isSuspendedOrBlocked: false,
+  });
+  const chkBad304 = evaluateAssistedCredentialChecklist({
+    categoria: 'enfermeiro',
+    corenNumero: 'INVALIDO',
+    evidenciaNomeArquivo: 'script.exe',
+    evidenciaMimeType: 'application/octet-stream',
+    evidenciaSizeBytes: 9_000_000,
+    hasValidAvatar: false,
+    isSuspendedOrBlocked: false,
+  });
+  const qa304Pass =
+    chkOk304.requerRevisaoHumana === true &&
+    chkOk304.autoAprovacaoPermitida === false &&
+    chkOk304.scoreProntidao === 100 &&
+    chkBad304.requerRevisaoHumana === true &&
+    chkBad304.autoAprovacaoPermitida === false &&
+    chkBad304.itens.some((i) => i.status === 'bloqueio') &&
+    chkOk304.itens.some((i) => i.detalhe.toLowerCase().includes('não exigir nem armazenar antecedentes'));
+  push(
+    'QA-304',
+    'Validador Segurança & LGPD',
+    'Moderação / Checklist Assistido sem Autoaprovação',
+    'evaluateAssistedCredentialChecklist valida Coren/anexo, mantém revisão humana obrigatória e zero antecedentes',
+    'true',
+    String(qa304Pass),
+    qa304Pass
+  );
+
+  // QA-295: Governança J5 / Zero-Drift SSoT Final (304 QA + 164 CloudOps = 468)
   const baselineTotals295 = getBaselineVerificationTotals();
   const zeroDriftPass295 =
     BASELINE_QA_COUNT === results.length + 1 &&
-    baselineTotals295.qaTotal === 301 &&
-    baselineTotals295.serverTotal === 161 &&
-    baselineTotals295.combinedTotal === 462;
+    baselineTotals295.qaTotal === 304 &&
+    baselineTotals295.serverTotal === 164 &&
+    baselineTotals295.combinedTotal === 468;
   push(
     'QA-295',
     'QA Crítico',
-    'Governança J5 / Zero-Drift SSoT Final (462/462)',
-    'BASELINE_QA_COUNT e getBaselineVerificationTotals permanecem exatamente sincronizados em 301 QA + 161 CloudOps = 462',
+    'Governança J5 / Zero-Drift SSoT Final (468/468)',
+    'BASELINE_QA_COUNT e getBaselineVerificationTotals permanecem exatamente sincronizados em 304 QA + 164 CloudOps = 468',
     'true',
     String(zeroDriftPass295),
     zeroDriftPass295

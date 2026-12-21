@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Bell,
@@ -11,6 +11,8 @@ import {
   Columns3,
   Heart,
   Info,
+  List,
+  Map as MapIcon,
   MapPin,
   MessageSquare,
   PlayCircle,
@@ -130,6 +132,13 @@ interface DirectoryViewProps {
   onOpenCheckoutPj?: (areaId?: string) => void;
 }
 
+function buildResponsiveAvatarSrcSet(url?: string): string | undefined {
+  if (!url) return undefined;
+  const match = url.match(/^(\/src\/assets\/images\/[^?]+)\.webp$/);
+  if (!match || match[1].endsWith('_400w')) return undefined;
+  return `${match[1]}_400w.webp 400w, ${url} 800w`;
+}
+
 function EditorialCardMedia({
   pro,
   notaMedia,
@@ -138,6 +147,7 @@ function EditorialCardMedia({
   onToggleFavorite,
   credentialPopoverOpen,
   onToggleCredentialPopover,
+  isPriority = false,
 }: {
   pro: PublicProfessionalCard;
   notaMedia: number;
@@ -146,12 +156,29 @@ function EditorialCardMedia({
   onToggleFavorite?: () => void;
   credentialPopoverOpen: boolean;
   onToggleCredentialPopover: () => void;
+  isPriority?: boolean;
 }) {
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const [disableSrcSet, setDisableSrcSet] = useState(false);
   const availableToday = isProfessionalAvailable24h(pro);
   const fastReply = pro.tempoRespostaMin <= 20;
   const visualFallback = resolveCardVisualFallback(pro);
   const showPhoto = visualFallback.hasValidAvatar && !imgFailed;
+  const avatarSrcSet =
+    showPhoto && !disableSrcSet ? buildResponsiveAvatarSrcSet(pro.avatarUrl) : undefined;
+
+  useEffect(() => {
+    setImgFailed(false);
+    setDisableSrcSet(false);
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setImgLoaded(true);
+    } else {
+      setImgLoaded(false);
+    }
+  }, [pro.avatarUrl]);
 
   return (
     <div
@@ -161,14 +188,34 @@ function EditorialCardMedia({
     >
       {showPhoto ? (
         <>
+          {!imgLoaded && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 carelink-shimmer bg-[#eceaf3] dark:bg-[#171724]"
+            />
+          )}
           <img
+            ref={imgRef}
             src={pro.avatarUrl}
+            srcSet={avatarSrcSet}
+            sizes={avatarSrcSet ? '(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 400px' : undefined}
             alt={pro.nomePublico}
-            loading="lazy"
+            loading={isPriority ? 'eager' : 'lazy'}
+            fetchPriority={isPriority ? 'high' : 'auto'}
             decoding="async"
             referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
-            className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+            onLoad={() => setImgLoaded(true)}
+            onError={() => {
+              if (avatarSrcSet) {
+                setDisableSrcSet(true);
+                setImgLoaded(false);
+                return;
+              }
+              setImgFailed(true);
+            }}
+            className={`w-full h-full object-cover object-top transition-all duration-500 ease-out group-hover:scale-[1.04] ${
+              imgLoaded ? 'opacity-100' : 'opacity-0'
+            }`}
           />
           <div
             aria-hidden="true"
@@ -366,13 +413,14 @@ export function DirectoryView({
   const [expandNeighbors, setExpandNeighbors] = useState(false);
   const [ordenacao, setOrdenacao] = useState<DirectorySortMode>(initialQuery.ordenacao);
   const [busca, setBusca] = useState(initialQuery.busca);
+  const deferredBusca = useDeferredValue(busca);
   const [showFilterSheet, setShowFilterSheet] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showCompareSheet, setShowCompareSheet] = useState(false);
   const [compareLimitNotice, setCompareLimitNotice] = useState(false);
   const [showQuickShiftSheet, setShowQuickShiftSheet] = useState(false);
   const [unifiedRequestTab, setUnifiedRequestTab] = useState<'match' | 'rapido'>('match');
-  const [showRadarMatrix, setShowRadarMatrix] = useState(true);
+  const [viewMode, setViewMode] = useState<'lista' | 'mapa'>('lista');
   const [showEconomyCalc, setShowEconomyCalc] = useState(false);
   const [showPjBatchAccordion, setShowPjBatchAccordion] = useState(false);
   const [quickAreaId, setQuickAreaId] = useState<string>(AREAS_CATALOG[0]?.id ?? 'moema');
@@ -440,38 +488,41 @@ export function DirectoryView({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showFilterSheet, showCompareSheet, openCredentialPopoverId]);
 
-  // Sync directory filters to URL query string while preserving ?p= deep-link
+  // Sync directory filters to URL query string (debounced 250ms) while preserving ?p= deep-link
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    if (zona !== 'todas') params.set('zona', zona);
-    else params.delete('zona');
-    if (areaId !== 'todas') params.set('area', areaId);
-    else params.delete('area');
-    if (cluster !== 'todos') params.set('cluster', cluster);
-    else params.delete('cluster');
-    if (categoria !== 'todas') params.set('cat', categoria);
-    else params.delete('cat');
-    if (modalidade !== 'todos') params.set('mod', modalidade);
-    else params.delete('mod');
-    if (especialidadeId !== 'todas') params.set('esp', especialidadeId);
-    else params.delete('esp');
-    if (turno !== 'todos') params.set('turno', turno);
-    else params.delete('turno');
-    if (disponivel24h) params.set('disp24h', '1');
-    else params.delete('disp24h');
-    if (apenasSelo) params.set('selo', '1');
-    else params.delete('selo');
-    if (apenasFavoritos) params.set('fav', '1');
-    else params.delete('fav');
-    if (ordenacao !== 'ranking') params.set('ord', ordenacao);
-    else params.delete('ord');
-    if (busca.trim().length > 0) params.set('q', busca.trim());
-    else params.delete('q');
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams(window.location.search);
+      if (zona !== 'todas') params.set('zona', zona);
+      else params.delete('zona');
+      if (areaId !== 'todas') params.set('area', areaId);
+      else params.delete('area');
+      if (cluster !== 'todos') params.set('cluster', cluster);
+      else params.delete('cluster');
+      if (categoria !== 'todas') params.set('cat', categoria);
+      else params.delete('cat');
+      if (modalidade !== 'todos') params.set('mod', modalidade);
+      else params.delete('mod');
+      if (especialidadeId !== 'todas') params.set('esp', especialidadeId);
+      else params.delete('esp');
+      if (turno !== 'todos') params.set('turno', turno);
+      else params.delete('turno');
+      if (disponivel24h) params.set('disp24h', '1');
+      else params.delete('disp24h');
+      if (apenasSelo) params.set('selo', '1');
+      else params.delete('selo');
+      if (apenasFavoritos) params.set('fav', '1');
+      else params.delete('fav');
+      if (ordenacao !== 'ranking') params.set('ord', ordenacao);
+      else params.delete('ord');
+      if (deferredBusca.trim().length > 0) params.set('q', deferredBusca.trim());
+      else params.delete('q');
 
-    const qs = params.toString();
-    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
-    window.history.replaceState(null, '', nextUrl);
+      const qs = params.toString();
+      const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+      window.history.replaceState(null, '', nextUrl);
+    }, 250);
+    return () => window.clearTimeout(timer);
   }, [
     zona,
     areaId,
@@ -484,7 +535,7 @@ export function DirectoryView({
     apenasSelo,
     apenasFavoritos,
     ordenacao,
-    busca,
+    deferredBusca,
   ]);
 
   useEffect(() => {
@@ -601,11 +652,11 @@ export function DirectoryView({
         categoria,
         especialidadeId,
         turno,
-        busca,
+        busca: deferredBusca,
         areasCatalog: AREAS_CATALOG,
         specialtiesCatalog: SPECIALTIES_CATALOG,
       }),
-    [publishedPros, categoria, especialidadeId, turno, busca]
+    [publishedPros, categoria, especialidadeId, turno, deferredBusca]
   );
 
   const selectedClusterMetric = useMemo(
@@ -633,7 +684,7 @@ export function DirectoryView({
       apenasFavoritos,
       fastReply15Only: fastReply15Only && pjReferralBonusActive,
       favoriteIds,
-      busca,
+      busca: deferredBusca,
       expandToNeighborZones: expandNeighbors,
     });
     const safeClinical = matched.filter((p) => {
@@ -678,7 +729,7 @@ export function DirectoryView({
     fastReply15Only,
     pjReferralBonusActive,
     favoriteIds,
-    busca,
+    deferredBusca,
     expandNeighbors,
     ordenacao,
     careMatchResult.exigeCorenEfetivo,
@@ -1248,7 +1299,7 @@ export function DirectoryView({
           <h2 className="font-display text-lg sm:text-2xl font-bold text-[#0d0d12] dark:text-white tracking-[-0.025em]">
             Profissionais em São Paulo e Grande ABC
           </h2>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             {(hasActiveFilters || isCareMatchCustomActive) && (
               <button
                 type="button"
@@ -1264,8 +1315,88 @@ export function DirectoryView({
             >
               {filteredPros.length} {filteredPros.length === 1 ? 'resultado' : 'resultados'}
             </span>
+            <div
+              role="group"
+              aria-label="Modo de visualização"
+              className="inline-flex items-center p-1 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] carelink-surface"
+            >
+              <button
+                type="button"
+                aria-pressed={viewMode === 'lista'}
+                onClick={() => setViewMode('lista')}
+                className={`min-h-[44px] px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
+                  viewMode === 'lista'
+                    ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white shadow-sm'
+                    : 'text-[#52525b] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+                <span>Lista</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === 'mapa'}
+                onClick={() => setViewMode('mapa')}
+                className={`min-h-[44px] px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
+                  viewMode === 'mapa'
+                    ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white shadow-sm'
+                    : 'text-[#52525b] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                }`}
+              >
+                <MapIcon className="w-3.5 h-3.5" />
+                <span>Mapa</span>
+              </button>
+            </div>
           </div>
         </div>
+
+        {/* On-Demand Interactive Map (zero external tile requests in default Lista mode) */}
+        {viewMode === 'mapa' && (
+          <div className="carelink-panel-enter bg-white dark:bg-[#101018] rounded-[24px] overflow-hidden carelink-surface p-3 sm:p-5">
+            <SpCoverageRadar
+              professionals={publishedPros}
+              selectedPoleId={selectedPoleId}
+              onSelectPole={handleSelectRadarPole}
+              selectedClusterId={cluster}
+              onSelectCluster={handleSelectAnchorCluster}
+              turno={turno}
+              onSelectTurno={(nextTurno) => {
+                triggerFilterShimmer();
+                setTurno(nextTurno);
+              }}
+              onOpenProfile={(profile) => onSelectProfile(profile)}
+              onSelectExpansionZone={(macroZone) => {
+                setCluster('todos');
+                setSelectedPoleId('todas');
+                setZona(macroZone);
+                setAreaId('todas');
+                onNotify?.(
+                  macroZone === 'campinas'
+                    ? 'Exibindo profissionais de Campinas.'
+                    : 'Exibindo profissionais da Baixada Santista.'
+                );
+              }}
+              onSavePoleAlert={
+                onSaveAvailabilityAlert
+                  ? (macroZone, poleLabel) => {
+                      onSaveAvailabilityAlert({
+                        zona: macroZone,
+                        turno,
+                        disponivel24h,
+                      });
+                      onNotify?.(`Alerta ativo para ${poleLabel}: avisaremos no sino quando surgir profissional verificado.`);
+                    }
+                  : undefined
+              }
+              showPjSupplyPreview={Boolean(isCompanyPj && !actor?.pjAssinaturaAtiva)}
+              onOpenPjAccess={
+                onOpenCheckoutPj
+                  ? () => onOpenCheckoutPj(areaId !== 'todas' ? areaId : undefined)
+                  : undefined
+              }
+            />
+          </div>
+        )}
 
         {/* Clinical Safety Explanation when Cuidador + Coren-SP specialty are combined */}
         {categoria === 'cuidador' && selectedSpecialty?.exigeCoren && (
@@ -1649,6 +1780,7 @@ export function DirectoryView({
                         onToggleCredentialPopover={() =>
                           setOpenCredentialPopoverId((curr) => (curr === pro.id ? null : pro.id))
                         }
+                        isPriority={cardIdx === 0}
                       />
 
                       <div className="p-5 sm:p-6 space-y-3">
@@ -1781,84 +1913,44 @@ export function DirectoryView({
         )}
       </section>
 
-      {/* Expandable Regional Availability Chip — Radar SP & Grande ABC (10 polos) */}
-      <section className="bg-white dark:bg-[#101018] rounded-[24px] overflow-hidden carelink-surface">
-        <button
-          type="button"
-          aria-expanded={showRadarMatrix}
-          onClick={() => setShowRadarMatrix((v) => !v)}
-          className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f4f3f8] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-2xl bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#820ad1] dark:text-[#c084fc] flex items-center justify-center shrink-0">
-              <MapPin className="w-4 h-4" />
-            </span>
-            <div className="min-w-0">
-              <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#0d0d12] dark:text-white break-words">
-                Ver disponibilidade por região · 10 polos
-              </p>
-              <p className="text-xs text-[#52525b] dark:text-[#9a9aad] leading-snug">
-                {cluster !== 'todos'
-                  ? `Cluster selecionado: ${getAnchorClusterDefinition(cluster).label}`
-                  : selectedPoleId !== 'todas'
-                  ? `Polo selecionado: ${getRadarPoleDefinition(selectedPoleId).label}`
-                  : 'São Paulo (5 zonas) e Grande ABC (5 cidades)'}
-              </p>
+      {/* Quick jump to on-demand Map view from bottom of list */}
+      {viewMode === 'lista' && (
+        <section className="bg-white dark:bg-[#101018] rounded-[24px] overflow-hidden carelink-surface">
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode('mapa');
+              const target = document.getElementById('diretorio');
+              if (target && typeof window !== 'undefined') {
+                const reduced =
+                  typeof window.matchMedia === 'function' &&
+                  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+              }
+            }}
+            className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f4f3f8] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-10 h-10 rounded-2xl bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#820ad1] dark:text-[#c084fc] flex items-center justify-center shrink-0">
+                <MapPin className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#0d0d12] dark:text-white break-words">
+                  Explorar no mapa · 10 polos SP &amp; ABC
+                </p>
+                <p className="text-xs text-[#52525b] dark:text-[#9a9aad] leading-snug">
+                  {cluster !== 'todos'
+                    ? `Cluster selecionado: ${getAnchorClusterDefinition(cluster).label}`
+                    : selectedPoleId !== 'todas'
+                    ? `Polo selecionado: ${getRadarPoleDefinition(selectedPoleId).label}`
+                    : 'Carrega o mapa interativo apenas quando você precisar'}
+                </p>
+              </div>
             </div>
-          </div>
-          <ChevronDown
-            className={`w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0 transition-transform duration-150 ${
-              showRadarMatrix ? 'rotate-180' : ''
-            }`}
-          />
-        </button>
-        {showRadarMatrix && (
-          <div className="border-t border-black/[0.06] dark:border-white/[0.08] p-3 sm:p-5 bg-[#f8f7fa]/60 dark:bg-[#0b0b12]/70">
-            <SpCoverageRadar
-              professionals={publishedPros}
-              selectedPoleId={selectedPoleId}
-              onSelectPole={handleSelectRadarPole}
-              selectedClusterId={cluster}
-              onSelectCluster={handleSelectAnchorCluster}
-              turno={turno}
-              onSelectTurno={(nextTurno) => {
-                triggerFilterShimmer();
-                setTurno(nextTurno);
-              }}
-              onOpenProfile={(profile) => onSelectProfile(profile)}
-              onSelectExpansionZone={(macroZone) => {
-                setCluster('todos');
-                setSelectedPoleId('todas');
-                setZona(macroZone);
-                setAreaId('todas');
-                onNotify?.(
-                  macroZone === 'campinas'
-                    ? 'Exibindo profissionais de Campinas.'
-                    : 'Exibindo profissionais da Baixada Santista.'
-                );
-              }}
-              onSavePoleAlert={
-                onSaveAvailabilityAlert
-                  ? (macroZone, poleLabel) => {
-                      onSaveAvailabilityAlert({
-                        zona: macroZone,
-                        turno,
-                        disponivel24h,
-                      });
-                      onNotify?.(`Alerta ativo para ${poleLabel}: avisaremos no sino quando surgir profissional verificado.`);
-                    }
-                  : undefined
-              }
-              showPjSupplyPreview={Boolean(isCompanyPj && !actor?.pjAssinaturaAtiva)}
-              onOpenPjAccess={
-                onOpenCheckoutPj
-                  ? () => onOpenCheckoutPj(areaId !== 'todas' ? areaId : undefined)
-                  : undefined
-              }
-            />
-          </div>
-        )}
-      </section>
+            <ArrowRight className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
+          </button>
+        </section>
+      )}
 
       {/* Free Economy Calculator Accordion (Delayed Sign-Up: accessible without login) */}
       <section className="bg-white dark:bg-[#101018] rounded-[24px] overflow-hidden carelink-surface">

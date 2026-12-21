@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface AvatarProps {
   src?: string;
@@ -32,6 +32,10 @@ export function Avatar({
 }: AvatarProps) {
   const [failed, setFailed] = useState(false);
   const ringClass = RING_CLASSES[statusRing];
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (src && !failed) {
     return (

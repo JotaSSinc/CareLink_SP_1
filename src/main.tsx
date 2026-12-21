@@ -13,3 +13,17 @@ createRoot(rootElement).render(
     <App />
   </ErrorBoundary>
 );
+
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    const isSecure =
+      window.location.protocol === 'https:' ||
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1';
+    if (isSecure) {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+        // Silent fallback when preview proxy restricts service worker scope
+      });
+    }
+  });
+}

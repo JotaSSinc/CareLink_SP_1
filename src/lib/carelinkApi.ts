@@ -7,6 +7,7 @@ import {
   cancelSubscriptionOneClick,
   checkChatRateLimit,
   computePjPrePaywallLiquidityProof,
+  evaluateAssistedCredentialChecklist,
   evaluateModerationEscalation,
   evaluateSubscriptionGraceLifecycle,
   normalizeUnicodeForSecurity,
@@ -19,6 +20,7 @@ import {
   sanitizeReferralCode,
   toPublicDirectoryCard,
   validateAndRegisterPeerEndorsement,
+  validateBillingDisputeRequest,
   validateCheckoutTarget,
   validateModerationReportInput,
 } from './carelinkRules';
@@ -27,12 +29,17 @@ import { AREAS_CATALOG, SEED_PROFESSIONALS } from '../data/seedData';
 import type {
   AnchorClusterId,
   AreaOption,
+  AssistedCredentialChecklistResult,
+  BillingDisputeReason,
+  BillingDisputeRequest,
   Conversation,
   CurrentActor,
   DirectoryShiftFilter,
   MacroZoneId,
   ModerationReport,
+  PjOrganizationUnit,
   PjPrePaywallLiquidityProof,
+  PjUnitRole,
   PraiseTagId,
   ProfessionalCategory,
   ProfessionalProfile,
@@ -52,7 +59,9 @@ import {
   buildEmergencyCoverageCascade,
   buildPrivateShiftScheduleFromConversations,
   computePrivateGrossIncomeSummary,
+  createDefaultPjUnits,
   detectShiftScheduleConflicts,
+  validatePjUnitCreation,
 } from './cycleAndOpsEngine';
 import { validateAndBuildFastHandoffCard } from './shiftProtocol';
 
@@ -96,7 +105,10 @@ export type CareLinkApiRoute =
   | '/api/plantao/passagem'
   | `/api/plantao/passagem/${string}`
   | '/api/profissional/agenda'
-  | '/api/perfil/endosso';
+  | '/api/perfil/endosso'
+  | '/api/assinatura/disputa'
+  | '/api/pj/unidades'
+  | '/api/admin/credencial-checklist';
 
 export interface CareLinkApiRequestSpec {
   route: CareLinkApiRoute;
@@ -2324,6 +2336,194 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
           habilidade: params.habilidade,
           depoimentoCurto: params.depoimentoCurto,
         },
+      });
+    },
+
+    async submitBillingDispute(params: {
+      actor: CurrentActor;
+      transactionId: string;
+      valorMensalBrl: number;
+      motivo: BillingDisputeReason;
+      descricao: string;
+      transactionCreatedAtIso: string;
+      existingDisputes?: readonly BillingDisputeRequest[];
+      isFirstConfirmedCharge?: boolean;
+      hasDuplicateInSameCycle?: boolean;
+      canceledBeforeCharge?: boolean;
+    }): Promise<CareLinkApiResult<{ dispute: BillingDisputeRequest }>> {
+      if (mode === 'sandbox') {
+        if (!params.actor.sessaoAutenticada) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 401,
+            code: 'AUTH_REQUIRED',
+            retryable: false,
+            userMessage: 'Entre na sua conta para registrar a contestação.',
+          };
+        }
+        const res = validateBillingDisputeRequest({
+          titularId: params.actor.id,
+          transactionId: params.transactionId,
+          valorMensalBrl: params.valorMensalBrl,
+          motivo: params.motivo,
+          descricao: params.descricao,
+          transactionCreatedAtIso: params.transactionCreatedAtIso,
+          existingDisputes: params.existingDisputes,
+          isFirstConfirmedCharge: params.isFirstConfirmedCharge,
+          hasDuplicateInSameCycle: params.hasDuplicateInSameCycle,
+          canceledBeforeCharge: params.canceledBeforeCharge,
+        });
+        if (!res.ok) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: res.httpStatus,
+            code: res.code,
+            retryable: false,
+            userMessage: res.reason,
+          };
+        }
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'BILLING_DISPUTE_REGISTERED',
+          data: { dispute: res.dispute },
+        };
+      }
+      return requestJson({
+        route: '/api/assinatura/disputa',
+        method: 'POST',
+        body: {
+          transactionId: params.transactionId,
+          valorMensalBrl: params.valorMensalBrl,
+          motivo: params.motivo,
+          descricao: params.descricao,
+          transactionCreatedAtIso: params.transactionCreatedAtIso,
+          isFirstConfirmedCharge: params.isFirstConfirmedCharge,
+          hasDuplicateInSameCycle: params.hasDuplicateInSameCycle,
+          canceledBeforeCharge: params.canceledBeforeCharge,
+        },
+      });
+    },
+
+    async listPjUnits(params: {
+      actor: CurrentActor;
+      units?: readonly PjOrganizationUnit[];
+      isAdmin?: boolean;
+    }): Promise<CareLinkApiResult<{ units: PjOrganizationUnit[]; totalMensalidadeBrl: number }>> {
+      if (mode === 'sandbox') {
+        if (params.actor.role !== 'company_pj' && !params.isAdmin) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 403,
+            code: 'PJ_ROLE_REQUIRED',
+            retryable: false,
+            userMessage: 'Acesso exclusivo para clínicas e ILPIs.',
+          };
+        }
+        const units =
+          params.units && params.units.length > 0
+            ? [...params.units]
+            : createDefaultPjUnits(params.actor.id);
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'PJ_UNITS_OK',
+          data: { units, totalMensalidadeBrl: units.filter((u) => u.ativa).length * 100 },
+        };
+      }
+      return requestJson({ route: '/api/pj/unidades', method: 'GET' });
+    },
+
+    async createPjUnit(params: {
+      actor: CurrentActor;
+      existingUnits: readonly PjOrganizationUnit[];
+      nomeUnidade: string;
+      areaId: string;
+      responsavelNome?: string;
+      responsavelPapel?: PjUnitRole;
+      isAdmin?: boolean;
+    }): Promise<CareLinkApiResult<{ unit: PjOrganizationUnit; totalMensalidadeBrl: number }>> {
+      if (mode === 'sandbox') {
+        if (params.actor.role !== 'company_pj' && !params.isAdmin) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 403,
+            code: 'PJ_ROLE_REQUIRED',
+            retryable: false,
+            userMessage: 'Acesso exclusivo para clínicas e ILPIs.',
+          };
+        }
+        const res = validatePjUnitCreation({
+          cnpjRaiz: params.actor.id,
+          nomeUnidade: params.nomeUnidade,
+          areaId: params.areaId,
+          existingUnits: params.existingUnits,
+          actorRole: 'gestor_matriz',
+          responsavelNome: params.responsavelNome,
+          responsavelPapel: params.responsavelPapel,
+        });
+        if (!res.ok) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: res.httpStatus,
+            code: res.code,
+            retryable: false,
+            userMessage: res.reason,
+          };
+        }
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'PJ_UNIT_CREATED',
+          data: { unit: res.unit, totalMensalidadeBrl: res.totalMensalidadeBrl },
+        };
+      }
+      return requestJson({
+        route: '/api/pj/unidades',
+        method: 'POST',
+        body: {
+          nomeUnidade: params.nomeUnidade,
+          areaId: params.areaId,
+          responsavelNome: params.responsavelNome,
+          responsavelPapel: params.responsavelPapel,
+        },
+      });
+    },
+
+    async evaluateCredentialChecklist(params: {
+      profile: ProfessionalProfile;
+    }): Promise<CareLinkApiResult<{ checklist: AssistedCredentialChecklistResult }>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'CREDENTIAL_CHECKLIST_READY',
+          data: {
+            checklist: evaluateAssistedCredentialChecklist({
+              categoria: params.profile.categoria,
+              corenNumero: params.profile.corenNumero,
+              evidenciaNomeArquivo: params.profile.evidenciaNomeArquivo,
+              hasValidAvatar: Boolean(params.profile.avatarUrl?.trim()),
+              isSuspendedOrBlocked: Boolean(
+                params.profile.suspensoPreventivo || params.profile.bloqueadoPorModeracao
+              ),
+            }),
+          },
+        };
+      }
+      return requestJson({
+        route: '/api/admin/credencial-checklist',
+        method: 'POST',
+        body: { profileId: params.profile.id },
       });
     },
   };

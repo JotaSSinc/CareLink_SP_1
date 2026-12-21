@@ -176,16 +176,16 @@ export function ShiftPassportModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="carelink-sheet-enter w-full sm:max-w-3xl max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white border border-black/[0.08] shadow-[0_24px_64px_rgba(13,13,18,0.28)] pb-safe"
+        className="carelink-sheet-enter w-full sm:max-w-3xl max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] shadow-[0_24px_64px_rgba(13,13,18,0.28)] pb-safe overscroll-contain"
       >
-        <div className="px-4 sm:px-7 py-3.5 sm:py-4 border-b border-black/[0.06] flex items-center justify-between gap-3">
+        <div className="px-4 sm:px-7 py-3.5 sm:py-4 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <BrandLogoMark size="sm" />
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] leading-tight">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] dark:text-[#c084fc] leading-tight">
                 {activeTab === 'passaporte' ? 'Cartão Digital Verificável · 1080×1350' : 'Crachá de Plantão com QR Code · 1080×1350'}
               </p>
-              <h2 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] leading-tight tracking-tight break-words">
+              <h2 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] dark:text-white leading-tight tracking-tight break-words">
                 {activeTab === 'passaporte' ? 'Passaporte CareLink' : 'Crachá de Plantão'}
               </h2>
             </div>
@@ -194,14 +194,14 @@ export function ShiftPassportModal({
             type="button"
             onClick={onClose}
             aria-label="Fechar janela"
-            className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f7f7f9] cursor-pointer"
+            className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f7f7f9] dark:hover:bg-white/[0.08] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Tab switcher */}
-        <div className="px-4 sm:px-7 pt-2.5 flex gap-2 border-b border-black/[0.06] bg-[#FAFAFC]">
+        <div className="px-4 sm:px-7 pt-2.5 flex gap-2 border-b border-black/[0.06] dark:border-white/[0.08] bg-[#FAFAFC] dark:bg-[#0c0c12]">
           <button
             type="button"
             onClick={() => {
@@ -210,8 +210,8 @@ export function ShiftPassportModal({
             }}
             className={`min-h-[44px] px-4 py-2 rounded-t-xl text-xs font-bold transition-all cursor-pointer border-b-2 flex items-center gap-1.5 ${
               activeTab === 'passaporte'
-                ? 'border-[#820ad1] text-[#820ad1] bg-white shadow-xs'
-                : 'border-transparent text-[#5e5e66] hover:text-[#0d0d12]'
+                ? 'border-[#820ad1] dark:border-[#c084fc] text-[#820ad1] dark:text-[#d8b4fe] bg-white dark:bg-[#101018] shadow-xs'
+                : 'border-transparent text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
             }`}
           >
             <UserCheck className="w-4 h-4" />
@@ -225,8 +225,8 @@ export function ShiftPassportModal({
             }}
             className={`min-h-[44px] px-4 py-2 rounded-t-xl text-xs font-bold transition-all cursor-pointer border-b-2 flex items-center gap-1.5 ${
               activeTab === 'cracha'
-                ? 'border-[#820ad1] text-[#820ad1] bg-white shadow-xs'
-                : 'border-transparent text-[#5e5e66] hover:text-[#0d0d12]'
+                ? 'border-[#820ad1] dark:border-[#c084fc] text-[#820ad1] dark:text-[#d8b4fe] bg-white dark:bg-[#101018] shadow-xs'
+                : 'border-transparent text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
             }`}
           >
             <QrCode className="w-4 h-4" />
@@ -237,7 +237,7 @@ export function ShiftPassportModal({
         <div className="p-5 sm:p-7 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
           {/* Live HTML5 Canvas Preview (Zero SVG) */}
           <div className="md:col-span-6 flex justify-center">
-            <div className="w-full max-w-[320px] rounded-[24px] overflow-hidden border border-black/[0.08] shadow-[0_14px_36px_rgba(13,13,18,0.12)] bg-[#f7f7f9]">
+            <div className="w-full max-w-[320px] rounded-[24px] overflow-hidden border border-black/[0.08] dark:border-white/[0.1] shadow-[0_14px_36px_rgba(13,13,18,0.12)] bg-[#f7f7f9] dark:bg-[#161622]">
               <canvas
                 ref={canvasRef}
                 aria-label={`Prévia do Passaporte CareLink de ${payload.nomePublico}`}
@@ -248,28 +248,28 @@ export function ShiftPassportModal({
 
           {/* Actions & Privacy Summary */}
           <div className="md:col-span-6 space-y-4">
-            <div className="rounded-2xl bg-[#f7f7f9] border border-black/[0.06] p-4 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#0d0d12]">
-                <ShieldCheck className="w-4 h-4 text-[#820ad1]" />
+            <div className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] p-4 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#0d0d12] dark:text-white">
+                <ShieldCheck className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc]" />
                 <span>Somente dados públicos no cartão</span>
               </div>
-              <p className="text-xs text-[#5e5e66] leading-relaxed">
+              <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] leading-relaxed">
                 {activeTab === 'passaporte'
                   ? 'O Passaporte exibe seu nome público, bairros, turnos, especialidades e status real de verificação — sem expor CPF, WhatsApp pessoal, e-mail ou número literal do Coren.'
                   : 'O Crachá Digital inclui QR Code escaneável direto para seu perfil público e selo de confiabilidade de escala — ideal para levar ao plantão ou fixar no crachá físico.'}
               </p>
               <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-semibold">
-                <span className="px-2.5 py-1 rounded-full bg-white border border-black/[0.08] text-[#0d0d12]">
+                <span className="px-2.5 py-1 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-[#0d0d12] dark:text-white">
                   {payload.verificacaoLabel}
                 </span>
                 {payload.seloDestaque && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f6eefc] border border-[#d9b8f1] text-[#6807aa]">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 border border-[#d9b8f1] dark:border-[#820ad1]/40 text-[#6807aa] dark:text-[#d8b4fe]">
                     <Sparkles className="w-3 h-3" />
                     Destaque ativo
                   </span>
                 )}
                 {activeTab === 'cracha' && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F5F3FF] border border-[#DDD6FE] text-[#5B21B6]">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F5F3FF] dark:bg-[#820ad1]/20 border border-[#DDD6FE] dark:border-[#820ad1]/40 text-[#5B21B6] dark:text-[#d8b4fe]">
                     <QrCode className="w-3 h-3" />
                     QR Code Ativo
                   </span>
@@ -317,17 +317,17 @@ export function ShiftPassportModal({
               <p
                 role="status"
                 aria-live="polite"
-                className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5"
+                className="text-xs font-medium text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded-xl px-3.5 py-2.5"
               >
                 {downloadStatus}
               </p>
             )}
 
-            <div className="rounded-2xl border border-black/[0.06] bg-white p-3.5 space-y-1">
-              <p className="text-[11px] font-semibold text-[#5e5e66]">
+            <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#161622] p-3.5 space-y-1">
+              <p className="text-[11px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
                 Prévia da mensagem pronta
               </p>
-              <p className="text-xs text-[#3a3a40] whitespace-pre-line leading-relaxed break-words">
+              <p className="text-xs text-[#3a3a40] dark:text-[#e4e4ec] whitespace-pre-line leading-relaxed break-words">
                 {whatsAppText}
               </p>
             </div>

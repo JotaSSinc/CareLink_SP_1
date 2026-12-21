@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "CareLink SP — Enfermagem e Cuidados em São Paulo e ABC",
+  "short_name": "CareLink SP",
+  "description": "Encontre enfermeiros, técnicos com Coren-SP verificado e cuidadores em São Paulo e Grande ABC. Contato direto e zero comissão.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#820ad1",
+  "background_color": "#f7f7f9",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

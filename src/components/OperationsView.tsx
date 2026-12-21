@@ -17,6 +17,7 @@ import {
   CATEGORY_LABELS,
   computeMetrics,
   detectOutboxCycleAnomaly,
+  evaluateAssistedCredentialChecklist,
   evaluateContingencyReadiness,
   evaluateEvidenceRetentionPolicy,
   evaluateModerationEscalation,
@@ -889,10 +890,44 @@ export function OperationsView({
                 <tbody className="divide-y divide-black/[0.05]">
                   {filteredPendingPros.map((pro) => {
                     const selectedReason = rejectReasons[pro.id] || REJECTION_REASONS[0];
+                    const checklist = evaluateAssistedCredentialChecklist({
+                      categoria: pro.categoria,
+                      corenNumero: pro.corenNumero,
+                      evidenciaNomeArquivo: pro.evidenciaNomeArquivo,
+                      hasValidAvatar: Boolean(pro.avatarUrl?.trim()),
+                      isSuspendedOrBlocked: Boolean(
+                        pro.suspensoPreventivo || pro.bloqueadoPorModeracao
+                      ),
+                    });
                     return (
                       <tr key={pro.id} className="hover:bg-[#f7f7f9]/80 transition-colors">
                         <td className="px-5 py-4 font-semibold text-[#0d0d12]">
-                          {pro.nomePublico}
+                          <div>{pro.nomePublico}</div>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[10px] font-medium">
+                            <span
+                              className={`px-2 py-0.5 rounded-full tabular-nums ${
+                                checklist.recomendacao === 'pronto_para_aprovar'
+                                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                  : checklist.recomendacao === 'solicitar_reenvio'
+                                  ? 'bg-red-50 text-red-800 border border-red-200'
+                                  : 'bg-amber-50 text-amber-800 border border-amber-200'
+                              }`}
+                            >
+                              Prontidão {checklist.scoreProntidao}% · revisão humana
+                            </span>
+                            {checklist.itens
+                              .filter((item) => item.status !== 'ok')
+                              .slice(0, 2)
+                              .map((item) => (
+                                <span
+                                  key={item.id}
+                                  title={item.detalhe}
+                                  className="px-2 py-0.5 rounded-full bg-[#f7f7f9] text-[#5e5e66] border border-black/[0.06]"
+                                >
+                                  {item.label}
+                                </span>
+                              ))}
+                          </div>
                         </td>
                         <td className="px-5 py-4 text-xs text-[#3a3a40]">
                           {CATEGORY_LABELS[pro.categoria]}
@@ -903,7 +938,7 @@ export function OperationsView({
                               (pro.cuidadorDocTipo === 'registro_experiencia_mei'
                                 ? 'Cuidador · Experiência/MEI'
                                 : pro.cuidadorDocTipo === 'certificado_curso'
-                                ? 'Cuidador · Certificado ≥ 80h'
+                                ? 'Cuidador · Certificado ≥ 160h'
                                 : 'Isento (Cuidador)')}
                           </div>
                           <div className="font-mono text-[11px] text-[#5e5e66]">

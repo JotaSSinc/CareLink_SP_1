@@ -21,10 +21,12 @@ import {
   createDefaultReferralState,
   detectOutboxCycleAnomaly,
   evaluateAdminOperationAccess,
+  evaluateAssistedCredentialChecklist,
   evaluateContingencyReadiness,
   evaluateModerationEscalation,
   evaluateSubscriptionGraceLifecycle,
   evaluateVerifiedReferralCredit,
+  validateBillingDisputeRequest,
   isNewlyVerifiedBoostEligible,
   isProfessionalAvailable24h,
   isSpecialtyAllowedForCategory,
@@ -54,6 +56,9 @@ import {
 import { SPECIALTIES_CATALOG } from '../data/seedData';
 import type {
   AreaOption,
+  AssistedCredentialChecklistResult,
+  BillingDisputeReason,
+  BillingDisputeRequest,
   ChatFraudWarning,
   Conversation,
   CurrentActor,
@@ -62,7 +67,9 @@ import type {
   ModerationReport,
   OutboxNotification,
   PeerEndorsement,
+  PjOrganizationUnit,
   PjPrePaywallLiquidityProof,
+  PjUnitRole,
   PrivateGrossIncomeSummary,
   ProfessionalCategory,
   ProfessionalProfile,
@@ -98,8 +105,10 @@ import {
   buildEmergencyCoverageCascade,
   buildPrivateShiftScheduleFromConversations,
   computePrivateGrossIncomeSummary,
+  createDefaultPjUnits,
   detectShiftScheduleConflicts,
   evaluateShiftCompletionEligibility,
+  validatePjUnitCreation,
 } from '../lib/cycleAndOpsEngine';
 import {
   createFamilyShareLink,
@@ -4228,6 +4237,217 @@ export async function handleFamilyAccompanimentRequest(params: {
     headers,
   };
 }
+
+export function handleBillingDisputeRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  existingDisputes?: readonly BillingDisputeRequest[];
+  body: {
+    transactionId: string;
+    valorMensalBrl: number;
+    motivo: BillingDisputeReason;
+    descricao: string;
+    transactionCreatedAtIso: string;
+    isFirstConfirmedCharge?: boolean;
+    hasDuplicateInSameCycle?: boolean;
+    canceledBeforeCharge?: boolean;
+  };
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 400 | 401 | 409 | 422;
+  code: string;
+  reason?: string;
+  dispute?: BillingDisputeRequest;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'no-store',
+  };
+  if (!params.authenticatedUserId || !params.actor.sessaoAutenticada) {
+    return {
+      httpStatus: 401,
+      code: 'AUTH_REQUIRED',
+      reason: 'Faça login para contestar uma cobrança.',
+      headers,
+    };
+  }
+  const validated = validateBillingDisputeRequest({
+    titularId: params.authenticatedUserId,
+    transactionId: params.body.transactionId,
+    valorMensalBrl: params.body.valorMensalBrl,
+    motivo: params.body.motivo,
+    descricao: params.body.descricao,
+    transactionCreatedAtIso: params.body.transactionCreatedAtIso,
+    existingDisputes: params.existingDisputes,
+    isFirstConfirmedCharge: params.body.isFirstConfirmedCharge,
+    hasDuplicateInSameCycle: params.body.hasDuplicateInSameCycle,
+    canceledBeforeCharge: params.body.canceledBeforeCharge,
+    nowIso: params.nowIso,
+  });
+  if (!validated.ok) {
+    return {
+      httpStatus: validated.httpStatus,
+      code: validated.code,
+      reason: validated.reason,
+      headers,
+    };
+  }
+  return {
+    httpStatus: 200,
+    code: 'BILLING_DISPUTE_REGISTERED',
+    dispute: validated.dispute,
+    headers,
+  };
+}
+
+export function handlePjUnitsGetRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  isAdmin?: boolean;
+  units?: readonly PjOrganizationUnit[];
+}): {
+  httpStatus: 200 | 401 | 403;
+  code: string;
+  reason?: string;
+  units?: PjOrganizationUnit[];
+  totalMensalidadeBrl?: number;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'no-store',
+  };
+  if (!params.authenticatedUserId || !params.actor.sessaoAutenticada) {
+    return { httpStatus: 401, code: 'AUTH_REQUIRED', reason: 'Sessão obrigatória.', headers };
+  }
+  if (params.actor.role !== 'company_pj' && !params.isAdmin) {
+    return {
+      httpStatus: 403,
+      code: 'PJ_ROLE_REQUIRED',
+      reason: 'Acesso exclusivo para clínicas e ILPIs.',
+      headers,
+    };
+  }
+  const units =
+    params.units && params.units.length > 0
+      ? [...params.units]
+      : createDefaultPjUnits(params.actor.id);
+  const totalMensalidadeBrl = units.filter((u) => u.ativa).length * 100;
+  return {
+    httpStatus: 200,
+    code: 'PJ_UNITS_OK',
+    units,
+    totalMensalidadeBrl,
+    headers,
+  };
+}
+
+export function handlePjUnitCreateRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  isAdmin?: boolean;
+  existingUnits: readonly PjOrganizationUnit[];
+  body: {
+    cnpjRaiz?: string;
+    nomeUnidade: string;
+    areaId: string;
+    unitRole?: PjUnitRole;
+    responsavelNome?: string;
+    responsavelPapel?: PjUnitRole;
+  };
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 403 | 409 | 422;
+  code: string;
+  reason?: string;
+  unit?: PjOrganizationUnit;
+  totalMensalidadeBrl?: number;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'no-store',
+  };
+  if (!params.authenticatedUserId || !params.actor.sessaoAutenticada) {
+    return { httpStatus: 401, code: 'AUTH_REQUIRED', reason: 'Sessão obrigatória.', headers };
+  }
+  if (params.actor.role !== 'company_pj' && !params.isAdmin) {
+    return {
+      httpStatus: 403,
+      code: 'PJ_ROLE_REQUIRED',
+      reason: 'Acesso exclusivo para clínicas e ILPIs.',
+      headers,
+    };
+  }
+  const res = validatePjUnitCreation({
+    cnpjRaiz: params.body.cnpjRaiz || params.actor.id,
+    nomeUnidade: params.body.nomeUnidade,
+    areaId: params.body.areaId,
+    existingUnits: params.existingUnits,
+    actorRole: params.body.unitRole ?? 'gestor_matriz',
+    responsavelNome: params.body.responsavelNome,
+    responsavelPapel: params.body.responsavelPapel,
+    nowIso: params.nowIso,
+  });
+  if (!res.ok) {
+    return { httpStatus: res.httpStatus, code: res.code, reason: res.reason, headers };
+  }
+  return {
+    httpStatus: 200,
+    code: 'PJ_UNIT_CREATED',
+    unit: res.unit,
+    totalMensalidadeBrl: res.totalMensalidadeBrl,
+    headers,
+  };
+}
+
+export function handleAssistedCredentialChecklistRequest(params: {
+  authenticatedUserId: string | null;
+  isAdmin: boolean;
+  profiles: readonly ProfessionalProfile[];
+  profileId: string;
+}): {
+  httpStatus: 200 | 401 | 403 | 404;
+  code: string;
+  reason?: string;
+  checklist?: AssistedCredentialChecklistResult;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'no-store',
+  };
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'AUTH_REQUIRED', reason: 'Sessão obrigatória.', headers };
+  }
+  if (!params.isAdmin) {
+    return {
+      httpStatus: 403,
+      code: 'ADMIN_ROLE_REQUIRED',
+      reason: 'Operação restrita à curadoria administrativa.',
+      headers,
+    };
+  }
+  const profile = params.profiles.find((p) => p.id === params.profileId);
+  if (!profile) {
+    return { httpStatus: 404, code: 'PROFILE_NOT_FOUND', reason: 'Perfil não encontrado.', headers };
+  }
+  const checklist = evaluateAssistedCredentialChecklist({
+    categoria: profile.categoria,
+    corenNumero: profile.corenNumero,
+    evidenciaNomeArquivo: profile.evidenciaNomeArquivo,
+    hasValidAvatar: Boolean(profile.avatarUrl && profile.avatarUrl.trim().length > 0),
+    isSuspendedOrBlocked: Boolean(profile.suspensoPreventivo || profile.bloqueadoPorModeracao),
+  });
+  return {
+    httpStatus: 200,
+    code: 'CREDENTIAL_CHECKLIST_READY',
+    checklist,
+    headers,
+  };
+}
+
 
 
 

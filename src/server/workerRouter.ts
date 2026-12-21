@@ -1,10 +1,14 @@
 import type {
   AreaOption,
+  BillingDisputeReason,
+  BillingDisputeRequest,
   Conversation,
   CurrentActor,
   FeatureFlags,
   ModerationReport,
   PeerEndorsement,
+  PjOrganizationUnit,
+  PjUnitRole,
   ProfessionalCategory,
   ProfessionalProfile,
   ReferralState,
@@ -25,6 +29,8 @@ import {
   handleAdminContingencyRequest,
   handleAdminCredentialReviewRequest,
   handleAdminOperationSummaryRequest,
+  handleAssistedCredentialChecklistRequest,
+  handleBillingDisputeRequest,
   handleChatProposalRequest,
   handleChatProposalResponseRequest,
   handleChatSendRequest,
@@ -48,6 +54,8 @@ import {
   handleOnboardingCredentialRequest,
   handlePeerEndorsementRequest,
   handlePjBatchInviteRequest,
+  handlePjUnitCreateRequest,
+  handlePjUnitsGetRequest,
   handlePlanBSubstitutionRequest,
   handlePrivateScheduleRequest,
   handleProfileSafeUpdateRequest,
@@ -133,6 +141,8 @@ export interface WorkerRouterContext {
     recentChatTimestampsMs?: number[];
     fastHandoffCards?: FastHandoffCard[];
     peerEndorsements?: PeerEndorsement[];
+    billingDisputes?: BillingDisputeRequest[];
+    pjUnits?: PjOrganizationUnit[];
   };
   hooks?: {
     submitChatRpc?: (params: { profissionalId: string; conteudoSanitizado: string }) => {
@@ -296,6 +306,9 @@ const ROUTE_ALLOWED_METHODS: Record<string, readonly string[]> = {
   '/api/plantao/passagem': ['GET', 'POST'],
   '/api/profissional/agenda': ['GET'],
   '/api/perfil/endosso': ['POST'],
+  '/api/assinatura/disputa': ['POST'],
+  '/api/pj/unidades': ['GET', 'POST'],
+  '/api/admin/credencial-checklist': ['POST'],
 };
 
 /**
@@ -758,6 +771,29 @@ ${ssr.metaHtml}
     return buildJsonResponse({
       status: res.httpStatus,
       body: { code: res.code, purgedIds: res.purgedIds ?? [] },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // GET /api/pj/unidades (Gestão Multi-Unidade PJ — sem body JSON)
+  if (pathname === '/api/pj/unidades' && method === 'GET') {
+    const res = handlePjUnitsGetRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      isAdmin: ctx.auth.isAdmin,
+      units: ctx.data.pjUnits,
+    });
+    emitTelemetry(ctx, request, '/api/pj/unidades', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        ok: res.httpStatus === 200,
+        code: res.code,
+        reason: res.reason,
+        units: res.units,
+        totalMensalidadeBrl: res.totalMensalidadeBrl,
+      },
       headers: res.headers,
       allowOrigin,
     });
@@ -1913,6 +1949,135 @@ ${ssr.metaHtml}
         code: res.code,
         reason: res.reason,
         endorsement: res.endorsement,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/assinatura/disputa (Contestação / Estorno de cobrança)
+  if (pathname === '/api/assinatura/disputa' && method === 'POST') {
+    const allowedReasons: readonly BillingDisputeReason[] = [
+      'arrependimento_cdc_7d',
+      'cobranca_duplicada',
+      'apos_cancelamento',
+      'falha_tecnica',
+    ];
+    const rawMotivo = typeof payload.motivo === 'string' ? payload.motivo : 'arrependimento_cdc_7d';
+    const motivo: BillingDisputeReason = (allowedReasons as readonly string[]).includes(rawMotivo)
+      ? (rawMotivo as BillingDisputeReason)
+      : 'falha_tecnica';
+    const res = handleBillingDisputeRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      existingDisputes: ctx.data.billingDisputes ?? [],
+      body: {
+        transactionId: typeof payload.transactionId === 'string' ? payload.transactionId : '',
+        valorMensalBrl: typeof payload.valorMensalBrl === 'number' ? payload.valorMensalBrl : 0,
+        motivo,
+        descricao: typeof payload.descricao === 'string' ? payload.descricao : '',
+        transactionCreatedAtIso:
+          typeof payload.transactionCreatedAtIso === 'string'
+            ? payload.transactionCreatedAtIso
+            : ctx.runtime.nowIso ?? new Date().toISOString(),
+        isFirstConfirmedCharge: Boolean(payload.isFirstConfirmedCharge),
+        hasDuplicateInSameCycle: Boolean(payload.hasDuplicateInSameCycle),
+        canceledBeforeCharge: Boolean(payload.canceledBeforeCharge),
+      },
+      nowIso: ctx.runtime.nowIso,
+    });
+    if (res.httpStatus === 200 && res.dispute) {
+      if (!ctx.data.billingDisputes) ctx.data.billingDisputes = [];
+      ctx.data.billingDisputes.push(res.dispute);
+    }
+    emitTelemetry(ctx, request, '/api/assinatura/disputa', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        ok: res.httpStatus === 200,
+        code: res.code,
+        reason: res.reason,
+        dispute: res.dispute,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/pj/unidades (Gestão Multi-Unidade PJ)
+  if (pathname === '/api/pj/unidades' && method === 'POST') {
+    const validRoles: readonly PjUnitRole[] = [
+      'gestor_matriz',
+      'coordenador_unidade',
+      'rh_leitura',
+    ];
+    const rawUnitRole = typeof payload.unitRole === 'string' ? payload.unitRole : 'gestor_matriz';
+    const unitRole: PjUnitRole = (validRoles as readonly string[]).includes(rawUnitRole)
+      ? (rawUnitRole as PjUnitRole)
+      : 'gestor_matriz';
+    const rawRespRole =
+      typeof payload.responsavelPapel === 'string' ? payload.responsavelPapel : 'coordenador_unidade';
+    const responsavelPapel: PjUnitRole = (validRoles as readonly string[]).includes(rawRespRole)
+      ? (rawRespRole as PjUnitRole)
+      : 'coordenador_unidade';
+    const res = handlePjUnitCreateRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      isAdmin: ctx.auth.isAdmin,
+      existingUnits: ctx.data.pjUnits ?? [],
+      body: {
+        cnpjRaiz: typeof payload.cnpjRaiz === 'string' ? payload.cnpjRaiz : undefined,
+        nomeUnidade: typeof payload.nomeUnidade === 'string' ? payload.nomeUnidade : '',
+        areaId: typeof payload.areaId === 'string' ? payload.areaId : '',
+        unitRole,
+        responsavelNome:
+          typeof payload.responsavelNome === 'string' ? payload.responsavelNome : undefined,
+        responsavelPapel,
+      },
+      nowIso: ctx.runtime.nowIso,
+    });
+    if (res.httpStatus === 200 && res.unit) {
+      if (!ctx.data.pjUnits) ctx.data.pjUnits = [];
+      ctx.data.pjUnits.push(res.unit);
+    }
+    emitTelemetry(ctx, request, '/api/pj/unidades', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        ok: res.httpStatus === 200,
+        code: res.code,
+        reason: res.reason,
+        unit: res.unit,
+        totalMensalidadeBrl: res.totalMensalidadeBrl,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/admin/credencial-checklist (Checklist assistido de mídia/Coren — sem auto-aprovação)
+  if (pathname === '/api/admin/credencial-checklist' && method === 'POST') {
+    const res = handleAssistedCredentialChecklistRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      isAdmin: ctx.auth.isAdmin,
+      profiles: ctx.data.profiles,
+      profileId: typeof payload.profileId === 'string' ? payload.profileId : '',
+    });
+    emitTelemetry(
+      ctx,
+      request,
+      '/api/admin/credencial-checklist',
+      res.httpStatus,
+      res.code,
+      startedAtMs
+    );
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        ok: res.httpStatus === 200,
+        code: res.code,
+        reason: res.reason,
+        checklist: res.checklist,
       },
       headers: res.headers,
       allowOrigin,

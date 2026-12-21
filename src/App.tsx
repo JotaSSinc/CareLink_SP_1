@@ -10,19 +10,13 @@ import {
   UserRound,
 } from 'lucide-react';
 import { BrandLogoMark, BrandWordmark } from './components/BrandLogo';
-import {
-  CheckoutModal,
-  type CheckoutResult,
-  type CheckoutTarget,
+import type {
+  CheckoutResult,
+  CheckoutTarget,
 } from './components/CheckoutModal';
-import { DirectoryView } from './components/DirectoryView';
-import { ExplainerVideoModal } from './components/ExplainerVideoModal';
 import { InAppAlertsBell } from './components/InAppAlertsBell';
 import { NetworkResilienceBar } from './components/NetworkResilienceBar';
-import { ProfileDrawer } from './components/ProfileDrawer';
-import { PublicSlugProfileView } from './components/PublicSlugProfileView';
-import { ProgrammaticAreaLandingView } from './components/ProgrammaticAreaLandingView';
-import { SupportHelpSheet } from './components/SupportHelpSheet';
+import { OfflineIndicator, PWAInstallButton } from './components/PwaControls';
 import { WelcomeGateView } from './components/WelcomeGateView';
 import {
   isExecutiveHubRoute,
@@ -33,18 +27,42 @@ import {
   type CareLinkEntryMode,
 } from './lib/qualityMetrics';
 
-const ChatView = lazy(() =>
-  import('./components/ChatView').then((m) => ({ default: m.ChatView }))
+const loadDirectoryView = () =>
+  import('./components/DirectoryView').then((m) => ({ default: m.DirectoryView }));
+const loadChatView = () =>
+  import('./components/ChatView').then((m) => ({ default: m.ChatView }));
+const loadProfileOnboardingView = () =>
+  import('./components/ProfileOnboardingView').then((m) => ({ default: m.ProfileOnboardingView }));
+const loadProfileDrawer = () =>
+  import('./components/ProfileDrawer').then((m) => ({ default: m.ProfileDrawer }));
+const loadCheckoutModal = () =>
+  import('./components/CheckoutModal').then((m) => ({ default: m.CheckoutModal }));
+const loadExplainerVideoModal = () =>
+  import('./components/ExplainerVideoModal').then((m) => ({ default: m.ExplainerVideoModal }));
+const loadSupportHelpSheet = () =>
+  import('./components/SupportHelpSheet').then((m) => ({ default: m.SupportHelpSheet }));
+
+const DirectoryView = lazy(loadDirectoryView);
+const ProfileDrawer = lazy(loadProfileDrawer);
+const CheckoutModal = lazy(loadCheckoutModal);
+const ExplainerVideoModal = lazy(loadExplainerVideoModal);
+const SupportHelpSheet = lazy(loadSupportHelpSheet);
+const PublicSlugProfileView = lazy(() =>
+  import('./components/PublicSlugProfileView').then((m) => ({ default: m.PublicSlugProfileView }))
 );
+const ProgrammaticAreaLandingView = lazy(() =>
+  import('./components/ProgrammaticAreaLandingView').then((m) => ({
+    default: m.ProgrammaticAreaLandingView,
+  }))
+);
+const ChatView = lazy(loadChatView);
 const NurseLandingView = lazy(() =>
   import('./components/NurseLandingView').then((m) => ({ default: m.NurseLandingView }))
 );
 const OperationsView = lazy(() =>
   import('./components/OperationsView').then((m) => ({ default: m.OperationsView }))
 );
-const ProfileOnboardingView = lazy(() =>
-  import('./components/ProfileOnboardingView').then((m) => ({ default: m.ProfileOnboardingView }))
-);
+const ProfileOnboardingView = lazy(loadProfileOnboardingView);
 const SimulatorView = lazy(() =>
   import('./components/SimulatorView').then((m) => ({ default: m.SimulatorView }))
 );
@@ -168,6 +186,19 @@ function readInboundRefCode(): string | undefined {
   return sanitizeReferralCode(raw) ?? undefined;
 }
 
+function migrateLegacySeedAssetUrls(list: ProfessionalProfile[]): ProfessionalProfile[] {
+  return list.map((pro) => {
+    if (!pro.avatarUrl || pro.anonimizadoLgpd) return pro;
+    if (/^\/src\/assets\/images\/[^?]+\.(?:jpe?g)$/i.test(pro.avatarUrl)) {
+      return {
+        ...pro,
+        avatarUrl: pro.avatarUrl.replace(/\.(?:jpe?g)$/i, '.webp'),
+      };
+    }
+    return pro;
+  });
+}
+
 function loadInitialState(): PersistedState {
   const inboundRef = readInboundRefCode();
   try {
@@ -181,7 +212,7 @@ function loadInitialState(): PersistedState {
       };
       if (checked.validProfessionals) {
         return {
-          professionals: checked.validProfessionals,
+          professionals: migrateLegacySeedAssetUrls(checked.validProfessionals),
           conversations: parsed.conversations || SEED_CONVERSATIONS,
           outbox: parsed.outbox || SEED_OUTBOX,
           reports: parsed.reports || SEED_REPORTS,
@@ -320,6 +351,25 @@ export default function App() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
+  // Prefetch main user flows during browser idle time for near-instant tab transitions
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const warmChunks = () => {
+      void loadDirectoryView();
+      void loadProfileDrawer();
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const idleId = w.requestIdleCallback(warmChunks, { timeout: 1800 });
+      return () => w.cancelIdleCallback?.(idleId);
+    }
+    const timerId = window.setTimeout(warmChunks, 900);
+    return () => window.clearTimeout(timerId);
+  }, []);
+
   useEffect(() => {
     const syncRouteFromLocation = () => {
       setPublicSlugView(
@@ -360,7 +410,9 @@ export default function App() {
       try {
         const parsed = JSON.parse(event.newValue) as Partial<PersistedState>;
         const checked = verificarIntegridadeEstadoLocal(parsed);
-        if (checked.validProfessionals) setProfessionals(checked.validProfessionals);
+        if (checked.validProfessionals) {
+          setProfessionals(migrateLegacySeedAssetUrls(checked.validProfessionals));
+        }
         if (Array.isArray(parsed.conversations)) setConversations(parsed.conversations);
         if (Array.isArray(parsed.outbox)) setOutbox(parsed.outbox);
         if (Array.isArray(parsed.reports)) setReports(parsed.reports);
@@ -448,7 +500,11 @@ export default function App() {
       }
     | null
   >(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    actionLabel?: string;
+    onAction?: () => void;
+  } | null>(null);
 
   const [entryMode, setEntryMode] = useState<CareLinkEntryMode | null>(() => loadEntryMode());
   const [hasChosenInSession, setHasChosenInSession] = useState<boolean>(false);
@@ -536,11 +592,18 @@ export default function App() {
     window.history.replaceState(null, '', nextUrl);
   }, [selectedProfileId, professionals]);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
+  const showToast = (
+    msg: string,
+    action?: { label: string; onClick: () => void }
+  ) => {
+    setToast({
+      message: msg,
+      actionLabel: action?.label,
+      onAction: action?.onClick,
+    });
     setTimeout(() => {
-      setToast((curr) => (curr === msg ? null : curr));
-    }, 3600);
+      setToast((curr) => (curr?.message === msg ? null : curr));
+    }, action ? 4800 : 3600);
   };
 
   const appendConsentLog = (
@@ -1047,11 +1110,19 @@ export default function App() {
   const handleToggleFavorite = (profileId: string) => {
     const res = toggleFavoriteProfileId(favoriteProfileIds, profileId);
     setFavoriteProfileIds(res.nextIds);
-    showToast(
-      res.favorited
-        ? 'Perfil salvo nos seus favoritos.'
-        : 'Perfil removido dos favoritos.'
-    );
+    if (res.favorited) {
+      showToast('Perfil salvo nos seus favoritos.');
+    } else {
+      showToast('Perfil removido dos favoritos.', {
+        label: 'Desfazer',
+        onClick: () => {
+          setFavoriteProfileIds((prev) =>
+            prev.includes(profileId) ? prev : [...prev, profileId]
+          );
+          showToast('Favorito restaurado.');
+        },
+      });
+    }
   };
 
   const handleSaveAvailabilityAlert = (input: {
@@ -3011,17 +3082,19 @@ export default function App() {
     return (
       <>
         <NetworkResilienceBar />
-        <PublicSlugProfileView
-          profile={matchedPublicPro}
-          slugRequested={publicSlugView}
-          isLocalOnlyProfile={isLocalOnlyProfile}
-          onSendProposal={(pro) => {
-            exitPublicSlugPage();
-            handleStartChat(pro);
-          }}
-          onExploreDirectory={exitPublicSlugPage}
-          onTrackShare={handleTrackReferralShare}
-        />
+        <Suspense fallback={routeFallback}>
+          <PublicSlugProfileView
+            profile={matchedPublicPro}
+            slugRequested={publicSlugView}
+            isLocalOnlyProfile={isLocalOnlyProfile}
+            onSendProposal={(pro) => {
+              exitPublicSlugPage();
+              handleStartChat(pro);
+            }}
+            onExploreDirectory={exitPublicSlugPage}
+            onTrackShare={handleTrackReferralShare}
+          />
+        </Suspense>
       </>
     );
   }
@@ -3030,18 +3103,20 @@ export default function App() {
     return (
       <>
         <NetworkResilienceBar />
-        <ProgrammaticAreaLandingView
-          categorySlug={programmaticAreaRoute.categorySlug}
-          areaSlug={programmaticAreaRoute.areaSlug}
-          professionals={publicDirectoryCards}
-          onOpenPublicSlug={(slug) => openPublicSlugPage(slug)}
-          onSendProposal={(pro) => {
-            exitProgrammaticAreaRoute();
-            handleStartChat(pro);
-          }}
-          onExploreDirectory={exitProgrammaticAreaRoute}
-          onSelectAreaRoute={openProgrammaticAreaRoute}
-        />
+        <Suspense fallback={routeFallback}>
+          <ProgrammaticAreaLandingView
+            categorySlug={programmaticAreaRoute.categorySlug}
+            areaSlug={programmaticAreaRoute.areaSlug}
+            professionals={publicDirectoryCards}
+            onOpenPublicSlug={(slug) => openPublicSlugPage(slug)}
+            onSendProposal={(pro) => {
+              exitProgrammaticAreaRoute();
+              handleStartChat(pro);
+            }}
+            onExploreDirectory={exitProgrammaticAreaRoute}
+            onSelectAreaRoute={openProgrammaticAreaRoute}
+          />
+        </Suspense>
       </>
     );
   }
@@ -3099,15 +3174,19 @@ export default function App() {
           theme={theme}
           onToggleTheme={toggleTheme}
         />
-        <ExplainerVideoModal
-          open={videoModalOpen}
-          onClose={() => setVideoModalOpen(false)}
-          externalVideoUrl={resolvedExplainerVideoUrl}
-          referralCode={activeShareReferralCode}
-          onTrackShare={handleTrackReferralShare}
-          onPrimaryCta={() => handleSelectEntryMode('profissional')}
-          onSecondaryCta={() => handleSelectEntryMode('familia')}
-        />
+        {videoModalOpen && (
+          <Suspense fallback={null}>
+            <ExplainerVideoModal
+              open={videoModalOpen}
+              onClose={() => setVideoModalOpen(false)}
+              externalVideoUrl={resolvedExplainerVideoUrl}
+              referralCode={activeShareReferralCode}
+              onTrackShare={handleTrackReferralShare}
+              onPrimaryCta={() => handleSelectEntryMode('profissional')}
+              onSecondaryCta={() => handleSelectEntryMode('familia')}
+            />
+          </Suspense>
+        )}
       </>
     );
   }
@@ -3126,15 +3205,19 @@ export default function App() {
             onTrackReferralShare={handleTrackReferralShare}
           />
         </Suspense>
-        <ExplainerVideoModal
-          open={videoModalOpen}
-          onClose={() => setVideoModalOpen(false)}
-          externalVideoUrl={resolvedExplainerVideoUrl}
-          referralCode={activeShareReferralCode}
-          onTrackShare={handleTrackReferralShare}
-          onPrimaryCta={() => leaveNurseLanding('perfil')}
-          onSecondaryCta={() => leaveNurseLanding('explorar')}
-        />
+        {videoModalOpen && (
+          <Suspense fallback={null}>
+            <ExplainerVideoModal
+              open={videoModalOpen}
+              onClose={() => setVideoModalOpen(false)}
+              externalVideoUrl={resolvedExplainerVideoUrl}
+              referralCode={activeShareReferralCode}
+              onTrackShare={handleTrackReferralShare}
+              onPrimaryCta={() => leaveNurseLanding('perfil')}
+              onSecondaryCta={() => leaveNurseLanding('explorar')}
+            />
+          </Suspense>
+        )}
       </>
     );
   }
@@ -3252,20 +3335,37 @@ export default function App() {
           </Suspense>
         </main>
 
-        <CheckoutModal
-          target={checkoutTarget}
-          checkoutEnabled={featureFlags.checkoutEnabled}
-          onClose={() => setCheckoutTarget(null)}
-          onComplete={handleCompleteCheckout}
-        />
+        {checkoutTarget && (
+          <Suspense fallback={null}>
+            <CheckoutModal
+              target={checkoutTarget}
+              checkoutEnabled={featureFlags.checkoutEnabled}
+              onClose={() => setCheckoutTarget(null)}
+              onComplete={handleCompleteCheckout}
+            />
+          </Suspense>
+        )}
 
         {toast && (
           <div
             role="status"
             aria-live="polite"
-            className="fixed bottom-5 left-4 right-4 md:left-auto md:right-5 z-50 bg-[#0d0d12] text-white text-xs font-medium px-4 py-3 rounded-2xl shadow-lg md:max-w-sm"
+            className="fixed bottom-5 left-4 right-4 md:left-auto md:right-5 z-50 bg-[#0d0d12] dark:bg-[#1a1628] border border-white/10 text-white text-xs font-medium px-4 py-3 rounded-2xl shadow-lg md:max-w-sm flex items-center justify-between gap-3"
           >
-            {toast}
+            <span>{toast.message}</span>
+            {toast.actionLabel && toast.onAction && (
+              <button
+                type="button"
+                onClick={() => {
+                  const fn = toast.onAction;
+                  setToast(null);
+                  fn?.();
+                }}
+                className="shrink-0 px-3 py-1.5 rounded-full bg-[#820ad1] hover:bg-[#9d35ee] text-white text-[11px] font-bold cursor-pointer"
+              >
+                {toast.actionLabel}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -3295,6 +3395,16 @@ export default function App() {
                   type="button"
                   aria-current={active ? 'page' : undefined}
                   onClick={() => handleNavClick(item.id)}
+                  onPointerEnter={() => {
+                    if (item.id === 'explorar') void loadDirectoryView();
+                    if (item.id === 'conversas') void loadChatView();
+                    if (item.id === 'perfil') void loadProfileOnboardingView();
+                  }}
+                  onFocus={() => {
+                    if (item.id === 'explorar') void loadDirectoryView();
+                    if (item.id === 'conversas') void loadChatView();
+                    if (item.id === 'perfil') void loadProfileOnboardingView();
+                  }}
                   className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] dark:focus-visible:ring-[#c084fc] rounded-sm ${
                     active
                       ? 'border-[#820ad1] dark:border-[#c084fc] text-[#0d0d12] dark:text-white font-semibold'
@@ -3337,6 +3447,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setSupportSheetOpen(true)}
+              onPointerEnter={() => void loadSupportHelpSheet()}
               aria-label="Abrir ajuda e suporte contextual"
               className="min-w-[44px] min-h-[44px] px-2.5 sm:px-3.5 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0] hover:border-[#820ad1] dark:hover:border-[#c084fc] hover:text-[#820ad1] dark:hover:text-[#d8b4fe] inline-flex items-center justify-center gap-1.5 text-xs font-semibold active:scale-[0.96] carelink-spring whitespace-nowrap cursor-pointer"
             >
@@ -3376,57 +3487,57 @@ export default function App() {
             </div>
           </div>
         )}
-        {activeTab === 'explorar' && (
-          <DirectoryView
-            professionals={publicDirectoryCards}
-            favoriteIds={favoriteProfileIds}
-            onToggleFavorite={handleToggleFavorite}
-            availabilityAlerts={availabilityAlerts}
-            onSaveAvailabilityAlert={handleSaveAvailabilityAlert}
-            onRemoveAvailabilityAlert={handleRemoveAvailabilityAlert}
-            onNotify={showToast}
-            onSelectProfile={(pro) => setSelectedProfileId(pro.id)}
-            onStartChat={handleStartChat}
-            onQuickShiftInvite={handleQuickShiftInvite}
-            onOpenNurseLanding={openNurseLanding}
-            onGoToOnboarding={() => {
-              setProfileAccountKind('professional');
-              handleNavClick('perfil');
-            }}
-            onSelectJourney={(journey) => {
-              if (journey === 'profissional') {
-                handleSelectEntryMode('profissional');
-              } else if (journey === 'instituicao') {
-                handleSelectEntryMode('pj');
-              } else {
-                handleSelectEntryMode('familia');
-              }
-            }}
-            onOpenVideo={() => setVideoModalOpen(true)}
-            explainerVideoUrl={resolvedExplainerVideoUrl}
-            referralCode={activeShareReferralCode}
-            onTrackReferralShare={handleTrackReferralShare}
-            pjReferralBonusActive={pjReferralBenefits.fastReply15Unlocked}
-            isCompanyPj={personaConfig.isPjMode}
-            personaConfig={personaConfig}
-            onSwitchEntryMode={returnToWelcomeGate}
-            engagementAlerts={engagementAlerts}
-            onActivatePjReferralBonus={handleActivatePjReferralBonus}
-            actor={actor}
-            pjRosters={pjRosters}
-            conversations={conversations}
-            onToggleRosterMember={handleToggleRosterMember}
-            onDispatchBatchInvite={handleDispatchBatchInvite}
-            onOpenConversation={(convId) => {
-              setSelectedConversationId(convId);
-              handleNavClick('conversas');
-            }}
-            onOpenCheckoutPj={(selectedAreaId) =>
-              openCheckoutPj(selectedAreaId ? { areaId: selectedAreaId } : undefined)
-            }
-          />
-        )}
         <Suspense fallback={routeFallback}>
+          {activeTab === 'explorar' && (
+            <DirectoryView
+              professionals={publicDirectoryCards}
+              favoriteIds={favoriteProfileIds}
+              onToggleFavorite={handleToggleFavorite}
+              availabilityAlerts={availabilityAlerts}
+              onSaveAvailabilityAlert={handleSaveAvailabilityAlert}
+              onRemoveAvailabilityAlert={handleRemoveAvailabilityAlert}
+              onNotify={showToast}
+              onSelectProfile={(pro) => setSelectedProfileId(pro.id)}
+              onStartChat={handleStartChat}
+              onQuickShiftInvite={handleQuickShiftInvite}
+              onOpenNurseLanding={openNurseLanding}
+              onGoToOnboarding={() => {
+                setProfileAccountKind('professional');
+                handleNavClick('perfil');
+              }}
+              onSelectJourney={(journey) => {
+                if (journey === 'profissional') {
+                  handleSelectEntryMode('profissional');
+                } else if (journey === 'instituicao') {
+                  handleSelectEntryMode('pj');
+                } else {
+                  handleSelectEntryMode('familia');
+                }
+              }}
+              onOpenVideo={() => setVideoModalOpen(true)}
+              explainerVideoUrl={resolvedExplainerVideoUrl}
+              referralCode={activeShareReferralCode}
+              onTrackReferralShare={handleTrackReferralShare}
+              pjReferralBonusActive={pjReferralBenefits.fastReply15Unlocked}
+              isCompanyPj={personaConfig.isPjMode}
+              personaConfig={personaConfig}
+              onSwitchEntryMode={returnToWelcomeGate}
+              engagementAlerts={engagementAlerts}
+              onActivatePjReferralBonus={handleActivatePjReferralBonus}
+              actor={actor}
+              pjRosters={pjRosters}
+              conversations={conversations}
+              onToggleRosterMember={handleToggleRosterMember}
+              onDispatchBatchInvite={handleDispatchBatchInvite}
+              onOpenConversation={(convId) => {
+                setSelectedConversationId(convId);
+                handleNavClick('conversas');
+              }}
+              onOpenCheckoutPj={(selectedAreaId) =>
+                openCheckoutPj(selectedAreaId ? { areaId: selectedAreaId } : undefined)
+              }
+            />
+          )}
           {activeTab === 'conversas' && (
             <ChatView
               actor={actor}
@@ -3540,6 +3651,7 @@ export default function App() {
             >
               Ajuda
             </button>
+            <PWAInstallButton compact />
             <button
               type="button"
               onClick={openDocsPortal}
@@ -3627,25 +3739,33 @@ export default function App() {
         </div>
       </nav>
 
-      <ProfileDrawer
-        profile={selectedPublicProfile}
-        onClose={() => setSelectedProfileId(null)}
-        onStartChat={handleStartChat}
-        onReportProfile={handleReportProfile}
-        remainingPfQuota={actor.role === 'family_pf' ? Math.max(0, 5 - pfChatsUsed24h) : null}
-        isFavorite={Boolean(selectedPublicProfile && favoriteProfileIds.includes(selectedPublicProfile.id))}
-        onToggleFavorite={handleToggleFavorite}
-        onTrackShare={handleTrackReferralShare}
-        onOpenPublicPage={openPublicSlugPage}
-      />
+      {selectedPublicProfile && (
+        <Suspense fallback={null}>
+          <ProfileDrawer
+            profile={selectedPublicProfile}
+            onClose={() => setSelectedProfileId(null)}
+            onStartChat={handleStartChat}
+            onReportProfile={handleReportProfile}
+            remainingPfQuota={actor.role === 'family_pf' ? Math.max(0, 5 - pfChatsUsed24h) : null}
+            isFavorite={Boolean(selectedPublicProfile && favoriteProfileIds.includes(selectedPublicProfile.id))}
+            onToggleFavorite={handleToggleFavorite}
+            onTrackShare={handleTrackReferralShare}
+            onOpenPublicPage={openPublicSlugPage}
+          />
+        </Suspense>
+      )}
 
-      <CheckoutModal
-        target={checkoutTarget}
-        checkoutEnabled={featureFlags.checkoutEnabled}
-        professionals={publicDirectoryCards}
-        onClose={() => setCheckoutTarget(null)}
-        onComplete={handleCompleteCheckout}
-      />
+      {checkoutTarget && (
+        <Suspense fallback={null}>
+          <CheckoutModal
+            target={checkoutTarget}
+            checkoutEnabled={featureFlags.checkoutEnabled}
+            professionals={publicDirectoryCards}
+            onClose={() => setCheckoutTarget(null)}
+            onComplete={handleCompleteCheckout}
+          />
+        </Suspense>
+      )}
 
       {/* Delayed Sign-Up Sheet (Duolingo Pattern: auth requested ONLY on secure chat / proposal) */}
       {pendingAuthAction && (
@@ -3748,53 +3868,76 @@ export default function App() {
         </div>
       )}
 
-      <ExplainerVideoModal
-        open={videoModalOpen}
-        onClose={() => setVideoModalOpen(false)}
-        externalVideoUrl={resolvedExplainerVideoUrl}
-        referralCode={activeShareReferralCode}
-        onTrackShare={handleTrackReferralShare}
-        onPrimaryCta={() => handleNavClick('perfil')}
-        onSecondaryCta={() => handleNavClick('explorar')}
-      />
+      {videoModalOpen && (
+        <Suspense fallback={null}>
+          <ExplainerVideoModal
+            open={videoModalOpen}
+            onClose={() => setVideoModalOpen(false)}
+            externalVideoUrl={resolvedExplainerVideoUrl}
+            referralCode={activeShareReferralCode}
+            onTrackShare={handleTrackReferralShare}
+            onPrimaryCta={() => handleNavClick('perfil')}
+            onSecondaryCta={() => handleNavClick('explorar')}
+          />
+        </Suspense>
+      )}
 
-      <SupportHelpSheet
-        open={supportSheetOpen}
-        onClose={() => setSupportSheetOpen(false)}
-        actorId={actor.id}
-        actorRole={actor.role}
-        actorNome={actor.nome}
-        regiaoLabel={(() => {
-          if (selectedPublicProfile) {
-            return (
-              AREAS_CATALOG.find((a) => a.id === selectedPublicProfile.areaPrincipalId)?.nome ||
-              'São Paulo e Grande ABC'
-            );
-          }
-          if (actor.linkedProfessionalId) {
-            const linked = professionals.find((p) => p.id === actor.linkedProfessionalId);
-            const areaName = AREAS_CATALOG.find((a) => a.id === linked?.areaPrincipalId)?.nome;
-            if (areaName) return areaName;
-          }
-          return 'São Paulo e Grande ABC';
-        })()}
-        contextoTela={
-          activeTab === 'conversas'
-            ? 'Conversas'
-            : activeTab === 'perfil'
-            ? 'Perfil e plano'
-            : 'Explorar profissionais'
-        }
-        isAuthenticated={Boolean(actor.sessaoAutenticada)}
-      />
+      {supportSheetOpen && (
+        <Suspense fallback={null}>
+          <SupportHelpSheet
+            open={supportSheetOpen}
+            onClose={() => setSupportSheetOpen(false)}
+            actorId={actor.id}
+            actorRole={actor.role}
+            actorNome={actor.nome}
+            regiaoLabel={(() => {
+              if (selectedPublicProfile) {
+                return (
+                  AREAS_CATALOG.find((a) => a.id === selectedPublicProfile.areaPrincipalId)?.nome ||
+                  'São Paulo e Grande ABC'
+                );
+              }
+              if (actor.linkedProfessionalId) {
+                const linked = professionals.find((p) => p.id === actor.linkedProfessionalId);
+                const areaName = AREAS_CATALOG.find((a) => a.id === linked?.areaPrincipalId)?.nome;
+                if (areaName) return areaName;
+              }
+              return 'São Paulo e Grande ABC';
+            })()}
+            contextoTela={
+              activeTab === 'conversas'
+                ? 'Conversas'
+                : activeTab === 'perfil'
+                ? 'Perfil e plano'
+                : 'Explorar profissionais'
+            }
+            isAuthenticated={Boolean(actor.sessaoAutenticada)}
+          />
+        </Suspense>
+      )}
+
+      <OfflineIndicator />
 
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-24 md:bottom-5 left-4 right-4 md:left-auto md:right-5 z-50 bg-[#0d0d12] text-white text-xs font-medium px-4 py-3 rounded-2xl shadow-lg md:max-w-sm"
+          className="fixed bottom-24 md:bottom-5 left-4 right-4 md:left-auto md:right-5 z-50 bg-[#0d0d12] dark:bg-[#1a1628] border border-white/10 text-white text-xs font-medium px-4 py-3 rounded-2xl shadow-lg md:max-w-sm flex items-center justify-between gap-3"
         >
-          {toast}
+          <span>{toast.message}</span>
+          {toast.actionLabel && toast.onAction && (
+            <button
+              type="button"
+              onClick={() => {
+                const fn = toast.onAction;
+                setToast(null);
+                fn?.();
+              }}
+              className="shrink-0 px-3 py-1.5 rounded-full bg-[#820ad1] hover:bg-[#9d35ee] text-white text-[11px] font-bold cursor-pointer"
+            >
+              {toast.actionLabel}
+            </button>
+          )}
         </div>
       )}
     </div>

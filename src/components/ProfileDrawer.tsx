@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ChevronUp,
@@ -69,6 +69,9 @@ export function ProfileDrawer({
   const [reporting, setReporting] = useState(false);
   const [showCredentialInfo, setShowCredentialInfo] = useState(false);
   const [motivo, setMotivo] = useState<string>(REPORT_REASONS[0]);
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartYRef = useRef<number | null>(null);
 
   useEffect(() => {
     setExpandedSheet(false);
@@ -78,6 +81,9 @@ export function ProfileDrawer({
     setCopiedInvite(false);
     setReporting(false);
     setShowCredentialInfo(false);
+    setDragOffsetY(0);
+    setIsDragging(false);
+    dragStartYRef.current = null;
   }, [profile?.id]);
 
   useEffect(() => {
@@ -139,22 +145,68 @@ export function ProfileDrawer({
     setTimeout(() => setCopiedInvite(false), 2000);
   };
 
+  const handleSheetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button[aria-label="Fechar perfil"]')) return;
+    dragStartYRef.current = e.clientY;
+    setIsDragging(true);
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+
+  const handleSheetPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStartYRef.current === null) return;
+    const delta = e.clientY - dragStartYRef.current;
+    if (delta > 0) {
+      setDragOffsetY(Math.min(delta, 320));
+    } else if (delta < -48 && !expandedSheet) {
+      setExpandedSheet(true);
+      dragStartYRef.current = e.clientY;
+      setDragOffsetY(0);
+    }
+  };
+
+  const handleSheetPointerEnd = () => {
+    if (dragStartYRef.current === null) return;
+    const shouldClose = dragOffsetY >= 96;
+    dragStartYRef.current = null;
+    setIsDragging(false);
+    if (shouldClose) {
+      setDragOffsetY(0);
+      onClose();
+    } else {
+      setDragOffsetY(0);
+    }
+  };
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center md:items-stretch md:justify-end bg-black/55 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end justify-center md:items-stretch md:justify-end bg-black/55 backdrop-blur-sm overscroll-contain"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={`Perfil de ${profile.nomePublico}`}
     >
       <div
+        style={
+          dragOffsetY > 0
+            ? {
+                transform: `translate3d(0, ${dragOffsetY}px, 0)`,
+                transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+              }
+            : undefined
+        }
         className={`carelink-sheet-enter w-full md:max-w-xl bg-white dark:bg-[#101018] rounded-t-[28px] md:rounded-none md:h-full md:max-h-none border-t md:border-t-0 md:border-l border-black/[0.06] dark:border-white/[0.09] flex flex-col justify-between overflow-hidden shadow-[0_-12px_48px_rgba(0,0,0,0.28)] ${
           expandedSheet ? 'max-h-[94dvh]' : 'max-h-[84dvh]'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Mobile Drag Handle & Snap Control */}
-        <div className="md:hidden pt-2.5 pb-1 px-5 flex items-center justify-between border-b border-black/[0.05] dark:border-white/[0.08] bg-white dark:bg-[#101018] shrink-0">
+        {/* Mobile Drag Handle & Swipe-Down-to-Dismiss */}
+        <div
+          onPointerDown={handleSheetPointerDown}
+          onPointerMove={handleSheetPointerMove}
+          onPointerUp={handleSheetPointerEnd}
+          onPointerCancel={handleSheetPointerEnd}
+          className="md:hidden pt-2.5 pb-1 px-5 flex items-center justify-between border-b border-black/[0.05] dark:border-white/[0.08] bg-white dark:bg-[#101018] shrink-0 touch-none select-none cursor-grab active:cursor-grabbing"
+        >
           <span className="w-14" aria-hidden="true" />
           <button
             type="button"
@@ -181,7 +233,7 @@ export function ProfileDrawer({
         </div>
 
         {/* Scrollable Layer-2 Inspection Body */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-8 space-y-6">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-8 space-y-6">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
               <Avatar

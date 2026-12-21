@@ -22,6 +22,9 @@ import type {
   UserRole,
   VerifiedClinicalSkillBadge,
   PjCoverageRiskForecast,
+  PjOrganizationUnit,
+  PjTeamMember,
+  PjUnitRole,
 } from '../types/carelink';
 import {
   buildStructuredShiftProposal,
@@ -2350,5 +2353,160 @@ export function buildPrivateShiftScheduleFromConversations(
     (a, b) => a.dataIso.localeCompare(b.dataIso) || a.inicioHorario.localeCompare(b.inicioHorario)
   );
 }
+
+// =============================================================================
+// Gestão Multi-Unidade PJ (Equipes por CNPJ & Permissões por Unidade)
+// =============================================================================
+
+export const PJ_UNIT_ROLE_LABELS: Record<PjUnitRole, string> = {
+  gestor_matriz: 'Gestor da Matriz',
+  coordenador_unidade: 'Coordenador(a) da Unidade',
+  rh_leitura: 'RH · Consulta',
+};
+
+export function evaluatePjMultiUnitAccess(role: PjUnitRole): {
+  canManageUnits: boolean;
+  canManageBilling: boolean;
+  canDispatchShifts: boolean;
+  canViewReports: boolean;
+} {
+  if (role === 'gestor_matriz') {
+    return {
+      canManageUnits: true,
+      canManageBilling: true,
+      canDispatchShifts: true,
+      canViewReports: true,
+    };
+  }
+  if (role === 'coordenador_unidade') {
+    return {
+      canManageUnits: false,
+      canManageBilling: false,
+      canDispatchShifts: true,
+      canViewReports: true,
+    };
+  }
+  return {
+    canManageUnits: false,
+    canManageBilling: false,
+    canDispatchShifts: false,
+    canViewReports: true,
+  };
+}
+
+export function createDefaultPjUnits(cnpjRaiz = '00000000'): PjOrganizationUnit[] {
+  const cleanRoot = cnpjRaiz.replace(/\D/g, '').slice(0, 8) || '00000000';
+  const nowIso = '2026-12-21T09:00:00.000Z';
+  return [
+    {
+      id: `unit_${cleanRoot}_moema`,
+      cnpjRaiz: cleanRoot,
+      nomeUnidade: 'Unidade Moema (Matriz)',
+      areaId: 'sp-zs-moema',
+      mensalidadeBrl: 100,
+      ativa: true,
+      criadoEmIso: nowIso,
+      membros: [
+        {
+          id: `mem_${cleanRoot}_1`,
+          unidadeId: `unit_${cleanRoot}_moema`,
+          nomeExibicao: 'Gestão Matriz',
+          papel: 'gestor_matriz',
+          conviteStatus: 'ativo',
+          adicionadoEmIso: nowIso,
+        },
+      ],
+    },
+  ];
+}
+
+export function validatePjUnitCreation(input: {
+  cnpjRaiz: string;
+  nomeUnidade: string;
+  areaId: string;
+  existingUnits: readonly PjOrganizationUnit[];
+  actorRole: PjUnitRole;
+  responsavelNome?: string;
+  responsavelPapel?: PjUnitRole;
+  nowIso?: string;
+}):
+  | { ok: true; httpStatus: 200; unit: PjOrganizationUnit; totalMensalidadeBrl: number }
+  | { ok: false; httpStatus: 403 | 409 | 422; code: string; reason: string } {
+  if (!evaluatePjMultiUnitAccess(input.actorRole).canManageUnits) {
+    return {
+      ok: false,
+      httpStatus: 403,
+      code: 'UNIT_FORBIDDEN',
+      reason: 'Apenas o gestor da matriz pode cadastrar novas unidades.',
+    };
+  }
+  const nome = input.nomeUnidade.trim().slice(0, 64);
+  if (nome.length < 3) {
+    return {
+      ok: false,
+      httpStatus: 422,
+      code: 'UNIT_INVALID_NAME',
+      reason: 'Informe um nome para a unidade com pelo menos 3 caracteres.',
+    };
+  }
+  const duplicate = input.existingUnits.some(
+    (u) => u.nomeUnidade.trim().toLowerCase() === nome.toLowerCase()
+  );
+  if (duplicate) {
+    return {
+      ok: false,
+      httpStatus: 409,
+      code: 'UNIT_DUPLICATE_NAME',
+      reason: 'Já existe uma unidade cadastrada com este nome.',
+    };
+  }
+  const areaExists = AREAS_CATALOG.some((a) => a.id === input.areaId);
+  if (!areaExists) {
+    return {
+      ok: false,
+      httpStatus: 422,
+      code: 'UNIT_INVALID_AREA',
+      reason: 'Selecione um bairro ou polo válido em São Paulo ou Grande ABC.',
+    };
+  }
+  const cleanRoot = input.cnpjRaiz.replace(/\D/g, '').slice(0, 8) || '00000000';
+  const nowIso = input.nowIso ?? new Date().toISOString();
+  const slug = nome
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 24);
+  const unitId = `unit_${cleanRoot}_${slug || 'polo'}`;
+  const membros: PjTeamMember[] = [
+    {
+      id: `mem_${unitId}_owner`,
+      unidadeId: unitId,
+      nomeExibicao: (input.responsavelNome ?? '').trim().slice(0, 48) || 'Coordenação Local',
+      papel: input.responsavelPapel ?? 'coordenador_unidade',
+      conviteStatus: 'pendente',
+      adicionadoEmIso: nowIso,
+    },
+  ];
+  const unit: PjOrganizationUnit = {
+    id: unitId,
+    cnpjRaiz: cleanRoot,
+    nomeUnidade: nome,
+    areaId: input.areaId,
+    mensalidadeBrl: 100,
+    ativa: true,
+    membros,
+    criadoEmIso: nowIso,
+  };
+  const activeCount = input.existingUnits.filter((u) => u.ativa).length + 1;
+  return {
+    ok: true,
+    httpStatus: 200,
+    unit,
+    totalMensalidadeBrl: activeCount * 100,
+  };
+}
+
 
 

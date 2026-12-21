@@ -6074,7 +6074,7 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         const mapMatch = routerSrc.match(/const ROUTE_ALLOWED_METHODS[\s\S]*?\n\};/);
         assert.ok(mapMatch, 'ROUTE_ALLOWED_METHODS must exist');
         const keys = [...mapMatch[0].matchAll(/'(\/[^']+)'\s*:/g)].map((m) => m[1]);
-        assert.equal(keys.length, 39);
+        assert.equal(keys.length, 42);
         assert.ok(keys.includes('/api/suporte/ticket'));
         assert.ok(keys.includes('/api/avaliacao/bilateral'));
         assert.ok(keys.includes('/api/plantao/diario'));
@@ -6084,6 +6084,9 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.ok(keys.includes('/api/plantao/passagem'));
         assert.ok(keys.includes('/api/profissional/agenda'));
         assert.ok(keys.includes('/api/perfil/endosso'));
+        assert.ok(keys.includes('/api/assinatura/disputa'));
+        assert.ok(keys.includes('/api/pj/unidades'));
+        assert.ok(keys.includes('/api/admin/credencial-checklist'));
         assert.ok(routerSrc.includes('handleProgrammaticCategoryAreaSsrRequest'));
         assert.ok(routerSrc.includes('handleHomeVitrineSsrRequest'));
       },
@@ -7502,6 +7505,258 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         });
         assert.equal(clientDup.ok, false);
         assert.equal(clientDup.status, 409);
+      },
+    },
+    {
+      name: 'R-146a: Edge HTTP POST /api/assinatura/disputa enforces auth (401), CDC 7d (200), duplicate (409) & A4 (422)',
+      fn: async () => {
+        const sharedDisputes: NonNullable<WorkerRouterContext['data']['billingDisputes']> = [];
+        const makeCtx = (userId: string | null): WorkerRouterContext => ({
+          env: { cursorSecret: 'disputa-secret-146a' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowIso: '2026-12-21T12:00:00.000Z',
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId: userId,
+            isAdmin: false,
+            actor: {
+              id: userId ?? 'anon',
+              role: 'professional',
+              nome: 'Titular',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: Boolean(userId),
+            },
+          },
+          data: {
+            profiles: [...SEED_PROFESSIONALS],
+            areas: [...AREAS_CATALOG],
+            conversations: [],
+            outbox: [],
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+            billingDisputes: sharedDisputes,
+          },
+        });
+        const postDisputa = (ctx: WorkerRouterContext, payload: Record<string, unknown>) =>
+          dispatchWorkerHttpRequest(
+            new Request('https://carelinksp.com.br/api/assinatura/disputa', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            }),
+            ctx
+          );
+
+        const r401 = await postDisputa(makeCtx(null), {
+          transactionId: 'tx_146a',
+          valorMensalBrl: 25,
+          motivo: 'arrependimento_cdc_7d',
+          descricao: 'Desistência dentro de sete dias corridos.',
+          transactionCreatedAtIso: '2026-12-20T12:00:00.000Z',
+        });
+        assert.equal(r401.status, 401);
+
+        const r200 = await postDisputa(makeCtx('usr-146a'), {
+          transactionId: 'tx_146a',
+          valorMensalBrl: 25,
+          motivo: 'arrependimento_cdc_7d',
+          descricao: 'Desistência dentro de sete dias corridos.',
+          transactionCreatedAtIso: '2026-12-20T12:00:00.000Z',
+          isFirstConfirmedCharge: true,
+        });
+        assert.equal(r200.status, 200);
+        assert.equal(sharedDisputes.length, 1);
+
+        const r409 = await postDisputa(makeCtx('usr-146a'), {
+          transactionId: 'tx_146a',
+          valorMensalBrl: 25,
+          motivo: 'arrependimento_cdc_7d',
+          descricao: 'Tentativa duplicada de contestação da mesma cobrança.',
+          transactionCreatedAtIso: '2026-12-20T12:00:00.000Z',
+        });
+        assert.equal(r409.status, 409);
+
+        const r422 = await postDisputa(makeCtx('usr-146a'), {
+          transactionId: 'tx_146a_pii',
+          valorMensalBrl: 25,
+          motivo: 'falha_tecnica',
+          descricao: 'Me chame no whatsapp 11 98888-7777 agora mesmo.',
+          transactionCreatedAtIso: '2026-12-20T12:00:00.000Z',
+        });
+        assert.equal(r422.status, 422);
+      },
+    },
+    {
+      name: 'R-146b: Edge HTTP GET/POST /api/pj/unidades enforces PJ role (403), RBAC (403), duplicate (409) & R$100/unit pricing',
+      fn: async () => {
+        const sharedUnits: NonNullable<WorkerRouterContext['data']['pjUnits']> = [];
+        const makeCtx = (role: 'family_pf' | 'company_pj', userId: string): WorkerRouterContext => ({
+          env: { cursorSecret: 'pj-units-secret-146b' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowIso: '2026-12-21T12:00:00.000Z',
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId: userId,
+            isAdmin: false,
+            actor: {
+              id: userId,
+              role,
+              nome: 'Clínica Teste',
+              pjAssinaturaAtiva: role === 'company_pj',
+              linkedProfessionalId: '',
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: [...SEED_PROFESSIONALS],
+            areas: [...AREAS_CATALOG],
+            conversations: [],
+            outbox: [],
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+            pjUnits: sharedUnits,
+          },
+        });
+
+        const rPf = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/pj/unidades', { method: 'GET' }),
+          makeCtx('family_pf', 'pf-146b')
+        );
+        assert.equal(rPf.status, 403);
+
+        const rGet = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/pj/unidades', { method: 'GET' }),
+          makeCtx('company_pj', 'pj-146b')
+        );
+        assert.equal(rGet.status, 200);
+        const getJson = (await rGet.json()) as { units: Array<{ nomeUnidade: string }>; totalMensalidadeBrl: number };
+        assert.ok(getJson.units.length >= 1);
+        assert.equal(getJson.totalMensalidadeBrl, 100);
+
+        const rCoord = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/pj/unidades', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              nomeUnidade: 'Unidade Morumbi',
+              areaId: 'sp-zs-moema',
+              unitRole: 'coordenador_unidade',
+            }),
+          }),
+          makeCtx('company_pj', 'pj-146b')
+        );
+        assert.equal(rCoord.status, 403);
+
+        const rCreate = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/pj/unidades', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              nomeUnidade: 'Unidade Morumbi',
+              areaId: 'sp-zs-moema',
+              unitRole: 'gestor_matriz',
+            }),
+          }),
+          makeCtx('company_pj', 'pj-146b')
+        );
+        assert.equal(rCreate.status, 200);
+        assert.equal(sharedUnits.length, 1);
+
+        const rDup = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/pj/unidades', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              nomeUnidade: 'Unidade Morumbi',
+              areaId: 'sp-zs-moema',
+              unitRole: 'gestor_matriz',
+            }),
+          }),
+          makeCtx('company_pj', 'pj-146b')
+        );
+        assert.equal(rDup.status, 409);
+      },
+    },
+    {
+      name: 'R-146c: Edge HTTP POST /api/admin/credencial-checklist enforces admin RBAC (403) & prohibits auto-approval',
+      fn: async () => {
+        const target = SEED_PROFESSIONALS[0];
+        const makeCtx = (isAdmin: boolean): WorkerRouterContext => ({
+          env: { cursorSecret: 'checklist-secret-146c' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowIso: '2026-12-21T12:00:00.000Z',
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId: isAdmin ? 'adm-146c' : 'usr-146c',
+            isAdmin,
+            actor: {
+              id: isAdmin ? 'adm-146c' : 'usr-146c',
+              role: 'professional',
+              nome: isAdmin ? 'Curadoria' : 'Profissional',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: [...SEED_PROFESSIONALS],
+            areas: [...AREAS_CATALOG],
+            conversations: [],
+            outbox: [],
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        });
+
+        const r403 = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/admin/credencial-checklist', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ profileId: target.id }),
+          }),
+          makeCtx(false)
+        );
+        assert.equal(r403.status, 403);
+
+        const r200 = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/admin/credencial-checklist', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ profileId: target.id }),
+          }),
+          makeCtx(true)
+        );
+        assert.equal(r200.status, 200);
+        const body = (await r200.json()) as {
+          checklist: { requerRevisaoHumana: boolean; autoAprovacaoPermitida: boolean };
+        };
+        assert.equal(body.checklist.requerRevisaoHumana, true);
+        assert.equal(body.checklist.autoAprovacaoPermitida, false);
       },
     },
   ];

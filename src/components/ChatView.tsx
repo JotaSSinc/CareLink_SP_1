@@ -592,10 +592,10 @@ export function ChatView({
     <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div className="space-y-1">
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0d0d12] tracking-[-0.03em]">
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0d0d12] dark:text-white tracking-[-0.03em]">
             Conversas
           </h1>
-          <p className="text-xs sm:text-sm text-[#5e5e66]">
+          <p className="text-xs sm:text-sm text-[#5e5e66] dark:text-[#a1a1b2]">
             {actor.role === 'company_pj' && (
               <>
                 {actor.nome} ·{' '}
@@ -662,14 +662,14 @@ export function ChatView({
       {/* Clean Split Workspace (iMessage / Nubank precision) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[540px]">
         <aside
-          className={`lg:col-span-4 bg-white rounded-[28px] carelink-surface overflow-hidden flex flex-col ${
+          className={`lg:col-span-4 bg-white dark:bg-[#101018] rounded-[28px] carelink-surface overflow-hidden flex flex-col ${
             mobileShowThread && activeConv ? 'hidden lg:flex' : 'flex'
           }`}
         >
-          <div className="p-4 border-b border-black/[0.05] space-y-3">
+          <div className="p-4 border-b border-black/[0.05] dark:border-white/[0.08] space-y-3">
             <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-semibold text-[#0d0d12]">Mensagens</span>
-              <span className="text-xs font-mono text-[#5e5e66] tabular-nums">
+              <span className="text-xs font-semibold text-[#0d0d12] dark:text-white">Mensagens</span>
+              <span className="text-xs font-mono text-[#5e5e66] dark:text-[#a1a1b2] tabular-nums">
                 {visibleConversations.length}
               </span>
             </div>
@@ -756,23 +756,23 @@ export function ChatView({
         </aside>
 
         <section
-          className={`lg:col-span-8 bg-white rounded-[28px] carelink-surface flex flex-col overflow-hidden ${
+          className={`lg:col-span-8 bg-white dark:bg-[#101018] rounded-[28px] carelink-surface flex flex-col overflow-hidden ${
             !mobileShowThread && activeConv ? 'hidden lg:flex' : 'flex'
           }`}
         >
           {!activeConv ? (
-            <div className="flex-1 flex items-center justify-center p-10 text-center text-sm text-[#5e5e66]">
+            <div className="flex-1 flex items-center justify-center p-10 text-center text-sm text-[#5e5e66] dark:text-[#a1a1b2]">
               Selecione uma conversa ao lado para visualizar suas mensagens.
             </div>
           ) : (
             <>
-              <div className="px-4 sm:px-6 py-4 border-b border-black/[0.05] flex items-center justify-between gap-3">
+              <div className="px-4 sm:px-6 py-4 border-b border-black/[0.05] dark:border-white/[0.08] flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <button
                     type="button"
                     onClick={() => setMobileShowThread(false)}
                     aria-label="Voltar para lista de conversas"
-                    className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#0d0d12] hover:bg-[#f7f7f9] cursor-pointer shrink-0"
+                    className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#0d0d12] dark:text-white hover:bg-[#f7f7f9] dark:hover:bg-white/[0.08] cursor-pointer shrink-0"
                   >
                     <ArrowLeft className="w-4 h-4" />
                   </button>
@@ -783,13 +783,13 @@ export function ChatView({
                     size="sm"
                   />
                   <div className="min-w-0">
-                    <h2 className="text-sm font-bold leading-snug text-[#0d0d12] break-words">
+                    <h2 className="text-sm font-bold leading-snug text-[#0d0d12] dark:text-white break-words">
                       {actor.role === 'professional'
                         ? activeConv.contratanteNome
                         : `${activePro?.nomePublico} · ${activePro ? CATEGORY_LABELS[activePro.categoria] : ''}`}
                     </h2>
-                    <p className="text-xs text-[#5e5e66] flex items-start gap-1 leading-snug">
-                      <Lock className="w-3 h-3 shrink-0 text-[#820ad1] mt-0.5" />
+                    <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] flex items-start gap-1 leading-snug">
+                      <Lock className="w-3 h-3 shrink-0 text-[#820ad1] dark:text-[#c084fc] mt-0.5" />
                       <span className="break-words min-w-0">Chat protegido · combine horários e valores aqui</span>
                     </p>
                   </div>
@@ -880,6 +880,118 @@ export function ChatView({
                   </button>
                 </div>
               </div>
+
+              {/* 1-Line Shift Cycle Bar (progressive next step guidance) */}
+              {!isPaywallBlocked && (() => {
+                const hasProposal = activeConv.mensagens.some((m) => Boolean(m.propostaPlantao));
+                const hasAccepted =
+                  Boolean(shiftCompletion?.hasAcceptedAgreement) ||
+                  activeConv.mensagens.some((m) => m.propostaStatus === 'aceita');
+                const diaryCount = (diaryEntriesByConv[activeConv.id] ?? []).length;
+                const hasFamilyOrPassagem = diaryCount > 0 || Boolean(activeConv.plantaoConfirmadoContratante && activeConv.plantaoConfirmadoProfissional);
+                const isReviewed =
+                  actor.role === 'professional'
+                    ? Boolean(bilateralSubmittedByConv[activeConv.id])
+                    : Boolean(activeConv.avaliacaoFeita);
+
+                const stages = [
+                  {
+                    id: 'proposta',
+                    label: 'Proposta',
+                    done: hasProposal,
+                    action: () => {
+                      if (chatEnabled) openNewProposalSheet();
+                    },
+                  },
+                  {
+                    id: 'aceite',
+                    label: 'Aceite',
+                    done: hasAccepted,
+                    action: () => {
+                      if (activePro) setProtocolSheetMode('acordo');
+                    },
+                  },
+                  {
+                    id: 'diario',
+                    label: 'Diário',
+                    done: diaryCount > 0,
+                    action: () => {
+                      setDiaryError(null);
+                      setShowDiaryModal(true);
+                    },
+                  },
+                  {
+                    id: 'familia',
+                    label: 'Família',
+                    done: hasFamilyOrPassagem && hasAccepted,
+                    action: () => {
+                      setHandoffError(null);
+                      setShowHandoffModal(true);
+                    },
+                  },
+                  {
+                    id: 'avaliacao',
+                    label: 'Avaliação',
+                    done: isReviewed,
+                    action: () => {
+                      if (actor.role === 'professional') {
+                        setBilateralError(null);
+                        setShowBilateralModal(true);
+                      } else {
+                        setShowReviewForm(true);
+                      }
+                    },
+                  },
+                ];
+                const nextIdx = stages.findIndex((s) => !s.done);
+
+                return (
+                  <div
+                    role="region"
+                    aria-label="Etapas do plantão"
+                    className="px-4 sm:px-6 py-2 bg-[#fafafc] dark:bg-[#0c0c12] border-b border-black/[0.05] dark:border-white/[0.08] flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+                  >
+                    {stages.map((stage, idx) => {
+                      const isCurrent = idx === nextIdx;
+                      return (
+                        <div key={stage.id} className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={stage.action}
+                            aria-current={isCurrent ? 'step' : undefined}
+                            className={`min-h-[44px] px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                              stage.done
+                                ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70'
+                                : isCurrent
+                                ? 'bg-[#820ad1] text-white shadow-xs hover:bg-[#6807aa]'
+                                : 'bg-white dark:bg-[#161622] text-[#5e5e66] dark:text-[#a1a1b2] border border-black/[0.06] dark:border-white/[0.08] hover:text-[#0d0d12] dark:hover:text-white'
+                            }`}
+                          >
+                            {stage.done ? (
+                              <CheckCircle2 className="w-3 h-3 shrink-0" />
+                            ) : (
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                  isCurrent ? 'bg-white' : 'bg-[#c9c9d1] dark:bg-[#4b4b5c]'
+                                }`}
+                              />
+                            )}
+                            <span>{stage.label}</span>
+                          </button>
+                          {idx < stages.length - 1 && (
+                            <span
+                              aria-hidden="true"
+                              className="text-[10px] text-[#c9c9d1] dark:text-[#3f3f4e] select-none"
+                            >
+                              ›
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
 
               {showReportForm && (
                 <div className="bg-red-50 border-b border-red-200 p-4 space-y-2.5">
@@ -1012,9 +1124,9 @@ export function ChatView({
                 </div>
               ) : (
                 <>
-                  <div className="flex-1 p-5 space-y-3 overflow-y-auto bg-[#f7f7f9]/65">
+                  <div className="flex-1 p-5 space-y-3 overflow-y-auto bg-[#f7f7f9]/65 dark:bg-[#0b0b11]/80 overscroll-contain">
                     {activeConv.mensagens.length === 0 ? (
-                      <div className="h-full flex items-center justify-center text-center py-12 text-xs text-[#5e5e66]">
+                      <div className="h-full flex items-center justify-center text-center py-12 text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
                         Envie a primeira mensagem para alinhar horários, bairro e rotina.
                       </div>
                     ) : (
@@ -1031,7 +1143,7 @@ export function ChatView({
                               className={`max-w-[82%] px-4 py-2.5 space-y-1 ${
                                 isMine
                                   ? 'bg-[#820ad1] text-white rounded-[20px] rounded-br-md'
-                                  : 'bg-white border border-black/[0.06] text-[#0d0d12] rounded-[20px] rounded-bl-md'
+                                  : 'bg-white dark:bg-[#181824] border border-black/[0.06] dark:border-white/[0.08] text-[#0d0d12] dark:text-white rounded-[20px] rounded-bl-md'
                               }`}
                             >
                               <div
@@ -1329,10 +1441,10 @@ export function ChatView({
                     )}
 
                     {nextAction && !errorMsg && !liveSanitizeWarning && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#f7f7f9] border border-black/[0.06] px-3.5 py-2.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] px-3.5 py-2.5 text-xs">
                         <div className="min-w-0">
-                          <p className="font-semibold text-[#111111]">{nextAction.title}</p>
-                          <p className="text-[11px] text-[#5e5e66] leading-snug">
+                          <p className="font-semibold text-[#111111] dark:text-white">{nextAction.title}</p>
+                          <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] leading-snug">
                             {nextAction.description}
                           </p>
                         </div>
@@ -1424,7 +1536,7 @@ export function ChatView({
                     )}
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto sm:flex-wrap pb-0.5 max-w-full no-scrollbar">
                         <button
                           type="button"
                           disabled={!chatEnabled}
@@ -1541,7 +1653,7 @@ export function ChatView({
                             ? 'Combine datas, horários, bairro e valor...'
                             : 'Envio temporariamente pausado...'
                         }
-                        className="flex-1 min-h-[44px] px-4 py-2.5 text-sm bg-[#f7f7f9] border border-transparent rounded-full focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white disabled:opacity-60"
+                        className="flex-1 min-h-[44px] px-4 py-2.5 text-sm bg-[#f7f7f9] dark:bg-[#161622] text-[#0d0d12] dark:text-white placeholder:text-[#73737c] dark:placeholder:text-[#78788a] border border-transparent dark:border-white/[0.08] rounded-full focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc] focus:bg-white dark:focus:bg-[#1b1b2a] disabled:opacity-60"
                       />
                       <button
                         type="submit"

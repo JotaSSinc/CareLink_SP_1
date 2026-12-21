@@ -22,6 +22,7 @@ import {
 import { AREAS_CATALOG, SPECIALTIES_CATALOG } from '../data/seedData';
 import {
   aplicarEdicaoSeguraPerfil,
+  BILLING_DISPUTE_REASON_LABELS,
   buildLgpdExportPayload,
   buildReferralCode,
   buildWhatsAppReferralShareUrl,
@@ -70,6 +71,8 @@ import {
 } from '../lib/carelinkRules';
 import { carelinkApi } from '../lib/carelinkApi';
 import type {
+  BillingDisputeReason,
+  BillingDisputeRequest,
   Conversation,
   CurrentActor,
   PaymentTransaction,
@@ -193,6 +196,12 @@ export function ProfileOnboardingView({
   );
   const [pausedUntilIsoByPro, setPausedUntilIsoByPro] = useState<Record<string, string>>({});
   const [pauseFeedback, setPauseFeedback] = useState<string | null>(null);
+  const [managedTab, setManagedTab] = useState<'cartao' | 'agenda' | 'plano'>('cartao');
+  const [disputeTargetTxId, setDisputeTargetTxId] = useState<string | null>(null);
+  const [disputeReason, setDisputeReason] = useState<BillingDisputeReason>('arrependimento_cdc_7d');
+  const [disputeDesc, setDisputeDesc] = useState('');
+  const [disputeError, setDisputeError] = useState<string | null>(null);
+  const [disputesByTx, setDisputesByTx] = useState<Record<string, BillingDisputeRequest>>({});
 
   useEffect(() => {
     if (initialAccountKind) {
@@ -2256,10 +2265,10 @@ export function ProfileOnboardingView({
           <>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 space-y-1">
-              <h2 className="font-display text-lg font-bold text-[#0d0d12]">
+              <h2 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white">
                 Vitrine, assinatura e dados
               </h2>
-              <p className="text-xs text-[#5e5e66] leading-relaxed">
+              <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] leading-relaxed">
                 Atualize sua apresentação, disponibilidade e regiões sem perder avaliações.
               </p>
             </div>
@@ -2287,10 +2296,43 @@ export function ProfileOnboardingView({
               managedPublicUrl.isResilientQueryRoute ||
               import.meta.env.VITE_DATA_MODE !== 'api';
             return (
-            <div className="space-y-4 pt-3 border-t border-black/[0.05]">
+            <div className="space-y-4 pt-3 border-t border-black/[0.05] dark:border-white/[0.08]">
+              {/* Focused 3-Tab Management Switcher */}
+              <div
+                role="tablist"
+                aria-label="Seções do meu perfil"
+                className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08]"
+              >
+                {(
+                  [
+                    { id: 'cartao', label: 'Meu Cartão' },
+                    { id: 'agenda', label: 'Agenda & Renda' },
+                    { id: 'plano', label: 'Plano & Dados' },
+                  ] as const
+                ).map((tab) => {
+                  const active = managedTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setManagedTab(tab.id)}
+                      className={`min-h-[44px] px-2 py-2 rounded-xl text-[11px] font-semibold leading-tight text-center transition-all cursor-pointer ${
+                        active
+                          ? 'bg-white dark:bg-[#820ad1] text-[#0d0d12] dark:text-white shadow-sm'
+                          : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="font-display font-bold text-[#0d0d12]">
+                  <p className="font-display font-bold text-[#0d0d12] dark:text-white">
                     {myManagedPro.nomePublico}
                   </p>
                   {onOpenPublicPage && !myManagedPro.anonimizadoLgpd ? (
@@ -2340,13 +2382,13 @@ export function ProfileOnboardingView({
                   </span>
                 </div>
               </div>
-              {isLocalManagedMode && !myManagedPro.anonimizadoLgpd && (
-                <p className="text-[11px] text-[#5e5e66] bg-[#f7f7f9] rounded-xl px-3 py-2 border border-black/[0.05]">
+              {managedTab === 'cartao' && isLocalManagedMode && !myManagedPro.anonimizadoLgpd && (
+                <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] bg-[#f7f7f9] dark:bg-[#161622] rounded-xl px-3 py-2 border border-black/[0.05] dark:border-white/[0.08]">
                   Link de visualização ativo neste aparelho. Quando publicado em domínio oficial, qualquer pessoa abre seu cartão pelo mesmo endereço.
                 </p>
               )}
 
-              {profileCompletion && !myManagedPro.anonimizadoLgpd && (() => {
+              {managedTab === 'cartao' && profileCompletion && !myManagedPro.anonimizadoLgpd && (() => {
                 const managedNextAction = getProfileStrengthNextStep({
                   categoria: myManagedPro.categoria,
                   statusVerificacao: myManagedPro.statusVerificacao,
@@ -2408,7 +2450,7 @@ export function ProfileOnboardingView({
               })()}
 
               {/* Quick Weekly Availability Toggles (>= 44px touch targets) */}
-              {!myManagedPro.anonimizadoLgpd && onQuickUpdateAvailability && (() => {
+              {managedTab === 'cartao' && !myManagedPro.anonimizadoLgpd && onQuickUpdateAvailability && (() => {
                 const flags = getWeeklyShiftFlags(myManagedPro);
                 const items: { key: 'diurno' | 'noturno' | 'fimDeSemana' | 'disponivelProximas24h'; label: string; active: boolean }[] = [
                   { key: 'diurno', label: 'Diurno', active: flags.diurno },
@@ -2510,7 +2552,7 @@ export function ProfileOnboardingView({
                 );
               })()}
 
-              {!myManagedPro.anonimizadoLgpd && (() => {
+              {managedTab === 'plano' && !myManagedPro.anonimizadoLgpd && (() => {
                 const proBanner = resolveHumanSubscriptionBanner({
                   role: 'professional',
                   status: myManagedPro.assinaturaStatus,
@@ -2531,7 +2573,7 @@ export function ProfileOnboardingView({
                 );
               })()}
 
-              {actor.role === 'company_pj' && (
+              {managedTab === 'plano' && actor.role === 'company_pj' && (
                 <AccountStatusBanner
                   banner={resolveHumanSubscriptionBanner({
                     role: 'company_pj',
@@ -2548,7 +2590,7 @@ export function ProfileOnboardingView({
                 />
               )}
 
-              {actor.role === 'family_pf' && (
+              {managedTab === 'plano' && actor.role === 'family_pf' && (
                 <AccountStatusBanner
                   banner={resolveHumanSubscriptionBanner({
                     role: 'family_pf',
@@ -2784,29 +2826,30 @@ export function ProfileOnboardingView({
                 </form>
               )}
 
-              {!myManagedPro.anonimizadoLgpd && (
+              {managedTab === 'cartao' && !myManagedPro.anonimizadoLgpd && (
                 <button
                   type="button"
                   onClick={() => onTogglePauseProfile(myManagedPro.id)}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-black/[0.1] text-sm font-semibold text-[#0d0d12] hover:bg-[#f7f7f9] transition-colors cursor-pointer"
+                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-black/[0.1] dark:border-white/[0.12] text-sm font-semibold text-[#0d0d12] dark:text-white hover:bg-[#f7f7f9] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                 >
                   {myManagedPro.publicado ? (
                     <>
-                      <PauseCircle className="w-4 h-4 text-amber-700" />
+                      <PauseCircle className="w-4 h-4 text-amber-700 dark:text-amber-400" />
                       Pausar perfil na vitrine
                     </>
                   ) : (
                     <>
-                      <PlayCircle className="w-4 h-4 text-emerald-700" />
+                      <PlayCircle className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                       Reativar perfil na vitrine
                     </>
                   )}
                 </button>
               )}
 
-              <div className="pt-4 border-t border-black/[0.05] space-y-2.5">
+              {managedTab === 'plano' && (
+              <div className="pt-4 border-t border-black/[0.05] dark:border-white/[0.08] space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-[#0d0d12]">
+                  <p className="text-xs font-semibold text-[#0d0d12] dark:text-white">
                     Assinatura · {SUBSCRIPTION_LABELS[myManagedPro.assinaturaStatus]}
                   </p>
                   <button
@@ -2861,13 +2904,14 @@ export function ProfileOnboardingView({
                     {pauseFeedback}
                   </p>
                 )}
-                <p className="text-xs text-[#5e5e66] flex items-center gap-1.5 pt-0.5">
-                  <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[#820ad1]" />
+                <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] flex items-center gap-1.5 pt-0.5">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[#820ad1] dark:text-[#c084fc]" />
                   <span>Credencial: {VERIFICATION_LABELS[myManagedPro.statusVerificacao]}</span>
                 </p>
               </div>
+              )}
 
-              {!myManagedPro.anonimizadoLgpd && computeMetrics(myManagedPro).activeReviews.length > 0 && (
+              {managedTab === 'cartao' && !myManagedPro.anonimizadoLgpd && computeMetrics(myManagedPro).activeReviews.length > 0 && (
                 <div className="pt-4 border-t border-black/[0.05] space-y-2">
                   <p className="text-xs font-semibold text-[#0d0d12]">
                     Avaliações recebidas ({computeMetrics(myManagedPro).activeReviews.length})
@@ -2984,38 +3028,155 @@ export function ProfileOnboardingView({
                 </div>
               )}
 
-              {transactions.length > 0 && (
-                <div className="pt-4 border-t border-black/[0.05] space-y-2">
-                  <p className="text-xs font-semibold text-[#0d0d12]">Últimas cobranças e recibos</p>
-                  <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                    {buildBillingReceiptSummary(transactions).slice(0, 4).map((tx) => (
-                      <div
-                        key={tx.id}
-                        className="flex items-center justify-between text-[11px] bg-[#f7f7f9] rounded-lg px-3 py-2 gap-2"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-[#3a3a40] break-words leading-snug">
-                            {tx.metodoLabel} · {tx.planoLabel}
-                          </p>
-                          <p className="text-[10px] font-mono text-[#5e5e66]">
-                            {tx.rpsNumero ? `${tx.rpsNumero} · ${tx.competencia} · ` : ''}
-                            {tx.servicoLabel}
-                          </p>
-                        </div>
-                        <span
-                          className={`font-mono font-semibold tabular-nums shrink-0 ${
-                            tx.isConfirmed ? 'text-emerald-800' : 'text-red-700'
-                          }`}
+              {managedTab === 'plano' && transactions.length > 0 && (
+                <div className="pt-4 border-t border-black/[0.05] dark:border-white/[0.08] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-[#0d0d12] dark:text-white">
+                      Últimas cobranças e recibos
+                    </p>
+                    <span className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2]">
+                      Estorno CDC 7d · SLA 48h úteis
+                    </span>
+                  </div>
+                  <div className="space-y-2 max-h-72 overflow-y-auto">
+                    {buildBillingReceiptSummary(transactions).slice(0, 4).map((tx) => {
+                      const existingDispute = disputesByTx[tx.id];
+                      const isFormOpen = disputeTargetTxId === tx.id && !existingDispute;
+                      return (
+                        <div
+                          key={tx.id}
+                          className="text-[11px] bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-3 py-2.5 space-y-2"
                         >
-                          {formatBRL(tx.valorMensal)} · {tx.statusLabel}
-                        </span>
-                      </div>
-                    ))}
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-[#3a3a40] dark:text-white break-words leading-snug">
+                                {tx.metodoLabel} · {tx.planoLabel}
+                              </p>
+                              <p className="text-[10px] font-mono text-[#5e5e66] dark:text-[#a1a1b2]">
+                                {tx.rpsNumero ? `${tx.rpsNumero} · ${tx.competencia} · ` : ''}
+                                {tx.servicoLabel}
+                              </p>
+                            </div>
+                            <span
+                              className={`font-mono font-semibold tabular-nums shrink-0 ${
+                                tx.isConfirmed
+                                  ? 'text-emerald-800 dark:text-emerald-300'
+                                  : 'text-red-700 dark:text-red-400'
+                              }`}
+                            >
+                              {formatBRL(tx.valorMensal)} · {tx.statusLabel}
+                            </span>
+                          </div>
+
+                          {existingDispute ? (
+                            <p className="text-[11px] rounded-lg bg-[#f6eefc] dark:bg-[#820ad1]/20 border border-[#d9b8f1] dark:border-[#820ad1]/40 px-2.5 py-1.5 text-[#4e0580] dark:text-[#e9d5ff]">
+                              Protocolo <strong className="font-mono">{existingDispute.protocolo}</strong> registrado · análise em até {existingDispute.slaPrazoHorasUteis}h úteis.
+                            </p>
+                          ) : tx.isConfirmed && !isFormOpen ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDisputeTargetTxId(tx.id);
+                                setDisputeError(null);
+                                setDisputeDesc('');
+                              }}
+                              className="min-h-[44px] text-[11px] font-semibold text-[#820ad1] dark:text-[#c084fc] hover:underline cursor-pointer"
+                            >
+                              Contestar cobrança / solicitar estorno
+                            </button>
+                          ) : null}
+
+                          {isFormOpen && (
+                            <form
+                              onSubmit={async (e) => {
+                                e.preventDefault();
+                                setDisputeError(null);
+                                const rawTx = transactions.find((item) => item.id === tx.id);
+                                const res = await carelinkApi.submitBillingDispute({
+                                  actor,
+                                  transactionId: tx.id,
+                                  valorMensalBrl: tx.valorMensal,
+                                  motivo: disputeReason,
+                                  descricao: disputeDesc,
+                                  transactionCreatedAtIso:
+                                    rawTx?.criadoEm || new Date().toISOString(),
+                                  existingDisputes: Object.values(disputesByTx),
+                                  isFirstConfirmedCharge:
+                                    transactions.filter((item) => item.status === 'confirmado')
+                                      .length === 1,
+                                });
+                                if (!res.ok || !res.data) {
+                                  setDisputeError(
+                                    !res.ok
+                                      ? res.userMessage
+                                      : 'Não foi possível abrir o protocolo agora.'
+                                  );
+                                  return;
+                                }
+                                setDisputesByTx((prev) => ({
+                                  ...prev,
+                                  [tx.id]: res.data.dispute,
+                                }));
+                                setDisputeTargetTxId(null);
+                                setDisputeDesc('');
+                              }}
+                              className="space-y-2 pt-1.5 border-t border-black/[0.06] dark:border-white/[0.08]"
+                            >
+                              <select
+                                value={disputeReason}
+                                onChange={(e) =>
+                                  setDisputeReason(e.target.value as BillingDisputeReason)
+                                }
+                                aria-label="Motivo da contestação de cobrança"
+                                className="w-full min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#0d0d12] dark:text-white"
+                              >
+                                {(
+                                  Object.keys(
+                                    BILLING_DISPUTE_REASON_LABELS
+                                  ) as BillingDisputeReason[]
+                                ).map((key) => (
+                                  <option key={key} value={key}>
+                                    {BILLING_DISPUTE_REASON_LABELS[key]}
+                                  </option>
+                                ))}
+                              </select>
+                              <input
+                                type="text"
+                                value={disputeDesc}
+                                onChange={(e) => setDisputeDesc(e.target.value)}
+                                placeholder="Explique o ocorrido (mín. 15 caracteres, sem CPF/telefone)..."
+                                className="w-full min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#0d0d12] dark:text-white"
+                              />
+                              {disputeError && (
+                                <p role="alert" className="text-[11px] font-medium text-red-700 dark:text-red-400">
+                                  {disputeError}
+                                </p>
+                              )}
+                              <div className="flex flex-wrap gap-2">
+                                <button
+                                  type="submit"
+                                  className="min-h-[44px] px-4 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] cursor-pointer"
+                                >
+                                  Abrir protocolo
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDisputeTargetTxId(null)}
+                                  className="min-h-[44px] px-4 rounded-full bg-white dark:bg-[#101018] border border-black/[0.1] dark:border-white/[0.12] text-xs font-medium text-[#3a3a40] dark:text-[#d4d4e0] cursor-pointer"
+                                >
+                                  Cancelar
+                                </button>
+                              </div>
+                            </form>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
 
-              {(() => {
+              {managedTab === 'agenda' && (() => {
                 const privateItems = buildPrivateShiftScheduleFromConversations(
                   myManagedPro.id,
                   conversations
@@ -3121,9 +3282,10 @@ export function ProfileOnboardingView({
                 );
               })()}
 
-              <div className="pt-4 border-t border-black/[0.05] space-y-3">
+              {managedTab === 'plano' && (
+              <div className="pt-4 border-t border-black/[0.05] dark:border-white/[0.08] space-y-3">
                 <div className="space-y-1">
-                  <p className="text-xs font-bold text-[#0d0d12]">
+                  <p className="text-xs font-bold text-[#0d0d12] dark:text-white">
                     Privacidade, Direitos do Titular e DPO
                   </p>
                   <p className="text-[11px] leading-relaxed text-[#4f4f58]">
@@ -3200,9 +3362,10 @@ export function ProfileOnboardingView({
                   </div>
                 )}
               </div>
+              )}
 
               {/* Proactive Engagement Alerts */}
-              {engagementAlerts.length > 0 && (
+              {managedTab === 'cartao' && engagementAlerts.length > 0 && (
                 <div className="pt-4 border-t border-black/[0.05] space-y-2">
                   <p className="text-xs font-semibold text-[#0d0d12]">Sugestões para você</p>
                   <div className="space-y-2">
@@ -3220,7 +3383,7 @@ export function ProfileOnboardingView({
               )}
 
               {/* Referral Flywheel: Professionals (WhatsApp ?ref=) & PJ Institutional Bonus */}
-              {(() => {
+              {managedTab === 'cartao' && (() => {
                 const refState = referralState ?? createDefaultReferralState();
                 const proCode = buildReferralCode('pro', myManagedPro.slug || myManagedPro.id);
                 const proShare = buildWhatsAppReferralShareUrl({

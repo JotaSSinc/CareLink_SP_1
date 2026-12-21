@@ -22,7 +22,7 @@ import { EconomyCalculatorCard } from './EconomyCalculatorCard';
 import { ExplainerVideoTrigger } from './ExplainerVideoModal';
 import { CareLinkMotionCarousel } from './marketing/CareLinkMotionCarousel';
 
-const NURSE_HERO_URL = '/src/assets/images/nurse_invite_hero_1797698667468.jpg';
+const NURSE_HERO_URL = '/src/assets/images/nurse_invite_hero_1797698667468.webp';
 const OG_PREVIEW_URL = '/assets/og-carelink-sp.jpg';
 
 interface NurseLandingViewProps {

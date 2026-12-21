@@ -185,6 +185,24 @@ export interface SupabaseRestStore {
   getFamilyShareByTokenHashServerSide(params: {
     tokenHashSha256: string;
   }): Promise<{ ok: true; row: Record<string, unknown> | null } | SupabaseStoreFailure>;
+  createBillingDisputeScoped(params: {
+    userJwt: string;
+    protocolo: string;
+    transactionId: string;
+    motivo: string;
+    descricao: string;
+    valorContestadoBrl: number;
+    elegivelEstornoAutomatico: boolean;
+  }): Promise<{ ok: true; id: string } | SupabaseStoreFailure>;
+  listPjUnitsScoped(params: {
+    userJwt: string;
+  }): Promise<{ ok: true; rows: Record<string, unknown>[] } | SupabaseStoreFailure>;
+  createPjUnitScoped(params: {
+    userJwt: string;
+    cnpjRaiz: string;
+    nomeUnidade: string;
+    areaId: string;
+  }): Promise<{ ok: true; id: string } | SupabaseStoreFailure>;
 }
 
 const SAFE_SQL_IDENT_RE = /^[a-z][a-z0-9_]{1,62}$/;
@@ -793,6 +811,91 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
       }
       const rows = (await res.json()) as Record<string, unknown>[];
       return { ok: true, row: rows[0] ?? null };
+    },
+    async createBillingDisputeScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/assinatura_disputas`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation',
+        },
+        body: JSON.stringify({
+          protocolo: params.protocolo.trim().slice(0, 32),
+          transaction_id: params.transactionId.trim().slice(0, 80),
+          motivo: params.motivo,
+          descricao: params.descricao.trim().slice(0, 400),
+          valor_contestado_brl: params.valorContestadoBrl,
+          elegivel_estorno_automatico: params.elegivelEstornoAutomatico,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'BILLING_DISPUTE_CREATE_FAILED' };
+      }
+      const rows = (await res.json()) as { id?: string }[];
+      return { ok: true, id: String(rows[0]?.id ?? params.protocolo) };
+    },
+    async listPjUnitsScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/pj_unidades?select=*&order=criado_em.asc`, {
+        method: 'GET',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Accept-Profile': 'app',
+          Accept: 'application/json',
+        },
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'PJ_UNITS_LIST_FAILED' };
+      }
+      const rows = (await res.json()) as Record<string, unknown>[];
+      return { ok: true, rows };
+    },
+    async createPjUnitScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/pj_unidades`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation',
+        },
+        body: JSON.stringify({
+          cnpj_raiz: params.cnpjRaiz.replace(/\D/g, '').slice(0, 8),
+          nome_unidade: params.nomeUnidade.trim().slice(0, 64),
+          area_id: params.areaId.trim().slice(0, 48),
+          mensalidade_brl: 100,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'PJ_UNIT_CREATE_FAILED' };
+      }
+      const rows = (await res.json()) as { id?: string }[];
+      return { ok: true, id: String(rows[0]?.id ?? '') };
     },
   };
 }

@@ -24,7 +24,9 @@ import {
   buildPjBatchInvitePlan,
   buildPjWeeklyCoverageGrid,
   computePjBatchFunnelMetrics,
+  createDefaultPjUnits,
   PJ_ROSTER_PRESETS,
+  PJ_UNIT_ROLE_LABELS,
   summarizePjBatchResponses,
 } from '../lib/cycleAndOpsEngine';
 import type {
@@ -32,8 +34,10 @@ import type {
   CurrentActor,
   EmergencyCoverageCascadeResult,
   MacroZoneId,
+  PjOrganizationUnit,
   PjRosterAssignments,
   PjRosterListId,
+  PjUnitRole,
   PublicProfessionalCard,
   ShiftProposalWindow,
   StructuredShiftProposal,
@@ -98,6 +102,18 @@ export function PjRosterBatchPanel({
   const [emergencyResult, setEmergencyResult] = useState<EmergencyCoverageCascadeResult | null>(null);
   const [emergencyPoloId, setEmergencyPoloId] = useState<string>('sp-zs-moema');
   const [emergencyTurno, setEmergencyTurno] = useState<'diurno' | 'noturno' | 'qualquer'>('diurno');
+  const [showUnitsPanel, setShowUnitsPanel] = useState(false);
+  const [pjUnits, setPjUnits] = useState<PjOrganizationUnit[]>(() =>
+    createDefaultPjUnits(actor.id)
+  );
+  const [activeUnitId, setActiveUnitId] = useState<string>(() =>
+    createDefaultPjUnits(actor.id)[0]?.id ?? ''
+  );
+  const [newUnitName, setNewUnitName] = useState('');
+  const [newUnitAreaId, setNewUnitAreaId] = useState('sp-zs-moema');
+  const [newUnitManager, setNewUnitManager] = useState('');
+  const [newUnitRole, setNewUnitRole] = useState<PjUnitRole>('coordenador_unidade');
+  const [unitFeedback, setUnitFeedback] = useState<string | null>(null);
   const [emergencyExigeCoren, setEmergencyExigeCoren] = useState<boolean>(false);
   const [emergencyError, setEmergencyError] = useState<string | null>(null);
 
@@ -1176,6 +1192,151 @@ export function PjRosterBatchPanel({
           </div>
         </div>
       )}
+
+      {/* Multi-Unit Organization & Team Panel (R$ 100/mês por unidade ativa) */}
+      <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-[#0d0d12] dark:text-white inline-flex items-center gap-1.5">
+              <Building2 className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
+              <span>Unidades &amp; Equipe ({pjUnits.length})</span>
+            </p>
+            <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
+              Total consolidado: <strong className="font-mono tabular-nums text-[#0d0d12] dark:text-white">R$ {pjUnits.filter((u) => u.ativa).length * 100}/mês</strong> · R$ 0 comissão
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-expanded={showUnitsPanel}
+            onClick={() => {
+              setShowUnitsPanel((v) => !v);
+              setUnitFeedback(null);
+            }}
+            className="min-h-[44px] px-4 rounded-full border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#161622] text-xs font-semibold text-[#0d0d12] dark:text-white hover:border-[#820ad1] cursor-pointer"
+          >
+            {showUnitsPanel ? 'Ocultar unidades' : 'Gerenciar unidades'}
+          </button>
+        </div>
+
+        {showUnitsPanel && (
+          <div className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] p-4 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {pjUnits.map((unit) => {
+                const isSelected = activeUnitId === unit.id;
+                const areaLabel =
+                  AREAS_CATALOG.find((a) => a.id === unit.areaId)?.nome ?? unit.areaId;
+                return (
+                  <button
+                    key={unit.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setActiveUnitId(unit.id)}
+                    className={`min-h-[44px] text-left rounded-xl border p-3 transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'border-[#820ad1] bg-[#f6eefc]/70 dark:bg-[#820ad1]/20'
+                        : 'border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#101018]'
+                    }`}
+                  >
+                    <p className="text-xs font-bold text-[#0d0d12] dark:text-white truncate">
+                      {unit.nomeUnidade}
+                    </p>
+                    <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] mt-0.5">
+                      {areaLabel} · R$ {unit.mensalidadeBrl}/mês · {unit.membros.length}{' '}
+                      {unit.membros.length === 1 ? 'gestor' : 'gestores'}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setUnitFeedback(null);
+                const res = await carelinkApi.createPjUnit({
+                  actor,
+                  existingUnits: pjUnits,
+                  nomeUnidade: newUnitName,
+                  areaId: newUnitAreaId,
+                  responsavelNome: newUnitManager,
+                  responsavelPapel: newUnitRole,
+                });
+                if (!res.ok || !res.data) {
+                  setUnitFeedback(
+                    !res.ok ? res.userMessage : 'Não foi possível adicionar a unidade.'
+                  );
+                  return;
+                }
+                const createdUnit = res.data.unit;
+                setPjUnits((prev) => [...prev, createdUnit]);
+                setActiveUnitId(createdUnit.id);
+                setNewUnitName('');
+                setNewUnitManager('');
+                setUnitFeedback(
+                  `Unidade "${createdUnit.nomeUnidade}" criada. Total estimado: R$ ${res.data.totalMensalidadeBrl}/mês.`
+                );
+              }}
+              className="pt-2 border-t border-black/[0.06] dark:border-white/[0.08] space-y-2.5"
+            >
+              <p className="text-[11px] font-semibold text-[#0d0d12] dark:text-white">
+                Adicionar nova unidade ao CNPJ
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={newUnitName}
+                  onChange={(e) => setNewUnitName(e.target.value)}
+                  placeholder="Nome (ex.: Unidade Jardins)"
+                  className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#0d0d12] dark:text-white"
+                />
+                <select
+                  value={newUnitAreaId}
+                  onChange={(e) => setNewUnitAreaId(e.target.value)}
+                  aria-label="Região da nova unidade"
+                  className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#0d0d12] dark:text-white"
+                >
+                  {AREAS_CATALOG.map((area) => (
+                    <option key={area.id} value={area.id}>
+                      {area.nome}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={newUnitManager}
+                  onChange={(e) => setNewUnitManager(e.target.value)}
+                  placeholder="Responsável (opcional)"
+                  className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#0d0d12] dark:text-white"
+                />
+                <select
+                  value={newUnitRole}
+                  onChange={(e) => setNewUnitRole(e.target.value as PjUnitRole)}
+                  aria-label="Papel do responsável"
+                  className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#0d0d12] dark:text-white"
+                >
+                  {(Object.keys(PJ_UNIT_ROLE_LABELS) as PjUnitRole[]).map((roleKey) => (
+                    <option key={roleKey} value={roleKey}>
+                      {PJ_UNIT_ROLE_LABELS[roleKey]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {unitFeedback && (
+                <p role="status" aria-live="polite" className="text-[11px] font-medium text-[#6807aa] dark:text-[#d8b4fe]">
+                  {unitFeedback}
+                </p>
+              )}
+              <button
+                type="submit"
+                className="min-h-[44px] px-4 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Cadastrar unidade</span>
+              </button>
+            </form>
+          </div>
+        )}
+      </div>
     </section>
   );
 }
