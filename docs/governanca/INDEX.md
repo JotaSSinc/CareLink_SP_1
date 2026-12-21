@@ -81,23 +81,24 @@ Nunca duplique regras ou tipos em locais paralelos. Cada domínio possui um úni
 │       └── CHECKLIST_ITERACAO_E_CORTE_CLOUD.md  # Gates por iteração + Cutover Cloudflare/Supabase
 ├── src/
 │   ├── types/carelink.ts                        # Contratos TS (incl. PublicProfessionalCard A8 e F2-A)
-│   ├── data/seedData.ts                         # REQUIREMENTS_LIST (11 REQs) e massa sintética (C12)
+│   ├── data/seedData.ts                         # REQUIREMENTS_LIST (11 REQs) e seed base (8 pros · C12)
+│   ├── data/syntheticMassGenerator.ts           # Gerador aleatório seeded (44 padrão / 80 stress · zero PII)
 │   ├── lib/
 │   │   ├── carelinkRules.ts                     # Motor de regras puras (R-01..R-129+, disputa CDC 7d, checklist)
 │   │   ├── careMatchEngine.ts                   # CareMatch (RN-09 / score 0–100) e Radar/Mapa 10 polos
 │   │   ├── shiftPassport.ts                     # Passaporte PNG + Kit A4 PNG 1200×1697 (Canvas, A8/CL-17)
 │   │   ├── shiftProtocol.ts                     # Acordo, 5 Perguntas, Roteiro 6 etapas, anti-PEP, Família & Plano B
 │   │   ├── cycleAndOpsEngine.ts                 # Confirmação mútua, Alertas, Grade/Risco PJ 7d, Multi-Unidade e /p/:slug
-│   │   ├── qualityMetrics.ts                    # Single Source of Truth dos gráficos CSS e contadores (502/502)
+│   │   ├── qualityMetrics.ts                    # Single Source of Truth dos gráficos CSS e contadores (505/505)
 │   │   ├── carelinkApi.ts                       # Adapter tipado client <-> BFF (VITE_DATA_MODE, 44 rotas)
-│   │   └── qaSuite.ts                           # Suite QA determinística (runQaSuite, 324/324)
+│   │   └── qaSuite.ts                           # Suite QA determinística (runQaSuite, 326/326)
 │   ├── server/
 │   │   ├── security.ts                          # JWT Web Crypto, HMAC, magic bytes, CSP, rate limit
 │   │   ├── supabaseStore.ts                     # Adapter REST/RLS + service_role + URL assinada <= 180s
 │   │   ├── webhooks.ts                          # Asaas/Meta idempotência, Outbox, NFSe, Circuit Breaker
 │   │   ├── workerAdapter.ts                     # Contratos BFF + SSR + Cron do Cloudflare Worker
 │   │   ├── workerRouter.ts                      # Despacho HTTP Edge (55 endpoints: 48 + 5 SSR + 2 dinâmicas)
-│   │   └── cloudOps.test.ts                     # Testes automatizados de BFF/Edge/Webhooks/Router (178/178)
+│   │   └── cloudOps.test.ts                     # Testes automatizados de BFF/Edge/Webhooks/Router (179/179)
 │   ├── components/                              # Views e modais (incl. /familia/:token, /ceo, PWA, zero SVG novo)
 │   └── App.tsx                                  # Orquestração SPA + persistência + hooks API
 ├── infra/

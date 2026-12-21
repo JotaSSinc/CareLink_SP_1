@@ -77,7 +77,7 @@ Criar registro em `docs/incidentes/AAAA-MM-DD-titulo.md` contendo:
 | Expurgo de retenção LGPD de evidências (`30d/7d/0d`) | Diária | Cron Worker (`POST /api/admin/evidencias/expurgar`) | Sim *(pós-D5)* | — | `NÃO EXECUTADO` *(nuvem pendente)* |
 | Dependências e avisos de segurança (`npm audit` / lock) | Semanal | Responsável / CI | Parcial | — | `NÃO EXECUTADO` *(CI remoto pendente)* |
 | Branches, worktrees e PRs esquecidos | Semanal | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` *(sem repo `.git` local)* |
-| Gate E5 local (`tsc`, `qaSuite` `324/324`, `cloudOps` `178/178`, build estrito, secret scan) | Por iteração | Agente / Engenharia | Sim (local) | `2026-12-21` | `502/502` verdes (`FAIL=0`) |
+| Gate E5 local (`tsc`, `qaSuite` `326/326`, `cloudOps` `179/179`, build estrito, secret scan) | Por iteração | Agente / Engenharia | Sim (local) | `2026-12-21` | `505/505` verdes (`FAIL=0`) |
 | Ensaio de restauração de backup / PITR (`RPO <= 15m`, `RTO <= 60m`) | Mensal | Responsável / Infra Supabase | Não | — | `NÃO EXECUTADO` *(pós-D5)* |
 | Radar de ferramentas, modelos e skills de governança | Mensal | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` |
 | Revisão de acessos, `ADMIN_EMAIL_ALLOWLIST` e rotação de secrets HMAC | Trimestral | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` *(pós-D5)* |

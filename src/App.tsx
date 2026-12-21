@@ -99,6 +99,14 @@ import {
   SEED_REPORTS,
   SPECIALTIES_CATALOG,
 } from './data/seedData';
+import {
+  createRandomSyntheticSeed,
+  DEFAULT_SYNTHETIC_MASS_PRESET,
+  DEFAULT_SYNTHETIC_MASS_SEED,
+  generateSyntheticMassDataset,
+  summarizeSyntheticMass,
+  type SyntheticMassPreset,
+} from './data/syntheticMassGenerator';
 import { carelinkApi, executeWithOptimisticRollback } from './lib/carelinkApi';
 import {
   advanceOutboxFailure,
@@ -188,6 +196,8 @@ interface PersistedState {
   availabilityAlerts: AvailabilityAlert[];
   referralState: ReferralState;
   pjRosters?: PjRosterAssignments;
+  syntheticMassSeed?: number;
+  syntheticMassPreset?: SyntheticMassPreset;
   whatsappEnabled?: boolean;
 }
 
@@ -232,7 +242,8 @@ function loadInitialState(): PersistedState {
         ...checked.safeReferralState,
         inboundRefCode: inboundRef ?? checked.safeReferralState.inboundRefCode,
       };
-      if (checked.validProfessionals) {
+      const hasSyntheticVersion = typeof parsed.syntheticMassSeed === 'number';
+      if (checked.validProfessionals && (hasSyntheticVersion || checked.validProfessionals.length > SEED_PROFESSIONALS.length)) {
         return {
           professionals: migrateLegacySeedAssetUrls(checked.validProfessionals),
           conversations: parsed.conversations || SEED_CONVERSATIONS,
@@ -245,19 +256,26 @@ function loadInitialState(): PersistedState {
           availabilityAlerts: checked.safeAvailabilityAlerts,
           referralState: mergedRef,
           pjRosters: parsed.pjRosters ?? createDefaultPjRosters(checked.safeFavoriteIds),
+          syntheticMassSeed: parsed.syntheticMassSeed ?? DEFAULT_SYNTHETIC_MASS_SEED,
+          syntheticMassPreset: parsed.syntheticMassPreset ?? DEFAULT_SYNTHETIC_MASS_PRESET,
         };
       }
     }
   } catch {
-    // fallback to seed state
+    // fallback to default enriched synthetic mass state
   }
+  const initialMass = generateSyntheticMassDataset({
+    seed: DEFAULT_SYNTHETIC_MASS_SEED,
+    preset: DEFAULT_SYNTHETIC_MASS_PRESET,
+    includeBaseSeed: true,
+  });
   return {
-    professionals: SEED_PROFESSIONALS,
-    conversations: SEED_CONVERSATIONS,
-    outbox: SEED_OUTBOX,
-    reports: SEED_REPORTS,
-    consentLogs: SEED_CONSENT_LOGS,
-    transactions: [],
+    professionals: initialMass.professionals,
+    conversations: initialMass.conversations,
+    outbox: initialMass.outbox,
+    reports: initialMass.reports,
+    consentLogs: initialMass.consentLogs,
+    transactions: initialMass.transactions,
     featureFlags: DEFAULT_FLAGS,
     favoriteProfileIds: [],
     availabilityAlerts: [],
@@ -265,7 +283,9 @@ function loadInitialState(): PersistedState {
       ...createDefaultReferralState(),
       inboundRefCode: inboundRef,
     },
-    pjRosters: createDefaultPjRosters(SEED_PROFESSIONALS.slice(0, 2).map((p) => p.id)),
+    pjRosters: initialMass.pjRosters,
+    syntheticMassSeed: initialMass.seed,
+    syntheticMassPreset: initialMass.preset,
   };
 }
 
@@ -558,6 +578,12 @@ export default function App() {
   const [pjRosters, setPjRosters] = useState<PjRosterAssignments>(
     () => initial.pjRosters ?? createDefaultPjRosters(initial.favoriteProfileIds)
   );
+  const [syntheticMassSeed, setSyntheticMassSeed] = useState<number>(
+    initial.syntheticMassSeed ?? DEFAULT_SYNTHETIC_MASS_SEED
+  );
+  const [syntheticMassPreset, setSyntheticMassPreset] = useState<SyntheticMassPreset>(
+    initial.syntheticMassPreset ?? DEFAULT_SYNTHETIC_MASS_PRESET
+  );
   const [rateLimitTimestamps, setRateLimitTimestamps] = useState<number[]>([]);
   const [videoModalOpen, setVideoModalOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -669,6 +695,8 @@ export default function App() {
         availabilityAlerts,
         referralState,
         pjRosters,
+        syntheticMassSeed,
+        syntheticMassPreset,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -686,6 +714,8 @@ export default function App() {
     availabilityAlerts,
     referralState,
     pjRosters,
+    syntheticMassSeed,
+    syntheticMassPreset,
   ]);
 
   // Sync ?p=<slug> deep link whenever ProfileDrawer opens or closes
@@ -2932,6 +2962,42 @@ export default function App() {
   const allowDemoReset =
     !import.meta.env?.PROD && import.meta.env?.VITE_ALLOW_DEMO_RESET !== 'false';
 
+  const handleGenerateSyntheticMass = (preset: SyntheticMassPreset = 'padrao') => {
+    const nextSeed = createRandomSyntheticSeed();
+    const dataset = generateSyntheticMassDataset({
+      seed: nextSeed,
+      preset,
+      includeBaseSeed: true,
+    });
+    setProfessionals(dataset.professionals);
+    setConversations(dataset.conversations);
+    setOutbox(dataset.outbox);
+    setReports(dataset.reports);
+    setConsentLogs(dataset.consentLogs);
+    setTransactions(dataset.transactions);
+    setPjRosters(dataset.pjRosters);
+    setSyntheticMassSeed(dataset.seed);
+    setSyntheticMassPreset(dataset.preset);
+    setSelectedProfileId(null);
+    setSelectedConversationId(dataset.conversations[0]?.id || null);
+    showToast(
+      `Massa sintética aleatória carregada: ${dataset.summary.totalProfessionals} profissionais, ${dataset.summary.uniqueFamiliesPf} famílias PF e ${dataset.summary.uniqueClinicsPj} clínicas PJ.`
+    );
+  };
+
+  const syntheticMassSummary = useMemo(
+    () =>
+      summarizeSyntheticMass({
+        professionals,
+        conversations,
+        reports,
+        transactions,
+        seed: syntheticMassSeed,
+        preset: syntheticMassPreset,
+      }),
+    [professionals, conversations, reports, transactions, syntheticMassSeed, syntheticMassPreset]
+  );
+
   const handleResetDemoData = () => {
     if (!allowDemoReset) {
       showToast('Reset de demonstração desabilitado neste ambiente (ALLOW_DEMO_RESET=false).');
@@ -2949,10 +3015,13 @@ export default function App() {
     setFavoriteProfileIds([]);
     setAvailabilityAlerts([]);
     setReferralState(createDefaultReferralState());
+    setPjRosters(createDefaultPjRosters(SEED_PROFESSIONALS.slice(0, 2).map((p) => p.id)));
+    setSyntheticMassSeed(0);
+    setSyntheticMassPreset('padrao');
     setRateLimitTimestamps([]);
     setSelectedProfileId(null);
     setSelectedConversationId(SEED_CONVERSATIONS[0]?.id || null);
-    showToast('Ambiente de demonstração restaurado para o seed inicial.');
+    showToast('Base enxuta (8 perfis canônicos) restaurada com sucesso.');
   };
 
   const pjReferralBenefits = evaluatePjReferralBenefits(referralState);
@@ -3487,6 +3556,8 @@ export default function App() {
                 onActivateContingencyS1={handleActivateContingencyS1}
                 allowDemoReset={allowDemoReset}
                 onResetDemoData={handleResetDemoData}
+                syntheticMassSummary={syntheticMassSummary}
+                onGenerateSyntheticMass={handleGenerateSyntheticMass}
               />
             )}
             {techSection === 'simulador' && <SimulatorView />}
@@ -3514,6 +3585,8 @@ export default function App() {
                 onOpenCheckoutPj={() => openCheckoutPj()}
                 onAdvanceBillingCycle={handleAdvanceBillingCycle}
                 onPreviewInApp={exitAdminMode}
+                syntheticMassSummary={syntheticMassSummary}
+                onGenerateSyntheticMass={handleGenerateSyntheticMass}
               />
             )}
           </Suspense>

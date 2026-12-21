@@ -58,10 +58,10 @@ Antes de propor planos ou modificar código, execute a leitura canônica em disc
 | Contratos BFF / SSR / Cron | `src/server/workerAdapter.ts` | Espelha toda regra crítica no servidor (100% Web Standard). |
 | Webhooks, Outbox & Billing FSM | `src/server/webhooks.ts` | Idempotência, HMAC, DLQ e NFSe LC 116 `01.05`. |
 | Primitivas Edge & Segurança | `src/server/security.ts` | JWT Web Crypto, magic bytes, CSP nonce (`img-src` CARTO/OSM sem wildcard em script), rate limit, anti-poluição JSON, PII scrub. |
-| Requisitos (`11/11`) & Seeds | `src/data/seedData.ts` | Dados sintéticos somente; proibido PII real (`C12`). |
+| Requisitos (`11/11`) & Seeds | `src/data/seedData.ts` + `src/data/syntheticMassGenerator.ts` | Dados sintéticos somente (base 8 pros + gerador aleatório seeded `44` padrão / `80` stress · `18/32` PF · `12/20` PJ); proibido PII real (`C12`). |
 | Manutenção Contínua (`M1–M6`) | `docs/manutencao.md` | Calendário de rotinas, severidades `S1–S4`, pós-incidente 5 dias úteis, ANPD 3 dias úteis (Res. 15/2024) e DPO (Res. 18/2024). |
-| Métricas Executivas, Hub `/ceo`, Retenção (`CURR`) & Guardrails A/B | `src/lib/qualityMetrics.ts` + `src/components/{ExecutiveHubView,ExecutiveLiquidityCockpit,PersonaMomentPanel}.tsx` | Single Source of Truth dos gráficos CSS (**`502/502`**), Painel "Meu Momento" Camada 2 (F3-A), Hub Executivo Camada 3 (`/ceo`), classificador de retenção (5 segmentos + `CURR`) e cockpit Camada 3 (`/admin`) marcado como *Simulação / Sessão Local (`Cloud/Prod: NÃO EXECUTADO`)*. |
-| Suites de Verificação | `src/lib/qaSuite.ts` + `src/server/cloudOps.test.ts` | Toda regra alterada exige teste determinístico co-evoluído (**`324/324` + `178/178` = `502/502`**). |
+| Métricas Executivas, Hub `/ceo`, Retenção (`CURR`) & Guardrails A/B | `src/lib/qualityMetrics.ts` + `src/components/{ExecutiveHubView,ExecutiveLiquidityCockpit,PersonaMomentPanel}.tsx` | Single Source of Truth dos gráficos CSS (**`505/505`**), Painel "Meu Momento" Camada 2 (F3-A), Hub Executivo Camada 3 (`/ceo`), classificador de retenção (5 segmentos + `CURR`) e cockpit Camada 3 (`/admin`) marcado como *Simulação / Sessão Local (`Cloud/Prod: NÃO EXECUTADO`)*. |
+| Suites de Verificação | `src/lib/qaSuite.ts` + `src/server/cloudOps.test.ts` | Toda regra alterada exige teste determinístico co-evoluído (**`326/326` + `179/179` = `505/505`**). |
 
 ---
 

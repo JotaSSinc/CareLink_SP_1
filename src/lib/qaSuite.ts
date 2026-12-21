@@ -5,6 +5,11 @@ import {
   SPECIALTIES_CATALOG,
 } from '../data/seedData';
 import {
+  DEFAULT_SYNTHETIC_MASS_SEED,
+  generateSyntheticMassDataset,
+  summarizeSyntheticMass,
+} from '../data/syntheticMassGenerator';
+import {
   ANCHOR_LIQUIDITY_CLUSTERS,
   CAREMATCH_SCENARIO_PRESETS,
   computeAnchorClusterMetrics,
@@ -4966,19 +4971,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 178 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 179 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 178 &&
+    CLOUDOPS_TOTAL_COUNT === 179 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 178 &&
+    post225Metrics.combinedPassed === results.length + 179 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
     'Single Source / Coerência Fatia 30–37 & Ondas 10–12 + F2-A/B + F3-A/B/C',
-    'qualityMetrics reflete exatos 178 testes CloudOps + suíte QA ao vivo sem drift',
+    'qualityMetrics reflete exatos 179 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -7612,17 +7617,17 @@ export function runQaSuite(): QaTestCase[] {
     badgeStrictA8Ok
   );
 
-  // QA-298: Governança J5 — Verificação SSoT Coordenada (324 QA + 178 CloudOps = 502)
+  // QA-298: Governança J5 — Verificação SSoT Coordenada (326 QA + 179 CloudOps = 505)
   const totals298 = getBaselineVerificationTotals();
   const ssoFinalOk =
-    totals298.qaTotal === 324 &&
-    totals298.serverTotal === 178 &&
-    totals298.combinedTotal === 502;
+    totals298.qaTotal === 326 &&
+    totals298.serverTotal === 179 &&
+    totals298.combinedTotal === 505;
   push(
     'QA-298',
     'QA Crítico',
-    'Governança J5 / SSoT Final Sincronizado (502/502)',
-    'qualityMetrics SSoT reflete exatamente 324 QA + 178 CloudOps = 502 testes verdes',
+    'Governança J5 / SSoT Final Sincronizado (505/505)',
+    'qualityMetrics SSoT reflete exatamente 326 QA + 179 CloudOps = 505 testes verdes',
     'true',
     String(ssoFinalOk),
     ssoFinalOk
@@ -8529,7 +8534,88 @@ export function runQaSuite(): QaTestCase[] {
     qa324Pass
   );
 
-  // QA-295: Governança J5 / Zero-Drift SSoT Final (324 QA + 178 CloudOps = 502)
+  // QA-325: Massa Sintética Padrão (44 pros, 18 PF, 12 PJ · RN-09 + A8 + C12 zero PII real)
+  const synPadrao325 = generateSyntheticMassDataset({
+    seed: DEFAULT_SYNTHETIC_MASS_SEED,
+    preset: 'padrao',
+    includeBaseSeed: true,
+  });
+  const synSummary325 = summarizeSyntheticMass(synPadrao325);
+  const corenSpecIds325 = new Set(
+    SPECIALTIES_CATALOG.filter((s) => s.exigeCoren).map((s) => s.id)
+  );
+  const rn09Clean325 = synPadrao325.professionals.every((p) => {
+    if (p.especialidadesIds.length > 5) return false;
+    if (p.categoria === 'cuidador') {
+      return !p.corenNumero && p.especialidadesIds.every((sid) => !corenSpecIds325.has(sid));
+    }
+    return true;
+  });
+  const slugSet325 = new Set(synPadrao325.professionals.map((p) => p.slug));
+  const rawBlob325 = JSON.stringify({
+    pros: synPadrao325.professionals.map((p) => toPublicDirectoryCard(p)),
+    families: synPadrao325.families,
+    clinics: synPadrao325.clinics,
+    convs: synPadrao325.conversations,
+  });
+  const qa325Pass =
+    synSummary325.totalProfessionals === 44 &&
+    synPadrao325.families.length === 18 &&
+    synPadrao325.clinics.length === 12 &&
+    synSummary325.uniqueFamiliesPf >= 15 &&
+    synSummary325.uniqueClinicsPj >= 10 &&
+    synSummary325.totalConversations === 33 &&
+    slugSet325.size === 44 &&
+    rn09Clean325 &&
+    !rawBlob325.includes('@') &&
+    synSummary325.coveredAreasCount >= 14;
+  push(
+    'QA-325',
+    'Validador Segurança & LGPD',
+    'Massa Sintética Aleatória / Padrão 44 Pros + 18 PF + 12 PJ (RN-09 + A8 + C12)',
+    'Gera 44 profissionais, 18 famílias e 12 clínicas sintéticas respeitando RN-09, A8 e zero e-mail/PII real',
+    'true',
+    String(qa325Pass),
+    qa325Pass
+  );
+
+  // QA-326: Massa Sintética Stress (80 pros) + Determinismo por Seed + Trava Comercial (R$ 25 / R$ 100)
+  const synStressA326 = generateSyntheticMassDataset({
+    seed: 20261221,
+    preset: 'stress',
+    includeBaseSeed: true,
+  });
+  const synStressB326 = generateSyntheticMassDataset({
+    seed: 20261221,
+    preset: 'stress',
+    includeBaseSeed: true,
+  });
+  const synStressAlt326 = generateSyntheticMassDataset({
+    seed: 987654321,
+    preset: 'stress',
+    includeBaseSeed: true,
+  });
+  const billingLocked326 = synStressA326.transactions.every(
+    (tx) => tx.valorMensal === 25 || tx.valorMensal === 100
+  );
+  const qa326Pass =
+    synStressA326.professionals.length === 80 &&
+    synStressA326.families.length === 32 &&
+    synStressA326.clinics.length === 20 &&
+    synStressA326.professionals[12].nomePublico === synStressB326.professionals[12].nomePublico &&
+    synStressA326.professionals[12].slug !== synStressAlt326.professionals[12].slug &&
+    billingLocked326;
+  push(
+    'QA-326',
+    'Implementador',
+    'Massa Sintética Aleatória / Stress 80 Pros + Determinismo + Billing R$ 25/R$ 100',
+    'Stress preset gera 80 pros/32 PF/20 PJ com seed reproduzível, variação real e cobranças estritas em R$ 25/R$ 100',
+    'true',
+    String(qa326Pass),
+    qa326Pass
+  );
+
+  // QA-295: Governança J5 / Zero-Drift SSoT Final (326 QA + 179 CloudOps = 505)
   const baselineTotals295 = getBaselineVerificationTotals();
   const routeBypasses295 =
     isBypassWelcomeRoute('/operacao') &&
@@ -8538,15 +8624,15 @@ export function runQaSuite(): QaTestCase[] {
     isBypassWelcomeRoute('/docs');
   const zeroDriftPass295 =
     BASELINE_QA_COUNT === results.length + 1 &&
-    baselineTotals295.qaTotal === 324 &&
-    baselineTotals295.serverTotal === 178 &&
-    baselineTotals295.combinedTotal === 502 &&
+    baselineTotals295.qaTotal === 326 &&
+    baselineTotals295.serverTotal === 179 &&
+    baselineTotals295.combinedTotal === 505 &&
     routeBypasses295;
   push(
     'QA-295',
     'QA Crítico',
-    'Governança J5 / Zero-Drift SSoT Final (502/502)',
-    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador) permanecem sincronizados em 502',
+    'Governança J5 / Zero-Drift SSoT Final (505/505)',
+    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador) permanecem sincronizados em 505',
     'true',
     String(zeroDriftPass295),
     zeroDriftPass295

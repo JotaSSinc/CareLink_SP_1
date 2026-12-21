@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import { createCareLinkApiClient, executeWithOptimisticRollback } from '../lib/carelinkApi';
+import {
+  DEFAULT_SYNTHETIC_MASS_SEED,
+  generateSyntheticMassDataset,
+  summarizeSyntheticMass,
+} from '../data/syntheticMassGenerator';
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
@@ -8772,6 +8777,33 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.equal(docsPortalSrc.includes("'/docs/apresentacao-ceo.html'"), true);
         assert.equal(docsPortalSrc.includes('jotassinc.github.io'), false);
         assert.equal(viteSrc.includes('apresentacao-ceo.html'), true);
+      },
+    },
+    {
+      name: 'R-147l: Synthetic mass generator is 100% Web Standard, zero inline SVG in admin panels & summary matches dataset',
+      fn: () => {
+        const genSrc = readFileSync('src/data/syntheticMassGenerator.ts', 'utf8');
+        assert.equal(/from ['"](node:|fs|path|crypto|express)['"]/.test(genSrc), false);
+        assert.equal(/\b(window|document)\./.test(genSrc), false);
+        for (const view of [
+          'src/components/OperationsView.tsx',
+          'src/components/TechPersonasPanel.tsx',
+        ]) {
+          const src = readFileSync(view, 'utf8');
+          assert.equal(/<svg\b/i.test(src), false, `Inline <svg> forbidden in ${view}`);
+        }
+        const dataset = generateSyntheticMassDataset({
+          seed: DEFAULT_SYNTHETIC_MASS_SEED,
+          preset: 'padrao',
+          includeBaseSeed: true,
+        });
+        const summary = summarizeSyntheticMass(dataset);
+        assert.equal(summary.totalProfessionals, 44);
+        assert.equal(dataset.families.length, 18);
+        assert.equal(dataset.clinics.length, 12);
+        assert.ok(summary.uniqueFamiliesPf >= 15);
+        assert.ok(summary.uniqueClinicsPj >= 10);
+        assert.equal(summary.totalConversations, 33);
       },
     },
   ];

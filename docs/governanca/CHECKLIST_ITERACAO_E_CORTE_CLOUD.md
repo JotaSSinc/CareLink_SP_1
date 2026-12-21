@@ -44,7 +44,7 @@ Quando `11/11` requisitos estiverem `'detalhado'` e o Responsável liberar o cor
 
 ### Fase B — Saneamento de Trilha Crítica (Antes do Primeiro Deploy)
 1. **Sincronizar CI & Runbook (Trilha Crítica):**
-   - Atualizar pisos nominais em `.github/workflows/carelink-ci-cd.yml` e `infra/GO_LIVE_RUNBOOK.md` para `QA 324/324` + `CloudOps 178/178` (`502/502`) e checar alinhamento com `infra/supabase/checks/tabela_aberta.sql`.
+   - Atualizar pisos nominais em `.github/workflows/carelink-ci-cd.yml` e `infra/GO_LIVE_RUNBOOK.md` para `QA 326/326` + `CloudOps 179/179` (`505/505`) e checar alinhamento com `infra/supabase/checks/tabela_aberta.sql`.
 2. **Rodar guardião de destino:**
    - Executar `infra/scripts/guard-destino.sh` para certificar ausência de dependências fora da arquitetura (Firebase, n8n, Redis).
 

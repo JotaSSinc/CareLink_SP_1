@@ -3,15 +3,21 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
+  Database,
   Download,
   Play,
   RotateCcw,
   Search,
   ShieldCheck,
+  Shuffle,
   Star,
   XCircle,
 } from 'lucide-react';
 import { REQUIREMENTS_LIST, SECURITY_CONTROLS } from '../data/seedData';
+import type {
+  SyntheticMassPreset,
+  SyntheticMassSummary,
+} from '../data/syntheticMassGenerator';
 import {
   buildSafeAuditCsvExport,
   CATEGORY_LABELS,
@@ -64,6 +70,8 @@ interface OperationsViewProps {
   onActivateContingencyS1: () => void;
   allowDemoReset: boolean;
   onResetDemoData: () => void;
+  syntheticMassSummary?: SyntheticMassSummary;
+  onGenerateSyntheticMass?: (preset: SyntheticMassPreset) => void;
 }
 
 type OpSection = 'enxame' | 'coren' | 'outbox' | 'auditoria' | 'denuncias' | 'requisitos';
@@ -94,6 +102,8 @@ export function OperationsView({
   onActivateContingencyS1,
   allowDemoReset,
   onResetDemoData,
+  syntheticMassSummary,
+  onGenerateSyntheticMass,
 }: OperationsViewProps) {
   const [section, setSection] = useState<OpSection>('enxame');
   const [qaQuery, setQaQuery] = useState('');
@@ -403,6 +413,93 @@ export function OperationsView({
             featureFlags={featureFlags}
             pjAssinaturaAtiva={pjAssinaturaAtiva}
           />
+
+          {syntheticMassSummary && onGenerateSyntheticMass && (
+            <section
+              aria-label="Massa sintética para testes de estresse"
+              className="bg-white carelink-surface rounded-[28px] p-5 sm:p-6 space-y-4"
+            >
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="space-y-1 max-w-2xl">
+                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#820ad1]">
+                    <Database className="w-3.5 h-3.5 shrink-0" />
+                    <span>Massa Sintética Aleatória (100% LGPD / C12 · Zero PII Real)</span>
+                  </p>
+                  <h2 className="font-display text-lg font-bold text-[#0d0d12]">
+                    Simulador de volume: Famílias PF, Clínicas PJ &amp; Profissionais
+                  </h2>
+                  <p className="text-xs text-[#5e5e66] leading-relaxed">
+                    Alimenta vitrine, paginação, Radar SP/ABC, chat blindado, escalas PJ, fila Coren-SP e transações fictícias (R$ 25 Pro / R$ 100 PJ, R$ 0 comissão) com observância estrita à RN-09 e A8.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => runGuardedAction('syn-padrao', () => onGenerateSyntheticMass('padrao'))}
+                    className="min-h-[44px] px-4 rounded-full bg-[#820ad1] hover:bg-[#6807aa] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Shuffle className="w-3.5 h-3.5 shrink-0" />
+                    <span>Nova massa aleatória (44 pros)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => runGuardedAction('syn-stress', () => onGenerateSyntheticMass('stress'))}
+                    className="min-h-[44px] px-4 rounded-full bg-[#0d0d12] hover:bg-[#24242c] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Database className="w-3.5 h-3.5 shrink-0" />
+                    <span>Stress Test (80 pros)</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-2 border-t border-black/[0.06]">
+                {[
+                  {
+                    label: 'Profissionais',
+                    value: String(syntheticMassSummary.totalProfessionals),
+                    hint: `${syntheticMassSummary.verifiedProfessionals} verif. · ${syntheticMassSummary.pendingProfessionals} pend.`,
+                  },
+                  {
+                    label: 'Famílias (PF)',
+                    value: String(syntheticMassSummary.uniqueFamiliesPf),
+                    hint: 'Contas PF sintéticas',
+                  },
+                  {
+                    label: 'Clínicas / ILPIs',
+                    value: String(syntheticMassSummary.uniqueClinicsPj),
+                    hint: 'Contas PJ R$ 100/mês',
+                  },
+                  {
+                    label: 'Conversas',
+                    value: String(syntheticMassSummary.totalConversations),
+                    hint: 'Propostas e acordos',
+                  },
+                  {
+                    label: 'Bairros cobertos',
+                    value: String(syntheticMassSummary.coveredAreasCount),
+                    hint: 'SP, ABC & interior',
+                  },
+                  {
+                    label: 'Seed ativa',
+                    value: syntheticMassSummary.seed === 0 ? 'Base 8' : `#${String(syntheticMassSummary.seed).slice(-6)}`,
+                    hint: `${syntheticMassSummary.transactionsCount} transações · ${syntheticMassSummary.preset}`,
+                  },
+                ].map((stat) => (
+                  <div
+                    key={stat.label}
+                    className="rounded-2xl bg-[#f7f7f9] border border-black/[0.05] px-3.5 py-2.5 min-w-0"
+                  >
+                    <p className="text-[11px] font-medium text-[#5e5e66] truncate">{stat.label}</p>
+                    <p className="font-mono text-lg font-bold text-[#0d0d12] tabular-nums mt-0.5">
+                      {stat.value}
+                    </p>
+                    <p className="text-[10.5px] text-[#73737c] truncate">{stat.hint}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           <div className="bg-white carelink-surface rounded-[28px] p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">

@@ -1,4 +1,8 @@
-import { LogIn, LogOut, ShieldCheck, Users } from 'lucide-react';
+import { Database, LogIn, LogOut, ShieldCheck, Shuffle, Users } from 'lucide-react';
+import type {
+  SyntheticMassPreset,
+  SyntheticMassSummary,
+} from '../data/syntheticMassGenerator';
 import { SUBSCRIPTION_LABELS } from '../lib/carelinkRules';
 import type {
   CurrentActor,
@@ -18,6 +22,8 @@ interface TechPersonasPanelProps {
   onOpenCheckoutPj: () => void;
   onAdvanceBillingCycle: () => void;
   onPreviewInApp: () => void;
+  syntheticMassSummary?: SyntheticMassSummary;
+  onGenerateSyntheticMass?: (preset: SyntheticMassPreset) => void;
 }
 
 export function TechPersonasPanel({
@@ -31,6 +37,8 @@ export function TechPersonasPanel({
   onOpenCheckoutPj,
   onAdvanceBillingCycle,
   onPreviewInApp,
+  syntheticMassSummary,
+  onGenerateSyntheticMass,
 }: TechPersonasPanelProps) {
   return (
     <div className="space-y-6">
@@ -214,6 +222,42 @@ export function TechPersonasPanel({
           </div>
         </section>
       </div>
+
+      {syntheticMassSummary && onGenerateSyntheticMass && (
+        <section className="bg-white carelink-surface rounded-[28px] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#820ad1]">
+              <Database className="w-3.5 h-3.5" />
+              <span>Massa Sintética Carregada no App (Zero PII · C12)</span>
+            </p>
+            <p className="text-xs sm:text-sm text-[#3a3a40] tabular-nums">
+              <strong className="text-[#0d0d12]">{syntheticMassSummary.totalProfessionals}</strong> profissionais ·{' '}
+              <strong className="text-[#0d0d12]">{syntheticMassSummary.uniqueFamiliesPf}</strong> famílias PF ·{' '}
+              <strong className="text-[#0d0d12]">{syntheticMassSummary.uniqueClinicsPj}</strong> clínicas PJ ·{' '}
+              <strong className="text-[#0d0d12]">{syntheticMassSummary.totalConversations}</strong> conversas em{' '}
+              <strong className="text-[#0d0d12]">{syntheticMassSummary.coveredAreasCount}</strong> bairros.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onGenerateSyntheticMass('padrao')}
+              className="min-h-[44px] px-4 rounded-full bg-[#820ad1] hover:bg-[#6807aa] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Shuffle className="w-3.5 h-3.5" />
+              <span>Sortear nova massa (44 pros)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onGenerateSyntheticMass('stress')}
+              className="min-h-[44px] px-4 rounded-full bg-[#0d0d12] hover:bg-[#24242c] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Database className="w-3.5 h-3.5" />
+              <span>Stress Test (80 pros)</span>
+            </button>
+          </div>
+        </section>
+      )}
     </div>
   );
 }
