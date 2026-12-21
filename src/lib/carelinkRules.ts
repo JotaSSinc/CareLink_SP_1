@@ -38,6 +38,11 @@ import type {
   SpecialtyOption,
   StructuredShiftProposal,
   SubscriptionStatus,
+  ShiftCancellationActor,
+  ShiftCancellationAuditRecord,
+  PjOperationalDossierReport,
+  PjOperationalDossierRow,
+  VoluntaryShiftStamp,
   VerifiedClinicalSkillBadge,
   WeeklyShiftKey,
 } from '../types/carelink';
@@ -795,6 +800,7 @@ export function computeScaleReliabilityBps(params: {
   plantoesConcluidos?: number;
   plantoesConcluidosRede?: number;
   cancelamentosTardios12h?: number;
+  cancelamentosAuditados?: readonly ShiftCancellationAuditRecord[];
 }): ScaleReliabilityResult {
   const rawConf =
     params.plantoesConfirmados ??
@@ -804,9 +810,19 @@ export function computeScaleReliabilityBps(params: {
   const confirmados = Number.isFinite(rawConf)
     ? Math.max(0, Math.floor(rawConf))
     : 0;
-  const cancelamentos = Number.isFinite(params.cancelamentosTardios12h)
-    ? Math.max(0, Math.floor(params.cancelamentosTardios12h!))
-    : 0;
+  // Quando houver trilha auditada de cancelamentos (F2-B), penaliza apenas
+  // cancelamentos tardios (< 12h) causados pelo próprio profissional.
+  const cancelamentosAuditadosTardios = Array.isArray(params.cancelamentosAuditados)
+    ? params.cancelamentosAuditados.filter(
+        (rec) => rec.canceladoPor === 'profissional' && rec.tardioMenor12h
+      ).length
+    : null;
+  const cancelamentos =
+    cancelamentosAuditadosTardios !== null
+      ? cancelamentosAuditadosTardios
+      : Number.isFinite(params.cancelamentosTardios12h)
+      ? Math.max(0, Math.floor(params.cancelamentosTardios12h!))
+      : 0;
   const total = confirmados + cancelamentos;
 
   if (confirmados < 2) {
@@ -5822,6 +5838,224 @@ export function evaluateAssistedCredentialChecklist(input: {
       : 'pronto_para_aprovar',
     itens,
   };
+}
+
+// ============================================================================
+// FATIA F2-B — CANCELAMENTO AUDITÁVEL & DOSSIÊ OPERACIONAL PJ (A8 / A14 / RDC 502)
+// ============================================================================
+
+export const PJ_DOSSIER_RDC502_DISCLAIMER =
+  'Relatório operacional de apoio para conferência interna da instituição. Não substitui livro físico de ocorrência, prontuário legal nem assinatura do Responsável Técnico (RT) conforme RDC 502.';
+
+export const PJ_DOSSIER_PRIVACY_NOTICE_A8 =
+  'Projeção protegida pela LGPD: não exibe CPF, número literal do Coren-SP, telefone pessoal nem dados clínicos ou CID.';
+
+export function buildShiftCancellationAudit(params: {
+  conversaId: string;
+  profissionalId: string;
+  canceladoPor: ShiftCancellationActor;
+  canceladoPorUserId: string;
+  inicioPrevistoIso: string;
+  motivoCurto: string;
+  nowIso?: string;
+}):
+  | { ok: true; record: ShiftCancellationAuditRecord; impactaConfiabilidadeProfissional: boolean }
+  | { ok: false; code: 'INVALID_REASON' | 'INVALID_DATE' | 'PII_BLOCKED'; reason: string } {
+  const cleanMotivo = (params.motivoCurto || '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 180);
+
+  if (cleanMotivo.length < 4) {
+    return {
+      ok: false,
+      code: 'INVALID_REASON',
+      reason: 'Informe um motivo curto para registrar o cancelamento com transparência.',
+    };
+  }
+
+  if (
+    /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/.test(cleanMotivo) ||
+    /\b(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?9?\d{4}-?\d{4}\b/.test(cleanMotivo)
+  ) {
+    return {
+      ok: false,
+      code: 'PII_BLOCKED',
+      reason: 'Remova CPF ou telefone antes de registrar o motivo do cancelamento.',
+    };
+  }
+
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const nowMs = Date.parse(nowIso);
+  const startMs = Date.parse(params.inicioPrevistoIso);
+  if (!Number.isFinite(nowMs) || !Number.isFinite(startMs)) {
+    return {
+      ok: false,
+      code: 'INVALID_DATE',
+      reason: 'Horário previsto do plantão inválido para cálculo de antecedência.',
+    };
+  }
+
+  const rawHours = (startMs - nowMs) / (1000 * 60 * 60);
+  const antecedenciaHoras = Number(Math.max(0, rawHours).toFixed(1));
+  const tardioMenor12h = rawHours < 12;
+
+  const record: ShiftCancellationAuditRecord = {
+    id: `cnc_${nowIso.replace(/\D/g, '').slice(-10)}_${Math.random().toString(36).slice(2, 6)}`,
+    conversaId: params.conversaId.trim().slice(0, 80),
+    profissionalId: params.profissionalId.trim().slice(0, 80),
+    canceladoPor: params.canceladoPor,
+    canceladoPorUserId: params.canceladoPorUserId.trim().slice(0, 80),
+    antecedenciaHoras,
+    tardioMenor12h,
+    motivoCurto: cleanMotivo,
+    registradoEmUtcIso: nowIso,
+  };
+
+  return {
+    ok: true,
+    record,
+    impactaConfiabilidadeProfissional:
+      record.canceladoPor === 'profissional' && record.tardioMenor12h,
+  };
+}
+
+/**
+ * Neutralização estrita de células CSV (A14 — previne formula injection no Excel/Sheets).
+ */
+export function neutralizeCsvCellA14(value: string | number | null | undefined): string {
+  const raw = String(value ?? '')
+    .replace(/[\r\n]+/g, ' ')
+    .trim();
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export function buildPjOperationalDossierReport(params: {
+  organizacaoId: string;
+  organizacaoNome: string;
+  periodoLabel?: string;
+  conversations: readonly Conversation[];
+  profiles: readonly ProfessionalProfile[];
+  areasCatalog?: readonly AreaOption[];
+  voluntaryStamps?: readonly VoluntaryShiftStamp[];
+  nowIso?: string;
+}): PjOperationalDossierReport {
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const profileMap = new Map(params.profiles.map((p) => [p.id, p]));
+  const areaMap = new Map((params.areasCatalog ?? []).map((a) => [a.id, a.nome]));
+  const stampsByConv = new Map<string, VoluntaryShiftStamp[]>();
+  for (const stamp of params.voluntaryStamps ?? []) {
+    const list = stampsByConv.get(stamp.conversaId) ?? [];
+    list.push(stamp);
+    stampsByConv.set(stamp.conversaId, list);
+  }
+
+  const rows: PjOperationalDossierRow[] = [];
+
+  for (const conv of params.conversations) {
+    if (conv.contratanteTipo !== 'company_pj') continue;
+    const pro = profileMap.get(conv.profissionalId);
+    if (!pro || pro.anonimizadoLgpd) continue;
+    const safeCard = toPublicDirectoryCard(pro);
+
+    const hasProposal = conv.acordoStatus === 'enviado' || conv.acordoStatus === 'confirmado';
+    const shiftDate = conv.plantaoConcluidoEm || conv.criadaEmIso.slice(0, 10) || 'Em alinhamento';
+    const turno = 'combinado';
+    const isMutual = Boolean(
+      conv.plantaoConfirmadoContratante && conv.plantaoConfirmadoProfissional
+    );
+    const convStamps = stampsByConv.get(conv.id) ?? [];
+    const checkin = convStamps.find((s) => s.tipo === 'checkin_voluntario');
+    const checkout = convStamps.find((s) => s.tipo === 'checkout_voluntario');
+
+    const verifiedDate = pro.evidenciaVerificadaEmIso
+      ? pro.evidenciaVerificadaEmIso.slice(0, 10)
+      : pro.statusVerificacao === 'verificado'
+      ? 'ativa'
+      : '';
+    const protocoloCoren =
+      pro.categoria === 'cuidador'
+        ? pro.statusVerificacao === 'verificado'
+          ? 'Documento conferido'
+          : 'Em conferência'
+        : pro.statusVerificacao === 'verificado'
+        ? `Coren-SP conferido (${verifiedDate})`
+        : 'Pendente de conferência';
+
+    rows.push({
+      dataPlantao: shiftDate,
+      turno: String(turno).toUpperCase(),
+      profissionalNomePublico: safeCard.nomePublico,
+      categoriaLabel: CATEGORY_LABELS[safeCard.categoria],
+      areaNome: areaMap.get(safeCard.areaPrincipalId) ?? safeCard.areaPrincipalId.replace(/_/g, ' '),
+      protocoloConferenciaCoren: protocoloCoren,
+      confirmacaoMutua: isMutual ? 'confirmado' : 'pendente',
+      checkinUtc: checkin
+        ? `${checkin.carimboUtcIso.slice(11, 16)} UTC${checkin.confirmadoPelaOutraParte ? ' (mútuo)' : ' (aguard.)'}`
+        : '—',
+      checkoutUtc: checkout
+        ? `${checkout.carimboUtcIso.slice(11, 16)} UTC${checkout.confirmadoPelaOutraParte ? ' (mútuo)' : ' (aguard.)'}`
+        : '—',
+      statusCobertura: isMutual
+        ? 'Cobertura confirmada'
+        : hasProposal
+        ? 'Em negociação'
+        : 'Contato iniciado',
+    });
+  }
+
+  return {
+    geradoEmIso: nowIso,
+    organizacaoId: params.organizacaoId.trim().slice(0, 80),
+    organizacaoNome: params.organizacaoNome.trim().slice(0, 100),
+    periodoLabel: (params.periodoLabel || 'Últimos 30 dias').trim().slice(0, 60),
+    totalPlantoes: rows.length,
+    totalConfirmadosMutuamente: rows.filter((r) => r.confirmacaoMutua === 'confirmado').length,
+    disclaimerRdc502: PJ_DOSSIER_RDC502_DISCLAIMER,
+    avisoPrivacidadeA8: PJ_DOSSIER_PRIVACY_NOTICE_A8,
+    linhas: rows,
+  };
+}
+
+export function buildPjOperationalDossierCsv(report: PjOperationalDossierReport): string {
+  const header = [
+    'Data',
+    'Turno',
+    'Profissional (Público)',
+    'Categoria',
+    'Região',
+    'Protocolo CareLink',
+    'Confirmação Mútua',
+    'Check-in Voluntário (UTC)',
+    'Check-out Voluntário (UTC)',
+    'Status Cobertura',
+  ].map(neutralizeCsvCellA14);
+
+  const lines = report.linhas.map((row) =>
+    [
+      row.dataPlantao,
+      row.turno,
+      row.profissionalNomePublico,
+      row.categoriaLabel,
+      row.areaNome,
+      row.protocoloConferenciaCoren,
+      row.confirmacaoMutua === 'confirmado' ? 'Confirmado' : 'Pendente',
+      row.checkinUtc,
+      row.checkoutUtc,
+      row.statusCobertura,
+    ]
+      .map(neutralizeCsvCellA14)
+      .join(',')
+  );
+
+  const footer = [
+    neutralizeCsvCellA14(`Aviso: ${report.disclaimerRdc502}`),
+    neutralizeCsvCellA14(`Privacidade: ${report.avisoPrivacidadeA8}`),
+  ];
+
+  return [header.join(','), ...lines, '', ...footer].join('\n');
 }
 
 

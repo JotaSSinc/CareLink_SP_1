@@ -5,6 +5,7 @@ import {
 } from './careMatchEngine';
 import {
   CATEGORY_LABELS,
+  computeScaleReliabilityBps,
   formatBRL,
   toPublicDirectoryCard,
   VERIFICATION_LABELS,
@@ -19,8 +20,11 @@ import type {
   Conversation,
   FeatureFlags,
   ModerationReport,
+  PersonaMomentPanelData,
+  PrestigeMilestone,
   ProfessionalProfile,
   PublicProfessionalCard,
+  ShiftCancellationAuditRecord,
   SupportTicketCategory,
   UserRole,
 } from '../types/carelink';
@@ -108,9 +112,13 @@ export function isBypassWelcomeRoute(
   if (parsePublicSlugFromLocation(pathname, search, hash)) return true;
   if (parseProgrammaticAreaRouteFromLocation(pathname, search)) return true;
   if (isExecutiveHubRoute(pathname, search)) return true;
+  if (/^\/passagem\/[a-zA-Z0-9_-]{8,128}\/?$/i.test(pathname || '')) return true;
+  if (/^\/familia\/[a-zA-Z0-9_-]{8,128}\/?$/i.test(pathname || '')) return true;
+  if (/^#\/?(passagem|familia)\/[a-zA-Z0-9_-]{8,128}/i.test(hash || '')) return true;
 
   const cleanPath = (pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
   const params = new URLSearchParams(search || '');
+  if (params.has('passagem') || params.has('familia')) return true;
   const pageParam = (params.get('page') || '').toLowerCase();
 
   const directRoutes = new Set([
@@ -351,8 +359,8 @@ export function resolveCardVisualFallback(
 // 2. SINGLE SOURCE OF TRUTH — MÉTRICAS UNIFICADAS & 4 GRÁFICOS EXECUTIVOS (ZERO SVG)
 // ============================================================================
 
-export const BASELINE_QA_COUNT = 304;
-export const CLOUDOPS_TOTAL_COUNT = 164;
+export const BASELINE_QA_COUNT = 324;
+export const CLOUDOPS_TOTAL_COUNT = 178;
 
 export function getBaselineVerificationTotals(): {
   qaTotal: number;
@@ -1181,6 +1189,201 @@ export function buildExecutiveLiquidityCockpit(params: {
       ltvToCacRatio,
     },
     abGuardrails,
+  };
+}
+
+// ============================================================================
+// FATIA F3-A — PAINEL "MEU MOMENTO" & JORNADA DE PRESTÍGIO (ZERO DADO INVENTADO)
+// ============================================================================
+
+export function buildPersonaMomentPanel(params: {
+  persona: 'familia' | 'profissional' | 'pj';
+  actorName: string;
+  conversations: readonly Conversation[];
+  linkedProfile?: ProfessionalProfile | null;
+  peerEndorsementsCount?: number;
+  cancellationAudits?: readonly ShiftCancellationAuditRecord[];
+  hasActiveFamilyLink?: boolean;
+  pjRosterGaps?: number;
+}): PersonaMomentPanelData {
+  const firstName = (params.actorName || '').trim().split(/\s+/)[0] || '';
+
+  if (params.persona === 'profissional') {
+    const pro = params.linkedProfile ?? null;
+    const isVerified = pro?.statusVerificacao === 'verificado';
+    const respMin = pro?.tempoRespostaMin ?? 999;
+    const completedShifts = Math.max(0, pro?.plantoesConcluidosRede ?? 0);
+    const reviewsCount = pro?.avaliacoes.length ?? 0;
+    const avgRating =
+      reviewsCount > 0
+        ? (pro?.avaliacoes.reduce((acc, r) => acc + r.nota, 0) ?? 0) / reviewsCount
+        : 0;
+    const hasRecommended = isVerified && reviewsCount >= 3 && avgRating >= 4.7;
+    const endorsementsCount = Math.max(0, params.peerEndorsementsCount ?? 0);
+    const reliability = computeScaleReliabilityBps({
+      plantoesConfirmados: completedShifts,
+      cancelamentosTardios12h: pro?.cancelamentosTardios12h ?? 0,
+      cancelamentosAuditados: params.cancellationAudits,
+    });
+    const hasReliability = completedShifts >= 2 && reliability.confiavel;
+
+    // Economia estimada real: 15% de referência de marketplaces sobre plantões concluídos (valor base conservador R$ 260)
+    const economiaZeroComissaoBrl = Math.round(completedShifts * 260 * 0.15);
+
+    const marcosPrestigio: PrestigeMilestone[] = [
+      {
+        id: 'perfil_verificado',
+        titulo: 'Perfil Verificado',
+        descricaoCurta: 'Credencial conferida para aparecer em destaque na vitrine.',
+        conquistado: isVerified,
+        valorAtualLabel: isVerified ? 'Conferido' : 'Em revisão',
+        metaLabel: 'Verificação ativa',
+        acaoLabel: isVerified ? 'Ver cartão' : 'Concluir cadastro',
+        acaoDestino: 'perfil',
+      },
+      {
+        id: 'resposta_relampago',
+        titulo: 'Resposta Relâmpago',
+        descricaoCurta: 'Retorno médio em até 15 minutos aumenta convites diretos.',
+        conquistado: isVerified && respMin <= 15,
+        valorAtualLabel: respMin < 999 ? `${respMin} min` : 'Sem histórico',
+        metaLabel: '≤ 15 min',
+        acaoLabel: 'Abrir conversas',
+        acaoDestino: 'conversas',
+      },
+      {
+        id: 'primeiro_plantao',
+        titulo: '1º Plantão Confirmado',
+        descricaoCurta: 'Confirmação mútua concluída com família ou instituição.',
+        conquistado: completedShifts >= 1,
+        valorAtualLabel: `${completedShifts} confirmado(s)`,
+        metaLabel: '1 plantão',
+        acaoLabel: 'Ver conversas',
+        acaoDestino: 'conversas',
+      },
+      {
+        id: 'selo_recomendado',
+        titulo: 'Selo Recomendado',
+        descricaoCurta: 'Verificado + 3 avaliações verificadas + média mínima 4,7.',
+        conquistado: hasRecommended,
+        valorAtualLabel: `${reviewsCount} avaliação(ões)`,
+        metaLabel: '3 aval. · ≥ 4,7',
+        acaoLabel: 'Ver passaporte',
+        acaoDestino: 'passaporte',
+      },
+      {
+        id: 'confiabilidade_escala',
+        titulo: 'Confiabilidade de Escala',
+        descricaoCurta: 'Assiduidade ≥ 90% em pelo menos 2 plantões confirmados.',
+        conquistado: hasReliability,
+        valorAtualLabel: reliability.pctFormatted,
+        metaLabel: '≥ 90% (2+ plantões)',
+        acaoLabel: 'Ver agenda',
+        acaoDestino: 'perfil',
+      },
+      {
+        id: 'indicado_colega',
+        titulo: 'Indicado por Colega',
+        descricaoCurta: 'Endosso profissional real de outro membro verificado da rede.',
+        conquistado: endorsementsCount >= 1,
+        valorAtualLabel: `${endorsementsCount} endosso(s)`,
+        metaLabel: '1 endosso',
+        acaoLabel: 'Convidar colega',
+        acaoDestino: 'indicacao',
+      },
+    ];
+
+    const conqueredCount = marcosPrestigio.filter((m) => m.conquistado).length;
+    const proximoMarco = marcosPrestigio.find((m) => !m.conquistado) ?? null;
+
+    return {
+      persona: 'profissional',
+      titulo: firstName ? `Seu momento, ${firstName}` : 'Seu momento na rede',
+      subtitulo: proximoMarco
+        ? `Próximo marco real: ${proximoMarco.titulo} (${proximoMarco.metaLabel}).`
+        : 'Você conquistou os 6 marcos editoriais de confiança da rede.',
+      proximoPassoLabel: proximoMarco ? proximoMarco.acaoLabel : 'Compartilhar Passaporte',
+      proximoPassoAcao: proximoMarco
+        ? proximoMarco.acaoDestino === 'indicacao'
+          ? 'perfil'
+          : proximoMarco.acaoDestino
+        : 'passaporte',
+      metrics: [
+        { label: 'Marcos reais', value: `${conqueredCount}/6` },
+        { label: 'Comissão retida', value: 'R$ 0' },
+        { label: 'Economia est.*', value: formatBRL(economiaZeroComissaoBrl) },
+      ],
+      marcosPrestigio,
+      proximoMarco,
+      economiaZeroComissaoBrl,
+    };
+  }
+
+  if (params.persona === 'pj') {
+    const pjConvs = params.conversations.filter((c) => c.contratanteTipo === 'company_pj');
+    const cobertos = pjConvs.filter(
+      (c) => c.plantaoConfirmadoContratante && c.plantaoConfirmadoProfissional
+    ).length;
+    const aguardando = pjConvs.filter(
+      (c) => !(c.plantaoConfirmadoContratante && c.plantaoConfirmadoProfissional)
+    ).length;
+    const lacunas = Math.max(0, params.pjRosterGaps ?? 0);
+
+    return {
+      persona: 'pj',
+      titulo: firstName ? `Operação 7 dias · ${firstName}` : 'Operação dos próximos 7 dias',
+      subtitulo:
+        lacunas > 0
+          ? `${lacunas} lacuna(s) aberta(s) para preencher com prioridade ou emitir dossiê.`
+          : 'Escala sem lacunas críticas registradas no período atual.',
+      proximoPassoLabel: lacunas > 0 ? 'Acionar cascata' : 'Emitir Dossiê PJ',
+      proximoPassoAcao: lacunas > 0 ? 'cascata_pj' : 'dossie_pj',
+      metrics: [
+        { label: 'Cobertos', value: String(cobertos) },
+        { label: 'Aguardando', value: String(aguardando) },
+        { label: 'Lacunas', value: String(lacunas) },
+      ],
+      pjResumo7Dias: { cobertos, aguardando, lacunas },
+    };
+  }
+
+  // Família (PF)
+  const pfConvs = params.conversations.filter((c) => c.contratanteTipo === 'family_pf');
+  const activeConfirmed = pfConvs.find(
+    (c) => c.plantaoConfirmadoContratante && c.plantaoConfirmadoProfissional
+  );
+  const lastConv = activeConfirmed ?? pfConvs[0] ?? null;
+  const hasFamilyLink = Boolean(params.hasActiveFamilyLink);
+
+  return {
+    persona: 'familia',
+    titulo: firstName ? `Olá, ${firstName}` : 'Acompanhamento da família',
+    subtitulo: activeConfirmed
+      ? 'Você tem um plantão confirmado ativo com acompanhamento pronto.'
+      : lastConv
+      ? `Você tem ${pfConvs.length} conversa(s) aberta(s) para alinhar o próximo cuidado.`
+      : 'Explore profissionais verificados perto do seu bairro — contato direto e gratuito.',
+    proximoPassoLabel: activeConfirmed
+      ? hasFamilyLink
+        ? 'Abrir Timeline'
+        : 'Abrir plantão'
+      : lastConv
+      ? 'Continuar conversa'
+      : 'Explorar profissionais',
+    proximoPassoAcao: activeConfirmed
+      ? hasFamilyLink
+        ? 'familia_link'
+        : 'conversas'
+      : lastConv
+      ? 'conversas'
+      : 'explorar',
+    metrics: [
+      { label: 'Confirmados', value: String(pfConvs.filter((c) => c.plantaoConfirmadoContratante && c.plantaoConfirmadoProfissional).length) },
+      { label: 'Conversas', value: String(pfConvs.length) },
+      { label: 'Custo PF', value: 'Grátis' },
+    ],
+    familiaLinkAtivo: hasFamilyLink,
+    recontratarProfissionalId: lastConv?.profissionalId ?? null,
   };
 }
 

@@ -77,12 +77,12 @@ Criar registro em `docs/incidentes/AAAA-MM-DD-titulo.md` contendo:
 | Expurgo de retenção LGPD de evidências (`30d/7d/0d`) | Diária | Cron Worker (`POST /api/admin/evidencias/expurgar`) | Sim *(pós-D5)* | — | `NÃO EXECUTADO` *(nuvem pendente)* |
 | Dependências e avisos de segurança (`npm audit` / lock) | Semanal | Responsável / CI | Parcial | — | `NÃO EXECUTADO` *(CI remoto pendente)* |
 | Branches, worktrees e PRs esquecidos | Semanal | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` *(sem repo `.git` local)* |
-| Gate E5 local (`tsc`, `qaSuite` `264/264`, `cloudOps` `147/147`, build estrito, secret scan) | Por iteração | Agente / Engenharia | Sim (local) | `2026-12-20` | `411/411` verdes (`FAIL=0`) |
+| Gate E5 local (`tsc`, `qaSuite` `324/324`, `cloudOps` `178/178`, build estrito, secret scan) | Por iteração | Agente / Engenharia | Sim (local) | `2026-12-21` | `502/502` verdes (`FAIL=0`) |
 | Ensaio de restauração de backup / PITR (`RPO <= 15m`, `RTO <= 60m`) | Mensal | Responsável / Infra Supabase | Não | — | `NÃO EXECUTADO` *(pós-D5)* |
 | Radar de ferramentas, modelos e skills de governança | Mensal | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` |
 | Revisão de acessos, `ADMIN_EMAIL_ALLOWLIST` e rotação de secrets HMAC | Trimestral | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` *(pós-D5)* |
-| Revisão de canal/registro do Encarregado (DPO) e consentimento de saúde | Trimestral | Responsável / DPO (`D4`) | Não | `2026-12-20` | Política documentada localmente |
-| Teste de retomada em sessão nova (`Boot E0`: `AGENTS.md` → `HANDOFF.md`) | Trimestral | Responsável / Agente | Não | `2026-12-20` | Executado localmente |
+| Revisão de canal/registro do Encarregado (DPO) e consentimento de saúde | Trimestral | Responsável / DPO (`D4`) | Não | `2026-12-21` | Política documentada localmente |
+| Teste de retomada em sessão nova (`Boot E0`: `AGENTS.md` → `HANDOFF.md`) | Trimestral | Responsável / Agente | Não | `2026-12-21` | Executado localmente |
 | Recuperação de desastre completa (DR drill Cloudflare + Supabase SP) | Anual | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` *(pós-D5)* |
 
 > **Regra de escalonamento:** Qualquer rotina que encontre dado pessoal exposto, segredo vazado ou RLS aberto vira incidente **`M2` (`S1`)** imediatamente (acionando também o fluxo DPO / ANPD `3 dias úteis`).
@@ -100,9 +100,9 @@ Criar registro em `docs/incidentes/AAAA-MM-DD-titulo.md` contendo:
 - ✅ **Higienização PII (`ACH-01`):** `EMAIL_LEAK_HITS=0` em toda a árvore; DPO e contato institucional padronizados como `[EMAIL_REDACTADO]`.
 
 ### Dívidas & Pendências Abertas de Trilha Crítica / Jurídico (`D4`)
-- **Migration `0003_fatias_35_36_37.sql` (Trilha Crítica travada):** criar tabelas `app.suporte_tickets`, `app.avaliacoes_bilaterais`, `app.diario_plantao`, `app.creditos_indicacao` (com RLS estrito) e coluna `pausa_ate` em `app.perfis_profissionais` (especificação completa em `/HANDOFF.md`).
-- **Roteamento SSR em `worker/index.ts` (Trilha Crítica travada):** encaminhar `/`, `/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro` e `/enfermeiro/:bairro` ao `dispatchWorkerHttpRequest` antes do fallback `ASSETS`.
-- **Sincronização de metas em arquivos travados:** atualizar pisos de `.github/workflows/carelink-ci-cd.yml` e `infra/GO_LIVE_RUNBOOK.md` de `254/137` (`391`) para **`264/147` (`411`)** na próxima autorização de Trilha Crítica.
+- **Migrations futuras `0003`/`0004`/`0005` (Trilha Crítica travada):** `0003_fatias_35_36_37.sql` (`suporte_tickets`, `avaliacoes_bilaterais`, `diario_plantao`, `creditos_indicacao`, `pausa_ate`), `0004` (Onda 12 + Pontos 1–5: links familiares SHA-256, `pj_unidades`, `assinatura_disputas`, `credencial_checklists`) e `0005_f2a_familia_rotina_unidades.sql` (alinhamento 5 perguntas + roteiro operacional não-clínico — especificação completa em `/HANDOFF.md`).
+- **Roteamento SSR/SPA em `worker/index.ts` (Trilha Crítica travada):** encaminhar `/`, `/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro`, `/enfermeiro/:bairro` e `/api/familia/acompanhar/:token` / `DELETE /api/plantao/familia-link/:id` ao `dispatchWorkerHttpRequest` antes do fallback `ASSETS`.
+- **Sincronização de metas em arquivos travados:** atualizar pisos de `.github/workflows/carelink-ci-cd.yml` e `infra/GO_LIVE_RUNBOOK.md` para **`308/167` (`475`)** na próxima autorização de Trilha Crítica.
 - **Jurídico & DPO (`D4`):** publicação do endereço institucional definitivo do Encarregado (DPO) e revisão jurídica formal de Termos/Privacidade/Art. 11 LGPD.
 - **Infraestrutura CMF opcional ainda ausente em disco:** `.cmf/trilhas.yml`, `scripts/ci/classificar.mjs`, `scripts/publicacao/autorizacao.mjs`, `docs/tarefas/`, `REVIEW.md` e `docs/adr/`.
 

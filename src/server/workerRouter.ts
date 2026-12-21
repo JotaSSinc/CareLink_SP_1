@@ -4,16 +4,24 @@ import type {
   BillingDisputeRequest,
   Conversation,
   CurrentActor,
+  FamilyShareLink,
   FeatureFlags,
   ModerationReport,
+  OperationalRoutinePlan,
+  OperationalRoutineStep,
+  OperationalRoutineStepId,
   PeerEndorsement,
   PjOrganizationUnit,
   PjUnitRole,
+  PreShiftAlignmentChecklist,
   ProfessionalCategory,
   ProfessionalProfile,
   ReferralState,
+  ShiftCancellationAuditRecord,
   ShiftProposalWindow,
+  ShiftStampType,
   SpecialtyOption,
+  VoluntaryShiftStamp,
   FastHandoffCard,
 } from '../types/carelink';
 import {
@@ -41,6 +49,9 @@ import {
   handleEvidenceSignedDownloadRequest,
   handleEvidenceUploadIntent,
   handleEmergencyCascadeRequest,
+  handleFamilyAccompanimentRequest,
+  handleFamilyShareLinkCreateRequest,
+  handleFamilyShareLinkRevokeRequest,
   handleFastHandoffCreateRequest,
   handleFastHandoffGetRequest,
   handleFastHandoffRevokeRequest,
@@ -52,11 +63,14 @@ import {
   handleModerationWithdrawalRequest,
   handleMutualShiftConfirmRequest,
   handleOnboardingCredentialRequest,
+  handleOperationalRoutineRequest,
   handlePeerEndorsementRequest,
   handlePjBatchInviteRequest,
+  handlePjOperationalDossierRequest,
   handlePjUnitCreateRequest,
   handlePjUnitsGetRequest,
   handlePlanBSubstitutionRequest,
+  handlePreShiftAlignmentRequest,
   handlePrivateScheduleRequest,
   handleProfileSafeUpdateRequest,
   handleProgrammaticCategoryAreaSsrRequest,
@@ -64,6 +78,7 @@ import {
   handleReferralRegisterRequest,
   handleReviewReplyOrContestRequest,
   handleScheduledOutboxTick,
+  handleShiftCancellationAuditRequest,
   handleShiftDiaryCreateRequest,
   handleSubmitReviewRequest,
   handleSubscriptionLifecycleRequest,
@@ -72,6 +87,7 @@ import {
   handleSuspensionAppealRequest,
   handleVerifiedReferralCreditRequest,
   handleVitrineSearchRequest,
+  handleVoluntaryShiftStampRequest,
   handleWebhookDispatchRouter,
   type OFFICIAL_PLAN_PRICES_CENTAVOS,
 } from './workerAdapter';
@@ -143,6 +159,11 @@ export interface WorkerRouterContext {
     peerEndorsements?: PeerEndorsement[];
     billingDisputes?: BillingDisputeRequest[];
     pjUnits?: PjOrganizationUnit[];
+    familyShareLinks?: FamilyShareLink[];
+    preShiftAlignments?: PreShiftAlignmentChecklist[];
+    operationalRoutines?: OperationalRoutinePlan[];
+    voluntaryShiftStamps?: VoluntaryShiftStamp[];
+    cancellationAudits?: ShiftCancellationAuditRecord[];
   };
   hooks?: {
     submitChatRpc?: (params: { profissionalId: string; conteudoSanitizado: string }) => {
@@ -309,6 +330,12 @@ const ROUTE_ALLOWED_METHODS: Record<string, readonly string[]> = {
   '/api/assinatura/disputa': ['POST'],
   '/api/pj/unidades': ['GET', 'POST'],
   '/api/admin/credencial-checklist': ['POST'],
+  '/api/plantao/familia-link': ['POST'],
+  '/api/plantao/alinhamento': ['POST'],
+  '/api/plantao/roteiro': ['POST'],
+  '/api/plantao/checkin-voluntario': ['POST'],
+  '/api/plantao/cancelar': ['POST'],
+  '/api/pj/dossie-cobertura': ['GET'],
 };
 
 /**
@@ -483,6 +510,71 @@ ${ssr.metaHtml}
         reason: res.reason,
         card: res.card,
         cartao: res.card,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // Dynamic Route: GET /api/familia/acompanhar/:token (Onda 12 + F2-A Timeline Operacional)
+  const familyShareGetMatch = pathname.match(/^\/api\/familia\/acompanhar\/([a-zA-Z0-9_-]+)$/);
+  if (familyShareGetMatch) {
+    if (method !== 'GET') {
+      emitTelemetry(ctx, request, '/api/familia/acompanhar/:token', 405, 'method_not_allowed', startedAtMs);
+      return buildJsonResponse({
+        status: 405,
+        body: { code: 'METHOD_NOT_ALLOWED', allow: ['GET'] },
+        headers: { Allow: 'GET, OPTIONS' },
+        allowOrigin,
+      });
+    }
+    const res = await handleFamilyAccompanimentRequest({
+      rawToken: familyShareGetMatch[1],
+      links: ctx.data.familyShareLinks ?? [],
+      nowMs,
+    });
+    emitTelemetry(ctx, request, '/api/familia/acompanhar/:token', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        ok: res.httpStatus === 200,
+        code: res.code,
+        reason: res.reason,
+        familyShare: res.familyShare,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // Dynamic Route: DELETE /api/plantao/familia-link/:id (Revogação 1 toque -> 410 Gone)
+  const familyShareDeleteMatch = pathname.match(/^\/api\/plantao\/familia-link\/([a-zA-Z0-9_-]+)$/);
+  if (familyShareDeleteMatch) {
+    if (method !== 'DELETE') {
+      emitTelemetry(ctx, request, '/api/plantao/familia-link/:id', 405, 'method_not_allowed', startedAtMs);
+      return buildJsonResponse({
+        status: 405,
+        body: { code: 'METHOD_NOT_ALLOWED', allow: ['DELETE'] },
+        headers: { Allow: 'DELETE, OPTIONS' },
+        allowOrigin,
+      });
+    }
+    if (!ctx.data.familyShareLinks) ctx.data.familyShareLinks = [];
+    const res = handleFamilyShareLinkRevokeRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      isAdmin: ctx.auth.isAdmin,
+      linkId: familyShareDeleteMatch[1],
+      links: ctx.data.familyShareLinks,
+      nowIso: ctx.runtime.nowIso,
+    });
+    emitTelemetry(ctx, request, '/api/plantao/familia-link/:id', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        ok: res.httpStatus === 200,
+        code: res.code,
+        reason: res.reason,
+        link: res.link,
       },
       headers: res.headers,
       allowOrigin,
@@ -793,6 +885,47 @@ ${ssr.metaHtml}
         reason: res.reason,
         units: res.units,
         totalMensalidadeBrl: res.totalMensalidadeBrl,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // GET /api/pj/dossie-cobertura (Fatia F2-B: dossiê operacional PJ A8 + CSV A14 + RDC 502 — sem body JSON)
+  if (pathname === '/api/pj/dossie-cobertura' && method === 'GET') {
+    const format = url.searchParams.get('format') === 'csv' ? 'csv' : 'json';
+    const requestedOrgId = url.searchParams.get('orgId');
+    const periodoLabel = url.searchParams.get('periodo') || undefined;
+    const res = handlePjOperationalDossierRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      requestedOrgId,
+      format,
+      periodoLabel,
+      conversations: ctx.data.conversations,
+      profiles: ctx.data.profiles,
+      areas: ctx.data.areas,
+      voluntaryStamps: ctx.data.voluntaryShiftStamps,
+      nowIso: ctx.runtime.nowIso,
+    });
+    emitTelemetry(ctx, request, '/api/pj/dossie-cobertura', res.httpStatus, res.code, startedAtMs);
+    if (format === 'csv' && res.httpStatus === 200 && res.csv !== undefined) {
+      return new Response(res.csv, {
+        status: 200,
+        headers: {
+          ...res.headers,
+          ...(allowOrigin ? { 'Access-Control-Allow-Origin': allowOrigin } : {}),
+        },
+      });
+    }
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        ok: res.httpStatus === 200,
+        code: res.code,
+        reason: res.reason,
+        report: res.report,
+        csv: res.csv,
       },
       headers: res.headers,
       allowOrigin,
@@ -2078,6 +2211,251 @@ ${ssr.metaHtml}
         code: res.code,
         reason: res.reason,
         checklist: res.checklist,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/plantao/familia-link (Onda 12 + F2-A: criar ou revogar link familiar temporário)
+  if (pathname === '/api/plantao/familia-link' && method === 'POST') {
+    const action = payload.action === 'revoke' ? 'revoke' : 'create';
+    if (!ctx.data.familyShareLinks) ctx.data.familyShareLinks = [];
+    if (action === 'revoke') {
+      const res = handleFamilyShareLinkRevokeRequest({
+        authenticatedUserId: ctx.auth.authenticatedUserId,
+        isAdmin: ctx.auth.isAdmin,
+        linkId: typeof payload.shareId === 'string' ? payload.shareId : '',
+        links: ctx.data.familyShareLinks,
+        nowIso: ctx.runtime.nowIso,
+      });
+      emitTelemetry(ctx, request, '/api/plantao/familia-link', res.httpStatus, res.code, startedAtMs);
+      return buildJsonResponse({
+        status: res.httpStatus,
+        body: { ok: res.httpStatus === 200, code: res.code, reason: res.reason, link: res.link },
+        headers: res.headers,
+        allowOrigin,
+      });
+    }
+    const conversaId = typeof payload.conversaId === 'string' ? payload.conversaId : '';
+    const conv = ctx.data.conversations.find((c) => c.id === conversaId) ?? null;
+    const pro = conv
+      ? ctx.data.profiles.find((p) => p.id === conv.profissionalId) ?? null
+      : null;
+    const storedRoutine = ctx.data.operationalRoutines?.find((r) => r.conversaId === conversaId);
+    const bodySteps = Array.isArray(payload.roteiroEtapas)
+      ? (payload.roteiroEtapas as OperationalRoutineStep[])
+      : storedRoutine?.steps;
+    const res = await handleFamilyShareLinkCreateRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      conversation: conv,
+      professional: pro,
+      areas: ctx.data.areas,
+      body: {
+        conversaId,
+        titulo: typeof payload.titulo === 'string' ? payload.titulo : undefined,
+        ttlHoras: typeof payload.ttlHoras === 'number' ? payload.ttlHoras : undefined,
+        checkinHorario: typeof payload.checkinHorario === 'string' ? payload.checkinHorario : null,
+        diarioEntradas: Array.isArray(payload.diarioEntradas)
+          ? (payload.diarioEntradas as Array<{ id: string; criadoEmIso: string; resumoOperacional: string }>)
+          : undefined,
+        roteiroEtapas: bodySteps,
+      },
+      nowMs,
+    });
+    if (res.httpStatus === 201 && res.link) {
+      ctx.data.familyShareLinks.push(res.link);
+    }
+    emitTelemetry(ctx, request, '/api/plantao/familia-link', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        ok: res.httpStatus === 201,
+        code: res.code,
+        reason: res.reason,
+        link: res.link,
+        rawToken: res.rawToken,
+        shareUrl: res.shareUrl,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/plantao/alinhamento (F2-A: Checklist 5 perguntas pré-plantão)
+  if (pathname === '/api/plantao/alinhamento' && method === 'POST') {
+    const conversaId = typeof payload.conversaId === 'string' ? payload.conversaId : '';
+    const conv = ctx.data.conversations.find((c) => c.id === conversaId) ?? null;
+    const pro = conv
+      ? ctx.data.profiles.find((p) => p.id === conv.profissionalId) ?? null
+      : null;
+    if (!ctx.data.preShiftAlignments) ctx.data.preShiftAlignments = [];
+    const res = handlePreShiftAlignmentRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      conversation: conv,
+      professional: pro,
+      existingAlignments: ctx.data.preShiftAlignments,
+      body: {
+        action: payload.action === 'confirm' ? 'confirm' : 'create',
+        conversaId,
+        questionIds: Array.isArray(payload.questionIds)
+          ? payload.questionIds.filter((q): q is string => typeof q === 'string')
+          : [],
+        observacaoCurta:
+          typeof payload.observacaoCurta === 'string' ? payload.observacaoCurta : undefined,
+        alignmentId: typeof payload.alignmentId === 'string' ? payload.alignmentId : undefined,
+      },
+      nowIso: ctx.runtime.nowIso,
+    });
+    if (res.httpStatus === 200 && res.checklist && payload.action !== 'confirm') {
+      ctx.data.preShiftAlignments.push(res.checklist);
+    }
+    emitTelemetry(ctx, request, '/api/plantao/alinhamento', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        ok: res.httpStatus === 200,
+        code: res.code,
+        reason: res.reason,
+        checklist: res.checklist,
+        summaryText: res.summaryText,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/plantao/roteiro (F2-A: Roteiro de rotina operacional não-clínico)
+  if (pathname === '/api/plantao/roteiro' && method === 'POST') {
+    const conversaId = typeof payload.conversaId === 'string' ? payload.conversaId : '';
+    const conv = ctx.data.conversations.find((c) => c.id === conversaId) ?? null;
+    if (!ctx.data.operationalRoutines) ctx.data.operationalRoutines = [];
+    const existingIdx = ctx.data.operationalRoutines.findIndex((r) => r.conversaId === conversaId);
+    const validStepIds: readonly OperationalRoutineStepId[] = [
+      'chegada',
+      'manha',
+      'alimentacao',
+      'descanso',
+      'higiene_conforto',
+      'saida_passagem',
+    ];
+    const rawStepId = typeof payload.stepId === 'string' ? payload.stepId : '';
+    const stepId = (validStepIds as readonly string[]).includes(rawStepId)
+      ? (rawStepId as OperationalRoutineStepId)
+      : ('chegada' as OperationalRoutineStepId);
+    const res = handleOperationalRoutineRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      conversation: conv,
+      existingPlan: existingIdx >= 0 ? ctx.data.operationalRoutines[existingIdx] : null,
+      body: {
+        conversaId,
+        stepId,
+        concluido: Boolean(payload.concluido),
+        horarioPrevisto:
+          typeof payload.horarioPrevisto === 'string' ? payload.horarioPrevisto : undefined,
+        notaOperacional:
+          typeof payload.notaOperacional === 'string' ? payload.notaOperacional : undefined,
+      },
+      nowIso: ctx.runtime.nowIso,
+    });
+    if (res.httpStatus === 200 && res.plan) {
+      if (existingIdx >= 0) {
+        ctx.data.operationalRoutines[existingIdx] = res.plan;
+      } else {
+        ctx.data.operationalRoutines.push(res.plan);
+      }
+      // Mirror sanitized routine steps onto active family links for the same conversation
+      if (ctx.data.familyShareLinks && ctx.data.familyShareLinks.length > 0) {
+        for (let i = 0; i < ctx.data.familyShareLinks.length; i += 1) {
+          const item = ctx.data.familyShareLinks[i];
+          if (item.conversaId === conversaId && !item.revogadoEmIso) {
+            ctx.data.familyShareLinks[i] = {
+              ...item,
+              roteiroEtapas: res.plan.steps,
+              avisoReceitaMedica: res.plan.avisoReceitaMedica,
+            };
+          }
+        }
+      }
+    }
+    emitTelemetry(ctx, request, '/api/plantao/roteiro', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        ok: res.httpStatus === 200,
+        code: res.code,
+        reason: res.reason,
+        plan: res.plan,
+      },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/plantao/checkin-voluntario (Fatia F2-B: carimbo voluntário UTC sem GPS/CLT)
+  if (pathname === '/api/plantao/checkin-voluntario' && method === 'POST') {
+    const conversaId = typeof payload.conversaId === 'string' ? payload.conversaId.trim() : '';
+    const conv = ctx.data.conversations.find((c) => c.id === conversaId) ?? null;
+    if (!ctx.data.voluntaryShiftStamps) ctx.data.voluntaryShiftStamps = [];
+    const res = handleVoluntaryShiftStampRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      conversation: conv,
+      existingStamps: ctx.data.voluntaryShiftStamps,
+      body: {
+        action: payload.action === 'confirmar' ? 'confirmar' : 'registrar',
+        conversaId,
+        tipo: payload.tipo === 'checkout_voluntario' ? 'checkout_voluntario' : ('checkin_voluntario' as ShiftStampType),
+        stampId: typeof payload.stampId === 'string' ? payload.stampId : undefined,
+        observacaoCurta: typeof payload.observacaoCurta === 'string' ? payload.observacaoCurta : undefined,
+      },
+      nowIso: ctx.runtime.nowIso,
+    });
+    if (res.httpStatus === 200 && res.stamp) {
+      const idx = ctx.data.voluntaryShiftStamps.findIndex((s) => s.id === res.stamp!.id);
+      if (idx >= 0) ctx.data.voluntaryShiftStamps[idx] = res.stamp;
+      else ctx.data.voluntaryShiftStamps.push(res.stamp);
+    }
+    emitTelemetry(ctx, request, '/api/plantao/checkin-voluntario', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: { ok: res.httpStatus === 200, code: res.code, reason: res.reason, stamp: res.stamp },
+      headers: res.headers,
+      allowOrigin,
+    });
+  }
+
+  // POST /api/plantao/cancelar (Fatia F2-B: cancelamento auditável <12h vs >=12h)
+  if (pathname === '/api/plantao/cancelar' && method === 'POST') {
+    const conversaId = typeof payload.conversaId === 'string' ? payload.conversaId.trim() : '';
+    const conv = ctx.data.conversations.find((c) => c.id === conversaId) ?? null;
+    if (!ctx.data.cancellationAudits) ctx.data.cancellationAudits = [];
+    const res = handleShiftCancellationAuditRequest({
+      authenticatedUserId: ctx.auth.authenticatedUserId,
+      actor: ctx.auth.actor,
+      conversation: conv,
+      body: {
+        conversaId,
+        inicioPrevistoIso: typeof payload.inicioPrevistoIso === 'string' ? payload.inicioPrevistoIso : '',
+        motivoCurto: typeof payload.motivoCurto === 'string' ? payload.motivoCurto : '',
+      },
+      nowIso: ctx.runtime.nowIso,
+    });
+    if (res.httpStatus === 200 && res.record) {
+      ctx.data.cancellationAudits.push(res.record);
+    }
+    emitTelemetry(ctx, request, '/api/plantao/cancelar', res.httpStatus, res.code, startedAtMs);
+    return buildJsonResponse({
+      status: res.httpStatus,
+      body: {
+        ok: res.httpStatus === 200,
+        code: res.code,
+        reason: res.reason,
+        record: res.record,
+        impactaConfiabilidadeProfissional: res.impactaConfiabilidadeProfissional,
       },
       headers: res.headers,
       allowOrigin,

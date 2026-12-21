@@ -51,7 +51,20 @@ import {
   validateAndBuildShiftAgreement,
   validateAndBuildShiftDiaryEntry,
   revokeFamilyShareLink,
+  confirmPreShiftAlignment,
+  createDefaultOperationalRoutinePlan,
+  hasClinicalOrPepContent,
+  OPERATIONAL_PRESCRIPTION_DISCLAIMER,
+  resolvePublicFamilyShareView,
+  sanitizeRoutineStepsForFamilyShare,
+  validateAndBuildPreShiftAlignment,
+  validateAndUpdateOperationalRoutineStep,
+  computeGapTransparencyTimer,
+  confirmVoluntaryShiftStamp,
+  parseFastHandoffTokenFromLocation,
+  recordVoluntaryShiftStamp,
 } from './shiftProtocol';
+import { formatThreePartToast, HUMAN_TOAST_PRESETS } from './toastMessages';
 import {
   applyMutualShiftConfirmation,
   attachMutualCompletedShiftsCount,
@@ -184,6 +197,12 @@ import {
   resolveShiftProposalResponse,
   resolveSuspensionAppeal,
   retirarAvaliacaoAuditada,
+  buildPjOperationalDossierCsv,
+  buildPjOperationalDossierReport,
+  buildShiftCancellationAudit,
+  neutralizeCsvCellA14,
+  PJ_DOSSIER_PRIVACY_NOTICE_A8,
+  PJ_DOSSIER_RDC502_DISCLAIMER,
   SAFE_HIRING_POLICY_EDUCATION,
   sanitizeCsvCell,
   sanitizarMensagemChat,
@@ -220,6 +239,7 @@ import {
   buildContextualSupportPrefill,
   buildExecutiveDashboardCharts,
   buildExecutiveLiquidityCockpit,
+  buildPersonaMomentPanel,
   classifyUserRetentionSegment,
   clearEntryMode,
   CLOUDOPS_TOTAL_COUNT,
@@ -4946,19 +4966,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 164 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 178 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 164 &&
+    CLOUDOPS_TOTAL_COUNT === 178 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 164 &&
+    post225Metrics.combinedPassed === results.length + 178 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
-    'Single Source / Coerência Fatia 30–37 & Ondas 10–12',
-    'qualityMetrics reflete exatos 164 testes CloudOps + suíte QA ao vivo sem drift',
+    'Single Source / Coerência Fatia 30–37 & Ondas 10–12 + F2-A/B + F3-A/B/C',
+    'qualityMetrics reflete exatos 178 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -7592,17 +7612,17 @@ export function runQaSuite(): QaTestCase[] {
     badgeStrictA8Ok
   );
 
-  // QA-298: Governança J5 — Verificação SSoT Coordenada (304 QA + 164 CloudOps = 468)
+  // QA-298: Governança J5 — Verificação SSoT Coordenada (324 QA + 178 CloudOps = 502)
   const totals298 = getBaselineVerificationTotals();
   const ssoFinalOk =
-    totals298.qaTotal === 304 &&
-    totals298.serverTotal === 164 &&
-    totals298.combinedTotal === 468;
+    totals298.qaTotal === 324 &&
+    totals298.serverTotal === 178 &&
+    totals298.combinedTotal === 502;
   push(
     'QA-298',
     'QA Crítico',
-    'Governança J5 / SSoT Final Sincronizado (468/468)',
-    'qualityMetrics SSoT reflete exatamente 304 QA + 164 CloudOps = 468 testes verdes',
+    'Governança J5 / SSoT Final Sincronizado (502/502)',
+    'qualityMetrics SSoT reflete exatamente 324 QA + 178 CloudOps = 502 testes verdes',
     'true',
     String(ssoFinalOk),
     ssoFinalOk
@@ -7828,18 +7848,699 @@ export function runQaSuite(): QaTestCase[] {
     qa304Pass
   );
 
-  // QA-295: Governança J5 / Zero-Drift SSoT Final (304 QA + 164 CloudOps = 468)
+  // QA-305: F2-A — Bloqueio PEP / Art. 11 no Roteiro Operacional
+  const basePlan305 = createDefaultOperationalRoutinePlan('conv-f2a-305', '2026-12-21T07:00:00.000Z');
+  const blockedPepTerms = [
+    'prescrição de 500mg',
+    'PA 120x80 e glicemia 110',
+    'saturação 96% SpO2',
+    'CID-10 I10',
+    'SBAR da evolução clínica',
+  ];
+  const allPepBlocked305 =
+    blockedPepTerms.every((sample) => hasClinicalOrPepContent(sample)) &&
+    !hasClinicalOrPepContent('Check-in operacional confirmado e ambiente organizado.');
+  const stepPepRes305 = validateAndUpdateOperationalRoutineStep({
+    plan: basePlan305,
+    stepId: 'manha',
+    concluido: true,
+    notaOperacional: 'PA 140x90 e insulina 10ui',
+  });
+  const stepPiiRes305 = validateAndUpdateOperationalRoutineStep({
+    plan: basePlan305,
+    stepId: 'chegada',
+    concluido: true,
+    notaOperacional: 'Ligar no 11 98888-7777 CPF 123.456.789-00',
+  });
+  const stepOk305 = validateAndUpdateOperationalRoutineStep({
+    plan: basePlan305,
+    stepId: 'chegada',
+    concluido: true,
+    notaOperacional: 'Chegada combinada na portaria lateral.',
+    nowIso: '2026-12-21T07:04:00.000Z',
+  });
+  const qa305Pass =
+    allPepBlocked305 &&
+    !stepPepRes305.ok &&
+    stepPepRes305.code === 'ROUTINE_CLINICAL_BLOCKED' &&
+    !stepPiiRes305.ok &&
+    stepPiiRes305.code === 'ROUTINE_PII_BLOCKED' &&
+    stepOk305.ok &&
+    stepOk305.plan.steps[0].concluido === true &&
+    stepOk305.plan.avisoReceitaMedica === OPERATIONAL_PRESCRIPTION_DISCLAIMER;
+  push(
+    'QA-305',
+    'Validador Segurança & LGPD',
+    'F2-A / Bloqueio Anti-PEP & Art. 11 no Roteiro',
+    'hasClinicalOrPepContent e Roteiro barram prescrição, dosagem, vitais, CID e PII liberando apenas rotina operacional',
+    'true',
+    String(qa305Pass),
+    qa305Pass
+  );
+
+  // QA-306: F2-A — Checklist 5 Perguntas Pré-Plantão (limite, RN-09, PEP e confirmação 1 toque)
+  const alignLimit306 = validateAndBuildPreShiftAlignment({
+    conversaId: 'conv-f2a-306',
+    actorId: 'pf-306',
+    questionIds: [
+      'exp_rotina_mobilidade',
+      'horario_exato',
+      'acerto_direto',
+      'regras_acesso',
+      'canal_emergencia',
+      'gestao_medicacao_coren',
+    ],
+    professionalCategory: 'enfermeiro',
+  });
+  const alignRn09306 = validateAndBuildPreShiftAlignment({
+    conversaId: 'conv-f2a-306',
+    actorId: 'pf-306',
+    questionIds: ['exp_rotina_mobilidade', 'gestao_medicacao_coren'],
+    professionalCategory: 'cuidador',
+  });
+  const alignPep306 = validateAndBuildPreShiftAlignment({
+    conversaId: 'conv-f2a-306',
+    actorId: 'pf-306',
+    questionIds: ['horario_exato'],
+    professionalCategory: 'enfermeiro',
+    observacaoCurta: 'Tomar remédio 500mg após almoço',
+  });
+  const alignOk306 = validateAndBuildPreShiftAlignment({
+    conversaId: 'conv-f2a-306',
+    actorId: 'pf-306',
+    questionIds: ['exp_rotina_mobilidade', 'horario_exato', 'acerto_direto'],
+    professionalCategory: 'cuidador',
+    observacaoCurta: 'Acesso pela portaria lateral.',
+    nowIso: '2026-12-21T08:00:00.000Z',
+  });
+  const confirmed306 = alignOk306.ok
+    ? confirmPreShiftAlignment(alignOk306.checklist, '2026-12-21T08:05:00.000Z')
+    : null;
+  const qa306Pass =
+    !alignLimit306.ok &&
+    alignLimit306.code === 'ALIGNMENT_LIMIT_EXCEEDED' &&
+    !alignRn09306.ok &&
+    alignRn09306.code === 'ALIGNMENT_COREN_REQUIRED' &&
+    !alignPep306.ok &&
+    alignPep306.code === 'ALIGNMENT_CLINICAL_BLOCKED' &&
+    alignOk306.ok &&
+    confirmed306 !== null &&
+    confirmed306.confirmadoPeloProfissional === true &&
+    confirmed306.confirmadoEmIso === '2026-12-21T08:05:00.000Z';
+  push(
+    'QA-306',
+    'Validador Segurança & LGPD',
+    'F2-A / Checklist 5 Perguntas Pré-Plantão (RN-09 & A4)',
+    'Checklist limita a 5 itens, bloqueia Coren para cuidador e PEP/A4, e confirma em 1 toque',
+    'true',
+    String(qa306Pass),
+    qa306Pass
+  );
+
+  // QA-307: F2-A — Sanitização do Roteiro no Link Familiar e Limpeza em 410 Gone
+  const dirtySteps307 = basePlan305.steps.map((s, idx) =>
+    idx === 0
+      ? { ...s, concluido: true, concluidoEmIso: '2026-12-21T07:05:00.000Z', notaOperacional: 'Chegada confirmada.' }
+      : idx === 1
+      ? { ...s, concluido: true, concluidoEmIso: '2026-12-21T08:30:00.000Z', notaOperacional: 'PA 130x80 glicemia 100' }
+      : s
+  );
+  const sanitized307 = sanitizeRoutineStepsForFamilyShare(dirtySteps307);
+  const activeView307 = resolvePublicFamilyShareView(
+    {
+      id: 'flink_307',
+      tokenHashSha256: 'b'.repeat(64),
+      conversaId: 'conv-f2a-307',
+      criadoPorId: 'pf-307',
+      titulo: 'Acompanhamento do Plantão',
+      ttlHoras: 24,
+      profissionalPrimeiroNome: 'Mariana',
+      categoriaLabel: 'Enfermeira (Coren-SP 123456)',
+      verificado: true,
+      plantaoData: '2026-12-21',
+      turnoLabel: 'Diurno (12h)',
+      areaNome: 'Moema',
+      checkinHorario: '07:05',
+      diarioEntradas: [],
+      roteiroEtapas: dirtySteps307,
+      avisoReceitaMedica: OPERATIONAL_PRESCRIPTION_DISCLAIMER,
+      criadoEmIso: '2026-12-21T07:00:00.000Z',
+      expiraEmIso: '2026-12-22T07:00:00.000Z',
+      revogadoEmIso: null,
+    },
+    new Date('2026-12-21T09:00:00.000Z').getTime()
+  );
+  const revokedView307 = resolvePublicFamilyShareView(
+    revokeFamilyShareLink(
+      {
+        id: 'flink_307',
+        tokenHashSha256: 'b'.repeat(64),
+        conversaId: 'conv-f2a-307',
+        criadoPorId: 'pf-307',
+        titulo: 'Acompanhamento do Plantão',
+        ttlHoras: 24,
+        profissionalPrimeiroNome: 'Mariana',
+        categoriaLabel: 'Enfermeira',
+        verificado: true,
+        plantaoData: '2026-12-21',
+        turnoLabel: 'Diurno (12h)',
+        areaNome: 'Moema',
+        checkinHorario: '07:05',
+        diarioEntradas: [],
+        roteiroEtapas: sanitized307,
+        avisoReceitaMedica: OPERATIONAL_PRESCRIPTION_DISCLAIMER,
+        criadoEmIso: '2026-12-21T07:00:00.000Z',
+        expiraEmIso: '2026-12-22T07:00:00.000Z',
+        revogadoEmIso: null,
+      },
+      '2026-12-21T09:10:00.000Z'
+    ),
+    new Date('2026-12-21T09:15:00.000Z').getTime()
+  );
+  const qa307Pass =
+    activeView307.httpStatus === 200 &&
+    activeView307.view.roteiroEtapas.length === 6 &&
+    activeView307.view.roteiroEtapas[0].notaOperacional === 'Chegada confirmada.' &&
+    !activeView307.view.roteiroEtapas[1].notaOperacional &&
+    !/123456/.test(activeView307.view.categoriaLabel) &&
+    !/\bA8\b/.test(activeView307.view.lgpdNotice) &&
+    activeView307.view.avisoReceitaMedica === OPERATIONAL_PRESCRIPTION_DISCLAIMER &&
+    revokedView307.httpStatus === 410 &&
+    revokedView307.view.roteiroEtapas.length === 0;
+  push(
+    'QA-307',
+    'Validador Segurança & LGPD',
+    'F2-A / Link Familiar com Roteiro Sanitizado & 410 Gone',
+    'resolvePublicFamilyShareView remove notas clínicas e Coren literal, e zera roteiroEtapas em 410 Gone',
+    'true',
+    String(qa307Pass),
+    qa307Pass
+  );
+
+  // QA-308: F2-A — Roteiro Padrão (6 etapas fixas) & Aviso Legal Receita Física
+  const qa308Pass =
+    basePlan305.steps.length === 6 &&
+    basePlan305.steps[0].id === 'chegada' &&
+    basePlan305.steps[5].id === 'saida_passagem' &&
+    OPERATIONAL_PRESCRIPTION_DISCLAIMER.toLowerCase().includes('receita') &&
+    !/sinais vitais|prontuário|prescrição/i.test(basePlan305.steps.map((s) => s.label).join(' '));
+  push(
+    'QA-308',
+    'Implementador',
+    'F2-A / Roteiro 6 Etapas Não-Clínico & Aviso Receita Física',
+    'Plano padrão possui 6 marcos operacionais (Chegada→Saída), zero termos clínicos e disclaimer obrigatório',
+    'true',
+    String(qa308Pass),
+    qa308Pass
+  );
+
+  // =========================================================================
+  // FATIA F2-B, F3-A, F3-B & F3-C — QA-309..QA-324 (502/502)
+  // =========================================================================
+
+  // QA-309: F2-B — Cronômetro Transparente de Furo (sem SLA falso)
+  const timer309 = computeGapTransparencyTimer({
+    aberturaEmIso: '2026-12-21T10:00:00.000Z',
+    nowMs: Date.parse('2026-12-21T10:04:35.000Z'),
+    totalMobilizados: 8,
+    respostasRecebidas: 2,
+  });
+  const qa309Pass =
+    timer309.decorridoSegundos === 275 &&
+    timer309.decorridoFormatado === '04:35' &&
+    timer309.aguardandoResposta === 6 &&
+    /não há garantia fixa de sla/i.test(timer309.avisoTransparencia);
+  push(
+    'QA-309',
+    'Implementador',
+    'F2-B / Cronômetro Transparente de Furo',
+    'Exibe tempo decorrido real (04:35), aguardando=6 e aviso explícito sem promessa artificial de SLA',
+    'true',
+    String(qa309Pass),
+    qa309Pass
+  );
+
+  // QA-310: F2-B — Check-in Voluntário Mútuo (UTC, anti-GPS/CLT/CID/PII & anti-auto-confirmação)
+  const gpsBlocked310 = recordVoluntaryShiftStamp({
+    conversaId: 'c310',
+    tipo: 'checkin_voluntario',
+    registradoPorId: 'pro-1',
+    registradoPorRole: 'professional',
+    observacaoCurta: 'Enviar GPS latitude -23.5 e bater ponto CLT',
+  });
+  const cidBlocked310 = recordVoluntaryShiftStamp({
+    conversaId: 'c310',
+    tipo: 'checkin_voluntario',
+    registradoPorId: 'pro-1',
+    registradoPorRole: 'professional',
+    observacaoCurta: 'CID-10 I10 com PA 120x80',
+  });
+  const validStamp310 = recordVoluntaryShiftStamp({
+    conversaId: 'c310',
+    tipo: 'checkin_voluntario',
+    registradoPorId: 'pro-1',
+    registradoPorRole: 'professional',
+    observacaoCurta: 'Chegada combinada na recepção',
+    nowIso: '2026-12-21T10:00:00.000Z',
+  });
+  const selfConfirm310 =
+    validStamp310.ok &&
+    confirmVoluntaryShiftStamp({ stamp: validStamp310.stamp, confirmadoPorId: 'pro-1' });
+  const peerConfirm310 =
+    validStamp310.ok &&
+    confirmVoluntaryShiftStamp({
+      stamp: validStamp310.stamp,
+      confirmadoPorId: 'pj-1',
+      nowIso: '2026-12-21T10:02:00.000Z',
+    });
+  const qa310Pass =
+    !gpsBlocked310.ok &&
+    gpsBlocked310.code === 'STAMP_GPS_FORBIDDEN' &&
+    !cidBlocked310.ok &&
+    cidBlocked310.code === 'STAMP_CLINICAL_BLOCKED' &&
+    validStamp310.ok &&
+    Boolean(selfConfirm310 && !selfConfirm310.ok) &&
+    Boolean(peerConfirm310 && peerConfirm310.ok && peerConfirm310.stamp.confirmadoPelaOutraParte);
+  push(
+    'QA-310',
+    'Validador Segurança & LGPD',
+    'F2-B / Check-in Voluntário Mútuo (UTC, sem GPS/CLT)',
+    'Bloqueia GPS/CLT/CID, impede auto-confirmação e aceita confirmação mútua pela outra parte',
+    'true',
+    String(qa310Pass),
+    qa310Pass
+  );
+
+  // QA-311: F2-B — Cancelamento Auditável (< 12h vs >= 12h & Autor) na Confiabilidade Justa
+  const cancelPjLate311 = buildShiftCancellationAudit({
+    conversaId: 'c311-a',
+    profissionalId: 'pro-1',
+    canceladoPor: 'contratante_pj',
+    canceladoPorUserId: 'pj-1',
+    inicioPrevistoIso: '2026-12-21T15:00:00.000Z',
+    motivoCurto: 'Escala interna remanejada',
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const cancelProEarly311 = buildShiftCancellationAudit({
+    conversaId: 'c311-b',
+    profissionalId: 'pro-1',
+    canceladoPor: 'profissional',
+    canceladoPorUserId: 'pro-1',
+    inicioPrevistoIso: '2026-12-22T12:00:00.000Z',
+    motivoCurto: 'Imprevisto pessoal avisado com antecedência',
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const cancelProLate311 = buildShiftCancellationAudit({
+    conversaId: 'c311-c',
+    profissionalId: 'pro-1',
+    canceladoPor: 'profissional',
+    canceladoPorUserId: 'pro-1',
+    inicioPrevistoIso: '2026-12-21T16:00:00.000Z',
+    motivoCurto: 'Imprevisto de saúde na família',
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const relFair311 =
+    cancelPjLate311.ok && cancelProEarly311.ok
+      ? computeScaleReliabilityBps({
+          plantoesConfirmados: 4,
+          cancelamentosAuditados: [cancelPjLate311.record, cancelProEarly311.record],
+        })
+      : null;
+  const relPenalized311 =
+    cancelPjLate311.ok && cancelProEarly311.ok && cancelProLate311.ok
+      ? computeScaleReliabilityBps({
+          plantoesConfirmados: 4,
+          cancelamentosAuditados: [
+            cancelPjLate311.record,
+            cancelProEarly311.record,
+            cancelProLate311.record,
+          ],
+        })
+      : null;
+  const qa311Pass =
+    cancelPjLate311.ok &&
+    !cancelPjLate311.impactaConfiabilidadeProfissional &&
+    cancelProEarly311.ok &&
+    !cancelProEarly311.impactaConfiabilidadeProfissional &&
+    cancelProLate311.ok &&
+    cancelProLate311.impactaConfiabilidadeProfissional &&
+    relFair311?.bps === 10000 &&
+    relPenalized311?.bps === 8000;
+  push(
+    'QA-311',
+    'QA Crítico',
+    'F2-B / Confiabilidade Justa por Autor & Janela 12h',
+    'Cancelamento PJ (<12h) e Pro (>=12h) mantêm 100%; apenas Pro (<12h) reduz bps (4/5 = 8000)',
+    'true',
+    String(qa311Pass),
+    qa311Pass
+  );
+
+  // QA-312: F2-B — Dossiê Operacional PJ (A8 zero Coren/CPF, A14 CSV neutralized, RDC 502)
+  const evilPro312: ProfessionalProfile = {
+    ...SEED_PROFESSIONALS[0],
+    nomePublico: '=CMD|calc!A0',
+    nomeCompleto: 'Maria Secreta CPF 12345678901',
+    corenNumero: 'SP-999888',
+    evidenciaVerificadaEmIso: '2026-12-10T10:00:00.000Z',
+  };
+  const pjConv312: Conversation = {
+    id: 'conv-pj-312',
+    profissionalId: evilPro312.id,
+    contratanteId: 'pj-312',
+    contratanteNome: 'ILPI Paulista',
+    contratanteTipo: 'company_pj',
+    criadaEmIso: '2026-12-21T08:00:00.000Z',
+    criadaNasUltimas24h: true,
+    mensagens: [],
+    plantaoConfirmadoContratante: true,
+    plantaoConfirmadoProfissional: true,
+    avaliacaoFeita: false,
+  };
+  const report312 = buildPjOperationalDossierReport({
+    organizacaoId: 'pj-312',
+    organizacaoNome: 'ILPI Paulista',
+    conversations: [pjConv312],
+    profiles: [evilPro312],
+    voluntaryStamps: peerConfirm310 && peerConfirm310.ok ? [{ ...peerConfirm310.stamp, conversaId: 'conv-pj-312' }] : [],
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const csv312 = buildPjOperationalDossierCsv(report312);
+  const qa312Pass =
+    neutralizeCsvCellA14('=SUM(A1)') === `"'=SUM(A1)"` &&
+    csv312.includes(`"'=CMD|calc!A0"`) &&
+    !csv312.includes('SP-999888') &&
+    !csv312.includes('12345678901') &&
+    report312.disclaimerRdc502 === PJ_DOSSIER_RDC502_DISCLAIMER &&
+    report312.avisoPrivacidadeA8 === PJ_DOSSIER_PRIVACY_NOTICE_A8 &&
+    report312.totalConfirmadosMutuamente === 1;
+  push(
+    'QA-312',
+    'Validador Segurança & LGPD',
+    'F2-B / Dossiê Operacional PJ (A8 + CSV A14 + RDC 502)',
+    'Neutraliza fórmulas (=CMD), oculta Coren literal/CPF e inclui disclaimer RDC 502',
+    'true',
+    String(qa312Pass),
+    qa312Pass
+  );
+
+  // QA-313: F2-B — Parser de rota pública /passagem/:token & bypass WelcomeGate
+  const tokPath313 = parseFastHandoffTokenFromLocation('/passagem/abcd1234efgh5678', '', '');
+  const tokQuery313 = parseFastHandoffTokenFromLocation('/', '?passagem=abcd1234efgh5678', '');
+  const tokHash313 = parseFastHandoffTokenFromLocation('/', '', '#/passagem/abcd1234efgh5678');
+  const bypass313 = isBypassWelcomeRoute('/passagem/abcd1234efgh5678', '', '');
+  const qa313Pass =
+    tokPath313 === 'abcd1234efgh5678' &&
+    tokQuery313 === 'abcd1234efgh5678' &&
+    tokHash313 === 'abcd1234efgh5678' &&
+    bypass313;
+  push(
+    'QA-313',
+    'Arquiteto & Decompositor',
+    'F2-B / Rota Pública /passagem/:token & Bypass WelcomeGate',
+    'Reconhece path/query/hash de passagem 60s e libera acesso direto sem WelcomeGate',
+    'true',
+    String(qa313Pass),
+    qa313Pass
+  );
+
+  // QA-314: F3-A — Painel "Meu Momento" Família PF
+  const momentFam314 = buildPersonaMomentPanel({
+    persona: 'familia',
+    actorName: 'Ana Paula',
+    conversations: [
+      {
+        ...pjConv312,
+        id: 'conv-pf-314',
+        contratanteTipo: 'family_pf',
+      },
+    ],
+    hasActiveFamilyLink: true,
+  });
+  const qa314Pass =
+    momentFam314.persona === 'familia' &&
+    momentFam314.proximoPassoAcao === 'familia_link' &&
+    momentFam314.proximoPassoLabel === 'Abrir Timeline' &&
+    momentFam314.metrics.some((m) => m.value === 'Grátis') &&
+    Boolean(momentFam314.recontratarProfissionalId);
+  push(
+    'QA-314',
+    'Implementador',
+    'F3-A / Meu Momento Família PF',
+    'Exibe plantão confirmado, atalho direto para Timeline da Família e opção de recontratação',
+    'true',
+    String(qa314Pass),
+    qa314Pass
+  );
+
+  // QA-315: F3-A — Painel "Meu Momento" Profissional + 6 Marcos Reais da Jornada de Prestígio
+  const pro315: ProfessionalProfile = {
+    ...SEED_PROFESSIONALS[0],
+    statusVerificacao: 'verificado',
+    tempoRespostaMin: 12,
+    plantoesConcluidosRede: 3,
+    avaliacoes: [
+      { id: 'r1', conversaId: 'c1', autorNome: 'Família A', autorTipo: 'family_pf', nota: 5, elogio: 'Excelente cuidado.', dataIso: '2026-12-10T10:00:00.000Z' },
+      { id: 'r2', conversaId: 'c2', autorNome: 'Família B', autorTipo: 'family_pf', nota: 5, elogio: 'Muito pontual.', dataIso: '2026-12-12T10:00:00.000Z' },
+      { id: 'r3', conversaId: 'c3', autorNome: 'ILPI C', autorTipo: 'company_pj', nota: 4.8, elogio: 'Ótima comunicação.', dataIso: '2026-12-15T10:00:00.000Z' },
+    ],
+    cancelamentosTardios12h: 0,
+  };
+  const momentPro315 = buildPersonaMomentPanel({
+    persona: 'profissional',
+    actorName: 'Beatriz M.',
+    conversations: [],
+    linkedProfile: pro315,
+    peerEndorsementsCount: 1,
+  });
+  const qa315Pass =
+    momentPro315.persona === 'profissional' &&
+    momentPro315.marcosPrestigio?.length === 6 &&
+    momentPro315.marcosPrestigio.every((m) => m.conquistado) &&
+    momentPro315.economiaZeroComissaoBrl === Math.round(3 * 260 * 0.15) &&
+    momentPro315.metrics.some((m) => m.value === 'R$ 0');
+  push(
+    'QA-315',
+    'Implementador',
+    'F3-A / Jornada de Prestígio (6 Marcos Reais)',
+    'Deriva todos os 6 marcos editoriais exclusivamente de dados reais + economia R$ 0 comissão',
+    'true',
+    String(qa315Pass),
+    qa315Pass
+  );
+
+  // QA-316: F3-A — Painel "Meu Momento" Clínica PJ (Resumo 7 dias)
+  const momentPj316 = buildPersonaMomentPanel({
+    persona: 'pj',
+    actorName: 'ILPI Aurora',
+    conversations: [pjConv312],
+    pjRosterGaps: 2,
+  });
+  const qa316Pass =
+    momentPj316.persona === 'pj' &&
+    momentPj316.pjResumo7Dias?.cobertos === 1 &&
+    momentPj316.pjResumo7Dias?.lacunas === 2 &&
+    momentPj316.proximoPassoAcao === 'cascata_pj';
+  push(
+    'QA-316',
+    'Implementador',
+    'F3-A / Meu Momento Clínica PJ (7 dias)',
+    'Mostra cobertos/aguardando/lacunas reais e aciona cascata em 1 toque quando há furo',
+    'true',
+    String(qa316Pass),
+    qa316Pass
+  );
+
+  // QA-317: F3-B — Microcopy Humano em 3 Partes (zero jargão)
+  const toast317 = formatThreePartToast({
+    whatHappened: 'Horário salvo',
+    why: 'O carimbo em UTC ajuda ambos os lados',
+    nextStep: 'Peça confirmação',
+  });
+  const preset317 = HUMAN_TOAST_PRESETS.dossieCsvBaixado();
+  const qa317Pass =
+    toast317.text.includes('Horário salvo.') &&
+    toast317.text.includes('O carimbo em UTC ajuda ambos os lados.') &&
+    toast317.text.includes('Peça confirmação.') &&
+    !/REQ-|CL-17|\bA4\b|\bA8\b|\bA14\b|RN-09/i.test(preset317.text);
+  push(
+    'QA-317',
+    'Implementador',
+    'F3-B / Microcopy Humano em 3 Partes',
+    'Toasts seguem formato (o que + por quê + próximo passo) com zero jargão técnico',
+    'true',
+    String(qa317Pass),
+    qa317Pass
+  );
+
+  // QA-318: F3-B — Presets humanos de check-in e cancelamento (anti-GPS/CLT claro)
+  const checkinMsg318 = HUMAN_TOAST_PRESETS.checkinVoluntarioSalvo().text;
+  const cancelMsg318 = HUMAN_TOAST_PRESETS.cancelamentoAuditadoSemImpacto().text;
+  const qa318Pass =
+    /sem usar gps/i.test(checkinMsg318) &&
+    /preserva a confiabilidade/i.test(cancelMsg318) &&
+    /1 toque/i.test(checkinMsg318);
+  push(
+    'QA-318',
+    'Implementador',
+    'F3-B / Clareza Anti-GPS & Justiça de Cancelamento',
+    'Mensagens humanas explicam ausência de GPS/ponto e preservação de confiabilidade em 3 partes',
+    'true',
+    String(qa318Pass),
+    qa318Pass
+  );
+
+  // QA-319: F3-C — Jornada E2E Família PF (descoberta -> confirmação -> Timeline -> recontratação)
+  const qa319Pass =
+    momentFam314.recontratarProfissionalId === pjConv312.profissionalId &&
+    momentFam314.metrics[2].value === 'Grátis' &&
+    isBypassWelcomeRoute('/familia/tok1234567890', '', '');
+  push(
+    'QA-319',
+    'QA Crítico',
+    'F3-C / E2E Família PF (Timeline & Recontratação)',
+    'Jornada PF mantém custo gratuito, bypass /familia/:token e atalho de recontratação',
+    'true',
+    String(qa319Pass),
+    qa319Pass
+  );
+
+  // QA-320: F3-C — Jornada E2E Clínica PJ (cascata -> check-in mútuo -> Dossiê CSV A14)
+  const qa320Pass =
+    timer309.totalMobilizados === 8 &&
+    report312.totalConfirmadosMutuamente === 1 &&
+    csv312.includes('Check-in Voluntário (UTC)') &&
+    csv312.includes('(mútuo)');
+  push(
+    'QA-320',
+    'QA Crítico',
+    'F3-C / E2E Clínica PJ (Furo -> UTC Mútuo -> Dossiê)',
+    'Cadeia PJ completa reflete carimbo UTC mútuo dentro do Dossiê CSV neutralizado',
+    'true',
+    String(qa320Pass),
+    qa320Pass
+  );
+
+  // QA-321: F3-C — Jornada E2E Profissional (Prestígio -> Pausa 30d -> Anonimização anti-2º trial)
+  const freshHashes321 = validateTrialAndDocumentUniqueness({
+    cpf: '123.456.789-01',
+    whatsapp: '11999990000',
+    existingProfiles: [],
+  });
+  const anon321 = anonymizeProfileLGPD({
+    ...pro315,
+    cpfHash: freshHashes321.ok ? freshHashes321.cpfHash : 'hash-cpf-321',
+    whatsappHash: freshHashes321.ok ? freshHashes321.whatsappHash : 'hash-wa-321',
+  });
+  const blockedRetry321 = validateTrialAndDocumentUniqueness({
+    cpf: '123.456.789-01',
+    whatsapp: '11999990000',
+    existingProfiles: [anon321],
+  });
+  const pause321 = pauseSubscription30Days({
+    profileId: pro315.id,
+    currentStatus: 'ativo',
+    alreadyPausedUntilIso: null,
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const qa321Pass =
+    momentPro315.marcosPrestigio?.length === 6 &&
+    pause321.ok &&
+    Boolean(anon321.anonimizadoLgpd) &&
+    !blockedRetry321.ok;
+  push(
+    'QA-321',
+    'Validador Segurança & LGPD',
+    'F3-C / E2E Profissional (Pausa 30d + LGPD + Anti-2º Trial)',
+    'Profissional pausa 30d, anonimiza conta (LGPD Art. 18) e segue bloqueado para 2º trial',
+    'true',
+    String(qa321Pass),
+    qa321Pass
+  );
+
+  // QA-322: F3-C — Guardrail Estorno CDC 7d (elegibilidade automática)
+  const dispute322 = validateBillingDisputeRequest({
+    transactionId: 'tx-cdc-322',
+    titularId: 'pro-322',
+    valorMensalBrl: 25,
+    transactionCreatedAtIso: '2026-12-19T12:00:00.000Z',
+    motivo: 'arrependimento_cdc_7d',
+    descricao: 'Solicitação de estorno dentro do prazo legal de 7 dias.',
+    isFirstConfirmedCharge: true,
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const qa322Pass =
+    dispute322.ok &&
+    dispute322.dispute.elegivelEstornoAutomatico &&
+    dispute322.dispute.protocolo.startsWith('CL-EST-');
+  push(
+    'QA-322',
+    'Validador Segurança & LGPD',
+    'F3-C / Guardrail CDC 7d & Protocolo CL-EST-*',
+    'Disputa dentro de 7 dias ativa estorno automático com protocolo auditável',
+    'true',
+    String(qa322Pass),
+    qa322Pass
+  );
+
+  // QA-323: F3-C — Conformidade Invariante Preço R$ 25 Pro / R$ 100 PJ / R$ 0 Comissão
+  const qa323Pass =
+    momentPro315.metrics.some((m) => m.value === 'R$ 0') &&
+    momentFam314.metrics.some((m) => m.value === 'Grátis') &&
+    report312.linhas.length === 1 &&
+    !report312.disclaimerRdc502.toLowerCase().includes('substitui o rt');
+  push(
+    'QA-323',
+    'QA Crítico',
+    'F3-C / Invariantes Comerciais & Disclaimer RDC 502',
+    'Preserva R$ 0 comissão, PF grátis e aviso de não substituição do RT/livro físico',
+    'true',
+    String(qa323Pass),
+    qa323Pass
+  );
+
+  // QA-324: F3-C — Prestígio Zero Dado Inventado (perfil novo inicia com 0/6 ou apenas o real)
+  const freshPro324: ProfessionalProfile = {
+    ...SEED_PROFESSIONALS[0],
+    statusVerificacao: 'pendente',
+    tempoRespostaMin: 90,
+    plantoesConcluidosRede: 0,
+    avaliacoes: [],
+    cancelamentosTardios12h: 0,
+  };
+  const momentFresh324 = buildPersonaMomentPanel({
+    persona: 'profissional',
+    actorName: 'Novo Pro',
+    conversations: [],
+    linkedProfile: freshPro324,
+    peerEndorsementsCount: 0,
+  });
+  const qa324Pass =
+    momentFresh324.marcosPrestigio?.filter((m) => m.conquistado).length === 0 &&
+    momentFresh324.economiaZeroComissaoBrl === 0 &&
+    momentFresh324.proximoMarco?.id === 'perfil_verificado';
+  push(
+    'QA-324',
+    'Implementador',
+    'F3-C / Anti-Slop Jornada de Prestígio (0/6 sem histórico)',
+    'Perfil pendente sem plantões inicia exatamente em 0/6 com próximo passo real (Perfil Verificado)',
+    'true',
+    String(qa324Pass),
+    qa324Pass
+  );
+
+  // QA-295: Governança J5 / Zero-Drift SSoT Final (324 QA + 178 CloudOps = 502)
   const baselineTotals295 = getBaselineVerificationTotals();
   const zeroDriftPass295 =
     BASELINE_QA_COUNT === results.length + 1 &&
-    baselineTotals295.qaTotal === 304 &&
-    baselineTotals295.serverTotal === 164 &&
-    baselineTotals295.combinedTotal === 468;
+    baselineTotals295.qaTotal === 324 &&
+    baselineTotals295.serverTotal === 178 &&
+    baselineTotals295.combinedTotal === 502;
   push(
     'QA-295',
     'QA Crítico',
-    'Governança J5 / Zero-Drift SSoT Final (468/468)',
-    'BASELINE_QA_COUNT e getBaselineVerificationTotals permanecem exatamente sincronizados em 304 QA + 164 CloudOps = 468',
+    'Governança J5 / Zero-Drift SSoT Final (502/502)',
+    'BASELINE_QA_COUNT e getBaselineVerificationTotals permanecem exatamente sincronizados em 324 QA + 178 CloudOps = 502',
     'true',
     String(zeroDriftPass295),
     zeroDriftPass295

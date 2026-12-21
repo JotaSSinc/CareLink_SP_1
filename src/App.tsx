@@ -19,6 +19,7 @@ import { NetworkResilienceBar } from './components/NetworkResilienceBar';
 import { OfflineIndicator, PWAInstallButton } from './components/PwaControls';
 import { WelcomeGateView } from './components/WelcomeGateView';
 import {
+  buildPersonaMomentPanel,
   isExecutiveHubRoute,
   loadEntryMode,
   resolvePersonaFeedConfig,
@@ -53,6 +54,21 @@ const PublicSlugProfileView = lazy(() =>
 const ProgrammaticAreaLandingView = lazy(() =>
   import('./components/ProgrammaticAreaLandingView').then((m) => ({
     default: m.ProgrammaticAreaLandingView,
+  }))
+);
+const PublicFamilyAccompanimentView = lazy(() =>
+  import('./components/PublicFamilyAccompanimentView').then((m) => ({
+    default: m.PublicFamilyAccompanimentView,
+  }))
+);
+const PublicFastHandoffView = lazy(() =>
+  import('./components/PublicFastHandoffView').then((m) => ({
+    default: m.PublicFastHandoffView,
+  }))
+);
+const PersonaMomentPanel = lazy(() =>
+  import('./components/PersonaMomentPanel').then((m) => ({
+    default: m.PersonaMomentPanel,
   }))
 );
 const ChatView = lazy(loadChatView);
@@ -121,7 +137,12 @@ import {
   type ParsedProgrammaticAreaRoute,
   type ProgrammaticSeoCategorySlug,
 } from './lib/cycleAndOpsEngine';
-import type { ShiftAgreementStatus } from './lib/shiftProtocol';
+import {
+  hashOpaqueTokenSha256Hex,
+  parseFamilyShareTokenFromLocation,
+  parseFastHandoffTokenFromLocation,
+  type ShiftAgreementStatus,
+} from './lib/shiftProtocol';
 import type {
   AppTab,
   AvailabilityAlert,
@@ -129,6 +150,7 @@ import type {
   Conversation,
   CurrentActor,
   DirectoryShiftFilter,
+  FamilyShareLink,
   FeatureFlags,
   MacroZoneId,
   ModerationReport,
@@ -317,6 +339,26 @@ export default function App() {
         window.location.search
       );
     });
+  const [familyShareToken, setFamilyShareToken] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return parseFamilyShareTokenFromLocation(
+      window.location.pathname,
+      window.location.search,
+      window.location.hash
+    );
+  });
+  const [familyShareSandboxLink, setFamilyShareSandboxLink] = useState<FamilyShareLink | null>(
+    null
+  );
+  const [familyShareLookupDone, setFamilyShareLookupDone] = useState<boolean>(false);
+  const [fastHandoffToken, setFastHandoffToken] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return parseFastHandoffTokenFromLocation(
+      window.location.pathname,
+      window.location.search,
+      window.location.hash
+    );
+  });
   const [showNurseLanding, setShowNurseLanding] = useState<boolean>(() => isNurseLandingUrl());
   const [showDocsPortal, setShowDocsPortal] = useState<boolean>(() => isDocsUrl());
   const [showExecutiveHub, setShowExecutiveHub] = useState<boolean>(() => isExecutiveHubUrl());
@@ -385,6 +427,13 @@ export default function App() {
           window.location.search
         )
       );
+      setFamilyShareToken(
+        parseFamilyShareTokenFromLocation(
+          window.location.pathname,
+          window.location.search,
+          window.location.hash
+        )
+      );
       setShowNurseLanding(isNurseLandingUrl());
       setShowDocsPortal(isDocsUrl());
       setShowExecutiveHub(isExecutiveHubUrl());
@@ -402,6 +451,45 @@ export default function App() {
       window.removeEventListener('hashchange', syncRouteFromLocation);
     };
   }, []);
+
+  // Resolve local sandbox family share link by SHA-256 hash (raw tokens are never persisted)
+  useEffect(() => {
+    if (!familyShareToken) {
+      setFamilyShareSandboxLink(null);
+      setFamilyShareLookupDone(true);
+      return;
+    }
+    if (import.meta.env.VITE_DATA_MODE === 'api') {
+      setFamilyShareSandboxLink(null);
+      setFamilyShareLookupDone(true);
+      return;
+    }
+    let cancelled = false;
+    setFamilyShareLookupDone(false);
+    const resolveLocal = async () => {
+      try {
+        const tokenHash = await hashOpaqueTokenSha256Hex(familyShareToken);
+        const raw = window.localStorage.getItem('carelink_sp_family_links_v1');
+        const list = raw ? (JSON.parse(raw) as FamilyShareLink[]) : [];
+        const match = Array.isArray(list)
+          ? list.find((item) => item?.tokenHashSha256 === tokenHash) ?? null
+          : null;
+        if (!cancelled) {
+          setFamilyShareSandboxLink(match);
+          setFamilyShareLookupDone(true);
+        }
+      } catch {
+        if (!cancelled) {
+          setFamilyShareSandboxLink(null);
+          setFamilyShareLookupDone(true);
+        }
+      }
+    };
+    void resolveLocal();
+    return () => {
+      cancelled = true;
+    };
+  }, [familyShareToken]);
 
   // R-15: Cross-tab localStorage sync so LGPD erasures/suspensions reflect immediately across open tabs
   useEffect(() => {
@@ -740,6 +828,7 @@ export default function App() {
   const returnToWelcomeGate = () => {
     setPublicSlugView(null);
     setProgrammaticAreaRoute(null);
+    setFamilyShareToken(null);
     setShowNurseLanding(false);
     setShowDocsPortal(false);
     setShowExecutiveHub(false);
@@ -3072,6 +3161,65 @@ export default function App() {
     actor.id || 'sou-enfermeiro'
   );
 
+  if (familyShareToken) {
+    const exitFamilySharePage = () => {
+      setFamilyShareToken(null);
+      setFamilyShareSandboxLink(null);
+      if (typeof window !== 'undefined') {
+        const hasPath = window.location.pathname.startsWith('/familia/');
+        const hasQuery = new URLSearchParams(window.location.search).has('familia');
+        const hasHash = /^#\/?familia\//i.test(window.location.hash);
+        if (hasPath || hasQuery || hasHash) {
+          window.history.pushState(null, '', '/');
+        }
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    return (
+      <>
+        <NetworkResilienceBar />
+        {!familyShareLookupDone ? (
+          routeFallback
+        ) : (
+          <Suspense fallback={routeFallback}>
+            <PublicFamilyAccompanimentView
+              key={`${familyShareToken}-${familyShareSandboxLink?.revogadoEmIso ?? 'open'}`}
+              token={familyShareToken}
+              sandboxLink={familyShareSandboxLink}
+              onExploreDirectory={exitFamilySharePage}
+            />
+          </Suspense>
+        )}
+      </>
+    );
+  }
+
+  if (fastHandoffToken) {
+    const exitFastHandoffPage = () => {
+      setFastHandoffToken(null);
+      if (typeof window !== 'undefined') {
+        const hasPath = window.location.pathname.startsWith('/passagem/');
+        const hasQuery = new URLSearchParams(window.location.search).has('passagem');
+        const hasHash = /^#\/?passagem\//i.test(window.location.hash);
+        if (hasPath || hasQuery || hasHash) {
+          window.history.pushState(null, '', '/');
+        }
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    return (
+      <>
+        <NetworkResilienceBar />
+        <Suspense fallback={routeFallback}>
+          <PublicFastHandoffView
+            token={fastHandoffToken}
+            onExploreDirectory={exitFastHandoffPage}
+          />
+        </Suspense>
+      </>
+    );
+  }
+
   if (publicSlugView) {
     const matchedPublicPro =
       publicDirectoryCards.find((p) => p.slug === publicSlugView) ?? null;
@@ -3149,6 +3297,7 @@ export default function App() {
   }
 
   const showWelcomeGate =
+    !familyShareToken &&
     !publicSlugView &&
     !programmaticAreaRoute &&
     !showExecutiveHub &&
@@ -3488,6 +3637,47 @@ export default function App() {
           </div>
         )}
         <Suspense fallback={routeFallback}>
+          {activeTab === 'explorar' && actor.sessaoAutenticada && (() => {
+            const linkedPro = actor.linkedProfessionalId
+              ? professionals.find((p) => p.id === actor.linkedProfessionalId) ?? null
+              : null;
+            const momentPersona: 'familia' | 'profissional' | 'pj' =
+              actor.role === 'professional'
+                ? 'profissional'
+                : actor.role === 'company_pj'
+                ? 'pj'
+                : 'familia';
+            const momentData = buildPersonaMomentPanel({
+              persona: momentPersona,
+              actorName: actor.nome,
+              conversations,
+              linkedProfile: linkedPro,
+              hasActiveFamilyLink: Boolean(familyShareSandboxLink && !familyShareSandboxLink.revogadoEmIso),
+              pjRosterGaps: momentPersona === 'pj'
+                ? Math.max(0, (pjRosters.plantao_noturno?.length ?? 0) === 0 ? 1 : 0)
+                : 0,
+            });
+            return (
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4">
+                <PersonaMomentPanel
+                  data={momentData}
+                  onAction={(action) => {
+                    if (action === 'conversas' || action === 'familia_link') {
+                      handleNavClick('conversas');
+                    } else if (action === 'perfil' || action === 'passaporte') {
+                      handleNavClick('perfil');
+                    } else if (action === 'explorar' || action === 'dossie_pj' || action === 'cascata_pj') {
+                      handleNavClick('explorar');
+                    }
+                  }}
+                  onRehire={(proId) => {
+                    const target = professionals.find((p) => p.id === proId);
+                    if (target) handleStartChat(toPublicDirectoryCard(target));
+                  }}
+                />
+              </div>
+            );
+          })()}
           {activeTab === 'explorar' && (
             <DirectoryView
               professionals={publicDirectoryCards}

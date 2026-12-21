@@ -4,22 +4,31 @@ import {
   Building2,
   CheckCircle2,
   ClipboardList,
+  Clock,
+  Download,
+  FileText,
   MessageSquare,
   Plus,
+  Printer,
   Send,
   ShieldCheck,
   Users,
   X,
   Zap,
 } from 'lucide-react';
+import { useEffect } from 'react';
 import { AREAS_CATALOG, MACRO_ZONES, SPECIALTIES_CATALOG } from '../data/seedData';
 import {
+  buildPjOperationalDossierCsv,
+  buildPjOperationalDossierReport,
   CATEGORY_LABELS,
   computeMetrics,
   getWeeklyShiftFlags,
   SHIFT_PROPOSAL_WINDOWS,
 } from '../lib/carelinkRules';
 import { carelinkApi } from '../lib/carelinkApi';
+import { computeGapTransparencyTimer } from '../lib/shiftProtocol';
+import { useFocusTrap } from '../lib/useFocusTrap';
 import {
   buildPjBatchInvitePlan,
   buildPjWeeklyCoverageGrid,
@@ -116,6 +125,74 @@ export function PjRosterBatchPanel({
   const [unitFeedback, setUnitFeedback] = useState<string | null>(null);
   const [emergencyExigeCoren, setEmergencyExigeCoren] = useState<boolean>(false);
   const [emergencyError, setEmergencyError] = useState<string | null>(null);
+  const [emergencyOpenedAtIso, setEmergencyOpenedAtIso] = useState<string | null>(null);
+  const [emergencyTickNowMs, setEmergencyTickNowMs] = useState<number>(() => Date.now());
+  const [showDossierModal, setShowDossierModal] = useState<boolean>(false);
+
+  const emergencyTrapRef = useFocusTrap<HTMLDivElement>(showEmergencyModal, () =>
+    setShowEmergencyModal(false)
+  );
+  const dossierTrapRef = useFocusTrap<HTMLDivElement>(showDossierModal, () =>
+    setShowDossierModal(false)
+  );
+
+  useEffect(() => {
+    if (!showEmergencyModal || !emergencyOpenedAtIso) return;
+    const id = window.setInterval(() => setEmergencyTickNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [showEmergencyModal, emergencyOpenedAtIso]);
+
+  const gapTimer = useMemo(() => {
+    if (!emergencyOpenedAtIso) return null;
+    const totalMobilizados = emergencyResult?.totalCandidatos ?? 0;
+    const respostasRecebidas = Math.min(
+      totalMobilizados,
+      conversations.filter((c) => c.contratanteTipo === 'company_pj' && c.acordoStatus === 'confirmado').length
+    );
+    return computeGapTransparencyTimer({
+      aberturaEmIso: emergencyOpenedAtIso,
+      nowMs: emergencyTickNowMs,
+      totalMobilizados,
+      respostasRecebidas,
+    });
+  }, [emergencyOpenedAtIso, emergencyTickNowMs, emergencyResult, conversations]);
+
+  const pjDossier = useMemo(
+    () =>
+      buildPjOperationalDossierReport({
+        organizacaoId: actor.id || 'pj-local',
+        organizacaoNome: actor.nome || 'Instituição Parceira CareLink',
+        periodoLabel: 'Últimos 30 dias',
+        conversations,
+        profiles: professionals.map((p) => ({
+          ...p,
+          nomeCompleto: p.nomePublico,
+          corenNumero: '',
+          evidenciaNomeArquivo: undefined,
+          evidenciaVerificadaEmIso: undefined,
+          evidenciaDescartadaLgpd: true,
+          ultimoMotivoRejeicao: undefined,
+          carenciaDiasRestantes: 0,
+        })),
+        areasCatalog: AREAS_CATALOG,
+      }),
+    [actor.id, actor.nome, conversations, professionals]
+  );
+
+  const handleDownloadDossierCsv = () => {
+    const csv = buildPjOperationalDossierCsv(pjDossier);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `dossie-cobertura-carelink-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setDispatchFeedback({
+      kind: 'ok',
+      text: 'Dossiê operacional exportado. Arquivo protegido contra fórmulas e sem dados pessoais sensíveis. Anexe como apoio à conferência interna.',
+    });
+  };
 
   const handleRunEmergencyCascade = async (overrideParams?: {
     poloId?: string;
@@ -297,6 +374,22 @@ export function PjRosterBatchPanel({
                 onOpenCheckoutPj();
                 return;
               }
+              setShowDossierModal(true);
+            }}
+            className="min-h-[44px] px-4 py-2 rounded-full border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#161622] text-xs font-semibold text-[#0d0d12] dark:text-white hover:border-[#820ad1]/40 dark:hover:border-[#c084fc]/50 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
+            <span>Dossiê PJ</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!actor.pjAssinaturaAtiva && onOpenCheckoutPj) {
+                onOpenCheckoutPj();
+                return;
+              }
+              setEmergencyOpenedAtIso((prev) => prev ?? new Date().toISOString());
+              setEmergencyTickNowMs(Date.now());
               setShowEmergencyModal(true);
               if (!emergencyResult) {
                 void handleRunEmergencyCascade();
@@ -933,6 +1026,7 @@ export function PjRosterBatchPanel({
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0d0d12]/60 backdrop-blur-sm p-0 sm:p-4"
         >
           <div
+            ref={emergencyTrapRef}
             onClick={(e) => e.stopPropagation()}
             className="carelink-sheet-enter w-full sm:max-w-2xl max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-6 pb-safe shadow-2xl space-y-4"
           >
@@ -958,6 +1052,28 @@ export function PjRosterBatchPanel({
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            {gapTimer && (
+              <div className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] p-3.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0d0d12] dark:text-white">
+                    <Clock className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc]" />
+                    <span>Tempo decorrido:</span>
+                    <strong className="font-mono tabular-nums text-[#6807aa] dark:text-[#e9d5ff]">
+                      {gapTimer.decorridoFormatado}
+                    </strong>
+                  </span>
+                  <div className="flex items-center gap-3 text-[11px] font-mono tabular-nums text-[#5e5e66] dark:text-[#a1a1b2]">
+                    <span>Mobilizados: <strong>{gapTimer.totalMobilizados}</strong></span>
+                    <span>Aguardando: <strong>{gapTimer.aguardandoResposta}</strong></span>
+                    <span>Respostas: <strong>{gapTimer.respostasRecebidas}</strong></span>
+                  </div>
+                </div>
+                <p className="text-[11px] text-[#5e5e66] dark:text-[#9a9aad]">
+                  {gapTimer.avisoTransparencia}
+                </p>
+              </div>
+            )}
 
             {/* Filtros da cascata */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3 rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.05] dark:border-white/[0.08]">
@@ -1337,6 +1453,117 @@ export function PjRosterBatchPanel({
           </div>
         )}
       </div>
+
+      {/* Modal: Dossiê Operacional de Cobertura PJ (Fatia F2-B · A8 / A14 / RDC 502) */}
+      {showDossierModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Dossiê Operacional de Cobertura PJ"
+          onClick={() => setShowDossierModal(false)}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0d0d12]/60 backdrop-blur-sm p-0 sm:p-4"
+        >
+          <div
+            ref={dossierTrapRef}
+            onClick={(e) => e.stopPropagation()}
+            className="carelink-dossier-print carelink-sheet-enter w-full sm:max-w-3xl max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-6 pb-safe shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#820ad1] dark:text-[#c084fc]">
+                  Relatório Institucional · Apoio à Conferência
+                </p>
+                <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white">
+                  Dossiê Operacional de Cobertura PJ
+                </h3>
+                <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
+                  {pjDossier.organizacaoNome} · {pjDossier.periodoLabel} · {pjDossier.totalConfirmadosMutuamente}/{pjDossier.totalPlantoes} confirmado(s)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDossierModal(false)}
+                aria-label="Fechar dossiê operacional"
+                className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f7f7f9] dark:hover:bg-white/[0.06] cursor-pointer print:hidden"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-2 print:hidden">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="min-h-[44px] px-4 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Imprimir / Salvar PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadDossierCsv}
+                className="min-h-[44px] px-4 rounded-full border border-black/[0.1] dark:border-white/[0.15] bg-[#f7f7f9] dark:bg-[#161622] text-xs font-semibold text-[#0d0d12] dark:text-white hover:bg-[#efeff4] dark:hover:bg-[#1e1e2e] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
+                <span>Baixar CSV seguro</span>
+              </button>
+            </div>
+
+            <div className="overflow-x-auto rounded-2xl border border-black/[0.07] dark:border-white/[0.09]">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead className="bg-[#f7f7f9] dark:bg-[#161622] text-[10px] font-bold uppercase tracking-wider text-[#5e5e66] dark:text-[#9a9aad]">
+                  <tr>
+                    <th className="px-3 py-2.5">Data / Turno</th>
+                    <th className="px-3 py-2.5">Profissional</th>
+                    <th className="px-3 py-2.5">Protocolo</th>
+                    <th className="px-3 py-2.5">Confirmação</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
+                  {pjDossier.linhas.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-3 py-6 text-center text-[#5e5e66] dark:text-[#a1a1b2]">
+                        Nenhum plantão PJ registrado neste período ainda. Envie um convite em lote para iniciar o histórico.
+                      </td>
+                    </tr>
+                  ) : (
+                    pjDossier.linhas.map((row, idx) => (
+                      <tr key={`${row.profissionalNomePublico}-${idx}`} className="text-[#0d0d12] dark:text-white">
+                        <td className="px-3 py-2.5 font-mono tabular-nums whitespace-nowrap">
+                          {row.dataPlantao} · {row.turno}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span className="font-semibold">{row.profissionalNomePublico}</span>
+                          <span className="block text-[10px] text-[#5e5e66] dark:text-[#9a9aad]">
+                            {row.categoriaLabel} · {row.areaNome}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-[11px]">{row.protocoloConferenciaCoren}</td>
+                        <td className="px-3 py-2.5">
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              row.confirmacaoMutua === 'confirmado'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300'
+                                : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300'
+                            }`}
+                          >
+                            {row.confirmacaoMutua === 'confirmado' ? 'Mútua ✓' : 'Pendente'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="rounded-2xl bg-amber-50/80 dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-800/40 p-3.5 text-[11px] text-amber-950 dark:text-amber-100 space-y-1 leading-relaxed">
+              <p><strong>Aviso legal:</strong> {pjDossier.disclaimerRdc502}</p>
+              <p className="opacity-90">{pjDossier.avisoPrivacidadeA8}</p>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

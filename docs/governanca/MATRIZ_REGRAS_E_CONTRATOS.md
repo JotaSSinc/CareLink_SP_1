@@ -40,40 +40,64 @@
 
 ---
 
-## 3. Contrato de Endpoints BFF Alvo (Cloudflare Worker — `39` rotas em `src/server/workerRouter.ts`)
+## 3. Contrato de Endpoints BFF Alvo (Cloudflare Worker — `55` endpoints Edge em `src/server/workerRouter.ts`)
 
-> **Contagem real:** `30` rotas registradas em `ROUTE_ALLOWED_METHODS` + `1` rota dinâmica SSR `/p/:slug` = **`39` rotas** (`28` client-callable em `src/lib/carelinkApi.ts` + `1` `/healthz` + `4` webhooks + `1` cron + `1` SSR `/p/:slug`).
+> **Contagem real verificada em disco (`2026-12-21`):** **`45`** rotas registradas em `ROUTE_ALLOWED_METHODS` + **`5`** rotas SSR (`/`, `/p/:slug`, `/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro`, `/enfermeiro/:bairro`) + **`2`** rotas dinâmicas (`GET /api/familia/acompanhar/:token`, `DELETE /api/plantao/familia-link/:id`) = **`55` endpoints HTTP Edge** (**`44` client-callable** em `src/lib/carelinkApi.ts`).
 
 | Rota Alvo | Handler Canônico (`src/server/workerAdapter.ts` + `workerRouter.ts`) | Auth / Proteção Obrigatória |
 | :--- | :--- | :--- |
 | `GET /healthz` | `handleHealthzRequest` | Público mínimo (sem vazar secrets) |
+| `GET /` (SSR) | `dispatchWorkerHttpRequest` | HTML inicial + CSP com nonce |
 | `GET /p/:slug` (SSR) | `handlePublicProfileSsrRequest` + `buildSsrOgMetaForSlug` | Projeção `A8` + CSP com nonce |
+| `GET /cuidador-idosos/:bairro` (SSR) | `dispatchWorkerHttpRequest` | SEO hiperlocal `A8` + CSP com nonce |
+| `GET /tecnico-enfermagem/:bairro` (SSR) | `dispatchWorkerHttpRequest` | SEO hiperlocal `A8` + CSP com nonce |
+| `GET /enfermeiro/:bairro` (SSR) | `dispatchWorkerHttpRequest` | SEO hiperlocal `A8` + CSP com nonce |
 | `GET /api/vitrine` | `handleVitrineSearchRequest` | Projeção `A8` + cursor assinado + cache controlado |
 | `GET /api/vitrine/buscar` | `handleVitrineSearchRequest` | Alias canônico da vitrine `A8` (`?turno=`, `?fast15=`, `?ord=match`) |
+| `GET /api/profissional/agenda` | `workerRouter.ts` | Agenda pública `A8` (sem PII) |
 | `POST /api/onboarding/concluir` | `handleOnboardingCredentialRequest` | Sessão autenticada + anti-2º-trial + `R-107` |
 | `POST /api/perfil/editar` | `handleProfileSafeUpdateRequest` | Sessão + titularidade (`403`) + bloqueio anonimizado (`409`) + `RN-09` + retorno `A8` |
+| `POST /api/perfil/endosso` | `workerRouter.ts` | Sessão autenticada + endosso verificado `A8` |
 | `POST /api/chat/enviar` | `handleChatSendRequest` | Sessão autenticada + filtro `A4` + cota `5/24h` |
 | `POST /api/chat/proposta` | `handleChatProposalRequest` | Sessão autenticada + catálogo/data/valor + filtro `A4` nas observações |
 | `POST /api/chat/proposta-resposta` | `handleChatProposalResponseRequest` | Sessão + participante destinatário + decisão única (`409`) + filtro `A4` |
 | `POST /api/chat/confirmar-plantao` | `handleMutualShiftConfirmRequest` | Sessão + participante + proposta aceita / acordo confirmado (`REQ-06`) |
+| `POST /api/plantao/diario` | `workerRouter.ts` | Diário leve operacional (Art. 11 LGPD, sem prontuário/CID) |
+| `GET / POST /api/plantao/passagem` | `workerRouter.ts` | Passagem operacional pós-aceite (`RN-09` + `A4` + Art. 11) |
+| `POST /api/plantao/plano-b` | `workerRouter.ts` | Reservas compatíveis (`RN-09` + cota PF `5/24h` + `A8`) |
+| `POST /api/plantao/alinhamento` *(F2-A)* | `workerRouter.ts` + `shiftProtocol.ts` | Checklist de 5 perguntas pré-plantão (`RN-09` + `A4` + anti-PEP Art. 11) |
+| `POST /api/plantao/roteiro` *(F2-A)* | `workerRouter.ts` + `shiftProtocol.ts` | Roteiro de rotina operacional não-clínico (6 etapas + bloqueio `CID-10`/sinais vitais) |
+| `POST /api/plantao/checkin-voluntario` *(F2-B)* | `workerRouter.ts` + `shiftProtocol.ts` + `supabaseStore.ts` | Carimbo voluntário UTC mútuo (anti-GPS/CLT/CID, proíbe autoconfirmação) |
+| `POST /api/plantao/cancelar` *(F2-B)* | `workerRouter.ts` + `carelinkRules.ts` + `supabaseStore.ts` | Cancelamento auditável com ator e antecedência `<12h` vs `>=12h` (justiça `computeScaleReliabilityBps`) |
+| `GET /api/pj/dossie-cobertura` *(F2-B)* | `workerRouter.ts` + `carelinkRules.ts` | Dossiê operacional PJ `A8` + CSV neutralizado `A14` + disclaimer RDC 502 (`403` cross-tenant) |
+| `POST /api/plantao/familia-link` *(Onda 12 + F2-A)* | `workerRouter.ts` + `supabaseStore.ts` | Cria/revoga link familiar opaco (CSPRNG armazenado apenas em hash SHA-256) |
+| `GET /api/familia/acompanhar/:token` *(dinâmica)* | `workerRouter.ts` + `supabaseStore.ts` | Timeline operacional somente leitura (`A8`, sem PII/CID; **`410 Gone`** após revogação) |
+| `DELETE /api/plantao/familia-link/:id` *(dinâmica)* | `workerRouter.ts` + `supabaseStore.ts` | Revogação imediata em 1 toque (**`410 Gone`**) |
 | `POST /api/pj/convite-lote` | `handlePjBatchInviteRequest` | Sessão PJ ativa (`R$ 100/mês` Dia 1) + `RN-09` + `A4` + `A8` |
+| `GET / POST /api/pj/unidades` *(Ponto 2)* | `workerRouter.ts` + `supabaseStore.ts` | Multi-Unidade PJ (`R$ 100/mês` por unidade, sem trial) |
+| `POST /api/emergencia/cascata` | `workerRouter.ts` | Cascata de cobertura de emergência (`RN-09` + `A8`) |
 | `POST /api/avaliacao/submeter` | `handleSubmitReviewRequest` | Sessão + contratante participante + diálogo prévio + unicidade (`409`) + `A4` + projeção `A8` |
+| `POST /api/avaliacao/bilateral` | `workerRouter.ts` + `supabaseStore.ts` | Avaliação bilateral duplo-cego (`REQ-06`) |
 | `POST /api/avaliacao/replica-ou-contestacao` | `handleReviewReplyOrContestRequest` | Titularidade do perfil ou `admin` (`R-97`/`R-98`) |
 | `POST /api/denuncia/submeter` | `handleModerationReportRequest` | Sessão + anti-auto-denúncia (`403`) + cota (`429`) + escalonamento S2 automático |
 | `POST /api/moderacao/recurso` | `handleSuspensionAppealRequest` | Titular suspenso (`submeter`) ou `admin` (`decidir`) |
 | `POST /api/moderacao/retirar-avaliacao` | `handleModerationWithdrawalRequest` | `admin` + justificativa `CL-17` |
 | `POST /api/checkout/criar` | `handleCheckoutCreateRequest` | Sessão autenticada + preço travado no servidor (`R$ 25`/`R$ 100`) |
-| `POST /api/assinatura/ciclo` | `handleSubscriptionLifecycleRequest` | Titular/Admin (`cancelar_um_clique` / `cancel_pj_one_click` / `avaliar_carencia`) |
+| `POST /api/assinatura/ciclo` | `handleSubscriptionLifecycleRequest` | Titular/Admin (`cancelar_um_clique` / pausa 30d / `avaliar_carencia`) |
+| `POST /api/assinatura/disputa` *(Ponto 1)* | `workerRouter.ts` + `supabaseStore.ts` | Arrependimento/contestação CDC 7 dias (`Art. 49`) com trilha auditável |
 | `POST /api/evidencias/upload-intent` | `handleEvidenceUploadIntent` | Sessão + MIME/magic bytes + path isolado |
 | `GET /api/evidencias/signed-download` | `handleEvidenceSignedDownloadRequest` | `admin` ou dono + URL assinada curta (`TTL <= 180s`) |
 | `POST /api/lgpd/privacidade` | `handleLgpdPrivacyRequest` | Titular + `validateLgpdExportIntegrity` (`R-113`) |
-| `POST /api/indicacao/registrar` | `handleReferralRegisterRequest` | Sessão (`401`) + `?ref=` opaco sem PII (`422`) + anti-auto-indicação (`403`) + idempotência (`409`) + cota 20/24h (`429`) |
+| `POST /api/suporte/ticket` | `workerRouter.ts` + `supabaseStore.ts` | Suporte contextual sem PII de terceiros (prazo legal 15 dias) |
+| `POST /api/indicacao/registrar` | `handleReferralRegisterRequest` | Sessão (`401`) + `?ref=` opaco (`422`) + anti-auto-indicação (`403`) + idempotência (`409`) + `20/24h` |
+| `POST /api/indicacao/credito-verificado` | `workerRouter.ts` + `supabaseStore.ts` | Crédito viral `+30d` (isolado em `service_role`) |
 | `POST /webhooks/pagamento` | `handleWebhookDispatchRouter` / `handlePaymentWebhookRequest` | HMAC + idempotência + payload limit |
 | `POST /api/webhooks/asaas` | `handleWebhookDispatchRouter` / `handlePaymentWebhookRequest` | Alias Asaas (HMAC + idempotência + payload limit) |
 | `GET / POST /webhooks/whatsapp` | `handleWebhookDispatchRouter` | Challenge GET (`verify_token`) + POST HMAC Meta + status Outbox |
 | `GET / POST /api/webhooks/meta` | `handleWebhookDispatchRouter` | Alias Meta WhatsApp Cloud API |
 | `GET /api/admin/resumo` | `handleAdminOperationSummaryRequest` | `admin` (`R-114a`) |
 | `POST /api/admin/credencial/revisar` | `handleAdminCredentialReviewRequest` | `admin` (`R-114a`) + motivo auditável + `CL-17` |
+| `POST /api/admin/credencial-checklist` | `workerRouter.ts` | Checklist assistido sem autoaprovação (`collectsCriminalRecord = false`) |
 | `POST /api/admin/evidencias/expurgar` | `handleEvidenceRetentionPurgeRequest` | `admin` (`R-114a`) + política `30d/7d/0d` (`R-112`) |
 | `GET /api/admin/contingencia` | `handleAdminContingencyRequest` | `admin` (`R-114a`) + PITR/RPO/RTO (`R-114b`) |
 | `POST /api/cron/outbox` (`CRON */5 * * * *`) | `handleScheduledOutboxTick` | `OUTBOX_CRON_SECRET` em tempo constante |

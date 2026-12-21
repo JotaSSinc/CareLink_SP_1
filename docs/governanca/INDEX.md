@@ -76,28 +76,29 @@ Nunca duplique regras ou tipos em locais paralelos. Cada domínio possui um úni
 │       ├── INDEX.md                             # Este índice mestre (Boot E0)
 │       ├── FRAMEWORK_CMF_CANONICO.md            # Snapshot integral CMF v3.1.0
 │       ├── FLUXO_AGENTES_CMF.md                 # Protocolo CMF v3.1.0, 6 agentes e Anti-Drift
-│       ├── MATRIZ_REGRAS_E_CONTRATOS.md         # Rastreabilidade REQ-01..11, A1..A18, 40 rotas BFF e QA
+│       ├── MATRIZ_REGRAS_E_CONTRATOS.md         # Rastreabilidade REQ-01..11, A1..A18, 55 endpoints Edge e QA
+│       ├── DECISOES_NEGOCIO_E_SLAS.md           # D3, antecedentes (false), SLAs S1-S3/LGPD e fronteira de Trilhas
 │       └── CHECKLIST_ITERACAO_E_CORTE_CLOUD.md  # Gates por iteração + Cutover Cloudflare/Supabase
 ├── src/
-│   ├── types/carelink.ts                        # Contratos TS (incl. PublicProfessionalCard A8)
+│   ├── types/carelink.ts                        # Contratos TS (incl. PublicProfessionalCard A8 e F2-A)
 │   ├── data/seedData.ts                         # REQUIREMENTS_LIST (11 REQs) e massa sintética (C12)
 │   ├── lib/
-│   │   ├── carelinkRules.ts                     # Motor de regras puras (R-01..R-129+)
-│   │   ├── careMatchEngine.ts                   # CareMatch (RN-09 / score 0–100) e Radar esquemático 10 polos
-│   │   ├── shiftPassport.ts                     # Passaporte CareLink PNG (Canvas, A8/CL-17, plantões concluídos)
-│   │   ├── shiftProtocol.ts                     # Acordo, Checklist de passagem (LGPD/RN-09) e Plano B (5/24h)
-│   │   ├── cycleAndOpsEngine.ts                 # Confirmação mútua, Alertas, Grade PJ 7×2, Lote PJ e /p/:slug
-│   │   ├── qualityMetrics.ts                    # Single Source of Truth dos gráficos CSS e contadores (442/442)
-│   │   ├── carelinkApi.ts                       # Adapter tipado client <-> BFF (VITE_DATA_MODE, 29 rotas)
-│   │   └── qaSuite.ts                           # Suite QA determinística (runQaSuite, 285/285)
+│   │   ├── carelinkRules.ts                     # Motor de regras puras (R-01..R-129+, disputa CDC 7d, checklist)
+│   │   ├── careMatchEngine.ts                   # CareMatch (RN-09 / score 0–100) e Radar/Mapa 10 polos
+│   │   ├── shiftPassport.ts                     # Passaporte PNG + Kit A4 PNG 1200×1697 (Canvas, A8/CL-17)
+│   │   ├── shiftProtocol.ts                     # Acordo, 5 Perguntas, Roteiro 6 etapas, anti-PEP, Família & Plano B
+│   │   ├── cycleAndOpsEngine.ts                 # Confirmação mútua, Alertas, Grade/Risco PJ 7d, Multi-Unidade e /p/:slug
+│   │   ├── qualityMetrics.ts                    # Single Source of Truth dos gráficos CSS e contadores (502/502)
+│   │   ├── carelinkApi.ts                       # Adapter tipado client <-> BFF (VITE_DATA_MODE, 44 rotas)
+│   │   └── qaSuite.ts                           # Suite QA determinística (runQaSuite, 324/324)
 │   ├── server/
 │   │   ├── security.ts                          # JWT Web Crypto, HMAC, magic bytes, CSP, rate limit
 │   │   ├── supabaseStore.ts                     # Adapter REST/RLS + service_role + URL assinada <= 180s
 │   │   ├── webhooks.ts                          # Asaas/Meta idempotência, Outbox, NFSe, Circuit Breaker
 │   │   ├── workerAdapter.ts                     # Contratos BFF + SSR + Cron do Cloudflare Worker
-│   │   ├── workerRouter.ts                      # Despacho HTTP Edge (40 rotas: 35 + 5 SSR)
-│   │   └── cloudOps.test.ts                     # Testes automatizados de BFF/Edge/Webhooks/Router (157/157)
-│   ├── components/                              # Views e modais (incl. InAppAlertsBell.tsx, zero SVG novo)
+│   │   ├── workerRouter.ts                      # Despacho HTTP Edge (55 endpoints: 48 + 5 SSR + 2 dinâmicas)
+│   │   └── cloudOps.test.ts                     # Testes automatizados de BFF/Edge/Webhooks/Router (178/178)
+│   ├── components/                              # Views e modais (incl. /familia/:token, /ceo, PWA, zero SVG novo)
 │   └── App.tsx                                  # Orquestração SPA + persistência + hooks API
 ├── infra/
 │   ├── GO_LIVE_RUNBOOK.md                       # Runbook de produção Cloudflare + Supabase (Trilha Crítica)

@@ -6,6 +6,9 @@ import {
   aplicarEdicaoSeguraPerfil,
   buildLgpdExportPayload,
   buildNfseReceiptPayload,
+  buildPjOperationalDossierCsv,
+  buildPjOperationalDossierReport,
+  buildShiftCancellationAudit,
   buildReferralCode,
   buildStructuredShiftProposal,
   buildWhatsAppReferralShareUrl,
@@ -83,9 +86,18 @@ import type {
   FamilyShareLink,
   FastHandoffCard,
   EmergencyCoverageCascadeResult,
+  OperationalRoutinePlan,
+  OperationalRoutineStep,
+  OperationalRoutineStepId,
+  PreShiftAlignmentChecklist,
   PublicFamilyShareView,
+  PjOperationalDossierReport,
+  ShiftCancellationActor,
+  ShiftCancellationAuditRecord,
+  ShiftStampType,
   SpecialtyOption,
   StructuredShiftProposal,
+  VoluntaryShiftStamp,
 } from '../types/carelink';
 import {
   buildLgpdDeletionHash,
@@ -111,12 +123,18 @@ import {
   validatePjUnitCreation,
 } from '../lib/cycleAndOpsEngine';
 import {
+  confirmPreShiftAlignment,
+  confirmVoluntaryShiftStamp,
+  createDefaultOperationalRoutinePlan,
   createFamilyShareLink,
   hashOpaqueTokenSha256Hex,
+  recordVoluntaryShiftStamp,
   resolvePublicFamilyShareView,
   revokeFamilyShareLink,
   validateAndBuildFastHandoffCard,
+  validateAndBuildPreShiftAlignment,
   validateAndBuildShiftDiaryEntry,
+  validateAndUpdateOperationalRoutineStep,
   verifyFastHandoffCardStatus,
 } from '../lib/shiftProtocol';
 import {
@@ -4006,6 +4024,7 @@ export async function handleFamilyShareLinkCreateRequest(params: {
     ttlHoras?: number;
     checkinHorario?: string | null;
     diarioEntradas?: ReadonlyArray<{ id: string; criadoEmIso: string; resumoOperacional: string }>;
+    roteiroEtapas?: ReadonlyArray<OperationalRoutineStep>;
   };
   nowMs?: number;
 }): Promise<{
@@ -4103,6 +4122,7 @@ export async function handleFamilyShareLinkCreateRequest(params: {
     areaNome,
     checkinHorario: params.body.checkinHorario ?? null,
     diarioEntradas: params.body.diarioEntradas ?? [],
+    roteiroEtapas: params.body.roteiroEtapas ?? [],
   });
 
   return {
@@ -4444,6 +4464,442 @@ export function handleAssistedCredentialChecklistRequest(params: {
     httpStatus: 200,
     code: 'CREDENTIAL_CHECKLIST_READY',
     checklist,
+    headers,
+  };
+}
+
+/**
+ * Fatia F2-A: POST /api/plantao/alinhamento
+ * Pre-shift 5-question alignment checklist (RN-09, A4, Art. 11/PEP safe) + 1-tap confirmation.
+ */
+export function handlePreShiftAlignmentRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  conversation: Conversation | null;
+  professional: ProfessionalProfile | null;
+  existingAlignments?: PreShiftAlignmentChecklist[];
+  body: {
+    action: 'create' | 'confirm';
+    conversaId: string;
+    questionIds?: readonly string[];
+    observacaoCurta?: string;
+    alignmentId?: string;
+  };
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 403 | 404 | 422;
+  code: string;
+  reason?: string;
+  checklist?: PreShiftAlignmentChecklist;
+  summaryText?: string;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+  };
+  if (!params.authenticatedUserId || !params.actor.sessaoAutenticada) {
+    return { httpStatus: 401, code: 'AUTH_REQUIRED', reason: 'Sessão obrigatória.', headers };
+  }
+  const conv = params.conversation;
+  if (!conv) {
+    return { httpStatus: 404, code: 'CONVERSATION_NOT_FOUND', reason: 'Conversa não localizada.', headers };
+  }
+  const ownerProId = params.actor.linkedProfessionalId || params.authenticatedUserId;
+  const isParticipant =
+    conv.contratanteId === params.authenticatedUserId ||
+    conv.profissionalId === ownerProId ||
+    conv.profissionalId === params.authenticatedUserId;
+  if (!isParticipant) {
+    return {
+      httpStatus: 403,
+      code: 'ALIGNMENT_FORBIDDEN',
+      reason: 'Apenas participantes da conversa podem alinhar o plantão.',
+      headers,
+    };
+  }
+
+  if (params.body.action === 'confirm') {
+    const isPro =
+      conv.profissionalId === ownerProId || conv.profissionalId === params.authenticatedUserId;
+    if (!isPro) {
+      return {
+        httpStatus: 403,
+        code: 'ALIGNMENT_CONFIRM_PRO_ONLY',
+        reason: 'Somente o profissional convidado pode confirmar o alinhamento.',
+        headers,
+      };
+    }
+    const list = params.existingAlignments ?? [];
+    const idx = list.findIndex(
+      (a) => a.conversaId === conv.id && (!params.body.alignmentId || a.id === params.body.alignmentId)
+    );
+    if (idx === -1) {
+      return { httpStatus: 404, code: 'ALIGNMENT_NOT_FOUND', reason: 'Alinhamento não encontrado.', headers };
+    }
+    const confirmed = confirmPreShiftAlignment(list[idx], params.nowIso ?? new Date().toISOString());
+    list[idx] = confirmed;
+    return {
+      httpStatus: 200,
+      code: 'ALIGNMENT_CONFIRMED',
+      checklist: confirmed,
+      headers,
+    };
+  }
+
+  const proCategory = params.professional?.categoria ?? 'cuidador';
+  const built = validateAndBuildPreShiftAlignment({
+    conversaId: conv.id,
+    actorId: params.authenticatedUserId,
+    questionIds: params.body.questionIds ?? [],
+    professionalCategory: proCategory,
+    observacaoCurta: params.body.observacaoCurta,
+    nowIso: params.nowIso,
+  });
+  if (!built.ok) {
+    return {
+      httpStatus: 422,
+      code: built.code,
+      reason: built.reason,
+      headers,
+    };
+  }
+  return {
+    httpStatus: 200,
+    code: 'ALIGNMENT_CREATED',
+    checklist: built.checklist,
+    summaryText: built.summaryText,
+    headers,
+  };
+}
+
+/**
+ * Fatia F2-A: POST /api/plantao/roteiro
+ * Strictly non-clinical operational routine plan with Art. 11/PEP/A4 blocking.
+ */
+export function handleOperationalRoutineRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  conversation: Conversation | null;
+  existingPlan?: OperationalRoutinePlan | null;
+  body: {
+    conversaId: string;
+    stepId: OperationalRoutineStepId;
+    concluido: boolean;
+    horarioPrevisto?: string;
+    notaOperacional?: string;
+  };
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 403 | 404 | 422;
+  code: string;
+  reason?: string;
+  plan?: OperationalRoutinePlan;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+  };
+  if (!params.authenticatedUserId || !params.actor.sessaoAutenticada) {
+    return { httpStatus: 401, code: 'AUTH_REQUIRED', reason: 'Sessão obrigatória.', headers };
+  }
+  const conv = params.conversation;
+  if (!conv) {
+    return { httpStatus: 404, code: 'CONVERSATION_NOT_FOUND', reason: 'Conversa não localizada.', headers };
+  }
+  const ownerProId = params.actor.linkedProfessionalId || params.authenticatedUserId;
+  const isParticipant =
+    conv.contratanteId === params.authenticatedUserId ||
+    conv.profissionalId === ownerProId ||
+    conv.profissionalId === params.authenticatedUserId;
+  if (!isParticipant) {
+    return {
+      httpStatus: 403,
+      code: 'ROUTINE_FORBIDDEN',
+      reason: 'Apenas participantes do plantão podem atualizar a rotina operacional.',
+      headers,
+    };
+  }
+  const basePlan =
+    params.existingPlan ?? createDefaultOperationalRoutinePlan(conv.id, params.nowIso);
+  const updated = validateAndUpdateOperationalRoutineStep({
+    plan: basePlan,
+    stepId: params.body.stepId,
+    concluido: Boolean(params.body.concluido),
+    horarioPrevisto: params.body.horarioPrevisto,
+    notaOperacional: params.body.notaOperacional,
+    nowIso: params.nowIso,
+  });
+  if (!updated.ok) {
+    return {
+      httpStatus: 422,
+      code: updated.code,
+      reason: updated.reason,
+      headers,
+    };
+  }
+  return {
+    httpStatus: 200,
+    code: 'ROUTINE_UPDATED',
+    plan: updated.plan,
+    headers,
+  };
+}
+
+/**
+ * Fatia F2-B: POST /api/plantao/checkin-voluntario
+ * Voluntary UTC start/end timestamp with 1-tap mutual confirmation (zero GPS / zero CLT timeclock).
+ */
+export function handleVoluntaryShiftStampRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  conversation: Conversation | null;
+  existingStamps: readonly VoluntaryShiftStamp[];
+  body: {
+    action?: 'registrar' | 'confirmar';
+    conversaId: string;
+    tipo?: ShiftStampType;
+    stampId?: string;
+    observacaoCurta?: string;
+  };
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 403 | 404 | 422;
+  code: string;
+  reason?: string;
+  stamp?: VoluntaryShiftStamp;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'AUTH_REQUIRED', reason: 'Sessão obrigatória.', headers };
+  }
+  const conv = params.conversation;
+  if (!conv) {
+    return { httpStatus: 404, code: 'CONVERSATION_NOT_FOUND', reason: 'Conversa não localizada.', headers };
+  }
+  const ownerProId = params.actor.linkedProfessionalId || params.authenticatedUserId;
+  const isParticipant =
+    conv.contratanteId === params.authenticatedUserId ||
+    conv.profissionalId === ownerProId ||
+    conv.profissionalId === params.authenticatedUserId;
+  if (!isParticipant) {
+    return {
+      httpStatus: 403,
+      code: 'STAMP_FORBIDDEN',
+      reason: 'Apenas participantes do plantão podem registrar ou confirmar horários voluntários.',
+      headers,
+    };
+  }
+
+  if (params.body.action === 'confirmar') {
+    const target = params.existingStamps.find(
+      (s) => s.id === params.body.stampId && s.conversaId === conv.id
+    );
+    if (!target) {
+      return {
+        httpStatus: 404,
+        code: 'STAMP_NOT_FOUND',
+        reason: 'Registro voluntário não encontrado para confirmação.',
+        headers,
+      };
+    }
+    const conf = confirmVoluntaryShiftStamp({
+      stamp: target,
+      confirmadoPorId: params.authenticatedUserId,
+      nowIso: params.nowIso,
+    });
+    if (!conf.ok) {
+      return { httpStatus: 422, code: conf.code, reason: conf.reason, headers };
+    }
+    return {
+      httpStatus: 200,
+      code: 'VOLUNTARY_STAMP_CONFIRMED',
+      stamp: conf.stamp,
+      headers,
+    };
+  }
+
+  const tipo: ShiftStampType =
+    params.body.tipo === 'checkout_voluntario' ? 'checkout_voluntario' : 'checkin_voluntario';
+  const rec = recordVoluntaryShiftStamp({
+    conversaId: conv.id,
+    tipo,
+    registradoPorId: params.authenticatedUserId,
+    registradoPorRole: params.actor.role,
+    observacaoCurta: params.body.observacaoCurta,
+    nowIso: params.nowIso,
+  });
+  if (!rec.ok) {
+    return { httpStatus: 422, code: rec.code, reason: rec.reason, headers };
+  }
+  return {
+    httpStatus: 200,
+    code: 'VOLUNTARY_STAMP_RECORDED',
+    stamp: rec.stamp,
+    headers,
+  };
+}
+
+/**
+ * Fatia F2-B: POST /api/plantao/cancelar
+ * Auditable shift cancellation recording actor and notice window (< 12h vs >= 12h).
+ */
+export function handleShiftCancellationAuditRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  conversation: Conversation | null;
+  body: {
+    conversaId: string;
+    inicioPrevistoIso: string;
+    motivoCurto: string;
+  };
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 403 | 404 | 422;
+  code: string;
+  reason?: string;
+  record?: ShiftCancellationAuditRecord;
+  impactaConfiabilidadeProfissional?: boolean;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'AUTH_REQUIRED', reason: 'Sessão obrigatória.', headers };
+  }
+  const conv = params.conversation;
+  if (!conv) {
+    return { httpStatus: 404, code: 'CONVERSATION_NOT_FOUND', reason: 'Conversa não localizada.', headers };
+  }
+  const ownerProId = params.actor.linkedProfessionalId || params.authenticatedUserId;
+  const isPro = conv.profissionalId === ownerProId || conv.profissionalId === params.authenticatedUserId;
+  const isHirer = conv.contratanteId === params.authenticatedUserId;
+  if (!isPro && !isHirer) {
+    return {
+      httpStatus: 403,
+      code: 'CANCEL_FORBIDDEN',
+      reason: 'Apenas participantes do plantão podem registrar o cancelamento.',
+      headers,
+    };
+  }
+
+  const canceladoPor: ShiftCancellationActor = isPro
+    ? 'profissional'
+    : params.actor.role === 'company_pj'
+    ? 'contratante_pj'
+    : 'contratante_pf';
+
+  const built = buildShiftCancellationAudit({
+    conversaId: conv.id,
+    profissionalId: conv.profissionalId,
+    canceladoPor,
+    canceladoPorUserId: params.authenticatedUserId,
+    inicioPrevistoIso: params.body.inicioPrevistoIso,
+    motivoCurto: params.body.motivoCurto,
+    nowIso: params.nowIso,
+  });
+
+  if (!built.ok) {
+    return { httpStatus: 422, code: built.code, reason: built.reason, headers };
+  }
+
+  return {
+    httpStatus: 200,
+    code: 'SHIFT_CANCEL_AUDITED',
+    record: built.record,
+    impactaConfiabilidadeProfissional: built.impactaConfiabilidadeProfissional,
+    headers,
+  };
+}
+
+/**
+ * Fatia F2-B: GET /api/pj/dossie-cobertura
+ * Operational Coverage Dossier restricted strictly to the owning PJ clinic (403 cross-tenant).
+ * Enforces A8 (zero literal Coren/CPF), A14 (formula-neutralized CSV) and RDC 502 disclaimer.
+ */
+export function handlePjOperationalDossierRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  requestedOrgId?: string | null;
+  format?: 'json' | 'csv';
+  periodoLabel?: string;
+  conversations: readonly Conversation[];
+  profiles: readonly ProfessionalProfile[];
+  areas: readonly AreaOption[];
+  voluntaryStamps?: readonly VoluntaryShiftStamp[];
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 403;
+  code: string;
+  reason?: string;
+  report?: PjOperationalDossierReport;
+  csv?: string;
+  headers: Record<string, string>;
+} {
+  const isCsv = params.format === 'csv';
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: !isCsv }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': isCsv ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8',
+    ...(isCsv ? { 'Content-Disposition': 'attachment; filename="dossie-cobertura-carelink.csv"' } : {}),
+  };
+
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'AUTH_REQUIRED', reason: 'Sessão obrigatória.', headers };
+  }
+
+  if (params.actor.role !== 'company_pj') {
+    return {
+      httpStatus: 403,
+      code: 'PJ_DOSSIER_FORBIDDEN',
+      reason: 'O Dossiê Operacional de Cobertura é exclusivo de instituições (PJ) autenticadas.',
+      headers,
+    };
+  }
+
+  const orgId = params.actor.id || params.authenticatedUserId;
+  if (params.requestedOrgId && params.requestedOrgId.trim() !== orgId) {
+    return {
+      httpStatus: 403,
+      code: 'PJ_DOSSIER_CROSS_TENANT_FORBIDDEN',
+      reason: 'Acesso negado: você só pode emitir o dossiê operacional da sua própria instituição.',
+      headers,
+    };
+  }
+
+  const scopedConversations = params.conversations.filter(
+    (c) =>
+      c.contratanteTipo === 'company_pj' &&
+      (c.contratanteId === params.authenticatedUserId || c.contratanteId === orgId)
+  );
+
+  const report = buildPjOperationalDossierReport({
+    organizacaoId: orgId,
+    organizacaoNome: params.actor.nome || 'Instituição Parceira CareLink',
+    periodoLabel: params.periodoLabel,
+    conversations: scopedConversations,
+    profiles: params.profiles,
+    areasCatalog: params.areas,
+    voluntaryStamps: params.voluntaryStamps,
+    nowIso: params.nowIso,
+  });
+
+  return {
+    httpStatus: 200,
+    code: 'PJ_DOSSIER_OK',
+    report,
+    ...(isCsv ? { csv: buildPjOperationalDossierCsv(report) } : {}),
     headers,
   };
 }

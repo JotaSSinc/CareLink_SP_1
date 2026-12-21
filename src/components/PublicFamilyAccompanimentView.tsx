@@ -10,18 +10,21 @@ import {
 } from 'lucide-react';
 import { BrandWordmark } from './BrandLogo';
 import { carelinkApi } from '../lib/carelinkApi';
-import type { PublicFamilyShareView } from '../types/carelink';
+import { OPERATIONAL_PRESCRIPTION_DISCLAIMER } from '../lib/shiftProtocol';
+import type { FamilyShareLink, PublicFamilyShareView } from '../types/carelink';
 
 interface PublicFamilyAccompanimentViewProps {
   token: string;
   onExploreDirectory: () => void;
   initialData?: PublicFamilyShareView | null;
+  sandboxLink?: FamilyShareLink | null;
 }
 
 export function PublicFamilyAccompanimentView({
   token,
   onExploreDirectory,
   initialData = null,
+  sandboxLink = null,
 }: PublicFamilyAccompanimentViewProps) {
   const [loading, setLoading] = useState<boolean>(!initialData);
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
@@ -32,7 +35,7 @@ export function PublicFamilyAccompanimentView({
     let cancelled = false;
     const fetchAccompaniment = async () => {
       setLoading(true);
-      const res = await carelinkApi.getFamilyShareAccompaniment(token);
+      const res = await carelinkApi.getFamilyShareAccompaniment(token, sandboxLink);
       if (cancelled) return;
       if (res.ok && res.data.familyShare) {
         setData(res.data.familyShare);
@@ -47,7 +50,7 @@ export function PublicFamilyAccompanimentView({
     return () => {
       cancelled = true;
     };
-  }, [token, initialData]);
+  }, [token, initialData, sandboxLink]);
 
   if (loading) {
     return (
@@ -180,43 +183,128 @@ export function PublicFamilyAccompanimentView({
 
           {/* Checkin Banner */}
           {data.checkinHorario ? (
-            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex items-center gap-3">
-              <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
-              <div className="text-xs text-emerald-950">
+            <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/50 p-4 flex items-center gap-3">
+              <CheckCircle2 className="w-5 h-5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+              <div className="text-xs text-emerald-950 dark:text-emerald-100">
                 <p className="font-bold">Check-in operacional confirmado às {data.checkinHorario}</p>
                 <p className="opacity-90">O profissional iniciou o turno pontualmente no horário combinado.</p>
               </div>
             </div>
           ) : (
-            <div className="rounded-2xl bg-[#f6eefc]/70 border border-[#820ad1]/15 p-4 flex items-center gap-3">
-              <Clock className="w-5 h-5 text-[#820ad1] shrink-0" />
-              <div className="text-xs text-[#0d0d12]">
+            <div className="rounded-2xl bg-[#f6eefc]/70 dark:bg-[#820ad1]/15 border border-[#820ad1]/15 dark:border-[#c084fc]/25 p-4 flex items-center gap-3">
+              <Clock className="w-5 h-5 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
+              <div className="text-xs text-[#0d0d12] dark:text-white">
                 <p className="font-bold">Turno agendado e confirmado</p>
-                <p className="text-[#5e5e66]">O check-in presencial será registrado no início do turno.</p>
+                <p className="text-[#5e5e66] dark:text-[#a1a1b2]">O check-in presencial será registrado no início do turno.</p>
               </div>
             </div>
           )}
         </div>
 
+        {/* Non-Clinical Operational Routine Timeline (Fatia F2-A) */}
+        {data.roteiroEtapas && data.roteiroEtapas.length > 0 && (() => {
+          const completedCount = data.roteiroEtapas.filter((s) => s.concluido).length;
+          const totalCount = data.roteiroEtapas.length;
+          return (
+            <section
+              aria-label="Roteiro de rotina operacional"
+              className="rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] shadow-[0_8px_30px_rgba(13,13,18,0.04)] p-6 sm:p-8 space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] dark:border-white/[0.08] pb-3">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc]" />
+                    Roteiro de Rotina do Plantão
+                  </h2>
+                  <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] mt-0.5">
+                    Apenas marcos operacionais combinados · leitura ao vivo
+                  </p>
+                </div>
+                <span className="font-mono text-xs font-bold tabular-nums px-3 py-1 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#6807aa] dark:text-[#e9d5ff]">
+                  {completedCount}/{totalCount} etapas
+                </span>
+              </div>
+
+              <div className="w-full h-2 rounded-full bg-[#f1f1f5] dark:bg-white/[0.08] overflow-hidden">
+                <div
+                  className="h-full bg-[#820ad1] dark:bg-[#c084fc] transition-all duration-300"
+                  style={{ width: `${Math.round((completedCount / totalCount) * 100)}%` }}
+                />
+              </div>
+
+              <ol className="space-y-2.5">
+                {data.roteiroEtapas.map((step) => (
+                  <li
+                    key={step.id}
+                    className={`rounded-2xl border p-3.5 flex items-start justify-between gap-3 ${
+                      step.concluido
+                        ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200/80 dark:border-emerald-800/40'
+                        : 'bg-[#f7f7f9] dark:bg-[#161622] border-black/[0.05] dark:border-white/[0.07]'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span
+                        aria-hidden="true"
+                        className={`w-6 h-6 rounded-full shrink-0 mt-0.5 flex items-center justify-center text-xs font-bold ${
+                          step.concluido
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-white dark:bg-[#0d0d12] border border-black/15 dark:border-white/20 text-[#5e5e66]'
+                        }`}
+                      >
+                        {step.concluido ? '✓' : '·'}
+                      </span>
+                      <div className="min-w-0 space-y-0.5">
+                        <p
+                          className={`text-xs font-semibold ${
+                            step.concluido
+                              ? 'text-emerald-950 dark:text-emerald-100'
+                              : 'text-[#0d0d12] dark:text-white'
+                          }`}
+                        >
+                          {step.label}
+                        </p>
+                        {step.notaOperacional && (
+                          <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] leading-snug">
+                            {step.notaOperacional}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <span className="font-mono text-[11px] font-semibold tabular-nums text-[#5e5e66] dark:text-[#a1a1b2] shrink-0">
+                      {step.concluido && step.concluidoEmIso
+                        ? `✓ ${step.concluidoEmIso.slice(11, 16)}`
+                        : step.horarioPrevisto}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+
+              <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] bg-[#fafafa] dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.07] rounded-xl px-3.5 py-2.5 leading-relaxed">
+                {data.avisoReceitaMedica || OPERATIONAL_PRESCRIPTION_DISCLAIMER}
+              </p>
+            </section>
+          );
+        })()}
+
         {/* Operational Routine Timeline */}
-        <div className="rounded-[28px] bg-white border border-black/[0.08] shadow-[0_8px_30px_rgba(13,13,18,0.04)] p-6 sm:p-8 space-y-4">
-          <div className="flex items-center justify-between gap-3 border-b border-black/[0.06] pb-3">
-            <h2 className="font-display text-lg font-bold text-[#0d0d12] flex items-center gap-2">
-              <HeartHandshake className="w-4 h-4 text-[#820ad1]" />
+        <div className="rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] shadow-[0_8px_30px_rgba(13,13,18,0.04)] p-6 sm:p-8 space-y-4">
+          <div className="flex items-center justify-between gap-3 border-b border-black/[0.06] dark:border-white/[0.08] pb-3">
+            <h2 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white flex items-center gap-2">
+              <HeartHandshake className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc]" />
               Atualizações de Rotina e Cuidados
             </h2>
-            <span className="font-mono text-xs font-bold text-[#5e5e66] tabular-nums">
+            <span className="font-mono text-xs font-bold text-[#5e5e66] dark:text-[#a1a1b2] tabular-nums">
               {data.diarioEntradas.length} registro(s)
             </span>
           </div>
 
           {data.diarioEntradas.length === 0 ? (
-            <div className="rounded-2xl bg-[#f7f7f9] border border-black/[0.05] p-6 text-center space-y-1.5">
-              <p className="text-xs font-semibold text-[#0d0d12]">
+            <div className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.05] dark:border-white/[0.07] p-6 text-center space-y-1.5">
+              <p className="text-xs font-semibold text-[#0d0d12] dark:text-white">
                 Nenhum registro operacional adicionado ainda
               </p>
-              <p className="text-[11px] text-[#5e5e66]">
-                Conforme o plantão avança, atualizações de rotina (alimentação, hidratação, bem-estar) aparecerão aqui.
+              <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
+                Conforme o plantão avança, atualizações de rotina (alimentação, hidratação, conforto) aparecerão aqui.
               </p>
             </div>
           ) : (
@@ -224,14 +312,14 @@ export function PublicFamilyAccompanimentView({
               {data.diarioEntradas.map((entry: { id: string; criadoEmIso: string; resumoOperacional: string }) => (
                 <div
                   key={entry.id}
-                  className="rounded-2xl bg-[#f7f7f9] border border-black/[0.05] p-4 flex items-start gap-3"
+                  className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.05] dark:border-white/[0.07] p-4 flex items-start gap-3"
                 >
-                  <span className="font-mono text-xs font-bold text-[#820ad1] bg-[#f6eefc] px-2.5 py-1 rounded-lg shrink-0">
+                  <span className="font-mono text-xs font-bold text-[#820ad1] dark:text-[#e9d5ff] bg-[#f6eefc] dark:bg-[#820ad1]/20 px-2.5 py-1 rounded-lg shrink-0">
                     {entry.criadoEmIso.slice(11, 16)}
                   </span>
-                  <div className="text-xs text-[#0d0d12] space-y-0.5">
+                  <div className="text-xs text-[#0d0d12] dark:text-white space-y-0.5">
                     <p className="font-medium leading-relaxed">{entry.resumoOperacional}</p>
-                    <p className="text-[10px] text-[#5e5e66]">Registro de rotina operacional</p>
+                    <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2]">Registro de rotina operacional</p>
                   </div>
                 </div>
               ))}
@@ -239,23 +327,23 @@ export function PublicFamilyAccompanimentView({
           )}
 
           {/* LGPD Banner */}
-          <div className="rounded-2xl bg-[#fafafa] border border-black/[0.06] p-4 flex items-start gap-3">
-            <ShieldCheck className="w-5 h-5 text-[#820ad1] shrink-0 mt-0.5" />
-            <div className="text-[11px] text-[#5e5e66] space-y-1 leading-relaxed">
-              <p className="font-semibold text-[#0d0d12]">{data.lgpdNotice}</p>
+          <div className="rounded-2xl bg-[#fafafa] dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.07] p-4 flex items-start gap-3">
+            <ShieldCheck className="w-5 h-5 text-[#820ad1] dark:text-[#c084fc] shrink-0 mt-0.5" />
+            <div className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] space-y-1 leading-relaxed">
+              <p className="font-semibold text-[#0d0d12] dark:text-white">{data.lgpdNotice}</p>
               <p>
-                Este cartão temporário de acompanhamento é de uso exclusivo da família e não substitui a supervisão clínica ou acompanhamento médico.
+                {data.avisoReceitaMedica || OPERATIONAL_PRESCRIPTION_DISCLAIMER}
               </p>
             </div>
           </div>
         </div>
 
         {/* Bottom CTA */}
-        <div className="text-center pt-2">
+        <div className="text-center pt-2 pb-safe">
           <button
             type="button"
             onClick={onExploreDirectory}
-            className="min-h-[48px] px-8 py-3 rounded-full bg-[#0d0d12] text-white text-xs font-bold hover:bg-[#27272e] carelink-spring cursor-pointer"
+            className="min-h-[48px] px-8 py-3 rounded-full bg-[#0d0d12] dark:bg-[#820ad1] text-white text-xs font-bold hover:bg-[#27272e] dark:hover:bg-[#6807aa] carelink-spring cursor-pointer"
           >
             Conhecer o CareLink SP · Encontrar outros profissionais
           </button>

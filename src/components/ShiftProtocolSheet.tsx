@@ -20,11 +20,15 @@ import {
   SAFE_HIRING_POLICY_EDUCATION,
   toPublicDirectoryCard,
 } from '../lib/carelinkRules';
+import { carelinkApi } from '../lib/carelinkApi';
 import {
   buildContingencyPlanB,
   detectSensitivePatientPii,
   evaluateLc150ContinuityGuardrail,
+  hasClinicalOrPepContent,
   LGPD_MINIMIZATION_NOTICE,
+  MAX_PRE_SHIFT_ALIGNMENT_QUESTIONS,
+  PRE_SHIFT_ALIGNMENT_QUESTIONS,
   SHIFT_AGREEMENT_ACTIVITIES,
   SHIFT_AGREEMENT_MODEL_LABELS,
   SHIFT_HANDOFF_CHECKLIST_ITEMS,
@@ -36,13 +40,14 @@ import {
 import type {
   Conversation,
   CurrentActor,
+  PreShiftAlignmentChecklist,
   ProfessionalProfile,
   PublicProfessionalCard,
 } from '../types/carelink';
 
 interface ShiftProtocolSheetProps {
   open: boolean;
-  initialTab: 'acordo' | 'plano_b';
+  initialTab: 'acordo' | 'alinhamento' | 'plano_b';
   onClose: () => void;
   actor: CurrentActor;
   activePro: ProfessionalProfile;
@@ -76,7 +81,7 @@ export function ShiftProtocolSheet({
   onSendAgreementToChat,
   onStartBackupChat,
 }: ShiftProtocolSheetProps) {
-  const [tab, setTab] = useState<'acordo' | 'plano_b'>(initialTab);
+  const [tab, setTab] = useState<'acordo' | 'alinhamento' | 'plano_b'>(initialTab);
   const [modelo, setModelo] = useState<ShiftAgreementModel>('12x36');
   const [turnoHorario, setTurnoHorario] = useState('07h às 19h');
   const [bairroReferencia, setBairroReferencia] = useState(() => {
@@ -93,6 +98,56 @@ export function ShiftProtocolSheet({
   const [handoffIds, setHandoffIds] = useState<string[]>(['rotina_conforto']);
   const [handoffNotes, setHandoffNotes] = useState('');
   const [handoffError, setHandoffError] = useState<string | null>(null);
+  const [savedAlignment, setSavedAlignment] = useState<PreShiftAlignmentChecklist | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = window.localStorage.getItem('carelink_sp_alignments_v1');
+      if (!raw) return null;
+      const map = JSON.parse(raw) as Record<string, PreShiftAlignmentChecklist>;
+      return map[activeConv.id] ?? null;
+    } catch {
+      return null;
+    }
+  });
+  const [alignmentQuestionIds, setAlignmentQuestionIds] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return ['exp_rotina_mobilidade', 'horario_exato', 'acerto_direto'];
+    try {
+      const raw = window.localStorage.getItem('carelink_sp_alignments_v1');
+      if (raw) {
+        const map = JSON.parse(raw) as Record<string, PreShiftAlignmentChecklist>;
+        const existing = map[activeConv.id];
+        if (existing?.questionIds?.length) return existing.questionIds;
+      }
+    } catch {
+      // ignore storage restrictions
+    }
+    return ['exp_rotina_mobilidade', 'horario_exato', 'acerto_direto'];
+  });
+  const [alignmentObs, setAlignmentObs] = useState('');
+  const [alignmentError, setAlignmentError] = useState<string | null>(null);
+  const [alignmentSaving, setAlignmentSaving] = useState(false);
+
+  const persistAlignment = (checklist: PreShiftAlignmentChecklist) => {
+    setSavedAlignment(checklist);
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem('carelink_sp_alignments_v1');
+      const map = raw ? (JSON.parse(raw) as Record<string, PreShiftAlignmentChecklist>) : {};
+      map[activeConv.id] = checklist;
+      window.localStorage.setItem('carelink_sp_alignments_v1', JSON.stringify(map));
+    } catch {
+      // ignore storage restrictions
+    }
+  };
+
+  const alignmentPiiCheck = useMemo(
+    () => detectSensitivePatientPii(alignmentObs),
+    [alignmentObs]
+  );
+  const alignmentPepBlocked = useMemo(
+    () => (alignmentObs.trim() ? hasClinicalOrPepContent(alignmentObs) : false),
+    [alignmentObs]
+  );
 
   const lc150Guardrail = useMemo(
     () => evaluateLc150ContinuityGuardrail({ diasPorSemana, actorRole: actor.role }),
@@ -242,36 +297,269 @@ export function ShiftProtocolSheet({
         </div>
 
         {/* Mode Switcher */}
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08]">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08]">
           <button
             type="button"
             aria-pressed={tab === 'acordo'}
             onClick={() => setTab('acordo')}
-            className={`min-h-[44px] px-4 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 carelink-spring cursor-pointer ${
+            className={`min-h-[44px] px-2.5 sm:px-3 rounded-full text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 carelink-spring cursor-pointer ${
               tab === 'acordo'
                 ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white'
                 : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
             }`}
           >
-            <ClipboardCheck className="w-3.5 h-3.5" />
-            <span>Acordo de Plantão</span>
+            <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>Acordo</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={tab === 'alinhamento'}
+            onClick={() => setTab('alinhamento')}
+            className={`min-h-[44px] px-2.5 sm:px-3 rounded-full text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 carelink-spring cursor-pointer ${
+              tab === 'alinhamento'
+                ? 'bg-[#820ad1] text-white'
+                : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+            }`}
+          >
+            <Check className="w-3.5 h-3.5 shrink-0" />
+            <span>5 Perguntas</span>
           </button>
           <button
             type="button"
             aria-pressed={tab === 'plano_b'}
             onClick={() => setTab('plano_b')}
-            className={`min-h-[44px] px-4 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 carelink-spring cursor-pointer ${
+            className={`min-h-[44px] px-2.5 sm:px-3 rounded-full text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 carelink-spring cursor-pointer ${
               tab === 'plano_b'
                 ? 'bg-[#820ad1] text-white'
                 : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
             }`}
           >
-            <Users className="w-3.5 h-3.5" />
+            <Users className="w-3.5 h-3.5 shrink-0" />
             <span>Plano B ({planBResult.backups.length})</span>
           </button>
         </div>
 
-        {tab === 'acordo' ? (
+        {tab === 'alinhamento' ? (
+          <div className="space-y-4">
+            <div className="rounded-2xl bg-[#f6eefc]/85 dark:bg-[#820ad1]/15 border border-[#d9b8f1] dark:border-[#c084fc]/30 px-4 py-3 flex items-start gap-2.5 text-xs text-[#350458] dark:text-[#e9d5ff]">
+              <ShieldCheck className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0 mt-0.5" />
+              <p className="leading-relaxed">
+                <strong>Alinhamento rápido pré-plantão:</strong> selecione até {MAX_PRE_SHIFT_ALIGNMENT_QUESTIONS} pontos objetivos antes de confirmar. Não solicitamos antecedentes criminais nem dados clínicos de prontuário.
+              </p>
+            </div>
+
+            {savedAlignment && (
+              <div
+                className={`rounded-2xl border p-4 space-y-2.5 ${
+                  savedAlignment.confirmadoPeloProfissional
+                    ? 'bg-emerald-50/90 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-800/40'
+                    : 'bg-[#f7f7f9] dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.1]'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className={`text-xs font-bold inline-flex items-center gap-1.5 ${
+                      savedAlignment.confirmadoPeloProfissional
+                        ? 'text-emerald-900 dark:text-emerald-200'
+                        : 'text-[#0d0d12] dark:text-white'
+                    }`}
+                  >
+                    <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                    {savedAlignment.confirmadoPeloProfissional
+                      ? `Confirmado em ${savedAlignment.confirmadoEmIso ? savedAlignment.confirmadoEmIso.slice(11, 16) : 'agora'}`
+                      : 'Aguardando confirmação do profissional'}
+                  </span>
+                  <span className="font-mono text-[11px] font-semibold tabular-nums text-[#5e5e66] dark:text-[#a1a1b2]">
+                    {savedAlignment.questionIds.length}/{MAX_PRE_SHIFT_ALIGNMENT_QUESTIONS} itens
+                  </span>
+                </div>
+                <ul className="space-y-1 text-xs text-[#3a3a40] dark:text-[#d4d4df]">
+                  {savedAlignment.questionIds.map((id) => {
+                    const q = PRE_SHIFT_ALIGNMENT_QUESTIONS.find((item) => item.id === id);
+                    if (!q) return null;
+                    return (
+                      <li key={id} className="flex items-start gap-2">
+                        <span className="text-emerald-700 dark:text-emerald-400 font-bold">✓</span>
+                        <span>{q.label}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {savedAlignment.observacaoCurta && (
+                  <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] pt-1 border-t border-black/[0.06] dark:border-white/[0.08]">
+                    Obs.: {savedAlignment.observacaoCurta}
+                  </p>
+                )}
+                {!savedAlignment.confirmadoPeloProfissional && actor.role === 'professional' && (
+                  <button
+                    type="button"
+                    disabled={alignmentSaving}
+                    onClick={async () => {
+                      setAlignmentSaving(true);
+                      setAlignmentError(null);
+                      try {
+                        const res = await carelinkApi.submitPreShiftAlignment({
+                          actor,
+                          action: 'confirm',
+                          conversaId: activeConv.id,
+                          professionalCategory: activePro.categoria,
+                          existingChecklist: savedAlignment,
+                        });
+                        if (!res.ok) {
+                          setAlignmentError(res.userMessage);
+                          return;
+                        }
+                        persistAlignment(res.data.checklist);
+                        onSendAgreementToChat(
+                          `✓ Alinhamento pré-plantão confirmado por ${activePro.nomePublico} (${res.data.checklist.questionIds.length} itens combinados).`
+                        );
+                      } finally {
+                        setAlignmentSaving(false);
+                      }
+                    }}
+                    className="w-full min-h-[44px] px-4 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-50 carelink-spring inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>{alignmentSaving ? 'Confirmando...' : 'Confirmar alinhamento em 1 toque'}</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-[#0d0d12] dark:text-white">
+                  Perguntas objetivas ({CATEGORY_LABELS[activePro.categoria]})
+                </span>
+                <span className="font-mono text-[11px] font-bold tabular-nums text-[#6807aa] dark:text-[#c084fc]">
+                  {alignmentQuestionIds.length}/{MAX_PRE_SHIFT_ALIGNMENT_QUESTIONS} selecionadas
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {PRE_SHIFT_ALIGNMENT_QUESTIONS.map((q) => {
+                  const selected = alignmentQuestionIds.includes(q.id);
+                  const blockedForCuidador = q.exigeCoren && activePro.categoria === 'cuidador';
+                  const limitReached =
+                    !selected && alignmentQuestionIds.length >= MAX_PRE_SHIFT_ALIGNMENT_QUESTIONS;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        if (blockedForCuidador) {
+                          setAlignmentError(
+                            'Para segurança, perguntas sobre procedimentos privativos exigem profissional com Coren-SP ativo.'
+                          );
+                          return;
+                        }
+                        if (limitReached) {
+                          setAlignmentError(
+                            `Escolha até ${MAX_PRE_SHIFT_ALIGNMENT_QUESTIONS} perguntas para manter o alinhamento ágil.`
+                          );
+                          return;
+                        }
+                        setAlignmentError(null);
+                        setAlignmentQuestionIds((prev) =>
+                          prev.includes(q.id) ? prev.filter((id) => id !== q.id) : [...prev, q.id]
+                        );
+                      }}
+                      className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-left text-xs flex items-center justify-between gap-2.5 carelink-spring cursor-pointer ${
+                        blockedForCuidador
+                          ? 'bg-[#f7f7f9] dark:bg-[#161622] border-black/[0.05] dark:border-white/[0.06] text-slate-400 dark:text-slate-500 line-through'
+                          : selected
+                          ? 'bg-[#f6eefc] dark:bg-[#820ad1]/20 border-[#820ad1] dark:border-[#c084fc] text-[#350458] dark:text-[#f3e8ff] font-semibold'
+                          : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4df] hover:bg-[#f7f7f9] dark:hover:bg-white/[0.06]'
+                      }`}
+                    >
+                      <span>{q.label}</span>
+                      {q.exigeCoren ? (
+                        <span className="text-[10px] font-mono shrink-0">
+                          {blockedForCuidador ? 'Coren' : 'Enf.'}
+                        </span>
+                      ) : selected ? (
+                        <Check className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <label className="block space-y-1 text-xs font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
+              <span>Observação operacional curta (opcional, sem prontuário/CPF)</span>
+              <input
+                type="text"
+                maxLength={180}
+                value={alignmentObs}
+                onChange={(e) => {
+                  setAlignmentObs(e.target.value);
+                  setAlignmentError(null);
+                }}
+                placeholder="Ex.: acesso pela portaria lateral, estacionamento no local..."
+                className="w-full min-h-[44px] px-3.5 py-2 text-xs text-[#0d0d12] dark:text-white bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+              />
+            </label>
+
+            {(alignmentPiiCheck.hasSensitiveAlert || alignmentPepBlocked) && (
+              <div
+                role="alert"
+                className="rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/50 px-3.5 py-2.5 flex items-start gap-2 text-xs text-amber-950 dark:text-amber-200"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
+                <span>
+                  {alignmentPepBlocked
+                    ? 'Remova menções a prescrição, dosagem, sinais vitais, CID ou prontuário. Este espaço é apenas operacional.'
+                    : alignmentPiiCheck.warnings[0]}
+                </span>
+              </div>
+            )}
+
+            {alignmentError && !alignmentPiiCheck.hasSensitiveAlert && !alignmentPepBlocked && (
+              <p
+                role="alert"
+                className="rounded-2xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/50 px-3.5 py-2.5 text-xs font-medium text-red-800 dark:text-red-200"
+              >
+                {alignmentError}
+              </p>
+            )}
+
+            <button
+              type="button"
+              disabled={alignmentSaving || alignmentPiiCheck.hasSensitiveAlert || alignmentPepBlocked}
+              onClick={async () => {
+                setAlignmentSaving(true);
+                setAlignmentError(null);
+                try {
+                  const res = await carelinkApi.submitPreShiftAlignment({
+                    actor,
+                    action: 'create',
+                    conversaId: activeConv.id,
+                    professionalCategory: activePro.categoria,
+                    questionIds: alignmentQuestionIds,
+                    observacaoCurta: alignmentObs.trim() || undefined,
+                  });
+                  if (!res.ok) {
+                    setAlignmentError(res.userMessage);
+                    return;
+                  }
+                  persistAlignment(res.data.checklist);
+                  if (res.data.summaryText) {
+                    onSendAgreementToChat(res.data.summaryText);
+                  }
+                  setAlignmentObs('');
+                } finally {
+                  setAlignmentSaving(false);
+                }
+              }}
+              className="w-full min-h-[44px] px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-bold hover:bg-[#6807aa] active:scale-[0.98] disabled:opacity-50 carelink-spring inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <ClipboardCheck className="w-4 h-4" />
+              <span>{alignmentSaving ? 'Enviando...' : 'Enviar alinhamento no chat'}</span>
+            </button>
+          </div>
+        ) : tab === 'acordo' ? (
           <div className="space-y-4">
             {/* Mandatory LGPD Minimization Notice */}
             <div className="rounded-2xl bg-[#f6eefc]/85 dark:bg-[#820ad1]/15 border border-[#d9b8f1] dark:border-[#c084fc]/30 px-4 py-3 flex items-start gap-2.5 text-xs text-[#350458] dark:text-[#e9d5ff]">

@@ -5,7 +5,10 @@ import {
   CalendarClock,
   CheckCircle2,
   ClipboardCheck,
+  Copy,
+  ExternalLink,
   Flag,
+  Link2,
   Lock,
   Search,
   Send,
@@ -37,6 +40,12 @@ import {
   SHIFT_PROPOSAL_WINDOWS,
 } from '../lib/carelinkRules';
 import { carelinkApi } from '../lib/carelinkApi';
+import { HUMAN_TOAST_PRESETS } from '../lib/toastMessages';
+import { useFocusTrap } from '../lib/useFocusTrap';
+import type {
+  ShiftCancellationAuditRecord,
+  VoluntaryShiftStamp,
+} from '../types/carelink';
 import {
   clearChatMessageDraft,
   evaluateShiftCompletionEligibility,
@@ -46,7 +55,13 @@ import {
   saveChatMessageDraft,
 } from '../lib/cycleAndOpsEngine';
 import {
+  createDefaultOperationalRoutinePlan,
+  detectSensitivePatientPii,
+  extractSafeFirstName,
   FAST_HANDOFF_DEFAULT_ITEMS,
+  hasClinicalOrPepContent,
+  OPERATIONAL_PRESCRIPTION_DISCLAIMER,
+  sanitizeRoutineStepsForFamilyShare,
   SHIFT_DIARY_SAFE_ITEMS,
   validateAndBuildShiftDiaryEntry,
   type ShiftAgreementStatus,
@@ -55,8 +70,11 @@ import type {
   Conversation,
   CurrentActor,
   EmergencyCoverageCascadeResult,
+  FamilyShareLink,
   FastHandoffCard,
   FastHandoffItem,
+  OperationalRoutinePlan,
+  OperationalRoutineStepId,
   PraiseTagId,
   ProfessionalProfile,
   PublicProfessionalCard,
@@ -191,7 +209,9 @@ export function ChatView({
   const [proposalValue, setProposalValue] = useState<string>('300');
   const [proposalNotes, setProposalNotes] = useState<string>('');
   const [proposalError, setProposalError] = useState<string | null>(null);
-  const [protocolSheetMode, setProtocolSheetMode] = useState<'acordo' | 'plano_b' | null>(null);
+  const [protocolSheetMode, setProtocolSheetMode] = useState<
+    'acordo' | 'alinhamento' | 'plano_b' | null
+  >(null);
   const [agreementStatusByConv, setAgreementStatusByConv] = useState<
     Record<string, ShiftAgreementStatus>
   >({});
@@ -214,8 +234,57 @@ export function ChatView({
     Record<string, Array<{ id: string; resumoEstruturado: string; horarioIso: string }>>
   >({});
 
-  // Onda 10: Passagem de Turno em 60 Segundos
+  // Fatia F2-B: Check-in/Check-out Voluntário (UTC, sem GPS) & Cancelamento Auditável (<12h vs >=12h)
+  const [voluntaryStampsByConv, setVoluntaryStampsByConv] = useState<
+    Record<string, VoluntaryShiftStamp[]>
+  >({});
+  const [showCancelAuditModal, setShowCancelAuditModal] = useState(false);
+  const [cancelMotivo, setCancelMotivo] = useState('');
+  const [cancelFeedback, setCancelFeedback] = useState<string | null>(null);
+  const [cancelAuditsByConv, setCancelAuditsByConv] = useState<
+    Record<string, ShiftCancellationAuditRecord[]>
+  >({});
+  const [stampFeedback, setStampFeedback] = useState<string | null>(null);
+  const cancelAuditTrapRef = useFocusTrap<HTMLDivElement>(showCancelAuditModal, () =>
+    setShowCancelAuditModal(false)
+  );
+
+  // Onda 10 + F2-A: Rotina Operacional, Modo Família Conectada & Passagem 60s
   const [showHandoffModal, setShowHandoffModal] = useState(false);
+  const [handoffModalTab, setHandoffModalTab] = useState<'rotina_familia' | 'passagem_60s'>(
+    'rotina_familia'
+  );
+  const [routinePlanByConv, setRoutinePlanByConv] = useState<
+    Record<string, OperationalRoutinePlan>
+  >(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const raw = window.localStorage.getItem('carelink_sp_routines_v1');
+      return raw ? (JSON.parse(raw) as Record<string, OperationalRoutinePlan>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [routineNoteDrafts, setRoutineNoteDrafts] = useState<Record<string, string>>({});
+  const [routineError, setRoutineError] = useState<string | null>(null);
+  const [routineSavingStep, setRoutineSavingStep] = useState<OperationalRoutineStepId | null>(null);
+  const [familyLinksList, setFamilyLinksList] = useState<FamilyShareLink[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem('carelink_sp_family_links_v1');
+      const parsed = raw ? (JSON.parse(raw) as FamilyShareLink[]) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  // Raw share token lives strictly in component memory (never written to localStorage)
+  const [lastRawTokenByConv, setLastRawTokenByConv] = useState<Record<string, string>>({});
+  const [familyTtlHours, setFamilyTtlHours] = useState<24 | 48 | 72>(24);
+  const [familyLinkLoading, setFamilyLinkLoading] = useState(false);
+  const [familyLinkError, setFamilyLinkError] = useState<string | null>(null);
+  const [familyLinkCopied, setFamilyLinkCopied] = useState(false);
+
   const [handoffItems, setHandoffItems] = useState<FastHandoffItem[]>(
     FAST_HANDOFF_DEFAULT_ITEMS.map((item) => ({ ...item, concluido: true }))
   );
@@ -345,6 +414,158 @@ export function ChatView({
       }
     } finally {
       setHandoffRevoking(false);
+    }
+  };
+
+  const persistFamilyLinks = (nextList: FamilyShareLink[]) => {
+    setFamilyLinksList(nextList);
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem('carelink_sp_family_links_v1', JSON.stringify(nextList));
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
+  const persistRoutinePlan = (conversaId: string, nextPlan: OperationalRoutinePlan) => {
+    setRoutinePlanByConv((prev) => {
+      const updated = { ...prev, [conversaId]: nextPlan };
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem('carelink_sp_routines_v1', JSON.stringify(updated));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+      return updated;
+    });
+    // Mirror sanitized routine milestones onto active family share links for this conversation
+    const safeSteps = sanitizeRoutineStepsForFamilyShare(nextPlan.steps);
+    setFamilyLinksList((prev) => {
+      let changed = false;
+      const updated = prev.map((link) => {
+        if (link.conversaId === conversaId && !link.revogadoEmIso) {
+          changed = true;
+          return {
+            ...link,
+            roteiroEtapas: safeSteps,
+            avisoReceitaMedica: OPERATIONAL_PRESCRIPTION_DISCLAIMER,
+          };
+        }
+        return link;
+      });
+      if (changed && typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem('carelink_sp_family_links_v1', JSON.stringify(updated));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+      return changed ? updated : prev;
+    });
+  };
+
+  const handleToggleRoutineStep = async (
+    stepId: OperationalRoutineStepId,
+    nextDone: boolean,
+    noteOverride?: string
+  ) => {
+    if (!activeConv) return;
+    const currentPlan =
+      routinePlanByConv[activeConv.id] ?? createDefaultOperationalRoutinePlan(activeConv.id);
+    const noteText =
+      noteOverride !== undefined ? noteOverride : routineNoteDrafts[`${activeConv.id}:${stepId}`];
+    setRoutineSavingStep(stepId);
+    setRoutineError(null);
+    try {
+      const res = await carelinkApi.updateOperationalRoutine({
+        actor,
+        conversaId: activeConv.id,
+        existingPlan: currentPlan,
+        stepId,
+        concluido: nextDone,
+        notaOperacional: noteText,
+      });
+      if (!res.ok) {
+        setRoutineError(res.userMessage);
+        return;
+      }
+      persistRoutinePlan(activeConv.id, res.data.plan);
+    } finally {
+      setRoutineSavingStep(null);
+    }
+  };
+
+  const handleCreateFamilyShareLink = async () => {
+    if (!activeConv || !activePro) return;
+    const currentPlan =
+      routinePlanByConv[activeConv.id] ?? createDefaultOperationalRoutinePlan(activeConv.id);
+    const areaObj = AREAS_CATALOG.find((a) => a.id === activePro.areaPrincipalId);
+    const localDiary = diaryEntriesByConv[activeConv.id] ?? [];
+    setFamilyLinkLoading(true);
+    setFamilyLinkError(null);
+    try {
+      const res = await carelinkApi.createOrRevokeFamilyShareLink({
+        action: 'create',
+        conversaId: activeConv.id,
+        titulo: `Rotina de Plantão · ${areaObj?.nome ?? 'São Paulo'}`,
+        ttlHoras: familyTtlHours,
+        profissionalPrimeiroNome: extractSafeFirstName(activePro.nomePublico),
+        categoriaLabel: CATEGORY_LABELS[activePro.categoria],
+        verificado: activePro.statusVerificacao === 'verificado',
+        plantaoData: new Date().toISOString().slice(0, 10),
+        turnoLabel: 'Plantão combinado',
+        areaNome: areaObj?.nome ?? 'São Paulo',
+        checkinHorario: currentPlan.steps.find((s) => s.id === 'chegada')?.concluidoEmIso?.slice(11, 16) ?? null,
+        diarioEntradas: localDiary.map((d) => ({
+          id: d.id,
+          criadoEmIso: d.horarioIso,
+          resumoOperacional: d.resumoEstruturado,
+        })),
+        roteiroEtapas: sanitizeRoutineStepsForFamilyShare(currentPlan.steps),
+      });
+      if (!res.ok || !res.data.link) {
+        setFamilyLinkError(res.ok ? 'Não foi possível gerar o link agora.' : res.userMessage);
+        return;
+      }
+      const nextList = [res.data.link, ...familyLinksList.filter((l) => l.id !== res.data.link?.id)];
+      persistFamilyLinks(nextList);
+      if (res.data.rawToken) {
+        setLastRawTokenByConv((prev) => ({ ...prev, [activeConv.id]: res.data.rawToken ?? '' }));
+      }
+    } finally {
+      setFamilyLinkLoading(false);
+    }
+  };
+
+  const handleRevokeFamilyShareLink = async (link: FamilyShareLink) => {
+    setFamilyLinkLoading(true);
+    setFamilyLinkError(null);
+    try {
+      const clonedLinks = familyLinksList.map((item) => ({ ...item }));
+      const res = await carelinkApi.createOrRevokeFamilyShareLink({
+        action: 'revoke',
+        conversaId: link.conversaId,
+        shareId: link.id,
+        existingLinks: clonedLinks,
+      });
+      if (!res.ok) {
+        setFamilyLinkError(res.userMessage);
+        return;
+      }
+      const revokedIso = res.data.link?.revogadoEmIso ?? new Date().toISOString();
+      persistFamilyLinks(
+        familyLinksList.map((item) =>
+          item.id === link.id ? { ...item, revogadoEmIso: revokedIso } : item
+        )
+      );
+      setLastRawTokenByConv((prev) => {
+        const next = { ...prev };
+        delete next[link.conversaId];
+        return next;
+      });
+    } finally {
+      setFamilyLinkLoading(false);
     }
   };
 
@@ -822,6 +1043,73 @@ export function ChatView({
                         >
                           <ClipboardCheck className="w-3.5 h-3.5" />
                           Diário ({(diaryEntriesByConv[activeConv.id] ?? []).length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const existing = voluntaryStampsByConv[activeConv.id] ?? [];
+                            const lastStamp = existing[existing.length - 1];
+                            const isConfirming =
+                              lastStamp &&
+                              !lastStamp.confirmadoPelaOutraParte &&
+                              lastStamp.registradoPorId !== actor.id;
+                            const nextTipo =
+                              !lastStamp || lastStamp.tipo === 'checkout_voluntario'
+                                ? 'checkin_voluntario'
+                                : 'checkout_voluntario';
+                            const res = await carelinkApi.submitVoluntaryShiftStamp({
+                              actor,
+                              action: isConfirming ? 'confirmar' : 'registrar',
+                              conversaId: activeConv.id,
+                              tipo: nextTipo,
+                              stampId: isConfirming ? lastStamp.id : undefined,
+                              existingStamp: isConfirming ? lastStamp : null,
+                            });
+                            if (res.ok && res.data?.stamp) {
+                              const saved = res.data.stamp;
+                              setVoluntaryStampsByConv((prev) => {
+                                const list = prev[activeConv.id] ?? [];
+                                const idx = list.findIndex((s) => s.id === saved.id);
+                                const next =
+                                  idx >= 0
+                                    ? list.map((s, i) => (i === idx ? saved : s))
+                                    : [...list, saved];
+                                return { ...prev, [activeConv.id]: next };
+                              });
+                              setStampFeedback(
+                                isConfirming
+                                  ? HUMAN_TOAST_PRESETS.checkinVoluntarioConfirmado().text
+                                  : HUMAN_TOAST_PRESETS.checkinVoluntarioSalvo().text
+                              );
+                            } else if (!res.ok) {
+                              setStampFeedback(res.userMessage);
+                            }
+                          }}
+                          className="min-h-[44px] px-3.5 py-2 rounded-full bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/40 text-xs font-semibold text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-950/55 transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>
+                            {(() => {
+                              const st = voluntaryStampsByConv[activeConv.id] ?? [];
+                              const last = st[st.length - 1];
+                              if (last && !last.confirmadoPelaOutraParte && last.registradoPorId !== actor.id) {
+                                return 'Confirmar horário';
+                              }
+                              if (last?.tipo === 'checkin_voluntario') return 'Check-out UTC';
+                              return 'Check-in UTC';
+                            })()}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCancelFeedback(null);
+                            setCancelMotivo('');
+                            setShowCancelAuditModal(true);
+                          }}
+                          className="min-h-[44px] px-3.5 py-2 rounded-full border border-rose-200 dark:border-rose-800/50 bg-rose-50/70 dark:bg-rose-950/30 text-xs font-semibold text-rose-800 dark:text-rose-200 hover:bg-rose-100 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          Cancelar plantão
                         </button>
                       </>
                     )}
@@ -2300,42 +2588,319 @@ export function ChatView({
         </div>
       )}
 
-      {/* Modal: Passagem de Turno em 60 Segundos */}
+      {/* Modal: Rotina Operacional, Modo Família Conectada & Passagem 60s */}
       {showHandoffModal && activeConv && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Passagem de turno em 60 segundos"
+          aria-label="Rotina operacional, link familiar e passagem de turno"
           onClick={() => setShowHandoffModal(false)}
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0d0d12]/60 backdrop-blur-sm p-0 sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-lg max-h-[90dvh] overflow-y-auto carelink-slim-scroll bg-white dark:bg-[#101018] rounded-t-[28px] sm:rounded-[28px] border border-black/[0.08] dark:border-white/[0.1] p-6 space-y-4 shadow-2xl carelink-sheet-enter pb-safe"
+            className="w-full sm:max-w-xl max-h-[92dvh] overflow-y-auto carelink-slim-scroll bg-white dark:bg-[#101018] rounded-t-[28px] sm:rounded-[28px] border border-black/[0.08] dark:border-white/[0.1] p-5 sm:p-6 space-y-4 shadow-2xl carelink-sheet-enter pb-safe"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] dark:text-[#c084fc] inline-flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5" />
-                  <span>Passagem Rápida · 60 Segundos</span>
+                  <span>Rotina &amp; Família Conectada</span>
                 </p>
                 <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white">
-                  Cartão Temporário de Passagem
+                  {handoffModalTab === 'rotina_familia'
+                    ? 'Roteiro Operacional & Link Familiar'
+                    : 'Cartão Temporário de Passagem'}
                 </h3>
                 <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] mt-0.5">
-                  Checklist operacional padronizado com validade de 12 horas e revogação em 1 toque.
+                  {handoffModalTab === 'rotina_familia'
+                    ? 'Marque etapas em 1 toque e compartilhe um link somente leitura com familiares.'
+                    : 'Checklist operacional padronizado com validade de 12 horas e revogação em 1 toque.'}
                 </p>
               </div>
               <button
                 type="button"
-                aria-label="Fechar passagem de turno"
+                aria-label="Fechar rotina e passagem de turno"
                 onClick={() => setShowHandoffModal(false)}
-                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f7f7f9] dark:hover:bg-white/[0.06] cursor-pointer"
+                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f7f7f9] dark:hover:bg-white/[0.06] cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
+            {/* 2-Tab Switcher */}
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08]">
+              <button
+                type="button"
+                aria-pressed={handoffModalTab === 'rotina_familia'}
+                onClick={() => setHandoffModalTab('rotina_familia')}
+                className={`min-h-[44px] px-3 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 carelink-spring cursor-pointer ${
+                  handoffModalTab === 'rotina_familia'
+                    ? 'bg-[#820ad1] text-white'
+                    : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                }`}
+              >
+                <Link2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Rotina &amp; Família</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={handoffModalTab === 'passagem_60s'}
+                onClick={() => setHandoffModalTab('passagem_60s')}
+                className={`min-h-[44px] px-3 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 carelink-spring cursor-pointer ${
+                  handoffModalTab === 'passagem_60s'
+                    ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white'
+                    : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                }`}
+              >
+                <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>Passagem 60s</span>
+              </button>
+            </div>
+
+            {handoffModalTab === 'rotina_familia' ? (() => {
+              const currentPlan =
+                routinePlanByConv[activeConv.id] ?? createDefaultOperationalRoutinePlan(activeConv.id);
+              const doneCount = currentPlan.steps.filter((s) => s.concluido).length;
+              const convFamilyLinks = familyLinksList.filter((l) => l.conversaId === activeConv.id);
+              const activeFamilyLink = convFamilyLinks.find((l) => !l.revogadoEmIso) ?? null;
+              const lastRawToken = lastRawTokenByConv[activeConv.id] ?? '';
+              const shareUrl = lastRawToken ? `/familia/${lastRawToken}` : '';
+
+              return (
+                <div className="space-y-4">
+                  {/* Mandatory Anti-PEP / Physical Prescription Notice */}
+                  <div className="rounded-2xl bg-[#f6eefc]/85 dark:bg-[#820ad1]/15 border border-[#d9b8f1] dark:border-[#c084fc]/30 p-3 text-xs text-[#350458] dark:text-[#e9d5ff] flex items-start gap-2">
+                    <ShieldCheck className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0 mt-0.5" />
+                    <span className="leading-snug">{OPERATIONAL_PRESCRIPTION_DISCLAIMER}</span>
+                  </div>
+
+                  {/* Operational Routine Plan (6 non-clinical steps) */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[#0d0d12] dark:text-white">
+                        Etapas do plantão (não-clínico)
+                      </span>
+                      <span className="font-mono text-[11px] font-bold tabular-nums px-2.5 py-0.5 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#6807aa] dark:text-[#e9d5ff]">
+                        {doneCount}/{currentPlan.steps.length} concluídas
+                      </span>
+                    </div>
+
+                    <div className="space-y-2">
+                      {currentPlan.steps.map((step) => {
+                        const draftKey = `${activeConv.id}:${step.id}`;
+                        const draftVal =
+                          routineNoteDrafts[draftKey] ?? step.notaOperacional ?? '';
+                        const hasPepDraft = draftVal.trim() ? hasClinicalOrPepContent(draftVal) : false;
+                        const hasPiiDraft = draftVal.trim()
+                          ? detectSensitivePatientPii(draftVal).hasSensitiveAlert
+                          : false;
+                        const isBusy = routineSavingStep === step.id;
+                        return (
+                          <div
+                            key={step.id}
+                            className={`rounded-2xl border p-3 space-y-2 ${
+                              step.concluido
+                                ? 'bg-emerald-50/75 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-800/40'
+                                : 'bg-[#f7f7f9] dark:bg-[#161622] border-black/[0.06] dark:border-white/[0.08]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                aria-pressed={step.concluido}
+                                onClick={() => void handleToggleRoutineStep(step.id, !step.concluido)}
+                                className="min-h-[44px] flex-1 flex items-center gap-2.5 text-left cursor-pointer disabled:opacity-60"
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className={`w-6 h-6 rounded-full shrink-0 flex items-center justify-center text-xs font-bold ${
+                                    step.concluido
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-white dark:bg-[#0d0d12] border border-black/15 dark:border-white/20 text-[#5e5e66]'
+                                  }`}
+                                >
+                                  {step.concluido ? '✓' : '·'}
+                                </span>
+                                <span
+                                  className={`text-xs font-semibold ${
+                                    step.concluido
+                                      ? 'text-emerald-950 dark:text-emerald-100'
+                                      : 'text-[#0d0d12] dark:text-white'
+                                  }`}
+                                >
+                                  {step.label}
+                                </span>
+                              </button>
+                              <span className="font-mono text-[11px] font-semibold tabular-nums text-[#5e5e66] dark:text-[#a1a1b2] shrink-0">
+                                {step.concluido && step.concluidoEmIso
+                                  ? `✓ ${step.concluidoEmIso.slice(11, 16)}`
+                                  : step.horarioPrevisto}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                maxLength={120}
+                                value={draftVal}
+                                onChange={(e) => {
+                                  setRoutineNoteDrafts((prev) => ({
+                                    ...prev,
+                                    [draftKey]: e.target.value,
+                                  }));
+                                  setRoutineError(null);
+                                }}
+                                placeholder="Nota curta operacional (ex.: tudo tranquilo)"
+                                className="flex-1 min-h-[44px] px-3 py-2 text-[11px] bg-white dark:bg-[#0d0d12] text-[#0d0d12] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                              />
+                              <button
+                                type="button"
+                                disabled={isBusy || hasPepDraft || hasPiiDraft}
+                                onClick={() =>
+                                  void handleToggleRoutineStep(step.id, step.concluido, draftVal)
+                                }
+                                className="min-h-[44px] px-3 rounded-xl border border-black/[0.1] dark:border-white/[0.15] bg-white dark:bg-[#0d0d12] text-[11px] font-semibold text-[#0d0d12] dark:text-white hover:bg-[#f1f1f5] dark:hover:bg-white/10 disabled:opacity-45 cursor-pointer shrink-0"
+                              >
+                                Salvar
+                              </button>
+                            </div>
+
+                            {(hasPepDraft || hasPiiDraft) && (
+                              <p role="alert" className="text-[11px] text-amber-800 dark:text-amber-300 font-medium">
+                                {hasPepDraft
+                                  ? 'Não inclua prescrição, dosagem, sinais vitais, CID ou prontuário.'
+                                  : 'Remova CPF ou telefone desta nota operacional.'}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {routineError && (
+                      <p
+                        role="alert"
+                        className="text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/40 rounded-xl px-3 py-2"
+                      >
+                        {routineError}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Connected Family Share Link */}
+                  <div className="pt-3 border-t border-black/[0.08] dark:border-white/[0.1] space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-[#0d0d12] dark:text-white">
+                          Modo Família Conectada
+                        </p>
+                        <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
+                          Link temporário somente leitura para acompanhar as etapas sem expor mensagens privadas.
+                        </p>
+                      </div>
+                    </div>
+
+                    {activeFamilyLink ? (
+                      <div className="rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800/40 p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-bold text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1.5">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                            Link familiar ativo ({activeFamilyLink.ttlHoras ?? 24}h)
+                          </span>
+                          <span className="font-mono text-[10px] text-emerald-800 dark:text-emerald-300 tabular-nums">
+                            Expira {new Date(activeFamilyLink.expiraEmIso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+
+                        {shareUrl ? (
+                          <div className="space-y-2">
+                            <div className="rounded-xl bg-white dark:bg-[#0d0d12] border border-emerald-200/80 dark:border-emerald-800/40 px-3 py-2 text-[11px] font-mono text-[#0d0d12] dark:text-white break-all">
+                              {shareUrl}
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const fullUrl =
+                                    typeof window !== 'undefined'
+                                      ? `${window.location.origin}${shareUrl}`
+                                      : shareUrl;
+                                  navigator.clipboard?.writeText(fullUrl).catch(() => {});
+                                  setFamilyLinkCopied(true);
+                                  window.setTimeout(() => setFamilyLinkCopied(false), 2000);
+                                }}
+                                className="min-h-[44px] px-3 rounded-full bg-white dark:bg-[#0d0d12] border border-emerald-300 dark:border-emerald-700/60 text-xs font-semibold text-emerald-900 dark:text-emerald-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>{familyLinkCopied ? 'Copiado!' : 'Copiar link'}</span>
+                              </button>
+                              <a
+                                href={shareUrl}
+                                className="min-h-[44px] px-3 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] inline-flex items-center justify-center gap-1.5"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                                <span>Abrir prévia</span>
+                              </a>
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-emerald-900 dark:text-emerald-200">
+                            Por segurança, o código completo só é exibido no momento da geração. Se precisar compartilhar novamente, revogue e gere um novo link.
+                          </p>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={familyLinkLoading}
+                          onClick={() => void handleRevokeFamilyShareLink(activeFamilyLink)}
+                          className="w-full min-h-[44px] rounded-full border border-rose-300 dark:border-rose-700/60 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-xs font-semibold text-rose-800 dark:text-rose-200 cursor-pointer disabled:opacity-50"
+                        >
+                          {familyLinkLoading ? 'Revogando...' : 'Revogar agora'}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        <div className="flex items-center gap-2" role="group" aria-label="Validade do link familiar">
+                          {([24, 48, 72] as const).map((ttl) => (
+                            <button
+                              key={ttl}
+                              type="button"
+                              aria-pressed={familyTtlHours === ttl}
+                              onClick={() => setFamilyTtlHours(ttl)}
+                              className={`flex-1 min-h-[44px] rounded-full text-xs font-semibold border cursor-pointer ${
+                                familyTtlHours === ttl
+                                  ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white border-transparent'
+                                  : 'bg-[#f7f7f9] dark:bg-[#161622] text-[#3a3a40] dark:text-[#d4d4df] border-black/[0.08] dark:border-white/[0.1]'
+                              }`}
+                            >
+                              {ttl}h
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={familyLinkLoading}
+                          onClick={() => void handleCreateFamilyShareLink()}
+                          className="w-full min-h-[44px] rounded-full bg-[#820ad1] text-xs font-bold text-white hover:bg-[#6807aa] disabled:opacity-50 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Link2 className="w-4 h-4" />
+                          <span>{familyLinkLoading ? 'Gerando link...' : 'Gerar link familiar'}</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {familyLinkError && (
+                      <p role="alert" className="text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 rounded-xl px-3 py-2">
+                        {familyLinkError}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+            })() : (
+              <>
             {/* Proteção LGPD Art. 11 */}
             <div className="rounded-2xl bg-[#f6eefc]/80 dark:bg-[#820ad1]/15 border border-[#d9b8f1] dark:border-[#820ad1]/30 p-3 text-xs text-[#350458] dark:text-[#e9d5ff] flex items-start gap-2">
               <ShieldCheck className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0 mt-0.5" />
@@ -2459,6 +3024,8 @@ export function ChatView({
                 </button>
               </form>
             )}
+              </>
+            )}
           </div>
         </div>
       )}
@@ -2558,6 +3125,129 @@ export function ChatView({
                 className="min-h-[44px] px-5 rounded-full border border-black/[0.08] dark:border-white/[0.1] text-xs font-semibold text-[#0d0d12] dark:text-white cursor-pointer"
               >
                 Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Aviso aria-live de Check-in Voluntário UTC (Fatia F2-B · sem GPS/CLT) */}
+      {stampFeedback && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-md w-[calc(100%-2rem)] rounded-2xl bg-[#0d0d12] dark:bg-white text-white dark:text-[#0d0d12] px-4 py-3 text-xs shadow-2xl flex items-center justify-between gap-3"
+        >
+          <span>{stampFeedback}</span>
+          <button
+            type="button"
+            onClick={() => setStampFeedback(null)}
+            aria-label="Fechar aviso"
+            className="min-w-[36px] min-h-[36px] rounded-full inline-flex items-center justify-center opacity-80 hover:opacity-100 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Modal: Cancelamento Auditável (< 12h vs >= 12h · Fatia F2-B) */}
+      {showCancelAuditModal && activeConv && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Registrar cancelamento auditável do plantão"
+          onClick={() => setShowCancelAuditModal(false)}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0d0d12]/60 backdrop-blur-sm p-0 sm:p-4"
+        >
+          <div
+            ref={cancelAuditTrapRef}
+            onClick={(e) => e.stopPropagation()}
+            className="carelink-sheet-enter w-full sm:max-w-md rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] p-5 pb-safe shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white">
+                  Registrar cancelamento
+                </h3>
+                <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] mt-0.5">
+                  Guardamos quem cancelou e a antecedência (&lt; 12h ou ≥ 12h) para manter a confiabilidade justa para ambos os lados.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCancelAuditModal(false)}
+                aria-label="Fechar modal de cancelamento"
+                className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f7f7f9] dark:hover:bg-white/[0.06] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <label className="block space-y-1.5 text-xs font-semibold text-[#0d0d12] dark:text-white">
+              <span>Motivo curto (sem CPF ou telefone)</span>
+              <textarea
+                rows={3}
+                value={cancelMotivo}
+                onChange={(e) => setCancelMotivo(e.target.value)}
+                placeholder="Ex.: imprevisto familiar ou mudança de escala"
+                className="w-full rounded-2xl border border-black/[0.1] dark:border-white/[0.14] bg-[#f7f7f9] dark:bg-[#161622] px-3.5 py-2.5 text-xs text-[#0d0d12] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+              />
+            </label>
+
+            {cancelFeedback && (
+              <p role="alert" className="text-xs text-rose-700 dark:text-rose-300 font-medium">
+                {cancelFeedback}
+              </p>
+            )}
+
+            {(cancelAuditsByConv[activeConv.id] ?? []).length > 0 && (
+              <p className="text-[11px] font-mono text-[#5e5e66] dark:text-[#a1a1b2]">
+                Último registro: {(cancelAuditsByConv[activeConv.id] ?? []).slice(-1)[0].tardioMenor12h ? '< 12h' : '≥ 12h'} · {(cancelAuditsByConv[activeConv.id] ?? []).slice(-1)[0].canceladoPor}
+              </p>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCancelAuditModal(false)}
+                className="min-h-[44px] flex-1 rounded-full border border-black/[0.1] dark:border-white/[0.14] text-xs font-semibold text-[#0d0d12] dark:text-white cursor-pointer"
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const startIso = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+                  const res = await carelinkApi.submitShiftCancellationAudit({
+                    actor,
+                    conversaId: activeConv.id,
+                    profissionalId: activeConv.profissionalId,
+                    inicioPrevistoIso: startIso,
+                    motivoCurto: cancelMotivo,
+                  });
+                  if (!res.ok) {
+                    setCancelFeedback(res.userMessage || 'Informe um motivo curto válido.');
+                    return;
+                  }
+                  if (!res.data?.record) {
+                    setCancelFeedback('Informe um motivo curto válido.');
+                    return;
+                  }
+                  const rec = res.data.record;
+                  setCancelAuditsByConv((prev) => ({
+                    ...prev,
+                    [activeConv.id]: [...(prev[activeConv.id] ?? []), rec],
+                  }));
+                  setStampFeedback(
+                    res.data.impactaConfiabilidadeProfissional
+                      ? HUMAN_TOAST_PRESETS.cancelamentoAuditadoTardio().text
+                      : HUMAN_TOAST_PRESETS.cancelamentoAuditadoSemImpacto().text
+                  );
+                  setShowCancelAuditModal(false);
+                }}
+                className="min-h-[44px] flex-1 rounded-full bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold cursor-pointer"
+              >
+                Confirmar registro
               </button>
             </div>
           </div>

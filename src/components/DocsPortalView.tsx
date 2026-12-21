@@ -534,8 +534,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
           <div className="hidden rounded-2xl border border-[#e2e2ea] bg-white p-4 text-xs text-[#5e5e66] lg:block">
             <p className="font-display font-bold text-[#0d0d12]">Baseline verificada</p>
             <p className="mt-1 leading-relaxed tabular-nums">
-              11/11 requisitos · {unified.combinedPassed}/{unified.combinedTotal} testes ({unified.qaPassed} QA + {unified.cloudOpsPassed} CloudOps, FAIL={unified.combinedFailed}) · Onboarding progressivo, CareMatch, Radar
-              10 polos, Passaporte PNG, Acordo + Confirmação Mútua, Listas/Lote PJ e /p/:slug dinâmico.
+              11/11 requisitos · {unified.combinedPassed}/{unified.combinedTotal} testes ({unified.qaPassed} QA + {unified.cloudOpsPassed} CloudOps, FAIL={unified.combinedFailed}) · 55 endpoints Edge (44 rotas cliente) · F2-B/F3-A/F3-B/F3-C (Dossiê PJ RDC 502, check-in voluntário UTC, cancelamento auditável, /passagem/:token, Meu Momento 6 marcos reais), Fatia F2-A, Multi-Unidade PJ, CDC 7d, PWA zero-dep, Hub /ceo e /p/:slug.
             </p>
           </div>
         </aside>
@@ -625,7 +624,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                 { val: 'R$ 25', label: 'Pro/mês · PJ R$ 100', accent: false },
                 { val: `${unified.qaPassed}/${unified.qaTotal}`, label: 'Suíte QA (Regras/UX)', accent: false },
                 { val: `${unified.cloudOpsPassed}/${unified.cloudOpsTotal}`, label: `CloudOps · Total ${unified.combinedPassed}/${unified.combinedTotal}`, accent: false },
-                { val: '3,1 MB', label: 'Assets públicos ativos', accent: false },
+                { val: '52 rotas', label: 'Edge BFF (39 cliente)', accent: false },
               ].map((kpi) => (
                 <div
                   key={kpi.label}
@@ -959,11 +958,13 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
             <div className="space-y-2.5">
               <div className="rounded-2xl border border-[#d9b8f1] bg-[#fbf8fe] p-4">
                 <p className="font-mono text-[11px] font-semibold text-[#820ad1]">
-                  CAMADA 1 · PÚBLICA (/ , /sou-enfermeiro)
+                  CAMADA 1 · PÚBLICA (/, /sou-enfermeiro, /p/:slug, /familia/:token)
                 </p>
                 <p className="mt-1 text-sm text-[#3a3a40]">
-                  Vitrine principal, seletor de 3 jornadas (Família / Clínica PJ / Profissional),
-                  Radar SP, comparador A8 e vídeo oficial 16:9. Zero ruído técnico.
+                  Vitrine principal com <code>Lista | Mapa</code>, seletor de 3 jornadas (Família /
+                  Clínica PJ / Profissional), Radar 10 polos, PWA zero-dep, Timeline operacional
+                  não-clínica (<code>410 Gone</code> após revogação) e vídeo oficial 16:9. Zero ruído
+                  técnico.
                 </p>
               </div>
               <div className="rounded-2xl border border-[#e2e2ea] bg-[#f7f7f9] p-4">
@@ -971,17 +972,19 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                   CAMADA 2 · ÁREA DO USUÁRIO
                 </p>
                 <p className="mt-1 text-sm text-[#3a3a40]">
-                  Header contextual (Minha Clínica PJ / Meu Perfil / Criar perfil), Chat blindado,
-                  Onboarding gamificado com preview LGPD, Checkout e Gaveta Pública.
+                  Header contextual (Minha Clínica PJ / Meu Perfil / Criar perfil), Chat blindado
+                  com 5 perguntas pré-plantão e roteiro operacional (F2-A), Multi-Unidade PJ,
+                  disputa CDC 7d e suporte contextual.
                 </p>
               </div>
               <div className="rounded-2xl bg-[#0d0d12] p-4 text-[#f5f5f7]">
                 <p className="font-mono text-[11px] font-semibold text-[#d9b8f1]">
-                  CAMADA 3 · AMBIENTE TÉCNICO (/admin, /dev, /engenharia)
+                  CAMADA 3 · HUB &amp; AMBIENTE TÉCNICO (/ceo, /admin, /dev, /engenharia)
                 </p>
                 <p className="mt-1 text-sm text-[#d1d1db]">
-                  Isolada no rodapé em chunks lazy: Operação &amp; QA (kill switches, fila Coren,
-                  denúncias, LGPD, outbox), Simulador SaaS e Personas &amp; Estados.
+                  Isolada no rodapé em chunks lazy: Hub Executivo <code>/ceo</code>, Cockpit de
+                  Liquidez + Kit A4 PNG + Risco PJ 7d, Operação &amp; QA (kill switches, fila Coren
+                  assistida, denúncias, LGPD, outbox), Simulador SaaS e Personas &amp; Estados.
                 </p>
               </div>
             </div>
@@ -997,14 +1000,16 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                 e bucket privado <code>evidencias</code>.
               </li>
               <li>
-                <strong>Rotas BFF modeladas:</strong> <code>/healthz</code>, <code>/p/:slug</code>,{' '}
-                <code>/api/vitrine</code>, <code>/api/onboarding/concluir</code>,{' '}
-                <code>/api/perfil/editar</code>, <code>/api/chat/*</code>,{' '}
-                <code>/api/avaliacao/*</code>, <code>/api/denuncia/*</code>,{' '}
-                <code>/api/moderacao/*</code>, <code>/api/checkout/criar</code>,{' '}
-                <code>/api/assinatura/ciclo</code>, <code>/api/evidencias/*</code>,{' '}
-                <code>/api/lgpd/privacidade</code>, <code>/api/indicacao/registrar</code>,{' '}
-                <code>/webhooks/*</code>, <code>/api/admin/*</code> e <code>/api/cron/outbox</code>.
+                <strong>55 endpoints Edge modelados (44 client-callable):</strong>{' '}
+                <code>/healthz</code>, SSR (<code>/</code>, <code>/p/:slug</code> e páginas por
+                categoria/bairro), <code>/api/vitrine</code>, <code>/api/plantao/alinhamento</code>,{' '}
+                <code>/api/plantao/roteiro</code>, <code>/api/plantao/familia-link</code>,{' '}
+                <code>GET /api/familia/acompanhar/:token</code>,{' '}
+                <code>GET /api/plantao/passagem/:token</code>,{' '}
+                <code>/api/plantao/checkin-voluntario</code>, <code>/api/plantao/cancelar</code>,{' '}
+                <code>/api/pj/dossie-cobertura</code>, <code>/api/pj/unidades</code>,{' '}
+                <code>/api/assinatura/disputa</code>, <code>/api/admin/credencial-checklist</code>,{' '}
+                <code>/webhooks/*</code> e <code>/api/cron/outbox</code>.
               </li>
             </ul>
           </article>
@@ -1072,6 +1077,16 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
               <li>
                 CORS explícito, CSP com nonce no SSR, <code>405 Allow</code> e proteção CSV contra
                 Formula Injection.
+              </li>
+              <li>
+                <strong>Anti-PEP Art. 11 LGPD (F2-A):</strong> bloqueia prescrição médica, sinais
+                vitais, <code>CID-10</code> e SBAR/SOAP no roteiro/perguntas, com aviso de receita
+                física; zero coleta de antecedentes criminais (<code>collectsCriminalRecord = false</code>).
+              </li>
+              <li>
+                <strong>Link familiar <code>/familia/:token</code>:</strong> token opaco CSPRNG
+                armazenado apenas em hash SHA-256, revogação imediata <code>410 Gone</code> e
+                timeline operacional sem PII.
               </li>
               <li>
                 Chaves privadas exclusivamente server-side (documentadas em <code>.env.example</code>

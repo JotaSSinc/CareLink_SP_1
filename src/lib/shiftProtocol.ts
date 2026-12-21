@@ -7,6 +7,15 @@ import type {
   FamilyShareLink,
   FastHandoffCard,
   FastHandoffItem,
+  OperationalRoutinePlan,
+  OperationalRoutineStep,
+  OperationalRoutineStepId,
+  PreShiftAlignmentChecklist,
+  PreShiftAlignmentQuestion,
+  GapTransparencyTimer,
+  ShiftStampType,
+  UserRole,
+  VoluntaryShiftStamp,
 } from '../types/carelink';
 import {
   evaluateCareMatch,
@@ -454,7 +463,19 @@ export const SHIFT_DIARY_SAFE_ITEMS = [
 ] as const;
 
 const CLINICAL_RECORD_TERMS_RE =
-  /\b(prontu[aá]rio|cid[-\s]?\d|diagn[oó]stico|receitu[aá]rio|prescri[cç][aã]o\s+m[eé]dica|bi[oó]psia|exame\s+de\s+sangue|laudo\s+m[eé]dico|quimioterapia|sorologia|hiv)\b/i;
+  /\b(prontu[aá]rio|cid(?:[-\s]?\d+)?|diagn[oó]stico|receitu[aá]rio|receita\s+m[eé]dica|prescri[cç][aã]o(\s+m[eé]dica)?|dosagem|posologia|bi[oó]psia|exame\s+de\s+sangue|laudo\s+m[eé]dico|quimioterapia|sorologia|hiv|press[aã]o\s+arterial|glicemia|satura[cç][aã]o|spo2|sinais?\s+vitais?|insulina|antibi[oó]tico|rem[eé]dio|alergia\s+a|evolu[cç][aã]o\s+cl[ií]nica|curativo\s+cir[uú]rgico|sbar|soap)\b|\bpa\s*[:=]?\s*\d{2,3}\s*[x\/]\s*\d{2,3}\b|\b\d{1,4}\s*(?:mg|ml|mcg|bpm)\b/i;
+
+export const OPERATIONAL_PRESCRIPTION_DISCLAIMER =
+  'Roteiro estritamente operacional. Prescrições, dosagens e horários de medicação seguem exclusivamente a receita médica física apresentada pela família.';
+
+export function hasClinicalOrPepContent(rawText: string): boolean {
+  const cleaned = (rawText || '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return false;
+  return CLINICAL_RECORD_TERMS_RE.test(cleaned);
+}
 
 /**
  * Light Shift Diary (Fatia 36 — LGPD Art. 11 minimization):
@@ -641,6 +662,7 @@ export async function createFamilyShareLink(params: {
   areaNome?: string;
   checkinHorario?: string | null;
   diarioEntradas?: ReadonlyArray<{ id: string; criadoEmIso: string; resumoOperacional: string }>;
+  roteiroEtapas?: ReadonlyArray<OperationalRoutineStep>;
 }): Promise<{ link: FamilyShareLink; rawToken: string }> {
   const rawToken = generateOpaqueFamilyShareToken();
   const tokenHashSha256 = await hashOpaqueTokenSha256Hex(rawToken);
@@ -672,6 +694,8 @@ export async function createFamilyShareLink(params: {
         Boolean(item)
     );
 
+  const safeRoutine = sanitizeRoutineStepsForFamilyShare(params.roteiroEtapas);
+
   const safeCatLabel = (params.categoriaLabel || 'Profissional de Saúde')
     .replace(/coren[-\s]*sp\s*[0-9.-]+/gi, 'Coren Ativo')
     .replace(/\b\d{4,}\b/g, '')
@@ -699,6 +723,8 @@ export async function createFamilyShareLink(params: {
     areaNome: (params.areaNome || 'São Paulo').slice(0, 60),
     checkinHorario: params.checkinHorario ? params.checkinHorario.slice(0, 8) : null,
     diarioEntradas: safeDiary,
+    roteiroEtapas: safeRoutine,
+    avisoReceitaMedica: OPERATIONAL_PRESCRIPTION_DISCLAIMER,
   };
   return { link, rawToken };
 }
@@ -727,6 +753,8 @@ export function resolvePublicFamilyShareView(
     areaNome: string;
     checkinHorario: string | null;
     diarioEntradas: { id: string; criadoEmIso: string; resumoOperacional: string }[];
+    roteiroEtapas: OperationalRoutineStep[];
+    avisoReceitaMedica: string;
     lgpdNotice: string;
   };
 } {
@@ -748,8 +776,10 @@ export function resolvePublicFamilyShareView(
         areaNome: (link.areaNome || 'São Paulo').slice(0, 60),
         checkinHorario: null,
         diarioEntradas: [],
+        roteiroEtapas: [],
+        avisoReceitaMedica: OPERATIONAL_PRESCRIPTION_DISCLAIMER,
         lgpdNotice:
-          'Link temporário expirado ou revogado em conformidade com a LGPD Saúde (Art. 11 & A8).',
+          'Link temporário expirado ou revogado em conformidade com a proteção de dados de saúde (LGPD Art. 11).',
       },
     };
   }
@@ -769,6 +799,8 @@ export function resolvePublicFamilyShareView(
         Boolean(item)
     );
 
+  const safeRoutine = sanitizeRoutineStepsForFamilyShare(link.roteiroEtapas);
+
   return {
     httpStatus: 200,
     view: {
@@ -785,8 +817,10 @@ export function resolvePublicFamilyShareView(
       areaNome: (link.areaNome || 'São Paulo').slice(0, 60),
       checkinHorario: link.checkinHorario ? link.checkinHorario.slice(0, 8) : null,
       diarioEntradas: safeEntries,
+      roteiroEtapas: safeRoutine,
+      avisoReceitaMedica: OPERATIONAL_PRESCRIPTION_DISCLAIMER,
       lgpdNotice:
-        'Acompanhamento de rotina sem prontuário, diagnóstico/CID, CPF, telefone ou mensagens privadas (LGPD Art. 11).',
+        'Acompanhamento de rotina sem prontuário, prescrição, sinais vitais, CID, CPF, telefone ou mensagens privadas (LGPD Art. 11).',
     },
   };
 }
@@ -980,4 +1014,500 @@ export function verifyFastHandoffCardStatus(
   const tempoRestanteMinutos = Math.max(1, Math.round((expTime - nowMs) / 60000));
   return { valido: true, status: 'ativo', tempoRestanteMinutos };
 }
+
+// ============================================================================
+// 7. FATIA F2-A — CHECKLIST 5 PERGUNTAS PRÉ-PLANTÃO & ROTEIRO OPERACIONAL
+// ============================================================================
+
+export const MAX_PRE_SHIFT_ALIGNMENT_QUESTIONS = 5;
+
+export const PRE_SHIFT_ALIGNMENT_QUESTIONS: readonly PreShiftAlignmentQuestion[] = [
+  {
+    id: 'exp_rotina_mobilidade',
+    label: 'Experiência com rotina diária e mobilidade reduzida',
+    exigeCoren: false,
+  },
+  {
+    id: 'horario_exato',
+    label: 'Confirmação do horário exato de chegada e saída',
+    exigeCoren: false,
+  },
+  {
+    id: 'acerto_direto',
+    label: 'Ciência de acerto direto entre as partes (sem comissão do app)',
+    exigeCoren: false,
+  },
+  {
+    id: 'regras_acesso',
+    label: 'Regras da casa, portaria e acesso ao local alinhados',
+    exigeCoren: false,
+  },
+  {
+    id: 'canal_emergencia',
+    label: 'Contato familiar de referência definido para emergências',
+    exigeCoren: false,
+  },
+  {
+    id: 'gestao_medicacao_coren',
+    label: 'Conferência técnica de medicação conforme receita física (Coren-SP ativo)',
+    exigeCoren: true,
+  },
+  {
+    id: 'dispositivos_clinicos_coren',
+    label: 'Cuidados técnicos com curativos especiais ou dispositivos (Coren-SP ativo)',
+    exigeCoren: true,
+  },
+] as const;
+
+export function validateAndBuildPreShiftAlignment(params: {
+  conversaId: string;
+  actorId: string;
+  questionIds: readonly string[];
+  professionalCategory: ProfessionalCategory;
+  observacaoCurta?: string;
+  nowIso?: string;
+}):
+  | {
+      ok: true;
+      checklist: PreShiftAlignmentChecklist;
+      summaryText: string;
+    }
+  | {
+      ok: false;
+      code:
+        | 'ALIGNMENT_EMPTY'
+        | 'ALIGNMENT_LIMIT_EXCEEDED'
+        | 'ALIGNMENT_COREN_REQUIRED'
+        | 'ALIGNMENT_PII_BLOCKED'
+        | 'ALIGNMENT_BYPASS_BLOCKED'
+        | 'ALIGNMENT_CLINICAL_BLOCKED';
+      reason: string;
+    } {
+  const uniqueIds = Array.from(new Set(params.questionIds));
+  const selected = uniqueIds
+    .map((id) => PRE_SHIFT_ALIGNMENT_QUESTIONS.find((q) => q.id === id))
+    .filter((q): q is PreShiftAlignmentQuestion => Boolean(q));
+
+  if (selected.length === 0) {
+    return {
+      ok: false,
+      code: 'ALIGNMENT_EMPTY',
+      reason: 'Selecione ao menos 1 pergunta de alinhamento antes de enviar.',
+    };
+  }
+  if (selected.length > MAX_PRE_SHIFT_ALIGNMENT_QUESTIONS) {
+    return {
+      ok: false,
+      code: 'ALIGNMENT_LIMIT_EXCEEDED',
+      reason: 'Selecione no máximo 5 perguntas objetivas para manter o alinhamento ágil.',
+    };
+  }
+  if (
+    params.professionalCategory === 'cuidador' &&
+    selected.some((q) => q.exigeCoren)
+  ) {
+    return {
+      ok: false,
+      code: 'ALIGNMENT_COREN_REQUIRED',
+      reason:
+        'Para segurança, perguntas sobre procedimentos privativos exigem profissional com Coren-SP ativo.',
+    };
+  }
+
+  const cleanObs = (params.observacaoCurta ?? '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 180);
+
+  if (cleanObs.length > 0) {
+    if (detectSensitivePatientPii(cleanObs).hasSensitiveAlert) {
+      return {
+        ok: false,
+        code: 'ALIGNMENT_PII_BLOCKED',
+        reason: 'Remova CPF ou telefone antes de enviar o alinhamento.',
+      };
+    }
+    if (HANDOFF_BYPASS_PATTERN.test(cleanObs)) {
+      return {
+        ok: false,
+        code: 'ALIGNMENT_BYPASS_BLOCKED',
+        reason: 'Remova links, e-mails ou dados de pagamento fora do chat protegido.',
+      };
+    }
+    if (CLINICAL_RECORD_TERMS_RE.test(cleanObs)) {
+      return {
+        ok: false,
+        code: 'ALIGNMENT_CLINICAL_BLOCKED',
+        reason:
+          'O alinhamento pré-plantão é apenas operacional. Não informe prescrições, sinais vitais, CID ou prontuário.',
+      };
+    }
+  }
+
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const checklist: PreShiftAlignmentChecklist = {
+    id: `aln_${nowIso.replace(/\D/g, '').slice(-10)}`,
+    conversaId: params.conversaId.trim().slice(0, 80),
+    questionIds: selected.map((q) => q.id),
+    ...(cleanObs ? { observacaoCurta: cleanObs } : {}),
+    enviadoPorId: params.actorId.trim().slice(0, 80),
+    enviadoEmIso: nowIso,
+    confirmadoPeloProfissional: false,
+    confirmadoEmIso: null,
+  };
+
+  const lines = [
+    `Alinhamento Pré-Plantão (${selected.length}/5 itens)`,
+    ...selected.map((q) => `• ${q.label}`),
+    ...(cleanObs ? [`Observação: ${cleanObs}`] : []),
+    'Sem prontuário, prescrição ou antecedentes criminais. Confirme em 1 toque no protocolo.',
+  ];
+
+  return {
+    ok: true,
+    checklist,
+    summaryText: lines.join('\n'),
+  };
+}
+
+export function confirmPreShiftAlignment(
+  checklist: PreShiftAlignmentChecklist,
+  nowIso = new Date().toISOString()
+): PreShiftAlignmentChecklist {
+  if (checklist.confirmadoPeloProfissional) return checklist;
+  return {
+    ...checklist,
+    confirmadoPeloProfissional: true,
+    confirmadoEmIso: nowIso,
+  };
+}
+
+export const DEFAULT_OPERATIONAL_ROUTINE_STEPS: ReadonlyArray<{
+  id: OperationalRoutineStepId;
+  label: string;
+  horarioPrevisto: string;
+}> = [
+  { id: 'chegada', label: 'Chegada e acolhimento', horarioPrevisto: '07:00' },
+  { id: 'manha', label: 'Rotina da manhã e ambiente', horarioPrevisto: '08:30' },
+  { id: 'alimentacao', label: 'Apoio em alimentação e hidratação', horarioPrevisto: '12:00' },
+  { id: 'descanso', label: 'Descanso e conforto no local', horarioPrevisto: '14:00' },
+  { id: 'higiene_conforto', label: 'Higiene, bem-estar e organização', horarioPrevisto: '16:30' },
+  { id: 'saida_passagem', label: 'Saída e passagem combinada', horarioPrevisto: '19:00' },
+] as const;
+
+export function createDefaultOperationalRoutinePlan(
+  conversaId: string,
+  nowIso = new Date().toISOString()
+): OperationalRoutinePlan {
+  return {
+    conversaId: conversaId.trim().slice(0, 80),
+    atualizadoEmIso: nowIso,
+    avisoReceitaMedica: OPERATIONAL_PRESCRIPTION_DISCLAIMER,
+    steps: DEFAULT_OPERATIONAL_ROUTINE_STEPS.map((step) => ({
+      id: step.id,
+      label: step.label,
+      horarioPrevisto: step.horarioPrevisto,
+      concluido: false,
+      concluidoEmIso: null,
+    })),
+  };
+}
+
+export function sanitizeRoutineStepsForFamilyShare(
+  steps?: ReadonlyArray<OperationalRoutineStep>
+): OperationalRoutineStep[] {
+  const allowedIds = new Set<OperationalRoutineStepId>(
+    DEFAULT_OPERATIONAL_ROUTINE_STEPS.map((s) => s.id)
+  );
+  const labelMap = new Map<OperationalRoutineStepId, string>(
+    DEFAULT_OPERATIONAL_ROUTINE_STEPS.map((s) => [s.id, s.label])
+  );
+  const baseSteps: ReadonlyArray<OperationalRoutineStep> =
+    steps && steps.length > 0
+      ? steps
+      : DEFAULT_OPERATIONAL_ROUTINE_STEPS.map((s) => ({
+          id: s.id,
+          label: s.label,
+          horarioPrevisto: s.horarioPrevisto,
+          concluido: false,
+          concluidoEmIso: null,
+        }));
+
+  return baseSteps
+    .filter((s) => allowedIds.has(s.id))
+    .map((s) => {
+      const safeHora = /^\d{2}:\d{2}$/.test((s.horarioPrevisto || '').trim())
+        ? s.horarioPrevisto.trim()
+        : DEFAULT_OPERATIONAL_ROUTINE_STEPS.find((d) => d.id === s.id)?.horarioPrevisto ?? '--:--';
+      const safeNote = s.notaOperacional
+        ? sanitizeFamilyShareText(s.notaOperacional, 120)
+        : '';
+      return {
+        id: s.id,
+        label: labelMap.get(s.id) ?? s.label.slice(0, 60),
+        horarioPrevisto: safeHora,
+        concluido: Boolean(s.concluido),
+        concluidoEmIso: s.concluido && s.concluidoEmIso ? s.concluidoEmIso : null,
+        ...(safeNote ? { notaOperacional: safeNote } : {}),
+      };
+    });
+}
+
+export function validateAndUpdateOperationalRoutineStep(params: {
+  plan: OperationalRoutinePlan;
+  stepId: OperationalRoutineStepId;
+  concluido: boolean;
+  horarioPrevisto?: string;
+  notaOperacional?: string;
+  nowIso?: string;
+}):
+  | { ok: true; plan: OperationalRoutinePlan }
+  | {
+      ok: false;
+      code:
+        | 'ROUTINE_STEP_NOT_FOUND'
+        | 'ROUTINE_PII_BLOCKED'
+        | 'ROUTINE_BYPASS_BLOCKED'
+        | 'ROUTINE_CLINICAL_BLOCKED'
+        | 'ROUTINE_INVALID_TIME';
+      reason: string;
+    } {
+  const exists = params.plan.steps.some((s) => s.id === params.stepId);
+  if (!exists) {
+    return {
+      ok: false,
+      code: 'ROUTINE_STEP_NOT_FOUND',
+      reason: 'Etapa da rotina operacional não encontrada.',
+    };
+  }
+
+  let nextHorario: string | undefined;
+  if (typeof params.horarioPrevisto === 'string' && params.horarioPrevisto.trim().length > 0) {
+    const trimmedTime = params.horarioPrevisto.trim();
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(trimmedTime)) {
+      return {
+        ok: false,
+        code: 'ROUTINE_INVALID_TIME',
+        reason: 'Informe o horário previsto no formato HH:MM (ex.: 08:30).',
+      };
+    }
+    nextHorario = trimmedTime;
+  }
+
+  const cleanNote = (params.notaOperacional ?? '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140);
+
+  if (cleanNote.length > 0) {
+    if (detectSensitivePatientPii(cleanNote).hasSensitiveAlert) {
+      return {
+        ok: false,
+        code: 'ROUTINE_PII_BLOCKED',
+        reason: 'Remova CPF ou telefone antes de salvar a etapa.',
+      };
+    }
+    if (HANDOFF_BYPASS_PATTERN.test(cleanNote)) {
+      return {
+        ok: false,
+        code: 'ROUTINE_BYPASS_BLOCKED',
+        reason: 'Remova links, e-mails ou dados externos da nota de rotina.',
+      };
+    }
+    if (CLINICAL_RECORD_TERMS_RE.test(cleanNote)) {
+      return {
+        ok: false,
+        code: 'ROUTINE_CLINICAL_BLOCKED',
+        reason:
+          'Este roteiro é estritamente operacional. Não registre prescrições, dosagens, sinais vitais (PA, glicemia, saturação), CID ou prontuário.',
+      };
+    }
+  }
+
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const nextSteps = params.plan.steps.map((step) => {
+    if (step.id !== params.stepId) return step;
+    const updated: OperationalRoutineStep = {
+      ...step,
+      horarioPrevisto: nextHorario ?? step.horarioPrevisto,
+      concluido: params.concluido,
+      concluidoEmIso: params.concluido ? step.concluidoEmIso ?? nowIso : null,
+    };
+    if (params.notaOperacional !== undefined) {
+      if (cleanNote) {
+        updated.notaOperacional = cleanNote;
+      } else {
+        delete updated.notaOperacional;
+      }
+    }
+    return updated;
+  });
+
+  return {
+    ok: true,
+    plan: {
+      ...params.plan,
+      atualizadoEmIso: nowIso,
+      avisoReceitaMedica: OPERATIONAL_PRESCRIPTION_DISCLAIMER,
+      steps: nextSteps,
+    },
+  };
+}
+
+// ============================================================================
+// 8. FATIA F2-B — CRONÔMETRO DE FURO, CHECK-IN VOLUNTÁRIO (UTC, SEM GPS) & ROTA
+// ============================================================================
+
+const GPS_OR_TIMECLOCK_TERMS_RE =
+  /\b(gps|latitude|longitude|lat\/lng|coordenada[s]?|geolocaliza[çc][ãa]o|ponto\s+eletr[ôo]nico|bater\s+ponto|clt|rep-?p)\b/i;
+
+export function parseFastHandoffTokenFromLocation(
+  pathname: string,
+  search = '',
+  hash = ''
+): string | null {
+  const pathMatch = (pathname || '').match(/^\/passagem\/([a-zA-Z0-9_-]{8,128})\/?$/);
+  if (pathMatch) return pathMatch[1];
+
+  const queryToken = new URLSearchParams(search || '').get('passagem');
+  if (queryToken && /^[a-zA-Z0-9_-]{8,128}$/.test(queryToken.trim())) {
+    return queryToken.trim();
+  }
+
+  const hashMatch = (hash || '').match(/^#\/?passagem\/([a-zA-Z0-9_-]{8,128})\/?$/);
+  if (hashMatch) return hashMatch[1];
+
+  return null;
+}
+
+export function computeGapTransparencyTimer(params: {
+  aberturaEmIso: string;
+  nowMs?: number;
+  totalMobilizados: number;
+  respostasRecebidas: number;
+}): GapTransparencyTimer {
+  const nowMs = params.nowMs ?? Date.now();
+  const openedMs = Date.parse(params.aberturaEmIso);
+  const elapsedSec = Number.isFinite(openedMs)
+    ? Math.max(0, Math.floor((nowMs - openedMs) / 1000))
+    : 0;
+  const mins = Math.floor(elapsedSec / 60);
+  const secs = elapsedSec % 60;
+  const hours = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  const decorridoFormatado =
+    hours > 0
+      ? `${String(hours).padStart(2, '0')}:${String(remMins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+      : `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+  const totalMobilizados = Math.max(0, Math.floor(params.totalMobilizados));
+  const respostasRecebidas = Math.min(
+    totalMobilizados,
+    Math.max(0, Math.floor(params.respostasRecebidas))
+  );
+  const aguardandoResposta = Math.max(0, totalMobilizados - respostasRecebidas);
+
+  return {
+    aberturaEmIso: params.aberturaEmIso,
+    decorridoSegundos: elapsedSec,
+    decorridoFormatado,
+    totalMobilizados,
+    aguardandoResposta,
+    respostasRecebidas,
+    avisoTransparencia:
+      'Tempo decorrido real desde o acionamento. Não há garantia fixa de SLA — o retorno depende da disponibilidade voluntária da rede.',
+  };
+}
+
+export function recordVoluntaryShiftStamp(params: {
+  conversaId: string;
+  tipo: ShiftStampType;
+  registradoPorId: string;
+  registradoPorRole: UserRole;
+  observacaoCurta?: string;
+  nowIso?: string;
+}):
+  | { ok: true; stamp: VoluntaryShiftStamp }
+  | {
+      ok: false;
+      code: 'STAMP_GPS_FORBIDDEN' | 'STAMP_PII_BLOCKED' | 'STAMP_CLINICAL_BLOCKED';
+      reason: string;
+    } {
+  const cleanObs = (params.observacaoCurta ?? '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140);
+
+  if (cleanObs.length > 0) {
+    if (GPS_OR_TIMECLOCK_TERMS_RE.test(cleanObs)) {
+      return {
+        ok: false,
+        code: 'STAMP_GPS_FORBIDDEN',
+        reason:
+          'O check-in é voluntário e sem rastreamento GPS ou ponto eletrônico (CLT). Remova coordenadas ou termos de controle de ponto.',
+      };
+    }
+    if (detectSensitivePatientPii(cleanObs).hasSensitiveAlert) {
+      return {
+        ok: false,
+        code: 'STAMP_PII_BLOCKED',
+        reason: 'Remova CPF ou telefone antes de registrar o horário voluntário.',
+      };
+    }
+    if (CLINICAL_RECORD_TERMS_RE.test(cleanObs)) {
+      return {
+        ok: false,
+        code: 'STAMP_CLINICAL_BLOCKED',
+        reason:
+          'Não registre sinais vitais, diagnósticos, prescrições ou CID no check-in voluntário.',
+      };
+    }
+  }
+
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const stamp: VoluntaryShiftStamp = {
+    id: `vsp_${nowIso.replace(/\D/g, '').slice(-10)}_${Math.random().toString(36).slice(2, 6)}`,
+    conversaId: params.conversaId.trim().slice(0, 80),
+    tipo: params.tipo,
+    registradoPorId: params.registradoPorId.trim().slice(0, 80),
+    registradoPorRole: params.registradoPorRole,
+    carimboUtcIso: nowIso,
+    ...(cleanObs ? { observacaoCurta: cleanObs } : {}),
+    confirmadoPelaOutraParte: false,
+    confirmadoPorId: null,
+    confirmadoEmUtcIso: null,
+  };
+
+  return { ok: true, stamp };
+}
+
+export function confirmVoluntaryShiftStamp(params: {
+  stamp: VoluntaryShiftStamp;
+  confirmadoPorId: string;
+  nowIso?: string;
+}):
+  | { ok: true; stamp: VoluntaryShiftStamp }
+  | { ok: false; code: 'SAME_ACTOR_CONFIRMATION'; reason: string } {
+  if (params.stamp.registradoPorId === params.confirmadoPorId) {
+    return {
+      ok: false,
+      code: 'SAME_ACTOR_CONFIRMATION',
+      reason: 'A confirmação mútua deve ser realizada pela outra parte do plantão.',
+    };
+  }
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  return {
+    ok: true,
+    stamp: {
+      ...params.stamp,
+      confirmadoPelaOutraParte: true,
+      confirmadoPorId: params.confirmadoPorId.trim().slice(0, 80),
+      confirmadoEmUtcIso: nowIso,
+    },
+  };
+}
+
 

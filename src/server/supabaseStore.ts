@@ -176,6 +176,14 @@ export interface SupabaseRestStore {
     areaNome?: string;
     checkinHorario?: string | null;
     diarioEntradas?: { id: string; criadoEmIso: string; resumoOperacional: string }[];
+    roteiroEtapas?: ReadonlyArray<{
+      id: string;
+      label: string;
+      horarioPrevisto: string;
+      concluido: boolean;
+      concluidoEmIso: string | null;
+      notaOperacional?: string;
+    }>;
   }): Promise<{ ok: true; id: string } | SupabaseStoreFailure>;
   revokeFamilyShareLinkScoped(params: {
     userJwt: string;
@@ -202,6 +210,49 @@ export interface SupabaseRestStore {
     cnpjRaiz: string;
     nomeUnidade: string;
     areaId: string;
+  }): Promise<{ ok: true; id: string } | SupabaseStoreFailure>;
+  upsertPreShiftAlignmentScoped(params: {
+    userJwt: string;
+    id: string;
+    conversaId: string;
+    questionIds: readonly string[];
+    observacaoCurta?: string;
+    confirmadoPeloProfissional: boolean;
+    confirmadoEmIso: string | null;
+  }): Promise<{ ok: true; id: string } | SupabaseStoreFailure>;
+  upsertOperationalRoutineScoped(params: {
+    userJwt: string;
+    conversaId: string;
+    steps: ReadonlyArray<{
+      id: string;
+      label: string;
+      horarioPrevisto: string;
+      concluido: boolean;
+      concluidoEmIso: string | null;
+      notaOperacional?: string;
+    }>;
+    atualizadoEmIso: string;
+  }): Promise<{ ok: true } | SupabaseStoreFailure>;
+  recordVoluntaryShiftStampScoped(params: {
+    userJwt: string;
+    id: string;
+    conversaId: string;
+    tipo: 'checkin_voluntario' | 'checkout_voluntario';
+    carimboUtcIso: string;
+    observacaoCurta?: string;
+    confirmadoPelaOutraParte: boolean;
+    confirmadoEmUtcIso: string | null;
+  }): Promise<{ ok: true; id: string } | SupabaseStoreFailure>;
+  recordShiftCancellationAuditScoped(params: {
+    userJwt: string;
+    id: string;
+    conversaId: string;
+    profissionalId: string;
+    canceladoPor: 'profissional' | 'contratante_pf' | 'contratante_pj' | 'sistema';
+    antecedenciaHoras: number;
+    tardioMenor12h: boolean;
+    motivoCurto: string;
+    registradoEmUtcIso: string;
   }): Promise<{ ok: true; id: string } | SupabaseStoreFailure>;
 }
 
@@ -750,6 +801,7 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
           area_nome: (params.areaNome || 'São Paulo').slice(0, 60),
           checkin_horario: params.checkinHorario ? params.checkinHorario.slice(0, 8) : null,
           diario_entradas: params.diarioEntradas ?? [],
+          roteiro_etapas: params.roteiroEtapas ?? [],
         }),
       });
       if (!res.ok) {
@@ -896,6 +948,130 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
       }
       const rows = (await res.json()) as { id?: string }[];
       return { ok: true, id: String(rows[0]?.id ?? '') };
+    },
+    async upsertPreShiftAlignmentScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/plantao_alinhamentos`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+        },
+        body: JSON.stringify({
+          id: params.id.trim().slice(0, 80),
+          conversa_id: params.conversaId.trim().slice(0, 80),
+          question_ids: params.questionIds.slice(0, 5),
+          observacao_curta: params.observacaoCurta ? params.observacaoCurta.slice(0, 180) : null,
+          confirmado_pelo_profissional: Boolean(params.confirmadoPeloProfissional),
+          confirmado_em: params.confirmadoEmIso,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'ALIGNMENT_PERSIST_FAILED' };
+      }
+      return { ok: true, id: params.id };
+    },
+    async upsertOperationalRoutineScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/plantao_roteiros`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+        },
+        body: JSON.stringify({
+          conversa_id: params.conversaId.trim().slice(0, 80),
+          etapas: params.steps,
+          atualizado_em: params.atualizadoEmIso,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'ROUTINE_PERSIST_FAILED' };
+      }
+      return { ok: true };
+    },
+    async recordVoluntaryShiftStampScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/plantao_checkins_voluntarios`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+        },
+        body: JSON.stringify({
+          id: params.id.trim().slice(0, 80),
+          conversa_id: params.conversaId.trim().slice(0, 80),
+          tipo: params.tipo,
+          carimbo_utc: params.carimboUtcIso,
+          observacao_curta: params.observacaoCurta ? params.observacaoCurta.slice(0, 140) : null,
+          confirmado_mutuamente: Boolean(params.confirmadoPelaOutraParte),
+          confirmado_em_utc: params.confirmadoEmUtcIso,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'VOLUNTARY_STAMP_PERSIST_FAILED' };
+      }
+      return { ok: true, id: params.id };
+    },
+    async recordShiftCancellationAuditScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/plantao_cancelamentos_auditados`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          id: params.id.trim().slice(0, 80),
+          conversa_id: params.conversaId.trim().slice(0, 80),
+          profissional_id: params.profissionalId.trim().slice(0, 80),
+          cancelado_por: params.canceladoPor,
+          antecedencia_horas: params.antecedenciaHoras,
+          tardio_menor_12h: Boolean(params.tardioMenor12h),
+          motivo_curto: params.motivoCurto.trim().slice(0, 180),
+          registrado_em_utc: params.registradoEmUtcIso,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'CANCEL_AUDIT_PERSIST_FAILED' };
+      }
+      return { ok: true, id: params.id };
     },
   };
 }

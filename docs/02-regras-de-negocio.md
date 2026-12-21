@@ -23,6 +23,7 @@
   - `verificado` (**Coren Ativo** para enfermagem / **Doc. Ativo** para cuidador): exibido apenas como selo/status na vitrine, nunca com o número literal do registro.
   - `rejeitado`: registra motivo (`ultimoMotivoRejeicao`) e dispara prazo reduzido de retenção da evidência (`7` dias).
 - Validação de credencial (`validarNumeroCorenSP`, `validarCredencialOnboarding` e `validarArquivoEvidencia`): exige extensão, MIME e magic bytes válidos (`application/pdf`, `image/jpeg`, `image/png`) e tamanho máximo de `5 MB` (`EVIDENCE_MAX_BYTES = 5242880`).
+- **Checklist assistido de credencial (sem autoaprovação):** `POST /api/admin/credencial-checklist` exige conferência objetiva de integridade e bloqueia aprovação pelo próprio titular; **`collectsCriminalRecord = false`** — o CareLink SP **não coleta antecedentes criminais**.
 - **Onboarding gamificado com preview LGPD:** `computeOnboardingProgressAndPreview` e `computeProfileCompletionScore` calculam a força do perfil em tempo real e mostram lado a lado o que fica visível no card público vs. protegido pela LGPD.
 
 ### Selo Recomendado (`CL-17` / `RN-08`) e Boost de Novos Verificados
@@ -85,8 +86,10 @@
 - **Fechamento Mútuo do Ciclo & Avaliação Rápida (`evaluateShiftCompletionEligibility`, `applyMutualShiftConfirmation`, `computeMutualCompletedShiftsByPro`, `recomputeLiveReputationWithReview`):**
   - Após proposta aceita/acordo confirmado e diálogo prévio bilateral (`REQ-06`), habilita **"Confirmar Plantão Realizado"** (`R$ 0` comissão, acerto direto, `A4`), incrementando **`plantoesConcluidosRede`** em `ProfileDrawer`, `/p/:slug` e Passaporte PNG (zero valores monetários).
   - Libera modal de avaliação rápida (`1–5` estrelas + 4 tags objetivas: `Pontualidade`, `Postura`, `Cuidado Técnico`, `Comunicação`), recalculando imediatamente a média em `bps` inteiros e ativando/removendo `CL-17` (`>= 470 bps` + `>= 3` avaliações + verificado) em tempo real.
-- **Grade Semanal PJ 7×2, Listas Rápidas & Disparo em Lote PJ (`buildPjWeeklyCoverageGrid`, `buildPjBatchInvitePlan`, `summarizePjBatchResponses`):**
-  - Grade interativa `Seg–Dom × Diurno/Noturno` (14 células) abrindo disparo pré-preenchido por lacuna (`dataIso`/`janela`); listas rápidas (*Plantão Noturno*, *Urgência 24h*, *Pós-Operatório*) integradas aos favoritos PJ; exige assinatura PJ ativa desde o Dia 1 (`R$ 100/mês`), aplica filtro `A4`, projeta apenas `A8` e exclui automaticamente `cuidador` quando exige Coren-SP (`RN-09`).
+- **Fatia F2-A — Checklist de 5 Perguntas de Alinhamento Pré-Plantão (`src/lib/shiftProtocol.ts`, `POST /api/plantao/alinhamento`):** permite selecionar até 5 critérios objetivos antes de fechar o plantão (rotina/mobilidade, horário exato, ciência de acerto direto sem comissão, regras da casa/acesso, canal de emergência familiar) com confirmação em 1 toque pelo profissional, respeitando `RN-09` (bloqueia itens privativos de Coren para `cuidador`), `A4` e trava anti-PEP (`Art. 11`).
+- **Fatia F2-A — Roteiro de Rotina Operacional & Modo Família Conectada (`/familia/:token`, `POST /api/plantao/roteiro`, `POST /api/plantao/familia-link`, `GET /api/familia/acompanhar/:token`, `DELETE /api/plantao/familia-link/:id`):** 6 marcos operacionais não-clínicos (*Chegada → Rotina da manhã → Alimentação → Descanso → Higiene/conforto → Saída/passagem*) com aviso legal explícito de que prescrições seguem exclusivamente a receita física do médico assistente; bloqueia termos clínicos/PEP (`CID-10`, `PA`, glicemia, saturação, prescrição, SBAR/SOAP) e PII. Integrado à Timeline somente leitura de `/familia/:token` (token opaco CSPRNG armazenado apenas em hash SHA-256, revogação imediata **`410 Gone`**, projeção `A8` sem PII/CID).
+- **Grade Semanal PJ 7×2, Multi-Unidade PJ, Risco PJ 7d & Disparo em Lote (`buildPjWeeklyCoverageGrid`, `buildPjBatchInvitePlan`, `summarizePjBatchResponses`, `GET/POST /api/pj/unidades`):**
+  - Grade interativa `Seg–Dom × Diurno/Noturno` (14 células) abrindo disparo pré-preenchido por lacuna (`dataIso`/`janela`); listas rápidas (*Plantão Noturno*, *Urgência 24h*, *Pós-Operatório*) integradas aos favoritos PJ; exige assinatura PJ ativa desde o Dia 1 (**`R$ 100/mês` por unidade**), aplica filtro `A4`, projeta apenas `A8`, exclui automaticamente `cuidador` quando exige Coren-SP (`RN-09`) e sinaliza **Alerta de Risco PJ 7d** no Cockpit `/admin` (Onda 12).
 - **Página Pública `/p/:slug` (`parsePublicSlugFromLocation`, `buildPublicSlugPageModel`):** página dedicada para links WhatsApp/Passaporte com blindagem `A8` integral e CTA único acima da dobra (**"Enviar proposta de plantão"**).
 - **Estados Humanos & Rascunhos LGPD-Safe (`resolveHumanSubscriptionBanner`, `saveSafeOnboardingDraft`, `saveChatMessageDraft`):** 6 estados claros de assinatura + cota PF `5/24h` sem jargão técnico; rascunhos automáticos descartam CPF, Coren literal, WhatsApp e CNPJ antes de gravar no storage local.
 
@@ -118,6 +121,8 @@ OFFICIAL_PLAN_PRICES_BRL = {
 | `expirado` | Fim do trial sem pagamento ou encerramento da carência (`+6 dias` no simulador técnico). | Paywall ativo; reativação via checkout oficial (`PIX` ou cartão). |
 
 - **Cancelamento em 1 clique:** `cancelSubscriptionOneClick` / `POST /api/assinatura/ciclo` (`cancelar_um_clique`).
+- **Disputa e Arrependimento CDC 7 dias (Ponto 1):** `POST /api/assinatura/disputa` registra contestação/desistência em até 7 dias (CDC Art. 49) com trilha auditável e status sem cobrança duplicada.
+- **Multi-Unidade PJ:** cada unidade/filial clínica adicional cobra **`R$ 100/mês`** (sem trial, `GET/POST /api/pj/unidades`), mantendo isolamento de escala e favoritos por unidade.
 - **Recibo / NFSe SP:** `buildNfseReceiptPayload` gera payload LC 116 item `01.05`, município `3550308` (São Paulo).
 
 ---

@@ -585,6 +585,47 @@ export interface PeerEndorsement {
   criadoEmIso: string;
 }
 
+export type OperationalRoutineStepId =
+  | 'chegada'
+  | 'manha'
+  | 'alimentacao'
+  | 'descanso'
+  | 'higiene_conforto'
+  | 'saida_passagem';
+
+export interface OperationalRoutineStep {
+  id: OperationalRoutineStepId;
+  label: string;
+  horarioPrevisto: string;
+  concluido: boolean;
+  concluidoEmIso: string | null;
+  notaOperacional?: string;
+}
+
+export interface OperationalRoutinePlan {
+  conversaId: string;
+  atualizadoEmIso: string;
+  avisoReceitaMedica: string;
+  steps: OperationalRoutineStep[];
+}
+
+export interface PreShiftAlignmentQuestion {
+  id: string;
+  label: string;
+  exigeCoren: boolean;
+}
+
+export interface PreShiftAlignmentChecklist {
+  id: string;
+  conversaId: string;
+  questionIds: string[];
+  observacaoCurta?: string;
+  enviadoPorId: string;
+  enviadoEmIso: string;
+  confirmadoPeloProfissional: boolean;
+  confirmadoEmIso: string | null;
+}
+
 export interface FamilyShareLink {
   id: string;
   conversaId: string;
@@ -603,6 +644,8 @@ export interface FamilyShareLink {
   areaNome?: string;
   checkinHorario?: string | null;
   diarioEntradas?: { id: string; criadoEmIso: string; resumoOperacional: string }[];
+  roteiroEtapas?: OperationalRoutineStep[];
+  avisoReceitaMedica?: string;
 }
 
 export interface PublicFamilyShareView {
@@ -616,6 +659,8 @@ export interface PublicFamilyShareView {
   areaNome: string;
   checkinHorario: string | null;
   diarioEntradas: { id: string; criadoEmIso: string; resumoOperacional: string }[];
+  roteiroEtapas?: OperationalRoutineStep[];
+  avisoReceitaMedica?: string;
   lgpdNotice: string;
 }
 
@@ -687,3 +732,112 @@ export interface AssistedCredentialChecklistResult {
   itens: AssistedCredentialChecklistItem[];
 }
 
+// ============================================================================
+// FATIA F2-B — PODER OPERACIONAL PJ, CHECK-IN VOLUNTÁRIO & CANCELAMENTO JUSTO
+// ============================================================================
+
+export type ShiftStampType = 'checkin_voluntario' | 'checkout_voluntario';
+
+export interface VoluntaryShiftStamp {
+  id: string;
+  conversaId: string;
+  tipo: ShiftStampType;
+  registradoPorId: string;
+  registradoPorRole: UserRole;
+  carimboUtcIso: string;
+  observacaoCurta?: string;
+  confirmadoPelaOutraParte: boolean;
+  confirmadoPorId: string | null;
+  confirmadoEmUtcIso: string | null;
+}
+
+export type ShiftCancellationActor = 'profissional' | 'contratante_pf' | 'contratante_pj' | 'sistema';
+
+export interface ShiftCancellationAuditRecord {
+  id: string;
+  conversaId: string;
+  profissionalId: string;
+  canceladoPor: ShiftCancellationActor;
+  canceladoPorUserId: string;
+  antecedenciaHoras: number;
+  tardioMenor12h: boolean;
+  motivoCurto: string;
+  registradoEmUtcIso: string;
+}
+
+export interface GapTransparencyTimer {
+  aberturaEmIso: string;
+  decorridoSegundos: number;
+  decorridoFormatado: string;
+  totalMobilizados: number;
+  aguardandoResposta: number;
+  respostasRecebidas: number;
+  avisoTransparencia: string;
+}
+
+export interface PjOperationalDossierRow {
+  dataPlantao: string;
+  turno: string;
+  profissionalNomePublico: string;
+  categoriaLabel: string;
+  areaNome: string;
+  protocoloConferenciaCoren: string;
+  confirmacaoMutua: 'confirmado' | 'pendente';
+  checkinUtc: string;
+  checkoutUtc: string;
+  statusCobertura: string;
+}
+
+export interface PjOperationalDossierReport {
+  geradoEmIso: string;
+  organizacaoId: string;
+  organizacaoNome: string;
+  periodoLabel: string;
+  totalPlantoes: number;
+  totalConfirmadosMutuamente: number;
+  disclaimerRdc502: string;
+  avisoPrivacidadeA8: string;
+  linhas: PjOperationalDossierRow[];
+}
+
+// ============================================================================
+// FATIA F3-A — ENGAJAMENTO VIVO ("MEU MOMENTO" & JORNADA DE PRESTÍGIO REAL)
+// ============================================================================
+
+export type PrestigeMilestoneId =
+  | 'perfil_verificado'
+  | 'resposta_relampago'
+  | 'primeiro_plantao'
+  | 'selo_recomendado'
+  | 'confiabilidade_escala'
+  | 'indicado_colega';
+
+export interface PrestigeMilestone {
+  id: PrestigeMilestoneId;
+  titulo: string;
+  descricaoCurta: string;
+  conquistado: boolean;
+  valorAtualLabel: string;
+  metaLabel: string;
+  acaoLabel: string;
+  acaoDestino: 'perfil' | 'conversas' | 'explorar' | 'passaporte' | 'indicacao';
+}
+
+export interface PersonaMomentPanelData {
+  persona: 'familia' | 'profissional' | 'pj';
+  titulo: string;
+  subtitulo: string;
+  proximoPassoLabel: string;
+  proximoPassoAcao: 'explorar' | 'conversas' | 'perfil' | 'familia_link' | 'dossie_pj' | 'cascata_pj' | 'passaporte';
+  metrics: { label: string; value: string }[];
+  marcosPrestigio?: PrestigeMilestone[];
+  proximoMarco?: PrestigeMilestone | null;
+  economiaZeroComissaoBrl?: number;
+  familiaLinkAtivo?: boolean;
+  recontratarProfissionalId?: string | null;
+  pjResumo7Dias?: {
+    cobertos: number;
+    aguardando: number;
+    lacunas: number;
+  };
+}

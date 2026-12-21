@@ -22,9 +22,16 @@ import {
   validateAndRegisterPeerEndorsement,
   validateBillingDisputeRequest,
   validateCheckoutTarget,
+  buildPjOperationalDossierCsv,
+  buildPjOperationalDossierReport,
+  buildShiftCancellationAudit,
   validateModerationReportInput,
 } from './carelinkRules';
-import { createFamilyShareLink } from './shiftProtocol';
+import {
+  confirmVoluntaryShiftStamp,
+  createFamilyShareLink,
+  recordVoluntaryShiftStamp,
+} from './shiftProtocol';
 import { AREAS_CATALOG, SEED_PROFESSIONALS } from '../data/seedData';
 import type {
   AnchorClusterId,
@@ -47,13 +54,22 @@ import type {
   ShiftProposalWindow,
   StructuredShiftProposal,
   FamilyShareLink,
+  OperationalRoutinePlan,
+  OperationalRoutineStep,
+  OperationalRoutineStepId,
   PeerEndorsement,
+  PreShiftAlignmentChecklist,
   PrivateGrossIncomeSummary,
   PublicFamilyShareView,
   FastHandoffCard,
   EmergencyCoverageCascadeResult,
+  PjOperationalDossierReport,
+  ShiftCancellationActor,
+  ShiftCancellationAuditRecord,
   ShiftConflictResult,
   ShiftScheduleItem,
+  ShiftStampType,
+  VoluntaryShiftStamp,
 } from '../types/carelink';
 import {
   buildEmergencyCoverageCascade,
@@ -63,7 +79,16 @@ import {
   detectShiftScheduleConflicts,
   validatePjUnitCreation,
 } from './cycleAndOpsEngine';
-import { validateAndBuildFastHandoffCard } from './shiftProtocol';
+import {
+  confirmPreShiftAlignment,
+  createDefaultOperationalRoutinePlan,
+  DEFAULT_OPERATIONAL_ROUTINE_STEPS,
+  OPERATIONAL_PRESCRIPTION_DISCLAIMER,
+  resolvePublicFamilyShareView,
+  validateAndBuildFastHandoffCard,
+  validateAndBuildPreShiftAlignment,
+  validateAndUpdateOperationalRoutineStep,
+} from './shiftProtocol';
 
 export type CareLinkDataMode = 'sandbox' | 'api';
 
@@ -108,7 +133,12 @@ export type CareLinkApiRoute =
   | '/api/perfil/endosso'
   | '/api/assinatura/disputa'
   | '/api/pj/unidades'
-  | '/api/admin/credencial-checklist';
+  | '/api/admin/credencial-checklist'
+  | '/api/plantao/alinhamento'
+  | '/api/plantao/roteiro'
+  | '/api/plantao/checkin-voluntario'
+  | '/api/plantao/cancelar'
+  | '/api/pj/dossie-cobertura';
 
 export interface CareLinkApiRequestSpec {
   route: CareLinkApiRoute;
@@ -1922,6 +1952,15 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
       shareId?: string;
       titulo?: string;
       ttlHoras?: number;
+      profissionalPrimeiroNome?: string;
+      categoriaLabel?: string;
+      verificado?: boolean;
+      plantaoData?: string;
+      turnoLabel?: string;
+      areaNome?: string;
+      checkinHorario?: string | null;
+      diarioEntradas?: ReadonlyArray<{ id: string; criadoEmIso: string; resumoOperacional: string }>;
+      roteiroEtapas?: ReadonlyArray<OperationalRoutineStep>;
       existingLinks?: FamilyShareLink[];
     }): Promise<CareLinkApiResult<{ link?: FamilyShareLink; rawToken?: string; shareUrl?: string }>> {
       if (mode === 'sandbox') {
@@ -1942,6 +1981,15 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
           conversaId: params.conversaId ?? '',
           titulo: params.titulo,
           ttlHoras: params.ttlHoras,
+          profissionalPrimeiroNome: params.profissionalPrimeiroNome,
+          categoriaLabel: params.categoriaLabel,
+          verificado: params.verificado,
+          plantaoData: params.plantaoData,
+          turnoLabel: params.turnoLabel,
+          areaNome: params.areaNome,
+          checkinHorario: params.checkinHorario,
+          diarioEntradas: params.diarioEntradas,
+          roteiroEtapas: params.roteiroEtapas,
         });
         return {
           ok: true,
@@ -1964,14 +2012,37 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
           shareId: params.shareId,
           titulo: params.titulo,
           ttlHoras: params.ttlHoras,
+          checkinHorario: params.checkinHorario,
+          diarioEntradas: params.diarioEntradas,
+          roteiroEtapas: params.roteiroEtapas,
         },
       });
     },
 
-    async getFamilyShareAccompaniment(rawToken: string): Promise<
-      CareLinkApiResult<{ familyShare?: PublicFamilyShareView }>
-    > {
+    async getFamilyShareAccompaniment(
+      rawToken: string,
+      sandboxLink?: FamilyShareLink | null
+    ): Promise<CareLinkApiResult<{ familyShare?: PublicFamilyShareView }>> {
       if (mode === 'sandbox') {
+        if (sandboxLink) {
+          const resolved = resolvePublicFamilyShareView(sandboxLink);
+          return resolved.httpStatus === 200
+            ? {
+                ok: true,
+                mode: 'sandbox',
+                status: 200,
+                code: 'FAMILY_SHARE_ACTIVE',
+                data: { familyShare: resolved.view },
+              }
+            : {
+                ok: false,
+                mode: 'sandbox',
+                status: 410,
+                code: resolved.view.status === 'revogado' ? 'FAMILY_SHARE_REVOKED' : 'FAMILY_SHARE_EXPIRED',
+                retryable: false,
+                userMessage: 'Este link temporário foi revogado ou expirou.',
+              };
+        }
         return {
           ok: true,
           mode: 'sandbox',
@@ -1992,10 +2063,19 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
                 {
                   id: 'd-1',
                   criadoEmIso: '2026-12-21T07:05:00Z',
-                  resumoOperacional: 'Check-in operacional realizado. Sinais vitais estáveis.',
+                  resumoOperacional: 'Check-in operacional confirmado. Rotina da manhã iniciada.',
                 },
               ],
-              lgpdNotice: 'Visão pública de acompanhamento da rotina. Sem prontuário, sem diagnóstico, sem telefone ou CPF (LGPD Art. 11 & A8).',
+              roteiroEtapas: DEFAULT_OPERATIONAL_ROUTINE_STEPS.map((s, idx) => ({
+                id: s.id,
+                label: s.label,
+                horarioPrevisto: s.horarioPrevisto,
+                concluido: idx === 0,
+                concluidoEmIso: idx === 0 ? '2026-12-21T07:05:00Z' : null,
+              })),
+              avisoReceitaMedica: OPERATIONAL_PRESCRIPTION_DISCLAIMER,
+              lgpdNotice:
+                'Acompanhamento de rotina sem prontuário, prescrição, sinais vitais, CID, telefone ou CPF (LGPD Art. 11).',
             },
           },
         };
@@ -2524,6 +2604,351 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
         route: '/api/admin/credencial-checklist',
         method: 'POST',
         body: { profileId: params.profile.id },
+      });
+    },
+
+    async submitPreShiftAlignment(params: {
+      actor: CurrentActor;
+      action: 'create' | 'confirm';
+      conversaId: string;
+      professionalCategory: ProfessionalCategory;
+      questionIds?: readonly string[];
+      observacaoCurta?: string;
+      existingChecklist?: PreShiftAlignmentChecklist | null;
+    }): Promise<CareLinkApiResult<{ checklist: PreShiftAlignmentChecklist; summaryText?: string }>> {
+      if (mode === 'sandbox') {
+        if (!params.actor.sessaoAutenticada) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 401,
+            code: 'AUTH_REQUIRED',
+            retryable: false,
+            userMessage: 'Entre na sua conta para alinhar o plantão.',
+          };
+        }
+        if (params.action === 'confirm') {
+          if (!params.existingChecklist) {
+            return {
+              ok: false,
+              mode: 'sandbox',
+              status: 404,
+              code: 'ALIGNMENT_NOT_FOUND',
+              retryable: false,
+              userMessage: 'Nenhum alinhamento pendente encontrado.',
+            };
+          }
+          const confirmed = confirmPreShiftAlignment(params.existingChecklist);
+          return {
+            ok: true,
+            mode: 'sandbox',
+            status: 200,
+            code: 'ALIGNMENT_CONFIRMED',
+            data: { checklist: confirmed },
+          };
+        }
+        const built = validateAndBuildPreShiftAlignment({
+          conversaId: params.conversaId,
+          actorId: params.actor.id,
+          questionIds: params.questionIds ?? [],
+          professionalCategory: params.professionalCategory,
+          observacaoCurta: params.observacaoCurta,
+        });
+        if (!built.ok) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 422,
+            code: built.code,
+            retryable: false,
+            userMessage: built.reason,
+          };
+        }
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'ALIGNMENT_CREATED',
+          data: { checklist: built.checklist, summaryText: built.summaryText },
+        };
+      }
+      return requestJson({
+        route: '/api/plantao/alinhamento',
+        method: 'POST',
+        body: {
+          action: params.action,
+          conversaId: params.conversaId,
+          questionIds: params.questionIds,
+          observacaoCurta: params.observacaoCurta,
+          alignmentId: params.existingChecklist?.id,
+        },
+      });
+    },
+
+    async updateOperationalRoutine(params: {
+      actor: CurrentActor;
+      conversaId: string;
+      existingPlan?: OperationalRoutinePlan | null;
+      stepId: OperationalRoutineStepId;
+      concluido: boolean;
+      horarioPrevisto?: string;
+      notaOperacional?: string;
+    }): Promise<CareLinkApiResult<{ plan: OperationalRoutinePlan }>> {
+      if (mode === 'sandbox') {
+        if (!params.actor.sessaoAutenticada) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 401,
+            code: 'AUTH_REQUIRED',
+            retryable: false,
+            userMessage: 'Entre na sua conta para atualizar a rotina operacional.',
+          };
+        }
+        const basePlan =
+          params.existingPlan ?? createDefaultOperationalRoutinePlan(params.conversaId);
+        const res = validateAndUpdateOperationalRoutineStep({
+          plan: basePlan,
+          stepId: params.stepId,
+          concluido: params.concluido,
+          horarioPrevisto: params.horarioPrevisto,
+          notaOperacional: params.notaOperacional,
+        });
+        if (!res.ok) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 422,
+            code: res.code,
+            retryable: false,
+            userMessage: res.reason,
+          };
+        }
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'ROUTINE_UPDATED',
+          data: { plan: res.plan },
+        };
+      }
+      return requestJson({
+        route: '/api/plantao/roteiro',
+        method: 'POST',
+        body: {
+          conversaId: params.conversaId,
+          stepId: params.stepId,
+          concluido: params.concluido,
+          horarioPrevisto: params.horarioPrevisto,
+          notaOperacional: params.notaOperacional,
+        },
+      });
+    },
+
+    async submitVoluntaryShiftStamp(params: {
+      actor: CurrentActor;
+      action: 'registrar' | 'confirmar';
+      conversaId: string;
+      tipo?: ShiftStampType;
+      stampId?: string;
+      observacaoCurta?: string;
+      existingStamp?: VoluntaryShiftStamp | null;
+    }): Promise<CareLinkApiResult<{ stamp: VoluntaryShiftStamp }>> {
+      if (mode === 'sandbox') {
+        if (!params.actor.sessaoAutenticada) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 401,
+            code: 'AUTH_REQUIRED',
+            retryable: false,
+            userMessage: 'Entre na sua conta para registrar ou confirmar o horário voluntário.',
+          };
+        }
+        if (params.action === 'confirmar' && params.existingStamp) {
+          const conf = confirmVoluntaryShiftStamp({
+            stamp: params.existingStamp,
+            confirmadoPorId: params.actor.id,
+          });
+          if (!conf.ok) {
+            return {
+              ok: false,
+              mode: 'sandbox',
+              status: 422,
+              code: conf.code,
+              retryable: false,
+              userMessage: conf.reason,
+            };
+          }
+          return {
+            ok: true,
+            mode: 'sandbox',
+            status: 200,
+            code: 'VOLUNTARY_STAMP_CONFIRMED',
+            data: { stamp: conf.stamp },
+          };
+        }
+        const rec = recordVoluntaryShiftStamp({
+          conversaId: params.conversaId,
+          tipo: params.tipo ?? 'checkin_voluntario',
+          registradoPorId: params.actor.id,
+          registradoPorRole: params.actor.role,
+          observacaoCurta: params.observacaoCurta,
+        });
+        if (!rec.ok) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 422,
+            code: rec.code,
+            retryable: false,
+            userMessage: rec.reason,
+          };
+        }
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'VOLUNTARY_STAMP_RECORDED',
+          data: { stamp: rec.stamp },
+        };
+      }
+      return requestJson({
+        route: '/api/plantao/checkin-voluntario',
+        method: 'POST',
+        body: {
+          action: params.action,
+          conversaId: params.conversaId,
+          tipo: params.tipo,
+          stampId: params.stampId,
+          observacaoCurta: params.observacaoCurta,
+        },
+      });
+    },
+
+    async submitShiftCancellationAudit(params: {
+      actor: CurrentActor;
+      conversaId: string;
+      profissionalId: string;
+      inicioPrevistoIso: string;
+      motivoCurto: string;
+    }): Promise<
+      CareLinkApiResult<{
+        record: ShiftCancellationAuditRecord;
+        impactaConfiabilidadeProfissional: boolean;
+      }>
+    > {
+      if (mode === 'sandbox') {
+        if (!params.actor.sessaoAutenticada) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 401,
+            code: 'AUTH_REQUIRED',
+            retryable: false,
+            userMessage: 'Entre na sua conta para registrar o cancelamento.',
+          };
+        }
+        const isPro = params.actor.role === 'professional';
+        const canceladoPor: ShiftCancellationActor = isPro
+          ? 'profissional'
+          : params.actor.role === 'company_pj'
+          ? 'contratante_pj'
+          : 'contratante_pf';
+        const built = buildShiftCancellationAudit({
+          conversaId: params.conversaId,
+          profissionalId: params.profissionalId,
+          canceladoPor,
+          canceladoPorUserId: params.actor.id,
+          inicioPrevistoIso: params.inicioPrevistoIso,
+          motivoCurto: params.motivoCurto,
+        });
+        if (!built.ok) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 422,
+            code: built.code,
+            retryable: false,
+            userMessage: built.reason,
+          };
+        }
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'SHIFT_CANCEL_AUDITED',
+          data: {
+            record: built.record,
+            impactaConfiabilidadeProfissional: built.impactaConfiabilidadeProfissional,
+          },
+        };
+      }
+      return requestJson({
+        route: '/api/plantao/cancelar',
+        method: 'POST',
+        body: {
+          conversaId: params.conversaId,
+          inicioPrevistoIso: params.inicioPrevistoIso,
+          motivoCurto: params.motivoCurto,
+        },
+      });
+    },
+
+    async getPjOperationalDossier(params: {
+      actor: CurrentActor;
+      conversations: readonly Conversation[];
+      profiles: readonly ProfessionalProfile[];
+      areas?: readonly AreaOption[];
+      voluntaryStamps?: readonly VoluntaryShiftStamp[];
+      periodoLabel?: string;
+    }): Promise<
+      CareLinkApiResult<{
+        report: PjOperationalDossierReport;
+        csv: string;
+      }>
+    > {
+      if (mode === 'sandbox') {
+        if (!params.actor.sessaoAutenticada) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 401,
+            code: 'AUTH_REQUIRED',
+            retryable: false,
+            userMessage: 'Entre com sua conta institucional para emitir o dossiê.',
+          };
+        }
+        if (params.actor.role !== 'company_pj') {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 403,
+            code: 'PJ_DOSSIER_FORBIDDEN',
+            retryable: false,
+            userMessage: 'O Dossiê Operacional de Cobertura é exclusivo de instituições (PJ).',
+          };
+        }
+        const report = buildPjOperationalDossierReport({
+          organizacaoId: params.actor.id,
+          organizacaoNome: params.actor.nome || 'Instituição Parceira CareLink',
+          periodoLabel: params.periodoLabel,
+          conversations: params.conversations,
+          profiles: params.profiles,
+          areasCatalog: params.areas ?? AREAS_CATALOG,
+          voluntaryStamps: params.voluntaryStamps,
+        });
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'PJ_DOSSIER_OK',
+          data: { report, csv: buildPjOperationalDossierCsv(report) },
+        };
+      }
+      return requestJson({
+        route: '/api/pj/dossie-cobertura',
+        method: 'GET',
       });
     },
   };

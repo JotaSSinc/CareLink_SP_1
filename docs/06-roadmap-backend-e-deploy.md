@@ -10,7 +10,7 @@
   ```bash
   git init
   git add .
-  git commit -m "chore: baseline CareLink SP (411/411 testes + Fatia 37 (Fatias 35–37))"
+  git commit -m "chore: baseline CareLink SP (502/502 testes + Fatia F2-A + Pontos 1-5 + Onda 12)"
   git branch -M main
   git remote add origin <URL_REPO_PRIVADO>
   git push -u origin main
@@ -29,7 +29,8 @@
 - [ ] Executar em ambiente descartável/staging e depois produção:
   1. `infra/supabase/migrations/0001_carelink_sp_init.sql`
   2. `infra/supabase/migrations/0002_carelink_edicao3_unified.sql`
-  3. `infra/supabase/seed/0001_catalogos_edicao3.sql`
+  3. Migrations futuras de **Trilha Crítica** especificadas em `/HANDOFF.md`: **`0003_fatias_35_36_37.sql`** (suporte, avaliações bilaterais, diário, créditos, pausa), **`0004_...`** (Onda 12 + Pontos 1–5: links familiares SHA-256, unidades PJ, disputas CDC 7d, checklist assistido) e **`0005_f2a_familia_rotina_unidades.sql`** (alinhamento 5 perguntas + roteiro operacional não-clínico)
+  4. `infra/supabase/seed/0001_catalogos_edicao3.sql`
 - [ ] Executar `infra/supabase/checks/tabela_aberta.sql` e confirmar **zero exposições** de tabelas/privilégios.
 - [ ] Executar a suíte **`pgTAP`** (`infra/supabase/tests/0001_matriz_acesso.test.sql`) com 100% de aprovação.
 - [ ] Criar bucket privado **`evidencias`**:
@@ -72,7 +73,7 @@
 
 ## Fase 5 — Integração Frontend → API Real
 
-- [x] **Concluído na Fatia 20:** Criado adapter tipado `src/lib/carelinkApi.ts` (`VITE_DATA_MODE='sandbox'|'api'`) mapeando 1:1 todos os endpoints do `src/server/workerRouter.ts`.
+- [x] **Concluído na Fatia 20 (evoluído até Fatia F2-A):** Adapter tipado `src/lib/carelinkApi.ts` (`VITE_DATA_MODE='sandbox'|'api'`) mapeando **`44` rotas client-callable** em paridade com os **`55` endpoints Edge** de `src/server/workerRouter.ts`.
 - [ ] Virar `VITE_DATA_MODE="api"` no build de produção assim que o Cloudflare Worker + Supabase Pro SP estiverem ativos:
   1. Vitrine pública (`GET /api/vitrine`) e SSR de perfil (`GET /p/:slug`)
   2. Sessão, onboarding (`POST /api/onboarding/concluir`), edição segura (`POST /api/perfil/editar`) e upload de evidência (`POST /api/evidencias/upload-intent`)
@@ -85,7 +86,8 @@
 
 ## Fase 6 — Decisões Não-Técnicas e Corte de Produção (`D3`, `D4`, `D5`)
 
+- [ ] **Caminho B — Próximo passo pré-Freeze:** concluir **Fatia F2-B (Clínica PJ)** (cronômetro transparente de furo sem falsa garantia de SLA / sem GPS contínuo/CLT + dossiê operacional de cobertura PJ `@media print` + CSV `A14`, blindado `A8`) → **Feature Freeze** → **Cutover Real (`D1–D5`)**.
 - [ ] **`D3` (Editorial):** fechar política oficial de verificação e escopo para categoria `Cuidador` vs. categorias reguladas pelo Coren-SP.
-- [ ] **`D4` (Jurídico):** revisão formal dos Termos de Uso, Política de Privacidade e fluxos Art. 18 LGPD.
-- [ ] **`D5` (Observabilidade & SLO):** conectar `SENTRY_DSN` e/ou `OTEL_EXPORTER_OTLP_ENDPOINT`, validar kill switches (`FEATURE_WHATSAPP_ENABLED`, `FEATURE_CHAT_ENABLED`, `FEATURE_CHECKOUT_ENABLED`), realizar homologação sintética ponta a ponta e conceder aprovação humana final (`Trava 7`).
+- [ ] **`D4` (Jurídico):** revisão formal dos Termos de Uso, Política de Privacidade, Art. 11 LGPD (anti-PEP) e canal definitivo do DPO.
+- [ ] **`D5` (Observabilidade & SLO):** conectar `SENTRY_DSN` e/ou `OTEL_EXPORTER_OTLP_ENDPOINT`, validar kill switches, realizar homologação sintética ponta a ponta e conceder aprovação humana final (`Trava 7`).
 - [ ] Publicar versão atual no link compartilhado do AI Studio (`Publish`) quando desejar compartilhar a demonstração interativa antes do domínio definitivo.

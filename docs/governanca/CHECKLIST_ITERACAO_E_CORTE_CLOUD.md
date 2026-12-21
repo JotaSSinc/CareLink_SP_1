@@ -21,8 +21,8 @@ npx tsx -e "import { runQaSuite } from './src/lib/qaSuite.ts'; const res = runQa
 ```
 
 ### 1.3 Critérios de Aprovação (Todos Obrigatórios)
-- [ ] `QA_TOTAL >= 285` e `FAIL=0`
-- [ ] `CLOUDOPS_TOTAL >= 157` e `FAIL=0`
+- [ ] `QA_TOTAL >= 324` e `FAIL=0`
+- [ ] `CLOUDOPS_TOTAL >= 178` e `FAIL=0`
 - [ ] `ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build` com exit code `0`
 - [ ] `SERVER_SECRETS_IN_BUNDLE=0`
 - [ ] `restart_dev_server` executado + `curl -s -o /dev/null -w "LOCAL_ROOT=%{http_code}\n" http://localhost:3000/` retorna `LOCAL_ROOT=200`
@@ -44,7 +44,7 @@ Quando `11/11` requisitos estiverem `'detalhado'` e o Responsável liberar o cor
 
 ### Fase B — Saneamento de Trilha Crítica (Antes do Primeiro Deploy)
 1. **Sincronizar CI & Runbook (Trilha Crítica):**
-   - Atualizar pisos nominais em `.github/workflows/carelink-ci-cd.yml` e `infra/GO_LIVE_RUNBOOK.md` para `QA 285/285` + `CloudOps 157/157` (`442/442`) e checar alinhamento com `infra/supabase/checks/tabela_aberta.sql`.
+   - Atualizar pisos nominais em `.github/workflows/carelink-ci-cd.yml` e `infra/GO_LIVE_RUNBOOK.md` para `QA 324/324` + `CloudOps 178/178` (`502/502`) e checar alinhamento com `infra/supabase/checks/tabela_aberta.sql`.
 2. **Rodar guardião de destino:**
    - Executar `infra/scripts/guard-destino.sh` para certificar ausência de dependências fora da arquitetura (Firebase, n8n, Redis).
 
@@ -53,7 +53,8 @@ Quando `11/11` requisitos estiverem `'detalhado'` e o Responsável liberar o cor
    - `infra/supabase/migrations/0001_carelink_sp_init.sql`
    - `infra/supabase/migrations/0002_carelink_edicao3_unified.sql`
    - `infra/supabase/migrations/0003_fatias_35_36_37.sql`
-   - `infra/supabase/migrations/0004_ondas_3_5_consent_planob.sql` *(especificação em `/HANDOFF.md` §2.3: tabelas `app.lgpd_consentimentos` e `app.plano_b_acionamentos` com RLS estrito)*
+   - `infra/supabase/migrations/0004_ondas_3_5_consent_planob.sql` *(especificação em `/HANDOFF.md`: tabelas `app.lgpd_consentimentos` e `app.plano_b_acionamentos` com RLS estrito)*
+   - `infra/supabase/migrations/0005_f2a_familia_rotina_unidades.sql` *(especificação em `/HANDOFF.md`: `app.familia_links.roteiro_etapas`, `app.plantao_alinhamentos`, `app.plantao_roteiros`, `app.pj_unidades` e `app.assinatura_disputas` com RLS estrito)*
 2. Aplicar catálogo oficial:
    - `infra/supabase/seed/0001_catalogos_edicao3.sql`
 3. Executar verificação de segurança SQL:
@@ -63,7 +64,7 @@ Quando `11/11` requisitos estiverem `'detalhado'` e o Responsável liberar o cor
    - `infra/scripts/backup-verify.sh` (`pitrEnabled=true`, `RPO <= 15 min`, `RTO <= 60 min`)
 
 ### Fase D — Cloudflare Worker (SSR + BFF + Cron)
-1. Validar entrypoint **`worker/index.ts`** *(Trilha Crítica)* conectando o roteador Cloudflare (`src/server/workerRouter.ts`, `35` rotas `ROUTE_ALLOWED_METHODS` + `5` rotas SSR `/`, `/p/:slug`, `/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro`, `/enfermeiro/:bairro`) aos handlers em `src/server/workerAdapter.ts`, `src/server/webhooks.ts`, `src/server/supabaseStore.ts` e `src/server/security.ts`.
+1. Validar entrypoint **`worker/index.ts`** *(Trilha Crítica)* conectando o roteador Cloudflare (`src/server/workerRouter.ts`, `45` rotas `ROUTE_ALLOWED_METHODS` + `5` rotas SSR `/`, `/p/:slug`, `/cuidador-idosos/:bairro`, `/tecnico-enfermagem/:bairro`, `/enfermeiro/:bairro` + `2` dinâmicas `GET /api/familia/acompanhar/:token` e `DELETE /api/plantao/familia-link/:id`) aos handlers em `src/server/workerAdapter.ts`, `src/server/webhooks.ts`, `src/server/supabaseStore.ts` e `src/server/security.ts`.
 2. Validar **`wrangler.toml`** *(Trilha Crítica)* com:
    - Assets estáticos gerados por `dist/`
    - Cron trigger `*/5 * * * *` apontando para `handleScheduledOutboxTick`
