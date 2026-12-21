@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { formatBRL } from '../lib/carelinkRules';
+import { formatBRL, sanitizeReferralCode } from '../lib/carelinkRules';
+import { renderLocalPartnerPosterCanvas } from '../lib/shiftPassport';
 import {
   buildExecutiveLiquidityCockpit,
   type RetentionSegment,
@@ -52,7 +53,6 @@ export function ExecutiveLiquidityCockpit({
 
   const {
     dataOriginLabel,
-    supplyDemandByPole,
     medianResponseTimeMin,
     trialToPaidFunnel,
     currSummary,
@@ -250,47 +250,114 @@ export function ExecutiveLiquidityCockpit({
         </article>
       </div>
 
-      {/* Matriz Compacta Oferta x Demanda nos 10 Polos */}
-      <article className="bg-white carelink-surface rounded-[28px] border border-black/[0.06] p-5 sm:p-6 space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Kit Offline-to-Online A4 PNG (Parceiros Locais) */}
+      <article className="bg-white carelink-surface rounded-[28px] border border-black/[0.06] p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <p className="font-mono text-[11px] font-semibold text-[#820ad1]">
-              RAZÃO OFERTA : DEMANDA POR POLO (10 POLOS SP &amp; ABC)
+            <p className="font-mono text-[11px] font-semibold text-[#820ad1] uppercase tracking-[0.04em]">
+              Kit Offline-to-Online · Aquisição Hiperlocal A4
             </p>
-            <h3 className="font-display text-base font-bold text-[#0d0d12] mt-0.5">
-              Equilíbrio Regional de Liquidez
+            <h3 className="font-display text-base sm:text-lg font-bold text-[#0d0d12] mt-0.5">
+              Gerador de Cartaz A4 com QR Code Nativo
             </h3>
+            <p className="text-xs text-[#5e5e66] leading-relaxed">
+              Crie cartazes imprimíveis (1200×1697) para farmácias, condomínios e clínicas parceiras nos 4 clusters-âncora, com código opaco sanitizado.
+            </p>
           </div>
-          <span className="text-[11px] text-[#5e5e66]">
-            Verde ≥ 1:1 · Âmbar &lt; 1:1 · Vermelho = 0 oferta
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f6eefc] border border-[#d9b8f1] text-xs font-bold text-[#6807aa] shrink-0">
+            QR Canvas Nativo · Zero SVG
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-          {supplyDemandByPole.map((pole) => (
-            <div
-              key={pole.poleId}
-              className={`rounded-2xl border p-3 space-y-1 ${
-                pole.status === 'oferta_critica'
-                  ? 'border-red-200 bg-red-50/60'
-                  : pole.status === 'equilibrado'
-                  ? 'border-amber-200 bg-amber-50/60'
-                  : 'border-emerald-200 bg-emerald-50/50'
-              }`}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="space-y-1">
+            <label className="text-[11px] font-semibold text-[#5e5e66]">Cluster Âncora</label>
+            <select
+              id="partner-cluster-select"
+              aria-label="Selecionar Cluster Âncora para o Cartaz A4"
+              defaultValue="Zona Sul / Moema · Itaim"
+              className="w-full min-h-[44px] px-3 py-2 text-xs rounded-xl border border-black/[0.08] bg-[#f7f7f9] text-[#0d0d12] font-medium focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
             >
-              <p className="text-xs font-bold text-[#0d0d12] truncate">{pole.label}</p>
-              <p className="font-mono text-sm font-extrabold text-[#0d0d12] tabular-nums">
-                {pole.ratioLabel}
-              </p>
-              <p className="text-[10.5px] text-[#5e5e66]">
-                {pole.status === 'oferta_critica'
-                  ? 'Captação prioritária'
-                  : pole.status === 'equilibrado'
-                  ? 'Demanda ativa'
-                  : 'Cobertura saudável'}
-              </p>
-            </div>
-          ))}
+              <option value="Zona Sul / Moema · Itaim">Zona Sul / Moema · Itaim</option>
+              <option value="Centro / Paulista · Jardins">Centro / Paulista · Jardins</option>
+              <option value="Grande ABC Âncora · Santo André">Grande ABC Âncora · Santo André</option>
+              <option value="Zona Leste / Tatuapé · Anália Franco">Zona Leste / Tatuapé · Anália Franco</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="partner-code-input" className="text-[11px] font-semibold text-[#5e5e66]">Código Opaco do Parceiro</label>
+            <input
+              id="partner-code-input"
+              type="text"
+              defaultValue="parceiro-moema-sul"
+              maxLength={32}
+              className="w-full min-h-[44px] px-3.5 py-2 text-xs font-mono rounded-xl border border-black/[0.08] bg-[#f7f7f9] text-[#0d0d12] focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+            />
+          </div>
+
+          <div className="flex items-end">
+            <button
+              type="button"
+              onClick={() => {
+                const selectEl = document.getElementById('partner-cluster-select') as HTMLSelectElement | null;
+                const inputEl = document.getElementById('partner-code-input') as HTMLInputElement | null;
+                const canvasEl = document.getElementById('partner-poster-preview-canvas') as HTMLCanvasElement | null;
+                if (!canvasEl) return;
+
+                const clusterName = selectEl?.value || 'Zona Sul / Moema';
+                const rawCode = inputEl?.value || 'parceiro-local';
+                const safeCode = sanitizeReferralCode(rawCode) ?? 'parceiro-rede-sp';
+
+                const bairrosMap: Record<string, string[]> = {
+                  'Zona Sul / Moema · Itaim': ['Moema', 'Itaim Bibi', 'Vila Mariana', 'Brooklin', 'Campo Belo'],
+                  'Centro / Paulista · Jardins': ['Avenida Paulista', 'Jardins', 'Consolação', 'Higienópolis', 'Cerqueira César'],
+                  'Grande ABC Âncora · Santo André': ['Santo André', 'São Bernardo do Campo', 'São Caetano do Sul', 'Diadema'],
+                  'Zona Leste / Tatuapé · Anália Franco': ['Tatuapé', 'Anália Franco', 'Mooca', 'Vila Formosa'],
+                };
+                const bairros = bairrosMap[clusterName] ?? ['São Paulo', 'Grande ABC'];
+                const publicUrl = `https://carelinksp.com.br/?ref=${encodeURIComponent(safeCode)}`;
+
+                renderLocalPartnerPosterCanvas(canvasEl, {
+                  clusterName,
+                  bairros,
+                  partnerRefCode: safeCode,
+                  publicUrl,
+                });
+              }}
+              className="w-full min-h-[44px] rounded-full bg-[#820ad1] text-white text-xs font-bold hover:bg-[#6807aa] carelink-spring cursor-pointer"
+            >
+              Gerar / Atualizar Cartaz A4
+            </button>
+          </div>
+        </div>
+
+        {/* Canvas Preview Container */}
+        <div className="rounded-2xl border border-black/[0.08] bg-[#f7f7f9] p-4 text-center space-y-3">
+          <p className="text-xs text-[#5e5e66]">
+            Pré-visualização gerada em HTML5 Canvas (1200×1697) com QR Code Web Standard puro em Canvas nativo:
+          </p>
+          <div className="max-w-[280px] mx-auto overflow-hidden rounded-2xl border border-black/[0.1] shadow-md bg-white">
+            <canvas
+              id="partner-poster-preview-canvas"
+              className="w-full h-auto block"
+              aria-label="Prévia do cartaz A4 do parceiro"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const canvasEl = document.getElementById('partner-poster-preview-canvas') as HTMLCanvasElement | null;
+              if (!canvasEl || canvasEl.width === 0) return;
+              const link = document.createElement('a');
+              link.download = 'carelink-sp-cartaz-parceiro-a4.png';
+              link.href = canvasEl.toDataURL('image/png');
+              link.click();
+            }}
+            className="min-h-[44px] px-6 py-2.5 rounded-full bg-[#0d0d12] text-white text-xs font-bold hover:bg-[#27272e] carelink-spring cursor-pointer"
+          >
+            Baixar Cartaz A4 em PNG (Alta Resolução)
+          </button>
         </div>
       </article>
     </section>

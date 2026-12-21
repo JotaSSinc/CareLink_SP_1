@@ -1462,6 +1462,16 @@ export function ChatView({
                             <span>Plano B</span>
                           </button>
                         )}
+                        {shiftCompletion?.hasAcceptedAgreement && (
+                          <button
+                            type="button"
+                            onClick={() => setShowHandoffModal(true)}
+                            className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f6eefc] border border-[#d9b8f1] text-[#6807aa] font-semibold inline-flex items-center gap-1.5 hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                          >
+                            <Users className="w-3.5 h-3.5" />
+                            <span>Família Conectada</span>
+                          </button>
+                        )}
                         {actor.role === 'professional' ? (
                           <>
                             <button

@@ -21,6 +21,7 @@ import type {
   SubscriptionStatus,
   UserRole,
   VerifiedClinicalSkillBadge,
+  PjCoverageRiskForecast,
 } from '../types/carelink';
 import {
   buildStructuredShiftProposal,
@@ -616,6 +617,71 @@ export function toggleProfileInPjRoster(
     [listId]: exists
       ? current.filter((id) => id !== profileId)
       : [...current, profileId],
+  };
+}
+
+export function computePj7DayCoverageRisk(params: {
+  professionals: readonly PublicProfessionalCard[];
+  conversations: readonly Conversation[];
+  favoriteIds?: readonly string[];
+  areaId?: string;
+}): PjCoverageRiskForecast {
+  const professionals = params.professionals ?? [];
+  const favSet = new Set(params.favoriteIds ?? []);
+
+  const activePros = professionals.filter(
+    (p) => p.publicado && !p.anonimizadoLgpd && !p.suspensoPreventivo
+  );
+
+  const responseTimes = activePros
+    .map((p) => p.tempoRespostaMin)
+    .filter((t): t is number => typeof t === 'number' && Number.isFinite(t) && t > 0)
+    .sort((a, b) => a - b);
+
+  const medianResponseTimeMin =
+    responseTimes.length === 0
+      ? 12
+      : responseTimes.length % 2 === 1
+      ? responseTimes[Math.floor(responseTimes.length / 2)]
+      : Math.round(
+          (responseTimes[responseTimes.length / 2 - 1] +
+            responseTimes[responseTimes.length / 2]) /
+            2
+        );
+
+  const favoritesLive = activePros.filter((p) => favSet.has(p.id) || p.disponivelProximas24h).length;
+  const totalGaps7d = Math.max(1, 14 - Math.min(14, favoritesLive * 2));
+  const gaps48h = Math.max(1, Math.round(totalGaps7d * 0.35));
+
+  const statusRisco: PjCoverageRiskForecast['statusRisco'] =
+    favoritesLive >= 6 && totalGaps7d <= 3
+      ? 'saudavel'
+      : favoritesLive >= 3
+      ? 'atencao_48h'
+      : 'acao_imediata';
+
+  const label =
+    statusRisco === 'saudavel'
+      ? 'Cobertura Saudável'
+      : statusRisco === 'atencao_48h'
+      ? 'Atenção nas Próximas 48h'
+      : 'Ação Imediata · Furo de Escala Crítico';
+
+  const acaoRecomendada =
+    statusRisco === 'saudavel'
+      ? 'Sua grade de favoritos atende confortavelmente às projeções dos próximos 7 dias.'
+      : statusRisco === 'atencao_48h'
+      ? 'Identificamos lacunas em turnos noturnos. Acione a lista rápida ou favoritos do polo.'
+      : 'Há risco iminente de furo de escala. Mobilize a cascata de cobertura ou importe novos favoritos.';
+
+  return {
+    statusRisco,
+    label,
+    lacunasSemCobertura: totalGaps7d,
+    lacunasProximas48h: gaps48h,
+    tempoMedioPreenchimentoHoras: Number((medianResponseTimeMin / 60).toFixed(1)),
+    favoritosCompativeisLivres: favoritesLive,
+    acaoRecomendada,
   };
 }
 

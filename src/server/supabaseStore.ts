@@ -160,6 +160,31 @@ export interface SupabaseRestStore {
     idempotencyKey: string;
     activatedAtIso: string;
   }): Promise<{ ok: true } | SupabaseStoreFailure>;
+  createFamilyShareLinkScoped(params: {
+    userJwt: string;
+    id: string;
+    conversaId: string;
+    tokenHashSha256: string;
+    titulo: string;
+    ttlHoras: number;
+    expiraEmIso: string;
+    profissionalPrimeiroNome?: string;
+    categoriaLabel?: string;
+    verificado?: boolean;
+    plantaoData?: string;
+    turnoLabel?: string;
+    areaNome?: string;
+    checkinHorario?: string | null;
+    diarioEntradas?: { id: string; criadoEmIso: string; resumoOperacional: string }[];
+  }): Promise<{ ok: true; id: string } | SupabaseStoreFailure>;
+  revokeFamilyShareLinkScoped(params: {
+    userJwt: string;
+    id: string;
+    revogadoEmIso: string;
+  }): Promise<{ ok: true } | SupabaseStoreFailure>;
+  getFamilyShareByTokenHashServerSide(params: {
+    tokenHashSha256: string;
+  }): Promise<{ ok: true; row: Record<string, unknown> | null } | SupabaseStoreFailure>;
 }
 
 const SAFE_SQL_IDENT_RE = /^[a-z][a-z0-9_]{1,62}$/;
@@ -673,6 +698,101 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
         return { ok: false, httpStatus: res.status, code: 'PLAN_B_PERSIST_FAILED' };
       }
       return { ok: true };
+    },
+
+    async createFamilyShareLinkScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/familia_links`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          id: params.id.trim().slice(0, 80),
+          conversa_id: params.conversaId.trim().slice(0, 80),
+          token_hash_sha256: params.tokenHashSha256.trim().slice(0, 64),
+          titulo: params.titulo.trim().slice(0, 80),
+          ttl_horas: params.ttlHoras,
+          expira_em: params.expiraEmIso,
+          profissional_primeiro_nome: (params.profissionalPrimeiroNome || 'Profissional').slice(0, 28),
+          categoria_label: (params.categoriaLabel || 'Profissional de Saúde').slice(0, 60),
+          verificado: Boolean(params.verificado),
+          plantao_data: (params.plantaoData || '').slice(0, 16),
+          turno_label: (params.turnoLabel || '').slice(0, 40),
+          area_nome: (params.areaNome || 'São Paulo').slice(0, 60),
+          checkin_horario: params.checkinHorario ? params.checkinHorario.slice(0, 8) : null,
+          diario_entradas: params.diarioEntradas ?? [],
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'FAMILY_SHARE_PERSIST_FAILED' };
+      }
+      return { ok: true, id: params.id };
+    },
+
+    async revokeFamilyShareLinkScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const safeId = encodeURIComponent(params.id.trim().slice(0, 80));
+      const res = await fetchFn(`${baseUrl}/rest/v1/familia_links?id=eq.${safeId}`, {
+        method: 'PATCH',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          revogado_em: params.revogadoEmIso,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'FAMILY_SHARE_REVOKE_FAILED' };
+      }
+      return { ok: true };
+    },
+
+    async getFamilyShareByTokenHashServerSide(params) {
+      if (!serviceRoleKey) {
+        return { ok: false, httpStatus: 503, code: 'SERVICE_ROLE_KEY_REQUIRED' };
+      }
+      const safeHash = params.tokenHashSha256.trim().toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(safeHash)) {
+        return { ok: false, httpStatus: 422, code: 'INVALID_TOKEN_HASH' };
+      }
+      const res = await fetchFn(
+        `${baseUrl}/rest/v1/familia_links?token_hash_sha256=eq.${encodeURIComponent(safeHash)}&limit=1`,
+        {
+          method: 'GET',
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+            'Accept-Profile': 'app',
+            Accept: 'application/json',
+          },
+        }
+      );
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'FAMILY_SHARE_LOOKUP_FAILED' };
+      }
+      const rows = (await res.json()) as Record<string, unknown>[];
+      return { ok: true, row: rows[0] ?? null };
     },
   };
 }

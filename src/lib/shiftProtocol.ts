@@ -546,27 +546,249 @@ export function validateAndBuildShiftDiaryEntry(params: {
   };
 }
 
-export function createFamilyShareLink(params: {
+export const FAMILY_SHARE_MIN_TTL_HOURS = 24;
+export const FAMILY_SHARE_MAX_TTL_HOURS = 72;
+
+export function clampFamilyShareTtlHours(raw?: number): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+    return FAMILY_SHARE_MIN_TTL_HOURS;
+  }
+  return Math.min(
+    FAMILY_SHARE_MAX_TTL_HOURS,
+    Math.max(FAMILY_SHARE_MIN_TTL_HOURS, Math.round(raw))
+  );
+}
+
+/**
+ * Generates an opaque CSPRNG token with 192 bits of entropy (>= 128 bits required).
+ * Uses Web Standard crypto.getRandomValues (Browser + Cloudflare Workers).
+ */
+export function generateOpaqueFamilyShareToken(): string {
+  const bytes = new Uint8Array(24);
+  if (typeof globalThis.crypto?.getRandomValues !== 'function') {
+    throw new Error('Web Crypto CSPRNG indisponível para emitir link familiar.');
+  }
+  globalThis.crypto.getRandomValues(bytes);
+  return `fam_${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * Computes lowercase hex SHA-256 digest via Web Standard crypto.subtle.
+ */
+export async function hashOpaqueTokenSha256Hex(rawToken: string): Promise<string> {
+  const normalized = (rawToken || '').trim();
+  if (!normalized || typeof globalThis.crypto?.subtle?.digest !== 'function') {
+    throw new Error('Web Crypto SHA-256 indisponível.');
+  }
+  const encoded = new TextEncoder().encode(normalized);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', encoded);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function sanitizeFamilyShareText(raw: string, maxLen = 200): string | null {
+  const cleaned = (raw || '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+  if (!cleaned) return '';
+  if (detectSensitivePatientPii(cleaned).hasSensitiveAlert) return null;
+  if (CLINICAL_RECORD_TERMS_RE.test(cleaned)) return null;
+  return cleaned;
+}
+
+export function extractSafeFirstName(rawName: string): string {
+  const cleaned = (rawName || '')
+    .replace(/\b(?:dra?\.?|enf\.?|téc\.?|tec\.?)\s+/gi, '')
+    .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '')
+    .replace(/\b(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?9?\d{4}-?\d{4}\b/g, '')
+    .replace(/coren[-\s]*sp\s*[0-9.-]*/gi, '')
+    .trim();
+  const firstToken = cleaned.split(/\s+/)[0] ?? '';
+  return firstToken.replace(/[^A-Za-zÀ-ÿ'-]/g, '').slice(0, 28) || 'Profissional';
+}
+
+export function parseFamilyShareTokenFromLocation(
+  pathname: string,
+  search = '',
+  hash = ''
+): string | null {
+  const cleanPath = (pathname || '/').replace(/\/+$/, '');
+  const pathMatch = cleanPath.match(/^\/familia\/([a-zA-Z0-9_-]{12,128})$/);
+  if (pathMatch) return pathMatch[1];
+
+  const params = new URLSearchParams(search || '');
+  const qToken = (params.get('familia') || '').trim();
+  if (/^[a-zA-Z0-9_-]{12,128}$/.test(qToken)) return qToken;
+
+  const hashMatch = (hash || '').match(/#\/?familia\/([a-zA-Z0-9_-]{12,128})$/);
+  if (hashMatch) return hashMatch[1];
+
+  return null;
+}
+
+export async function createFamilyShareLink(params: {
   conversaId: string;
+  criadoPorId?: string;
   titulo?: string;
   ttlHoras?: number;
-}): { link: FamilyShareLink; rawToken: string } {
-  const rawToken = 'share_' + Math.random().toString(36).substring(2, 12) + Date.now().toString(36);
-  const tokenHashSha256 = 'sha256_' + rawToken.substring(0, 10);
-  const ttl = params.ttlHoras ?? 24;
-  const now = new Date();
-  const exp = new Date(now.getTime() + ttl * 3600 * 1000);
+  nowMs?: number;
+  profissionalPrimeiroNome?: string;
+  categoriaLabel?: string;
+  verificado?: boolean;
+  plantaoData?: string;
+  turnoLabel?: string;
+  areaNome?: string;
+  checkinHorario?: string | null;
+  diarioEntradas?: ReadonlyArray<{ id: string; criadoEmIso: string; resumoOperacional: string }>;
+}): Promise<{ link: FamilyShareLink; rawToken: string }> {
+  const rawToken = generateOpaqueFamilyShareToken();
+  const tokenHashSha256 = await hashOpaqueTokenSha256Hex(rawToken);
+  const ttl = clampFamilyShareTtlHours(params.ttlHoras);
+  const nowMs = params.nowMs ?? Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const expIso = new Date(nowMs + ttl * 3600 * 1000).toISOString();
+
+  const idBytes = new Uint8Array(6);
+  globalThis.crypto.getRandomValues(idBytes);
+  const linkId = `flink_${Array.from(idBytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+
+  const safeTitulo =
+    sanitizeFamilyShareText(params.titulo || 'Acompanhamento do Plantão', 80) ||
+    'Acompanhamento do Plantão';
+
+  const safeDiary = (params.diarioEntradas ?? [])
+    .map((entry) => {
+      const safeResumo = sanitizeFamilyShareText(entry.resumoOperacional, 240);
+      if (!safeResumo) return null;
+      return {
+        id: entry.id.slice(0, 60),
+        criadoEmIso: entry.criadoEmIso,
+        resumoOperacional: safeResumo,
+      };
+    })
+    .filter(
+      (item): item is { id: string; criadoEmIso: string; resumoOperacional: string } =>
+        Boolean(item)
+    );
+
+  const safeCatLabel = (params.categoriaLabel || 'Profissional de Saúde')
+    .replace(/coren[-\s]*sp\s*[0-9.-]+/gi, 'Coren Ativo')
+    .replace(/\b\d{4,}\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60);
+
   const link: FamilyShareLink = {
-    id: 'link_' + Math.random().toString(36).substring(2, 8),
-    conversaId: params.conversaId,
+    id: linkId,
+    conversaId: (params.conversaId || '').trim().slice(0, 80),
+    criadoPorId: params.criadoPorId?.trim().slice(0, 80),
     tokenHashSha256,
-    titulo: params.titulo || 'Acompanhamento do Plantão',
-    criadoEmIso: now.toISOString(),
-    expiraEmIso: exp.toISOString(),
+    titulo: safeTitulo,
+    criadoEmIso: nowIso,
+    expiraEmIso: expIso,
     revogadoEmIso: null,
     ttlHoras: ttl,
+    profissionalPrimeiroNome: params.profissionalPrimeiroNome
+      ? extractSafeFirstName(params.profissionalPrimeiroNome)
+      : 'Profissional',
+    categoriaLabel: safeCatLabel || 'Profissional de Saúde',
+    verificado: Boolean(params.verificado),
+    plantaoData: (params.plantaoData || nowIso.slice(0, 10)).slice(0, 16),
+    turnoLabel: (params.turnoLabel || 'Plantão confirmado').slice(0, 40),
+    areaNome: (params.areaNome || 'São Paulo').slice(0, 60),
+    checkinHorario: params.checkinHorario ? params.checkinHorario.slice(0, 8) : null,
+    diarioEntradas: safeDiary,
   };
   return { link, rawToken };
+}
+
+export function revokeFamilyShareLink(
+  link: FamilyShareLink,
+  nowIso = new Date().toISOString()
+): FamilyShareLink {
+  if (link.revogadoEmIso) return link;
+  return { ...link, revogadoEmIso: nowIso };
+}
+
+export function resolvePublicFamilyShareView(
+  link: FamilyShareLink,
+  nowMs = Date.now()
+): {
+  httpStatus: 200 | 410;
+  view: {
+    ok: boolean;
+    status: 'ativo' | 'expirado' | 'revogado';
+    profissionalPrimeiroNome: string;
+    categoriaLabel: string;
+    verificado: boolean;
+    plantaoData: string;
+    turnoLabel: string;
+    areaNome: string;
+    checkinHorario: string | null;
+    diarioEntradas: { id: string; criadoEmIso: string; resumoOperacional: string }[];
+    lgpdNotice: string;
+  };
+} {
+  const isRevoked = Boolean(link.revogadoEmIso);
+  const expMs = new Date(link.expiraEmIso).getTime();
+  const isExpired = !Number.isFinite(expMs) || nowMs >= expMs;
+
+  if (isRevoked || isExpired) {
+    return {
+      httpStatus: 410,
+      view: {
+        ok: false,
+        status: isRevoked ? 'revogado' : 'expirado',
+        profissionalPrimeiroNome: extractSafeFirstName(link.profissionalPrimeiroNome || 'Profissional'),
+        categoriaLabel: (link.categoriaLabel || 'Profissional de Saúde').slice(0, 60),
+        verificado: Boolean(link.verificado),
+        plantaoData: (link.plantaoData || '').slice(0, 16),
+        turnoLabel: (link.turnoLabel || '').slice(0, 40),
+        areaNome: (link.areaNome || 'São Paulo').slice(0, 60),
+        checkinHorario: null,
+        diarioEntradas: [],
+        lgpdNotice:
+          'Link temporário expirado ou revogado em conformidade com a LGPD Saúde (Art. 11 & A8).',
+      },
+    };
+  }
+
+  const safeEntries = (link.diarioEntradas ?? [])
+    .map((entry) => {
+      const safeResumo = sanitizeFamilyShareText(entry.resumoOperacional, 240);
+      if (!safeResumo) return null;
+      return {
+        id: entry.id,
+        criadoEmIso: entry.criadoEmIso,
+        resumoOperacional: safeResumo,
+      };
+    })
+    .filter(
+      (item): item is { id: string; criadoEmIso: string; resumoOperacional: string } =>
+        Boolean(item)
+    );
+
+  return {
+    httpStatus: 200,
+    view: {
+      ok: true,
+      status: 'ativo',
+      profissionalPrimeiroNome: extractSafeFirstName(link.profissionalPrimeiroNome || 'Profissional'),
+      categoriaLabel: (link.categoriaLabel || 'Profissional de Saúde')
+        .replace(/coren[-\s]*sp\s*[0-9.-]+/gi, 'Coren Ativo')
+        .trim()
+        .slice(0, 60),
+      verificado: Boolean(link.verificado),
+      plantaoData: (link.plantaoData || link.criadoEmIso.slice(0, 10)).slice(0, 16),
+      turnoLabel: (link.turnoLabel || 'Plantão confirmado').slice(0, 40),
+      areaNome: (link.areaNome || 'São Paulo').slice(0, 60),
+      checkinHorario: link.checkinHorario ? link.checkinHorario.slice(0, 8) : null,
+      diarioEntradas: safeEntries,
+      lgpdNotice:
+        'Acompanhamento de rotina sem prontuário, diagnóstico/CID, CPF, telefone ou mensagens privadas (LGPD Art. 11).',
+    },
+  };
 }
 
 // ============================================================================

@@ -594,6 +594,15 @@ export interface FamilyShareLink {
   expiraEmIso: string;
   revogadoEmIso: string | null;
   ttlHoras: number;
+  criadoPorId?: string;
+  profissionalPrimeiroNome?: string;
+  categoriaLabel?: string;
+  verificado?: boolean;
+  plantaoData?: string;
+  turnoLabel?: string;
+  areaNome?: string;
+  checkinHorario?: string | null;
+  diarioEntradas?: { id: string; criadoEmIso: string; resumoOperacional: string }[];
 }
 
 export interface PublicFamilyShareView {

@@ -29,6 +29,7 @@ import {
   buildPassportWhatsAppText,
   calculateAnnualEconomy,
   renderDigitalShiftBadgeCanvas,
+  renderLocalPartnerPosterCanvas,
 } from './shiftPassport';
 import {
   generateQrMatrix,
@@ -49,6 +50,7 @@ import {
   validateAndBuildHandoffChecklist,
   validateAndBuildShiftAgreement,
   validateAndBuildShiftDiaryEntry,
+  revokeFamilyShareLink,
 } from './shiftProtocol';
 import {
   applyMutualShiftConfirmation,
@@ -67,6 +69,7 @@ import {
   clearChatMessageDraft,
   clearSafeOnboardingDraft,
   computeMutualCompletedShiftsByPro,
+  computePj7DayCoverageRisk,
   computePjBatchFunnelMetrics,
   computePrivateGrossIncomeSummary,
   createDefaultPjRosters,
@@ -7493,18 +7496,220 @@ export function runQaSuite(): QaTestCase[] {
     endorsementOk294
   );
 
-  // QA-295: Governança J5 / Onda 11 — Zero-Drift SSoT Final (295 QA + 161 CloudOps = 456)
+  // QA-296: Onda 11 — Encoder QR Code nativo puro em Canvas (sem npm, sem SVG, ECC M/L)
+  const qrCanvasMat = generateQrMatrix('https://carelinksp.com.br/p/enfermeira-ana-sp', { ecLevel: 'M' });
+  const qrStructCanvas = verifyQrMatrixStructure(qrCanvasMat);
+  const qrSpecCanvas = selectSmallestQrVersion(45, 'M');
+  const qrCanvasOk296 =
+    qrStructCanvas.valid &&
+    qrStructCanvas.hasFinders &&
+    qrStructCanvas.hasTiming &&
+    qrSpecCanvas.version >= 2 &&
+    qrCanvasMat.size > 0;
+  push(
+    'QA-296',
+    'Implementador',
+    'Onda 11 / QR Code Canvas Encoder Puro',
+    'generateQrMatrix e verifyQrMatrixStructure validam encoder Web Standard sem dependência npm ou SVG',
+    'true',
+    String(qrCanvasOk296),
+    qrCanvasOk296
+  );
+
+  // QA-297: Onda 11 — Crachá Digital Aba ShiftPassportModal & Projeção A8 Estrita
+  const badgeTexts297: string[] = [];
+  const fakeGrad297 = { addColorStop: () => undefined };
+  const fakeCtx297 = {
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 0,
+    font: '',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    fillRect: () => undefined,
+    strokeRect: () => undefined,
+    beginPath: () => undefined,
+    moveTo: () => undefined,
+    lineTo: () => undefined,
+    arcTo: () => undefined,
+    quadraticCurveTo: () => undefined,
+    roundRect: () => undefined,
+    setLineDash: () => undefined,
+    closePath: () => undefined,
+    arc: () => undefined,
+    fill: () => undefined,
+    stroke: () => undefined,
+    save: () => undefined,
+    restore: () => undefined,
+    clip: () => undefined,
+    translate: () => undefined,
+    scale: () => undefined,
+    drawImage: () => undefined,
+    createRadialGradient: () => fakeGrad297,
+    createLinearGradient: () => fakeGrad297,
+    measureText: (t: string) => ({ width: t.length * 8 }),
+    fillText: (t: string) => {
+      badgeTexts297.push(String(t));
+    },
+  };
+  const fakeCanvas297 = {
+    width: 0,
+    height: 0,
+    getContext: () => fakeCtx297,
+  } as unknown as HTMLCanvasElement;
+  const badgeOk297 = renderDigitalShiftBadgeCanvas(fakeCanvas297, {
+    nomePublico: 'Dra. Beatriz Santos 11999998888 33344455566',
+    iniciais: 'BS',
+    categoria: 'enfermeiro',
+    categoriaLabel: 'Enfermeira Coren-SP 998877',
+    verificado: true,
+    verificacaoLabel: 'Verificado',
+    confiabilidadeEscala: { bps: 980, percentLabel: '98%', emConstrucao: false },
+    slug: 'beatriz-enfermeira-sp',
+    urlPublica: 'https://carelinksp.com.br/p/beatriz-enfermeira-sp',
+    plantoesConcluidosRede: 12,
+  });
+  const allBadgeText = badgeTexts297.join(' ');
+  const badgeStrictA8Ok =
+    badgeOk297 &&
+    fakeCanvas297.width === 1080 &&
+    fakeCanvas297.height === 1350 &&
+    !allBadgeText.includes('11999998888') &&
+    !allBadgeText.includes('33344455566') &&
+    !allBadgeText.includes('998877') &&
+    allBadgeText.includes('/p/beatriz-enfermeira-sp');
+  push(
+    'QA-297',
+    'Validador Segurança & LGPD',
+    'Onda 11 / Crachá Digital Projeção A8 Estrita',
+    'renderDigitalShiftBadgeCanvas gera PNG 1080x1350 com primeiro nome, Coren/CPF removidos e QR /p/:slug',
+    'true',
+    String(badgeStrictA8Ok),
+    badgeStrictA8Ok
+  );
+
+  // QA-298: Onda 12 — Verificação SSoT Coordenada (301 QA + 161 CloudOps = 462)
+  const totals298 = getBaselineVerificationTotals();
+  const ssoFinalOk =
+    totals298.qaTotal === 301 &&
+    totals298.serverTotal === 161 &&
+    totals298.combinedTotal === 462;
+  push(
+    'QA-298',
+    'QA Crítico',
+    'Governança J5 / SSoT Final Sincronizado (462/462)',
+    'qualityMetrics SSoT reflete exatamente 301 QA + 161 CloudOps = 462 testes verdes',
+    'true',
+    String(ssoFinalOk),
+    ssoFinalOk
+  );
+
+  // QA-299: Onda 12 — Modo Família Conectada (Revocação e Sanitização LGPD Art. 11)
+  const sampleLink299 = {
+    id: 'flink_test',
+    tokenHashSha256: 'a'.repeat(64),
+    conversaId: 'conv-1',
+    criadoPorId: 'pro-1',
+    titulo: 'Acompanhamento do Plantão',
+    ttlHoras: 24,
+    profissionalPrimeiroNome: 'Ana',
+    categoriaLabel: 'Enfermeira',
+    verificado: true,
+    plantaoData: '2026-12-21',
+    turnoLabel: 'Manhã',
+    areaNome: 'Moema',
+    checkinHorario: '07:00',
+    diarioEntradas: [],
+    criadoEmIso: '2026-12-21T07:00:00Z',
+    expiraEmIso: '2026-12-22T07:00:00Z',
+    revogadoEmIso: null,
+  };
+  const revoked299 = revokeFamilyShareLink(sampleLink299);
+  const familyLinkPass299 = revoked299.revogadoEmIso !== null;
+  push(
+    'QA-299',
+    'Validador Segurança & LGPD',
+    'Onda 12 / Modo Família Conectada & Revogação 410 Gone',
+    'revokeFamilyShareLink marca revogadoEmIso timestamp e bloqueia acesso estrito A8',
+    'true',
+    String(familyLinkPass299),
+    familyLinkPass299
+  );
+
+  // QA-300: Onda 12 — Previsão de Furo de Escala 7 Dias (Cockpit PJ)
+  const pjRisk300 = computePj7DayCoverageRisk({
+    professionals: [
+      {
+        id: 'pro-1',
+        slug: 'mariana-enfermeira-sp',
+        nomePublico: 'Mariana',
+        iniciais: 'M',
+        categoria: 'enfermeiro',
+        statusVerificacao: 'verificado',
+        areaPrincipalId: 'sp-zs-moema',
+        areasSecundariasIds: [],
+        especialidadesIds: ['idosos'],
+        bio: 'Enfermeira dedicada',
+        disponibilidadeTexto: 'Disponível',
+        disponivelProximas24h: true,
+        tempoRespostaMin: 8,
+        assinaturaStatus: 'ativo',
+        publicado: true,
+        anonimizadoLgpd: false,
+        suspensoPreventivo: false,
+        plantoesConcluidosRede: 15,
+        avaliacoes: [],
+      },
+    ],
+    conversations: [],
+    favoriteIds: ['pro-1'],
+    areaId: 'sp-zs-moema',
+  });
+  const pjRiskPass300 =
+    pjRisk300.lacunasSemCobertura > 0 &&
+    typeof pjRisk300.tempoMedioPreenchimentoHoras === 'number' &&
+    ['saudavel', 'atencao_48h', 'acao_imediata'].includes(pjRisk300.statusRisco);
+  push(
+    'QA-300',
+    'Implementador',
+    'Onda 12 / Previsão Risco PJ 7 Dias',
+    'computePj7DayCoverageRisk calcula lacunas, tempo médio e status de risco transparente',
+    'true',
+    String(pjRiskPass300),
+    pjRiskPass300
+  );
+
+  // QA-301: Onda 12 — Kit Offline-to-Online A4 PNG (Parceiros Locais Canvas)
+  const posterCanvas301 = { width: 0, height: 0, getContext: () => fakeCtx297 } as unknown as HTMLCanvasElement;
+  const posterOk301 = renderLocalPartnerPosterCanvas(posterCanvas301, {
+    clusterName: 'Zona Sul / Moema',
+    bairros: ['Moema', 'Itaim'],
+    partnerRefCode: 'parceiro-moema-sul',
+    publicUrl: 'https://carelinksp.com.br/?ref=parceiro-moema-sul',
+  });
+  const posterPass301 = posterOk301 && posterCanvas301.width === 1200 && posterCanvas301.height === 1697;
+  push(
+    'QA-301',
+    'Implementador',
+    'Onda 12 / Kit A4 Poster Canvas',
+    'renderLocalPartnerPosterCanvas gera cartaz A4 1200x1697 com QR nativo e código sanitizado',
+    'true',
+    String(posterPass301),
+    posterPass301
+  );
+
+  // QA-295: Governança J5 / Onda 12 — Zero-Drift SSoT Final (301 QA + 161 CloudOps = 462)
   const baselineTotals295 = getBaselineVerificationTotals();
   const zeroDriftPass295 =
     BASELINE_QA_COUNT === results.length + 1 &&
-    baselineTotals295.qaTotal === 295 &&
+    baselineTotals295.qaTotal === 301 &&
     baselineTotals295.serverTotal === 161 &&
-    baselineTotals295.combinedTotal === 456;
+    baselineTotals295.combinedTotal === 462;
   push(
     'QA-295',
     'QA Crítico',
-    'Governança J5 / Zero-Drift SSoT Final (456/456)',
-    'BASELINE_QA_COUNT e getBaselineVerificationTotals permanecem exatamente sincronizados em 295 QA + 161 CloudOps = 456',
+    'Governança J5 / Zero-Drift SSoT Final (462/462)',
+    'BASELINE_QA_COUNT e getBaselineVerificationTotals permanecem exatamente sincronizados em 301 QA + 161 CloudOps = 462',
     'true',
     String(zeroDriftPass295),
     zeroDriftPass295

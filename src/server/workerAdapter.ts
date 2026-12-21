@@ -73,8 +73,10 @@ import type {
   ShiftProposalStatus,
   ShiftProposalWindow,
   ShiftScheduleItem,
+  FamilyShareLink,
   FastHandoffCard,
   EmergencyCoverageCascadeResult,
+  PublicFamilyShareView,
   SpecialtyOption,
   StructuredShiftProposal,
 } from '../types/carelink';
@@ -100,6 +102,10 @@ import {
   evaluateShiftCompletionEligibility,
 } from '../lib/cycleAndOpsEngine';
 import {
+  createFamilyShareLink,
+  hashOpaqueTokenSha256Hex,
+  resolvePublicFamilyShareView,
+  revokeFamilyShareLink,
   validateAndBuildFastHandoffCard,
   validateAndBuildShiftDiaryEntry,
   verifyFastHandoffCardStatus,
@@ -3973,6 +3979,256 @@ export function handlePeerEndorsementRequest(params: {
     headers,
   };
 }
+
+/**
+ * Onda 12: POST /api/plantao/familia-link
+ * Creates a CSPRNG opaque link (192 bits, SHA-256 stored, TTL 24h-72h)
+ * strictly scoped to an authenticated participant of the conversation.
+ */
+export async function handleFamilyShareLinkCreateRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  conversation: Conversation | null;
+  professional: ProfessionalProfile | null;
+  areas?: readonly AreaOption[];
+  body: {
+    conversaId: string;
+    titulo?: string;
+    ttlHoras?: number;
+    checkinHorario?: string | null;
+    diarioEntradas?: ReadonlyArray<{ id: string; criadoEmIso: string; resumoOperacional: string }>;
+  };
+  nowMs?: number;
+}): Promise<{
+  httpStatus: 201 | 401 | 403 | 404 | 422;
+  code: string;
+  reason?: string;
+  link?: FamilyShareLink;
+  rawToken?: string;
+  shareUrl?: string;
+  headers: Record<string, string>;
+}> {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+  }
+
+  const conversaId = (params.body.conversaId || '').trim();
+  if (!conversaId) {
+    return {
+      httpStatus: 422,
+      code: 'CONVERSATION_ID_REQUIRED',
+      reason: 'Informe a conversa do plantão para gerar o link familiar.',
+      headers,
+    };
+  }
+
+  const conv = params.conversation;
+  if (!conv) {
+    return {
+      httpStatus: 404,
+      code: 'CONVERSATION_NOT_FOUND',
+      reason: 'Conversa não localizada.',
+      headers,
+    };
+  }
+
+  const ownerProId = params.actor.linkedProfessionalId || params.authenticatedUserId;
+  const isParticipant =
+    conv.contratanteId === params.authenticatedUserId ||
+    conv.profissionalId === ownerProId ||
+    conv.profissionalId === params.authenticatedUserId;
+  if (!isParticipant) {
+    return {
+      httpStatus: 403,
+      code: 'FAMILY_SHARE_FORBIDDEN',
+      reason: 'Apenas os participantes do plantão podem criar um link de acompanhamento.',
+      headers,
+    };
+  }
+
+  const pro = params.professional;
+  const areaNome =
+    params.areas?.find((a) => a.id === pro?.areaPrincipalId)?.nome ?? 'São Paulo';
+  const catLabel = pro ? CATEGORY_LABELS[pro.categoria] : 'Profissional de Saúde';
+  const safeCatLabel =
+    pro?.statusVerificacao === 'verificado' && pro.categoria !== 'cuidador'
+      ? `${catLabel} (Coren Ativo)`
+      : catLabel;
+
+  const proposalMsg =
+    conv.mensagens.find((m) => m.propostaPlantao && m.propostaStatus === 'aceita')?.propostaPlantao ??
+    conv.mensagens.find((m) => m.propostaPlantao)?.propostaPlantao;
+
+  const { link, rawToken } = await createFamilyShareLink({
+    conversaId: conv.id,
+    criadoPorId: params.authenticatedUserId,
+    titulo: params.body.titulo,
+    ttlHoras: params.body.ttlHoras,
+    nowMs: params.nowMs,
+    profissionalPrimeiroNome: pro?.nomePublico || 'Profissional',
+    categoriaLabel: safeCatLabel,
+    verificado: pro?.statusVerificacao === 'verificado',
+    plantaoData: (
+      proposalMsg?.dataIso ||
+      conv.criadaEmIso ||
+      new Date(params.nowMs ?? Date.now()).toISOString()
+    ).slice(0, 10),
+    turnoLabel:
+      proposalMsg?.janela === 'noturno_12h'
+        ? 'Noturno (12h)'
+        : proposalMsg?.janela === 'diurno_12h'
+        ? 'Diurno (12h)'
+        : proposalMsg?.janela === 'plantao_24h'
+        ? 'Plantão 24h'
+        : proposalMsg?.janela === 'acompanhamento_6h'
+        ? 'Acompanhamento (6h)'
+        : proposalMsg?.janela === 'visita_pontual'
+        ? 'Visita pontual'
+        : 'Plantão confirmado',
+    areaNome,
+    checkinHorario: params.body.checkinHorario ?? null,
+    diarioEntradas: params.body.diarioEntradas ?? [],
+  });
+
+  return {
+    httpStatus: 201,
+    code: 'FAMILY_SHARE_CREATED',
+    link,
+    rawToken,
+    shareUrl: `/familia/${rawToken}`,
+    headers,
+  };
+}
+
+/**
+ * Onda 12: DELETE /api/plantao/familia-link/:id
+ * One-tap revocation strictly restricted to the link creator or admin.
+ */
+export function handleFamilyShareLinkRevokeRequest(params: {
+  authenticatedUserId: string | null;
+  isAdmin?: boolean;
+  linkId: string;
+  links: FamilyShareLink[];
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 403 | 404;
+  code: string;
+  reason?: string;
+  link?: FamilyShareLink;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+
+  if (!params.authenticatedUserId) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED', headers };
+  }
+
+  const targetId = (params.linkId || '').trim();
+  const idx = params.links.findIndex((item) => item.id === targetId);
+  if (idx === -1) {
+    return {
+      httpStatus: 404,
+      code: 'FAMILY_SHARE_NOT_FOUND',
+      reason: 'Link familiar não encontrado.',
+      headers,
+    };
+  }
+
+  const current = params.links[idx];
+  const isOwner =
+    !current.criadoPorId || current.criadoPorId === params.authenticatedUserId;
+  if (!isOwner && !params.isAdmin) {
+    return {
+      httpStatus: 403,
+      code: 'FAMILY_SHARE_REVOKE_FORBIDDEN',
+      reason: 'Apenas quem emitiu o link pode revogá-lo.',
+      headers,
+    };
+  }
+
+  const revoked = revokeFamilyShareLink(current, params.nowIso ?? new Date().toISOString());
+  params.links[idx] = revoked;
+
+  return {
+    httpStatus: 200,
+    code: 'FAMILY_SHARE_REVOKED',
+    link: revoked,
+    headers,
+  };
+}
+
+/**
+ * Onda 12: GET /api/familia/acompanhar/:token
+ * Public read-only endpoint verified by SHA-256 digest of the opaque token.
+ * Returns 410 Gone if expired or revoked, 404 if unknown, 200 with strict A8 + Art. 11 data.
+ */
+export async function handleFamilyAccompanimentRequest(params: {
+  rawToken: string;
+  links: readonly FamilyShareLink[];
+  nowMs?: number;
+}): Promise<{
+  httpStatus: 200 | 404 | 410;
+  code: string;
+  reason?: string;
+  familyShare?: PublicFamilyShareView;
+  headers: Record<string, string>;
+}> {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'no-store',
+    'X-Robots-Tag': 'noindex, nofollow',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+
+  const token = (params.rawToken || '').trim();
+  if (!/^[a-zA-Z0-9_-]{12,128}$/.test(token)) {
+    return {
+      httpStatus: 404,
+      code: 'FAMILY_SHARE_NOT_FOUND',
+      reason: 'Link de acompanhamento não localizado.',
+      headers,
+    };
+  }
+
+  const digest = await hashOpaqueTokenSha256Hex(token);
+  const found = params.links.find((item) => item.tokenHashSha256 === digest) ?? null;
+  if (!found) {
+    return {
+      httpStatus: 404,
+      code: 'FAMILY_SHARE_NOT_FOUND',
+      reason: 'Link de acompanhamento não localizado.',
+      headers,
+    };
+  }
+
+  const resolved = resolvePublicFamilyShareView(found, params.nowMs ?? Date.now());
+  return {
+    httpStatus: resolved.httpStatus,
+    code:
+      resolved.httpStatus === 200
+        ? 'FAMILY_SHARE_ACTIVE'
+        : resolved.view.status === 'revogado'
+        ? 'FAMILY_SHARE_REVOKED'
+        : 'FAMILY_SHARE_EXPIRED',
+    reason:
+      resolved.httpStatus === 410
+        ? 'Este link temporário foi revogado ou expirou.'
+        : undefined,
+    familyShare: resolved.view,
+    headers,
+  };
+}
+
 
 
 
