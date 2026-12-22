@@ -6,7 +6,7 @@ import {
   summarizeSyntheticMass,
 } from '../data/syntheticMassGenerator';
 import { createHmac } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   assertSafeOutboundHttpsUrl,
   buildAuditTelemetryEnvelope,
@@ -124,7 +124,7 @@ import {
   SEED_PROFESSIONALS,
   SPECIALTIES_CATALOG,
 } from '../data/seedData';
-import type { Conversation, ProfessionalProfile } from '../types/carelink';
+import type { BilateralReview, Conversation, ProfessionalProfile } from '../types/carelink';
 
 async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
   const cases: { name: string; fn: () => void | Promise<void> }[] = [
@@ -6088,9 +6088,10 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         const mapMatch = routerSrc.match(/const ROUTE_ALLOWED_METHODS[\s\S]*?\n\};/);
         assert.ok(mapMatch, 'ROUTE_ALLOWED_METHODS must exist');
         const keys = [...mapMatch[0].matchAll(/'(\/[^']+)'\s*:/g)].map((m) => m[1]);
-        assert.equal(keys.length, 48);
+        assert.equal(keys.length, 49);
         assert.ok(keys.includes('/api/suporte/ticket'));
         assert.ok(keys.includes('/api/avaliacao/bilateral'));
+        assert.ok(keys.includes('/api/avaliacao/familia-privada'));
         assert.ok(keys.includes('/api/plantao/diario'));
         assert.ok(keys.includes('/api/plantao/plano-b'));
         assert.ok(keys.includes('/api/indicacao/credito-verificado'));
@@ -8651,14 +8652,15 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
       },
     },
     {
-      name: 'R-147i: carelinkApi exposes exact 44 client-callable API routes including F2-B',
+      name: 'R-147i: carelinkApi exposes exact 45 client-callable API routes including F2-B & U1/U2',
       fn: () => {
         const apiSrc = readFileSync('src/lib/carelinkApi.ts', 'utf8');
         const matches = apiSrc.match(/^\s*\|\s*(?:'\/api\/|`\/api\/)/gm) || [];
-        assert.equal(matches.length, 44);
+        assert.equal(matches.length, 45);
         assert.ok(apiSrc.includes("'/api/plantao/checkin-voluntario'"));
         assert.ok(apiSrc.includes("'/api/plantao/cancelar'"));
         assert.ok(apiSrc.includes("'/api/pj/dossie-cobertura'"));
+        assert.ok(apiSrc.includes("'/api/avaliacao/familia-privada'"));
       },
     },
     {
@@ -9402,6 +9404,821 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         });
         assert.equal(pjIsolated.httpStatus, 200);
         assert.equal(pjIsolated.units?.some((u) => u.id === 'u-b'), false);
+      },
+    },
+    {
+      name: 'R-149a: Edge POST /api/plantao/cancelar applies RN-11 30d suspension (1st) & permanent ban (2nd), never penalizing family/PJ cancellation',
+      fn: async () => {
+        const pro: ProfessionalProfile = {
+          ...SEED_PROFESSIONALS[0],
+          id: 'pro-149a',
+          publicado: true,
+          suspensoPreventivo: false,
+          bloqueadoPorModeracao: false,
+          compromissoInfractionsCount: 0,
+        };
+        const convPro: Conversation = {
+          id: 'conv-149a-pro',
+          profissionalId: pro.id,
+          contratanteId: 'pf-149a',
+          contratanteNome: 'Família A',
+          contratanteTipo: 'family_pf',
+          criadaEmIso: '2026-12-21T08:00:00.000Z',
+          criadaNasUltimas24h: true,
+          mensagens: [],
+          plantaoConfirmadoContratante: true,
+          plantaoConfirmadoProfissional: true,
+          avaliacaoFeita: false,
+        };
+        const convFam: Conversation = {
+          ...convPro,
+          id: 'conv-149a-fam',
+        };
+        const sharedData: WorkerRouterContext['data'] = {
+          profiles: [pro],
+          areas: [...AREAS_CATALOG],
+          conversations: [convPro, convFam],
+          outbox: [],
+          webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+        };
+
+        // Family cancels first -> zero penalty to professional
+        const famCancelRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/plantao/cancelar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              conversaId: convFam.id,
+              inicioPrevistoIso: '2026-12-21T13:00:00.000Z',
+              motivoCurto: 'Família cancelou',
+            }),
+          }),
+          {
+            env: { cursorSecret: 'r149a-secret' },
+            runtime: {
+              dbOk: true,
+              outboxBacklogCount: 0,
+              auditCount24h: 0,
+              featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+              pitrEnabled: true,
+              backupBucketMirrorOk: true,
+              rpoMinutes: 10,
+              rtoMinutes: 30,
+              nowIso: '2026-12-21T12:00:00.000Z',
+            },
+            auth: {
+              authenticatedUserId: 'pf-149a',
+              isAdmin: false,
+              actor: { id: 'pf-149a', role: 'family_pf', nome: 'Família A', pjAssinaturaAtiva: false, linkedProfessionalId: '', sessaoAutenticada: true },
+            },
+            data: sharedData,
+          }
+        );
+        assert.equal(famCancelRes.status, 200);
+        const famJson = (await famCancelRes.json()) as { penaltyDecision?: { penaltyApplied: boolean } };
+        assert.equal(famJson.penaltyDecision?.penaltyApplied, false);
+        assert.equal(sharedData.profiles[0].publicado, true);
+
+        // Pro 1st late cancel (< 6h) -> 30d automatic suspension
+        const proCtx: WorkerRouterContext = {
+          env: { cursorSecret: 'r149a-secret' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowIso: '2026-12-21T12:00:00.000Z',
+          },
+          auth: {
+            authenticatedUserId: pro.id,
+            isAdmin: false,
+            actor: { id: pro.id, role: 'professional', nome: pro.nomePublico, pjAssinaturaAtiva: false, linkedProfessionalId: pro.id, sessaoAutenticada: true },
+          },
+          data: sharedData,
+        };
+        const firstRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/plantao/cancelar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              conversaId: convPro.id,
+              inicioPrevistoIso: '2026-12-21T14:00:00.000Z',
+              motivoCurto: 'Atraso sem justificativa',
+              isNoShow: false,
+              justificativaValida: false,
+            }),
+          }),
+          proCtx
+        );
+        assert.equal(firstRes.status, 200);
+        const firstJson = (await firstRes.json()) as { penaltyDecision?: { penaltyLevel: string } };
+        assert.equal(firstJson.penaltyDecision?.penaltyLevel, 'suspension_30d');
+        assert.equal(sharedData.profiles[0].suspensoPreventivo, true);
+        assert.equal(sharedData.profiles[0].publicado, false);
+
+        // Pro 2nd no-show -> permanent ban
+        const secondRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/plantao/cancelar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              conversaId: convPro.id,
+              inicioPrevistoIso: '2027-02-01T07:00:00.000Z',
+              motivoCurto: 'Faltou ao plantão',
+              isNoShow: true,
+              justificativaValida: false,
+            }),
+          }),
+          proCtx
+        );
+        assert.equal(secondRes.status, 200);
+        const secondJson = (await secondRes.json()) as { penaltyDecision?: { penaltyLevel: string } };
+        assert.equal(secondJson.penaltyDecision?.penaltyLevel, 'permanent_ban');
+        assert.equal(sharedData.profiles[0].bloqueadoPorModeracao, true);
+        assert.equal(sharedData.profiles[0].compromissoBanidoDefinitivo, true);
+      },
+    },
+    {
+      name: 'R-149b: Edge GET /api/avaliacao/familia-privada enforces 401/403/402/200 and SSR /p/:slug never exposes private pro->family notes (A8)',
+      fn: async () => {
+        const activePro: ProfessionalProfile = { ...SEED_PROFESSIONALS[0], id: 'pro-149b-act', slug: 'ana-149b', assinaturaStatus: 'ativo' };
+        const expPro: ProfessionalProfile = { ...SEED_PROFESSIONALS[1], id: 'pro-149b-exp', assinaturaStatus: 'past_due', carenciaDiasRestantes: 0, trialDiasRestantes: 0 };
+        const privateNotes: BilateralReview[] = [
+          {
+            id: 'rev-149b-1',
+            conversaId: 'conv-149b-1',
+            autorRole: 'professional',
+            proId: activePro.id,
+            contratanteId: 'pf-149b',
+            nota: 5,
+            clareza: 5,
+            pontualidade: 5,
+            segurancaAmbiente: 5,
+            tags: ['Ambiente organizado'],
+            comentario: 'SEGREDO_FAMILIA_149B_NAO_EXPOR',
+            janelaExpiraEmIso: '2026-12-01T00:00:00.000Z',
+            ocultaDuploCego: false,
+            criadoEmIso: '2026-12-10T10:00:00.000Z',
+          },
+          {
+            id: 'rev-149b-2',
+            conversaId: 'conv-149b-2',
+            autorRole: 'professional',
+            proId: expPro.id,
+            contratanteId: 'pf-149b',
+            nota: 4,
+            clareza: 4,
+            pontualidade: 4,
+            segurancaAmbiente: 4,
+            tags: ['Comunicação clara'],
+            comentario: 'Comentário próprio do expirado',
+            janelaExpiraEmIso: '2026-12-01T00:00:00.000Z',
+            ocultaDuploCego: false,
+            criadoEmIso: '2026-12-11T10:00:00.000Z',
+          },
+        ];
+        const baseCtx: WorkerRouterContext = {
+          env: { cursorSecret: 'r149b-secret' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowIso: '2026-12-21T12:00:00.000Z',
+          },
+          auth: {
+            authenticatedUserId: null,
+            isAdmin: false,
+            actor: { id: 'anon', role: 'family_pf', nome: 'Visitante', pjAssinaturaAtiva: false, linkedProfessionalId: '', sessaoAutenticada: false },
+          },
+          data: {
+            profiles: [activePro, expPro],
+            areas: [...AREAS_CATALOG],
+            conversations: [],
+            outbox: [],
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+            bilateralReviews: privateNotes,
+          },
+        };
+
+        const r401 = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/avaliacao/familia-privada?contratanteId=pf-149b'),
+          baseCtx
+        );
+        assert.equal(r401.status, 401);
+
+        const r402 = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/avaliacao/familia-privada?contratanteId=pf-149b'),
+          {
+            ...baseCtx,
+            auth: {
+              authenticatedUserId: expPro.id,
+              isAdmin: false,
+              actor: { id: expPro.id, role: 'professional', nome: expPro.nomePublico, pjAssinaturaAtiva: false, linkedProfessionalId: expPro.id, sessaoAutenticada: true },
+            },
+          }
+        );
+        assert.equal(r402.status, 402);
+        const body402 = (await r402.json()) as { access?: { ownNoteOnly: number | null; visibleReviews: unknown[] } };
+        assert.equal(body402.access?.ownNoteOnly, 4);
+        assert.equal(body402.access?.visibleReviews.length, 1);
+
+        const r200 = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/avaliacao/familia-privada?contratanteId=pf-149b'),
+          {
+            ...baseCtx,
+            auth: {
+              authenticatedUserId: activePro.id,
+              isAdmin: false,
+              actor: { id: activePro.id, role: 'professional', nome: activePro.nomePublico, pjAssinaturaAtiva: false, linkedProfessionalId: activePro.id, sessaoAutenticada: true },
+            },
+          }
+        );
+        assert.equal(r200.status, 200);
+        const body200 = (await r200.json()) as { access?: { notaMediaFamilia: number | null; visibleReviews: unknown[] } };
+        assert.equal(body200.access?.notaMediaFamilia, 4.5);
+        assert.equal(body200.access?.visibleReviews.length, 2);
+
+        const ssrRes = handlePublicProfileSsrRequest({
+          origin: 'https://carelinksp.com.br',
+          rawSlug: activePro.slug,
+          profiles: [activePro],
+          areas: [...AREAS_CATALOG],
+        });
+        assert.equal(ssrRes.httpStatus, 200);
+        assert.equal(JSON.stringify(ssrRes).includes('SEGREDO_FAMILIA_149B_NAO_EXPOR'), false);
+      },
+    },
+    {
+      name: 'R-149c: Edge GET /api/vitrine exposes A8-safe poleDemand24h aggregation without residential PII',
+      fn: async () => {
+        const res = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/vitrine?zona=todas'),
+          {
+            env: { cursorSecret: 'r149c-secret' },
+            runtime: {
+              dbOk: true,
+              outboxBacklogCount: 0,
+              auditCount24h: 0,
+              featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+              pitrEnabled: true,
+              backupBucketMirrorOk: true,
+              rpoMinutes: 10,
+              rtoMinutes: 30,
+            },
+            auth: {
+              authenticatedUserId: null,
+              isAdmin: false,
+              actor: { id: 'anon', role: 'family_pf', nome: 'Visitante', pjAssinaturaAtiva: false, linkedProfessionalId: '', sessaoAutenticada: false },
+            },
+            data: {
+              profiles: [...SEED_PROFESSIONALS],
+              areas: [...AREAS_CATALOG],
+              specialties: [...SPECIALTIES_CATALOG],
+              conversations: [
+                {
+                  id: 'conv-149c',
+                  profissionalId: SEED_PROFESSIONALS[0].id,
+                  contratanteId: 'pf-149c-privado',
+                  contratanteNome: 'Nome Privado Paciente 149c',
+                  contratanteTipo: 'family_pf',
+                  criadaEmIso: '2026-12-21T10:00:00.000Z',
+                  criadaNasUltimas24h: true,
+                  mensagens: [
+                    {
+                      id: 'm-149c',
+                      remetente: 'contratante',
+                      autorNome: 'Nome Privado Paciente 149c',
+                      texto: 'Rua Privada 123',
+                      criadoEm: '2026-12-21T10:01:00.000Z',
+                      propostaPlantao: {
+                        areaId: 'sp-zs-moema',
+                        areaNome: 'Moema',
+                        janela: 'noturno_12h',
+                        janelaLabel: 'Noturno 12h',
+                        dataIso: '2026-12-22',
+                        valorReferenciaBrl: 260,
+                        observacoes: 'Turno noite',
+                      },
+                    },
+                  ],
+                  plantaoConfirmadoContratante: false,
+                  plantaoConfirmadoProfissional: false,
+                  avaliacaoFeita: false,
+                },
+              ],
+              outbox: [],
+              webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+            },
+          }
+        );
+        assert.equal(res.status, 200);
+        const body = (await res.json()) as { poleDemand24h?: { demandCount24h: number }[] };
+        assert.ok(Array.isArray(body.poleDemand24h));
+        assert.ok(body.poleDemand24h?.some((p) => p.demandCount24h >= 1));
+        assert.equal(JSON.stringify(body.poleDemand24h).includes('Nome Privado'), false);
+        assert.equal(JSON.stringify(body.poleDemand24h).includes('Rua Privada'), false);
+      },
+    },
+    {
+      name: 'R-149d: Edge POST/GET /api/profissional/agenda saves future availability and blocks overlap with 409',
+      fn: async () => {
+        const pro = { ...SEED_PROFESSIONALS[0], id: 'pro-149d' };
+        const confirmedConv: Conversation = {
+          id: 'conv-149d',
+          profissionalId: pro.id,
+          contratanteId: 'pf-149d',
+          contratanteNome: 'Família D',
+          contratanteTipo: 'family_pf',
+          criadaEmIso: '2026-12-21T08:00:00.000Z',
+          criadaNasUltimas24h: false,
+          mensagens: [
+            {
+              id: 'm-149d',
+              remetente: 'contratante',
+              autorNome: 'Família D',
+              texto: 'Confirmado',
+              criadoEm: '2026-12-21T08:05:00.000Z',
+              propostaStatus: 'aceita',
+              propostaPlantao: {
+                areaId: 'sp-zs-moema',
+                areaNome: 'Moema',
+                janela: 'diurno_12h',
+                janelaLabel: 'Diurno 12h',
+                dataIso: '2026-12-24',
+                valorReferenciaBrl: 250,
+                observacoes: 'Diurno',
+              },
+            },
+          ],
+          plantaoConfirmadoContratante: true,
+          plantaoConfirmadoProfissional: false,
+          avaliacaoFeita: false,
+        };
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'r149d-secret' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+          },
+          auth: {
+            authenticatedUserId: pro.id,
+            isAdmin: false,
+            actor: { id: pro.id, role: 'professional', nome: pro.nomePublico, pjAssinaturaAtiva: false, linkedProfessionalId: pro.id, sessaoAutenticada: true },
+          },
+          data: {
+            profiles: [pro],
+            areas: [...AREAS_CATALOG],
+            conversations: [confirmedConv],
+            outbox: [],
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+            availabilitySlotsByPro: {},
+          },
+        };
+
+        const overlapRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/profissional/agenda', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ dataIso: '2026-12-24', turno: 'diurno', areaId: 'sp-zs-moema' }),
+          }),
+          ctx
+        );
+        assert.equal(overlapRes.status, 409);
+
+        const okRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/profissional/agenda', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ dataIso: '2026-12-26', turno: 'noturno', areaId: 'abc-santo-andre' }),
+          }),
+          ctx
+        );
+        assert.equal(okRes.status, 200);
+
+        const getRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/profissional/agenda'),
+          ctx
+        );
+        assert.equal(getRes.status, 200);
+        const getJson = (await getRes.json()) as { availabilitySlots?: { dataIso: string }[] };
+        assert.equal(getJson.availabilitySlots?.length, 1);
+        assert.equal(getJson.availabilitySlots?.[0].dataIso, '2026-12-26');
+      },
+    },
+    {
+      name: 'R-149e: supabaseStore records RN-11 cancellation audit fields and future availability slot with strict RLS JWT',
+      fn: async () => {
+        const calls: { url: string; body: string; authHeader: string }[] = [];
+        const store = createSupabaseRestStore({
+          supabaseUrl: 'https://proj149e.supabase.co',
+          anonKey: 'anon-key-149e',
+          fetchImpl: async (input, init) => {
+            const headers = (init?.headers ?? {}) as Record<string, string>;
+            calls.push({
+              url: String(input),
+              body: String(init?.body ?? ''),
+              authHeader: headers.Authorization ?? '',
+            });
+            return new Response(null, { status: 201 });
+          },
+        });
+        assert.ok(store);
+
+        const cancelPersist = await store.recordShiftCancellationAuditScoped({
+          userJwt: 'jwt-user-149e',
+          id: 'can-149e',
+          conversaId: 'conv-149e',
+          profissionalId: 'pro-149e',
+          canceladoPor: 'profissional',
+          antecedenciaHoras: 2.5,
+          tardioMenor12h: true,
+          tardioMenor6h: true,
+          isNoShow: false,
+          justificativaValida: false,
+          motivoCurto: 'Imprevisto',
+          registradoEmUtcIso: '2026-12-21T12:00:00.000Z',
+        });
+        assert.equal(cancelPersist.ok, true);
+
+        const availPersist = await store.recordProAvailabilitySlotScoped({
+          userJwt: 'jwt-user-149e',
+          id: 'avail-149e',
+          profissionalId: 'pro-149e',
+          dataIso: '2026-12-26',
+          turno: 'noturno',
+          inicioHorario: '19:00',
+          fimHorario: '07:00',
+          areaId: 'sp-zs-moema',
+          criadoEmIso: '2026-12-21T12:00:00.000Z',
+        });
+        assert.equal(availPersist.ok, true);
+        assert.equal(calls.length, 2);
+        assert.ok(calls[0].url.endsWith('/rest/v1/plantao_cancelamentos_auditados'));
+        assert.ok(calls[0].body.includes('"tardio_menor_6h":true'));
+        assert.ok(calls[1].url.endsWith('/rest/v1/profissional_disponibilidade_futura'));
+        assert.equal(calls[1].authHeader, 'Bearer jwt-user-149e');
+      },
+    },
+    {
+      name: 'R-149f: U1/U2 Layer 1 & 2 UI files enforce zero inline <svg> and zero technical jargon (REQ-*/RN-*/A8/CL-17)',
+      fn: () => {
+        const uiFiles = [
+          'src/components/SpCoverageRadar.tsx',
+          'src/components/ChatView.tsx',
+          'src/components/ProfileOnboardingView.tsx',
+        ];
+        const jargonRe = /\b(?:REQ-\d+|RN-\d+|CL-17|A4|A8|PEP)\b/;
+        for (const file of uiFiles) {
+          const src = readFileSync(file, 'utf8');
+          assert.equal(/<svg[\s>]/i.test(src), false, `Inline <svg> forbidden in ${file}`);
+          const withoutComments = src
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/^\s*\/\/.*$/gm, '');
+          assert.equal(jargonRe.test(withoutComments), false, `Internal jargon leaked in ${file}`);
+        }
+      },
+    },
+    {
+      name: 'R-150a: Public containment removes internal memo from public/, sets noindex/Disallow, and keeps new UI clean of <svg>/jargon',
+      fn: () => {
+        assert.equal(
+          existsSync('public/assets/aistudio/CareLink-SP-Arquivo-Unico_ecc9b075.md'),
+          false,
+          'Internal memo must not remain inside public/'
+        );
+        const indexHtml = readFileSync('index.html', 'utf8');
+        assert.equal(
+          /<meta\s+name="robots"\s+content="noindex,\s*nofollow"\s*\/?>/i.test(indexHtml),
+          true,
+          'index.html must carry noindex, nofollow during demonstration containment'
+        );
+        const robotsTxt = readFileSync('public/robots.txt', 'utf8');
+        assert.equal(/Disallow:\s*\//i.test(robotsTxt), true, 'robots.txt must disallow /');
+
+        const jargonRe = /\b(?:REQ-\d+|RN-\d+|CL-17|A4|A8|PEP)\b/;
+        for (const file of ['src/components/DemoModeBanner.tsx', 'src/components/ApiUnavailableState.tsx']) {
+          const src = readFileSync(file, 'utf8');
+          assert.equal(/<svg[\s>]/i.test(src), false, `Inline <svg> forbidden in ${file}`);
+          const withoutComments = src
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/^\s*\/\/.*$/gm, '');
+          assert.equal(jargonRe.test(withoutComments), false, `Internal jargon leaked in ${file}`);
+        }
+      },
+    },
+    {
+      name: 'R-150b: workerRouter fails closed with 503 PERSISTENCE_NOT_CONNECTED in supabase mode without DB hooks & client clears token on 401',
+      fn: async () => {
+        const pro = SEED_PROFESSIONALS[0];
+        const ctxNoHooks: WorkerRouterContext = {
+          env: { cursorSecret: 'r150b-secret-key-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 15,
+            rtoMinutes: 60,
+            persistenceMode: 'supabase',
+          },
+          auth: {
+            authenticatedUserId: pro.id,
+            isAdmin: false,
+            userJwt: 'jwt-r150b',
+            actor: {
+              id: pro.id,
+              role: 'professional',
+              nome: pro.nomePublico,
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: pro.id,
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: [pro],
+            areas: [...AREAS_CATALOG],
+            conversations: [],
+            outbox: [],
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const chatRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/chat/enviar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ profissionalId: pro.id, conteudo: 'Olá, disponibilidade?' }),
+          }),
+          ctxNoHooks
+        );
+        assert.equal(chatRes.status, 503);
+        assert.equal(((await chatRes.json()) as { code: string }).code, 'PERSISTENCE_NOT_CONNECTED');
+
+        const withdrawRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/moderacao/retirar-avaliacao', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ reviewAuthorId: pro.id, motivo: 'Quero retirar minha recomendação.' }),
+          }),
+          ctxNoHooks
+        );
+        assert.equal(withdrawRes.status, 503);
+        assert.equal(((await withdrawRes.json()) as { code: string }).code, 'PERSISTENCE_NOT_CONNECTED');
+
+        const checkoutRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/checkout/criar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              idempotencyKey: 'chk-r150b-key-001',
+              plano: 'pro_mensal_25',
+              declaredValorCentavos: 2500,
+              metodo: 'pix',
+            }),
+          }),
+          ctxNoHooks
+        );
+        assert.equal(checkoutRes.status, 503);
+        assert.equal(((await checkoutRes.json()) as { code: string }).code, 'PERSISTENCE_NOT_CONNECTED');
+
+        const supportRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/suporte/ticket', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ categoria: 'duvida_geral', resumo: 'Dúvida sobre meu perfil.' }),
+          }),
+          ctxNoHooks
+        );
+        assert.equal(supportRes.status, 503);
+        assert.equal(((await supportRes.json()) as { code: string }).code, 'PERSISTENCE_NOT_CONNECTED');
+
+        const lgpdRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/lgpd/privacidade', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'registrar_consentimento_saude',
+              targetProfileId: pro.id,
+              consentScope: 'chat_saude',
+            }),
+          }),
+          ctxNoHooks
+        );
+        assert.equal(lgpdRes.status, 503);
+        assert.equal(((await lgpdRes.json()) as { code: string }).code, 'PERSISTENCE_NOT_CONNECTED');
+
+        let unauthorizedFired = false;
+        const apiClient = createCareLinkApiClient({
+          mode: 'api',
+          baseUrl: 'https://carelinksp.com.br',
+          fetchImpl: async () =>
+            new Response(JSON.stringify({ code: 'UNAUTHENTICATED' }), {
+              status: 401,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          onUnauthorized: () => {
+            unauthorizedFired = true;
+          },
+        });
+        apiClient.connectAuthSession({ accessToken: 'tok-expired-150b' });
+        assert.equal(apiClient.hasBearerToken(), true);
+        const failRes = await apiClient.getVitrine({}, [pro]);
+        assert.equal(failRes.ok, false);
+        assert.equal(failRes.status, 401);
+        assert.equal(apiClient.hasBearerToken(), false);
+        assert.equal(unauthorizedFired, true);
+      },
+    },
+    {
+      name: 'R-150c: Vertical slice contract (Ana -> Sofia -> Eva) verifies write, public read, recommendation, 403 refusal, and persisted withdrawal',
+      fn: async () => {
+        const persistedStore = {
+          profileUpdates: [] as string[],
+          reviews: [] as Array<{ conversaId: string; nota: number; elogio: string }>,
+          withdrawals: [] as string[],
+        };
+        const ana = {
+          ...SEED_PROFESSIONALS[0],
+          id: 'ana-teste-150c',
+          slug: 'ana-teste-150c',
+          nomePublico: 'Ana Teste',
+          publicado: true,
+          suspensoPreventivo: false,
+          anonimizadoLgpd: false,
+        };
+        const evaConv = {
+          id: 'conv-eva-ana-150c',
+          profissionalId: ana.id,
+          profissionalNome: ana.nomePublico,
+          contratanteId: 'eva-teste-150c',
+          contratanteNome: 'Eva Teste',
+          contratanteTipo: 'family_pf' as const,
+          criadaEmIso: '2026-12-20T10:00:00.000Z',
+          criadaNasUltimas24h: true,
+          plantaoConfirmadoContratante: true,
+          plantaoConfirmadoProfissional: true,
+          avaliacaoFeita: false,
+          mensagens: [
+            {
+              id: 'm-eva-150c',
+              remetente: 'contratante' as const,
+              autorNome: 'Eva Teste',
+              texto: 'Trabalhamos juntas no cuidado da minha mãe em Moema.',
+              criadoEm: '2026-12-20T10:05:00.000Z',
+            },
+          ],
+        };
+        const sharedHooks: WorkerRouterContext['hooks'] = {
+          persistProfileUpdate: async ({ profileId }) => {
+            persistedStore.profileUpdates.push(profileId);
+            return { ok: true };
+          },
+          persistReviewSubmit: async ({ conversaId, nota, elogio }) => {
+            persistedStore.reviews.push({ conversaId, nota, elogio });
+            return { ok: true };
+          },
+          persistReviewWithdrawal: async ({ reviewAuthorId }) => {
+            persistedStore.withdrawals.push(reviewAuthorId);
+            persistedStore.reviews = [];
+            return { ok: true };
+          },
+        };
+        const makeCtx = (
+          userId: string | null,
+          role: 'family_pf' | 'professional' = 'family_pf',
+          linkedProfessionalId?: string
+        ): WorkerRouterContext => ({
+          env: { cursorSecret: 'r150c-secret-key-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 15,
+            rtoMinutes: 60,
+            persistenceMode: 'supabase',
+          },
+          auth: {
+            authenticatedUserId: userId,
+            isAdmin: false,
+            userJwt: userId ? `jwt-${userId}` : null,
+            actor: {
+              id: userId ?? 'anon',
+              role,
+              nome: userId ?? 'Visitante',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: linkedProfessionalId ?? '',
+              sessaoAutenticada: Boolean(userId),
+            },
+          },
+          data: {
+            profiles: [ana],
+            areas: [...AREAS_CATALOG],
+            specialties: [...SPECIALTIES_CATALOG],
+            conversations: [evaConv],
+            outbox: [],
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+          hooks: sharedHooks,
+        });
+
+        // 1. Ana edits/publishes her own profile -> persisted
+        const anaEditRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/perfil/editar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              profileId: ana.id,
+              bio: 'Atendimento em cuidados domiciliares com foco em autonomia.',
+              disponibilidadeTexto: 'Seg a Sex',
+              areasSecundariasIds: [...ana.areasSecundariasIds],
+              especialidadesIds: [...ana.especialidadesIds],
+            }),
+          }),
+          makeCtx(ana.id, 'professional', ana.id)
+        );
+        assert.equal(anaEditRes.status, 200);
+        assert.equal(persistedStore.profileUpdates.includes(ana.id), true);
+
+        // 2. Sofia searches without login and finds Ana without PII
+        const sofiaSearchRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/vitrine?q=Ana'),
+          makeCtx(null, 'family_pf')
+        );
+        assert.equal(sofiaSearchRes.status, 200);
+        const sofiaJson = (await sofiaSearchRes.json()) as {
+          items: Array<{ id: string; cpf?: string; whatsapp?: string }>;
+        };
+        assert.ok(sofiaJson.items.some((item) => item.id === ana.id));
+        assert.equal(sofiaJson.items.every((item) => !item.cpf && !item.whatsapp), true);
+
+        // 3. Unauthorized account tries to edit Ana's profile -> 403 refused
+        const intruderRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/perfil/editar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              profileId: ana.id,
+              bio: 'Alteração indevida por terceiro.',
+              disponibilidadeTexto: 'Nunca',
+              areasSecundariasIds: [],
+              especialidadesIds: [],
+            }),
+          }),
+          makeCtx('intruso-150c', 'professional', 'intruso-150c')
+        );
+        assert.equal(intruderRes.status, 403);
+
+        // 4. Eva recommends Ana stating how they met -> persisted
+        const evaReviewRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/avaliacao/submeter', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              conversaId: evaConv.id,
+              nota: 5,
+              elogio: 'Recomendo: cuidou da minha mãe com atenção e pontualidade.',
+            }),
+          }),
+          makeCtx('eva-teste-150c', 'family_pf')
+        );
+        assert.equal(evaReviewRes.status, 201);
+        assert.equal(persistedStore.reviews.length, 1);
+
+        // 5. Eva withdraws her recommendation -> persisted and cleared
+        const evaWithdrawRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/moderacao/retirar-avaliacao', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              reviewAuthorId: 'eva-teste-150c',
+              motivo: 'Solicitação de retirada pela própria autora.',
+            }),
+          }),
+          makeCtx('eva-teste-150c', 'family_pf')
+        );
+        assert.equal(evaWithdrawRes.status, 200);
+        assert.equal(persistedStore.reviews.length, 0);
+        assert.equal(persistedStore.withdrawals.includes('eva-teste-150c'), true);
       },
     },
   ];

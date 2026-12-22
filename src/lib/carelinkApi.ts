@@ -8,7 +8,9 @@ import {
   checkChatRateLimit,
   computePjPrePaywallLiquidityProof,
   evaluateAssistedCredentialChecklist,
+  evaluateCommitmentPenaltyRN11,
   evaluateModerationEscalation,
+  evaluatePrivateHirerReviewsAccess,
   evaluateSubscriptionGraceLifecycle,
   normalizeUnicodeForSecurity,
   OFFICIAL_PLAN_PRICES_BRL,
@@ -37,8 +39,10 @@ import type {
   AnchorClusterId,
   AreaOption,
   AssistedCredentialChecklistResult,
+  BilateralReview,
   BillingDisputeReason,
   BillingDisputeRequest,
+  CommitmentPenaltyDecision,
   Conversation,
   CurrentActor,
   DirectoryShiftFilter,
@@ -48,9 +52,12 @@ import type {
   PjPrePaywallLiquidityProof,
   PjUnitRole,
   PraiseTagId,
+  PrivateHirerReviewsAccessResult,
+  ProFutureAvailabilitySlot,
   ProfessionalCategory,
   ProfessionalProfile,
   PublicProfessionalCard,
+  RadarPoleDemand24h,
   ShiftProposalWindow,
   StructuredShiftProposal,
   FamilyShareLink,
@@ -77,6 +84,7 @@ import {
   computePrivateGrossIncomeSummary,
   createDefaultPjUnits,
   detectShiftScheduleConflicts,
+  validateAndAddFutureAvailabilitySlot,
   validatePjUnitCreation,
 } from './cycleAndOpsEngine';
 import {
@@ -121,6 +129,7 @@ export type CareLinkApiRoute =
   | '/api/indicacao/registrar'
   | '/api/indicacao/credito-verificado'
   | '/api/avaliacao/bilateral'
+  | '/api/avaliacao/familia-privada'
   | '/api/plantao/diario'
   | '/api/suporte/ticket'
   | '/api/plantao/plano-b'
@@ -172,6 +181,7 @@ export interface CareLinkApiClientConfig {
   baseUrl?: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+  onUnauthorized?: () => void;
 }
 
 export interface VitrineQueryPayload {
@@ -191,6 +201,7 @@ export interface VitrineQueryPayload {
 export interface VitrineResponseData {
   items: PublicProfessionalCard[];
   nextCursor?: string | null;
+  poleDemand24h?: RadarPoleDemand24h[];
 }
 
 export interface OnboardingPayload {
@@ -469,6 +480,13 @@ export function mapHttpStatusToSafeMessage(status: number, code: string): {
     };
   }
   if (status === 503) {
+    if (code === 'PERSISTENCE_NOT_CONNECTED') {
+      return {
+        retryable: true,
+        userMessage:
+          'Serviço indisponível: gravação no banco não está conectada neste ambiente.',
+      };
+    }
     return {
       retryable: true,
       userMessage: 'Este recurso está em pausa rápida para manutenção. Tente novamente em instantes.',
@@ -1172,6 +1190,7 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
   const sandboxFastHandoffCards = new Map<string, FastHandoffCard>();
   // Kept strictly in memory (never localStorage/sessionStorage)
   let inMemoryBearerToken: string | null = null;
+  let onUnauthorizedHandler: (() => void) | null = config?.onUnauthorized ?? null;
 
   async function requestJson<T>(params: {
     route: CareLinkApiRoute;
@@ -1215,6 +1234,10 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
           parsedBody = null;
         }
       }
+      if (response.status === 401 && inMemoryBearerToken) {
+        inMemoryBearerToken = null;
+        onUnauthorizedHandler?.();
+      }
       return normalizeCareLinkHttpResponse<T>({
         status: response.status,
         body: parsedBody,
@@ -1248,6 +1271,29 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
 
     setBearerToken(token: string | null): void {
       inMemoryBearerToken = token && token.trim() ? token.trim() : null;
+    },
+
+    clearBearerToken(): void {
+      inMemoryBearerToken = null;
+    },
+
+    setUnauthorizedHandler(handler: (() => void) | null): void {
+      onUnauthorizedHandler = handler;
+    },
+
+    connectAuthSession(params: {
+      accessToken: string | null;
+      onUnauthorized?: () => void;
+    }): void {
+      inMemoryBearerToken =
+        params.accessToken && params.accessToken.trim() ? params.accessToken.trim() : null;
+      if (params.onUnauthorized !== undefined) {
+        onUnauthorizedHandler = params.onUnauthorized;
+      }
+    },
+
+    disconnectAuthSession(): void {
+      inMemoryBearerToken = null;
     },
 
     hasBearerToken(): boolean {
@@ -2832,10 +2878,16 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
       profissionalId: string;
       inicioPrevistoIso: string;
       motivoCurto: string;
+      isNoShow?: boolean;
+      justificativaValida?: boolean;
+      mutuallyConfirmed?: boolean;
+      profile?: ProfessionalProfile | null;
     }): Promise<
       CareLinkApiResult<{
         record: ShiftCancellationAuditRecord;
         impactaConfiabilidadeProfissional: boolean;
+        penaltyDecision?: CommitmentPenaltyDecision;
+        updatedProfile?: ProfessionalProfile;
       }>
     > {
       if (mode === 'sandbox') {
@@ -2862,6 +2914,8 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
           canceladoPorUserId: params.actor.id,
           inicioPrevistoIso: params.inicioPrevistoIso,
           motivoCurto: params.motivoCurto,
+          isNoShow: Boolean(params.isNoShow),
+          justificativaValida: Boolean(params.justificativaValida),
         });
         if (!built.ok) {
           return {
@@ -2873,6 +2927,13 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
             userMessage: built.reason,
           };
         }
+        const penaltyRes = params.profile
+          ? evaluateCommitmentPenaltyRN11({
+              profile: params.profile,
+              record: built.record,
+              mutuallyConfirmed: Boolean(params.mutuallyConfirmed),
+            })
+          : null;
         return {
           ok: true,
           mode: 'sandbox',
@@ -2881,6 +2942,8 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
           data: {
             record: built.record,
             impactaConfiabilidadeProfissional: built.impactaConfiabilidadeProfissional,
+            penaltyDecision: penaltyRes?.decision,
+            updatedProfile: penaltyRes?.updatedProfile,
           },
         };
       }
@@ -2891,6 +2954,137 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
           conversaId: params.conversaId,
           inicioPrevistoIso: params.inicioPrevistoIso,
           motivoCurto: params.motivoCurto,
+          isNoShow: Boolean(params.isNoShow),
+          justificativaValida: Boolean(params.justificativaValida),
+        },
+      });
+    },
+
+    async getPrivateHirerReviews(params: {
+      actor: CurrentActor;
+      professionalProfile: ProfessionalProfile | null;
+      contratanteId: string;
+      reviews: readonly BilateralReview[];
+      conversations?: readonly Conversation[];
+    }): Promise<CareLinkApiResult<{ access: PrivateHirerReviewsAccessResult }>> {
+      if (mode === 'sandbox') {
+        if (!params.actor.sessaoAutenticada) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 401,
+            code: 'AUTH_REQUIRED',
+            retryable: false,
+            userMessage: 'Entre na sua conta profissional para ver a reputação privada da família.',
+          };
+        }
+        const access = evaluatePrivateHirerReviewsAccess({
+          actor: params.actor,
+          professionalProfile: params.professionalProfile,
+          contratanteId: params.contratanteId,
+          reviews: params.reviews,
+          conversations: params.conversations,
+        });
+        if (!access.ok) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: access.httpStatus,
+            code: access.code,
+            retryable: false,
+            userMessage: access.paywallPrompt ?? 'Acesso restrito às avaliações privadas da família.',
+          };
+        }
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: access.code,
+          data: { access },
+        };
+      }
+      return requestJson({
+        route: '/api/avaliacao/familia-privada',
+        method: 'GET',
+        query: { contratanteId: params.contratanteId },
+      });
+    },
+
+    async saveProAvailabilitySlot(params: {
+      actor: CurrentActor;
+      dataIso: string;
+      turno: 'diurno' | 'noturno' | '24h';
+      areaId: string;
+      existingSlots: readonly ProFutureAvailabilitySlot[];
+      conversations: readonly Conversation[];
+      areas?: readonly AreaOption[];
+    }): Promise<
+      CareLinkApiResult<{
+        slot: ProFutureAvailabilitySlot;
+        warnings: ShiftConflictResult[];
+      }>
+    > {
+      if (mode === 'sandbox') {
+        if (!params.actor.sessaoAutenticada) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 401,
+            code: 'UNAUTHENTICATED',
+            retryable: false,
+            userMessage: 'Entre na sua conta para salvar sua disponibilidade.',
+          };
+        }
+        if (params.actor.role !== 'professional') {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: 403,
+            code: 'PRIVATE_SCHEDULE_OWNER_ONLY',
+            retryable: false,
+            userMessage: 'A agenda é exclusiva do profissional titular.',
+          };
+        }
+        const ownerId = params.actor.linkedProfessionalId || params.actor.id;
+        const confirmedSchedule = buildPrivateShiftScheduleFromConversations(
+          ownerId,
+          params.conversations,
+          params.areas ?? AREAS_CATALOG
+        );
+        const res = validateAndAddFutureAvailabilitySlot({
+          profissionalId: ownerId,
+          dataIso: params.dataIso,
+          turno: params.turno,
+          areaId: params.areaId,
+          existingSlots: params.existingSlots,
+          confirmedSchedule,
+          areasCatalog: params.areas ?? AREAS_CATALOG,
+        });
+        if (!res.ok) {
+          return {
+            ok: false,
+            mode: 'sandbox',
+            status: res.httpStatus,
+            code: res.code,
+            retryable: false,
+            userMessage: res.reason,
+          };
+        }
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'PRO_AVAILABILITY_SAVED',
+          data: { slot: res.slot, warnings: res.warnings },
+        };
+      }
+      return requestJson({
+        route: '/api/profissional/agenda',
+        method: 'POST',
+        body: {
+          dataIso: params.dataIso,
+          turno: params.turno,
+          areaId: params.areaId,
         },
       });
     },

@@ -29,6 +29,7 @@ import {
   checkChatRateLimit,
   detectChatAdvancePaymentFraudWarning,
   evaluateAcceptedProposalReviewShortcut,
+  evaluatePrivateHirerReviewsAccess,
   getChatNextActionSuggestion,
   LGPD_HEALTH_DATA_NOTICE,
   MAX_PRAISE_TAGS,
@@ -43,6 +44,7 @@ import { carelinkApi } from '../lib/carelinkApi';
 import { HUMAN_TOAST_PRESETS } from '../lib/toastMessages';
 import { useFocusTrap } from '../lib/useFocusTrap';
 import type {
+  BilateralReview,
   ShiftCancellationAuditRecord,
   VoluntaryShiftStamp,
 } from '../types/carelink';
@@ -132,6 +134,9 @@ interface ChatViewProps {
   onUpdateAgreementStatus?: (conversaId: string, status: ShiftAgreementStatus) => void;
   healthChatConsentAcceptedAtIso?: string | null;
   onAcceptHealthChatConsent?: () => void;
+  bilateralReviews?: BilateralReview[];
+  onBilateralReviewSubmitted?: (review: BilateralReview) => void;
+  onApplyCommitmentProfileUpdate?: (updated: ProfessionalProfile) => void;
 }
 
 const SYNTHETIC_BLUR_PREVIEW = [
@@ -180,6 +185,9 @@ export function ChatView({
   onUpdateAgreementStatus,
   healthChatConsentAcceptedAtIso = null,
   onAcceptHealthChatConsent,
+  bilateralReviews = [],
+  onBilateralReviewSubmitted,
+  onApplyCommitmentProfileUpdate,
 }: ChatViewProps) {
   const [draft, setDraft] = useState('');
   const [localHealthConsent, setLocalHealthConsent] = useState(false);
@@ -234,12 +242,15 @@ export function ChatView({
     Record<string, Array<{ id: string; resumoEstruturado: string; horarioIso: string }>>
   >({});
 
-  // Fatia F2-B: Check-in/Check-out Voluntário (UTC, sem GPS) & Cancelamento Auditável (<12h vs >=12h)
+  // Fatia F2-B / U1: Check-in/Check-out Voluntário (UTC, sem GPS) & Cancelamento Auditável (<6h / no-show)
   const [voluntaryStampsByConv, setVoluntaryStampsByConv] = useState<
     Record<string, VoluntaryShiftStamp[]>
   >({});
   const [showCancelAuditModal, setShowCancelAuditModal] = useState(false);
   const [cancelMotivo, setCancelMotivo] = useState('');
+  const [cancelIsNoShow, setCancelIsNoShow] = useState(false);
+  const [cancelJustificativaValida, setCancelJustificativaValida] = useState(false);
+  const [cancelLessThan6h, setCancelLessThan6h] = useState(false);
   const [cancelFeedback, setCancelFeedback] = useState<string | null>(null);
   const [cancelAuditsByConv, setCancelAuditsByConv] = useState<
     Record<string, ShiftCancellationAuditRecord[]>
@@ -371,6 +382,17 @@ export function ChatView({
   const isPjPaywallBlocked = accessCheck.reason === 'PAYWALL_PJ';
   const isUnauthBlocked = accessCheck.reason === 'UNAUTHENTICATED';
   const isPaywallBlocked = !accessCheck.allowed;
+
+  const privateHirerAccess = useMemo(() => {
+    if (actor.role !== 'professional' || !activeConv || !linkedPro) return null;
+    return evaluatePrivateHirerReviewsAccess({
+      actor,
+      professionalProfile: linkedPro,
+      contratanteId: activeConv.contratanteId,
+      reviews: bilateralReviews,
+      conversations,
+    });
+  }, [actor, activeConv, linkedPro, bilateralReviews, conversations]);
 
   const rateStatus = checkChatRateLimit(rateLimitTimestamps, Date.now(), 30);
 
@@ -1413,6 +1435,93 @@ export function ChatView({
               ) : (
                 <>
                   <div className="flex-1 p-5 space-y-3 overflow-y-auto bg-[#f7f7f9]/65 dark:bg-[#0b0b11]/80 overscroll-contain">
+                    {actor.role === 'professional' && privateHirerAccess && (
+                      <div
+                        role="region"
+                        aria-label="Reputação do contratante exclusiva para profissionais"
+                        className="rounded-2xl bg-white dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] p-3.5 space-y-2.5 shadow-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-[#0d0d12] dark:text-white">
+                            <ShieldCheck className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
+                            <span>Reputação da família · área privada de profissionais</span>
+                          </div>
+                          {privateHirerAccess.hasFullDetailAccess ? (
+                            <span className="font-mono text-[11px] font-bold tabular-nums px-2.5 py-0.5 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#6807aa] dark:text-[#e9d5ff]">
+                              {privateHirerAccess.totalAvaliacoes > 0 && privateHirerAccess.notaMediaFamilia !== null
+                                ? `★ ${privateHirerAccess.notaMediaFamilia.toFixed(1).replace('.', ',')} (${privateHirerAccess.totalAvaliacoes})`
+                                : 'Sem avaliações de colegas'}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-200 border border-amber-200/80 dark:border-amber-500/30">
+                              <Lock className="w-3 h-3" />
+                              <span>Exclusivo para assinantes</span>
+                            </span>
+                          )}
+                        </div>
+
+                        {privateHirerAccess.hasFullDetailAccess ? (
+                          privateHirerAccess.visibleReviews.length > 0 ? (
+                            <div className="space-y-1.5">
+                              {privateHirerAccess.visibleReviews.slice(0, 2).map((rev) => (
+                                <div
+                                  key={rev.id}
+                                  className="rounded-xl bg-[#f7f7f9] dark:bg-[#101018] border border-black/[0.05] dark:border-white/[0.06] px-3 py-2 text-[11px] space-y-1"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-semibold text-[#0d0d12] dark:text-white inline-flex items-center gap-1">
+                                      <Star className="w-3 h-3 text-[#820ad1] fill-[#820ad1]" />
+                                      <span className="font-mono tabular-nums">{rev.nota.toFixed(1)}</span>
+                                      <span className="text-[#5e5e66] dark:text-[#a1a1b2] font-normal">
+                                        · {rev.tags.slice(0, 2).join(', ') || 'Plantão avaliado'}
+                                      </span>
+                                    </span>
+                                    <span className="font-mono text-[10px] text-[#5e5e66] dark:text-[#a1a1b2]">
+                                      {rev.criadoEmIso.slice(0, 10).split('-').reverse().join('/')}
+                                    </span>
+                                  </div>
+                                  {rev.comentario && (
+                                    <p className="text-[#3a3a40] dark:text-[#d4d4e0] leading-snug">
+                                      &ldquo;{rev.comentario}&rdquo;
+                                    </p>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
+                              Nenhum colega registrou observações sobre este contratante ainda. Após concluir o plantão, você pode deixar sua avaliação privada.
+                            </p>
+                          )
+                        ) : (
+                          <div className="rounded-xl bg-[#f6eefc]/70 dark:bg-[#820ad1]/15 border border-[#d9b8f1] dark:border-[#c084fc]/30 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                            <div className="space-y-1 text-[11px]">
+                              {privateHirerAccess.ownNoteOnly !== null ? (
+                                <p className="font-semibold text-[#0d0d12] dark:text-white">
+                                  Sua avaliação enviada: ★ {privateHirerAccess.ownNoteOnly.toFixed(1)}
+                                </p>
+                              ) : (
+                                <p className="font-semibold text-[#0d0d12] dark:text-white">
+                                  Notas e pontuação da família antes do aceite
+                                </p>
+                              )}
+                              <p className="text-[#4f4f58] dark:text-[#c7c7d6] leading-snug">
+                                Veja o histórico completo escrito por outros profissionais renovando seu plano (ou mantendo o período gratuito ativo).
+                              </p>
+                            </div>
+                            {linkedPro && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenCheckoutPro(linkedPro)}
+                                className="min-h-[44px] px-4 rounded-full bg-[#820ad1] text-white text-xs font-bold hover:bg-[#6807aa] shrink-0 cursor-pointer whitespace-nowrap"
+                              >
+                                Assinar R$ 25/mês
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                     {activeConv.mensagens.length === 0 ? (
                       <div className="h-full flex items-center justify-center text-center py-12 text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
                         Envie a primeira mensagem para alinhar horários, bairro e rotina.
@@ -2319,6 +2428,10 @@ export function ChatView({
                 proSubmitted: true,
                 janelaExpiraEmIso: check.review.janelaExpiraEmIso,
               });
+              onBilateralReviewSubmitted?.({
+                ...check.review,
+                ocultaDuploCego: !vis.visible,
+              });
               setBilateralSubmittedByConv((prev) => ({
                 ...prev,
                 [activeConv.id]: { visible: vis.visible, nota: check.review.nota },
@@ -3169,8 +3282,8 @@ export function ChatView({
                 <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white">
                   Registrar cancelamento
                 </h3>
-                <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] mt-0.5">
-                  Guardamos quem cancelou e a antecedência (&lt; 12h ou ≥ 12h) para manter a confiabilidade justa para ambos os lados.
+                <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] mt-0.5 leading-relaxed">
+                  Cancelamentos com menos de 6h após confirmação mútua (ou ausência sem aviso) sem justificativa válida aplicam suspensão de 30 dias na 1ª ocorrência e bloqueio na reincidência. Cancelamentos da família ou clínica nunca penalizam o profissional.
                 </p>
               </div>
               <button
@@ -3181,6 +3294,38 @@ export function ChatView({
               >
                 <X className="w-5 h-5" />
               </button>
+            </div>
+
+            <div className="space-y-2">
+              <label className="min-h-[44px] flex items-center gap-2.5 rounded-xl border border-black/[0.08] dark:border-white/[0.12] px-3 py-2 text-xs text-[#0d0d12] dark:text-white cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={cancelLessThan6h}
+                  onChange={(e) => setCancelLessThan6h(e.target.checked)}
+                  className="w-4 h-4 accent-[#820ad1] shrink-0"
+                />
+                <span>Plantão previsto para menos de 6 horas</span>
+              </label>
+
+              <label className="min-h-[44px] flex items-center gap-2.5 rounded-xl border border-black/[0.08] dark:border-white/[0.12] px-3 py-2 text-xs text-[#0d0d12] dark:text-white cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={cancelIsNoShow}
+                  onChange={(e) => setCancelIsNoShow(e.target.checked)}
+                  className="w-4 h-4 accent-[#820ad1] shrink-0"
+                />
+                <span>Ausência sem aviso prévio (falta no plantão)</span>
+              </label>
+
+              <label className="min-h-[44px] flex items-center gap-2.5 rounded-xl border border-black/[0.08] dark:border-white/[0.12] px-3 py-2 text-xs text-[#0d0d12] dark:text-white cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={cancelJustificativaValida}
+                  onChange={(e) => setCancelJustificativaValida(e.target.checked)}
+                  className="w-4 h-4 accent-[#820ad1] shrink-0"
+                />
+                <span>Tenho justificativa comprovada de emergência</span>
+              </label>
             </div>
 
             <label className="block space-y-1.5 text-xs font-semibold text-[#0d0d12] dark:text-white">
@@ -3202,7 +3347,7 @@ export function ChatView({
 
             {(cancelAuditsByConv[activeConv.id] ?? []).length > 0 && (
               <p className="text-[11px] font-mono text-[#5e5e66] dark:text-[#a1a1b2]">
-                Último registro: {(cancelAuditsByConv[activeConv.id] ?? []).slice(-1)[0].tardioMenor12h ? '< 12h' : '≥ 12h'} · {(cancelAuditsByConv[activeConv.id] ?? []).slice(-1)[0].canceladoPor}
+                Último registro: {(cancelAuditsByConv[activeConv.id] ?? []).slice(-1)[0].tardioMenor6h ? '< 6h' : (cancelAuditsByConv[activeConv.id] ?? []).slice(-1)[0].tardioMenor12h ? '< 12h' : '≥ 12h'} · {(cancelAuditsByConv[activeConv.id] ?? []).slice(-1)[0].canceladoPor}
               </p>
             )}
 
@@ -3217,13 +3362,28 @@ export function ChatView({
               <button
                 type="button"
                 onClick={async () => {
-                  const startIso = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+                  const acceptedProposal = [...activeConv.mensagens]
+                    .reverse()
+                    .find((m) => m.propostaStatus === 'aceita' && m.propostaPlantao)?.propostaPlantao;
+                  const startIso = cancelLessThan6h
+                    ? new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString()
+                    : acceptedProposal?.dataIso
+                    ? `${acceptedProposal.dataIso}T12:00:00.000Z`
+                    : new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+                  const mutuallyConfirmed = Boolean(
+                    activeConv.plantaoConfirmadoContratante &&
+                      activeConv.plantaoConfirmadoProfissional
+                  );
                   const res = await carelinkApi.submitShiftCancellationAudit({
                     actor,
                     conversaId: activeConv.id,
                     profissionalId: activeConv.profissionalId,
                     inicioPrevistoIso: startIso,
                     motivoCurto: cancelMotivo,
+                    isNoShow: cancelIsNoShow,
+                    justificativaValida: cancelJustificativaValida,
+                    mutuallyConfirmed,
+                    profile: actor.role === 'professional' ? linkedPro : null,
                   });
                   if (!res.ok) {
                     setCancelFeedback(res.userMessage || 'Informe um motivo curto válido.');
@@ -3238,11 +3398,24 @@ export function ChatView({
                     ...prev,
                     [activeConv.id]: [...(prev[activeConv.id] ?? []), rec],
                   }));
+                  if (res.data.updatedProfile) {
+                    onApplyCommitmentProfileUpdate?.(res.data.updatedProfile);
+                  }
+                  const penaltyLevel = res.data.penaltyDecision?.penaltyLevel;
                   setStampFeedback(
-                    res.data.impactaConfiabilidadeProfissional
+                    penaltyLevel === 'permanent_ban'
+                      ? 'Conta bloqueada definitivamente por reincidência de falta ou cancelamento tardio sem justificativa.'
+                      : penaltyLevel === 'suspension_30d'
+                      ? 'Suspensão automática de 30 dias aplicada. Você pode enviar 1 recurso no seu perfil.'
+                      : res.data.impactaConfiabilidadeProfissional
                       ? HUMAN_TOAST_PRESETS.cancelamentoAuditadoTardio().text
                       : HUMAN_TOAST_PRESETS.cancelamentoAuditadoSemImpacto().text
                   );
+                  setCancelMotivo('');
+                  setCancelIsNoShow(false);
+                  setCancelJustificativaValida(false);
+                  setCancelLessThan6h(false);
+                  setCancelFeedback(null);
                   setShowCancelAuditModal(false);
                 }}
                 className="min-h-[44px] flex-1 rounded-full bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold cursor-pointer"

@@ -247,8 +247,22 @@ export interface SupabaseRestStore {
     canceladoPor: 'profissional' | 'contratante_pf' | 'contratante_pj' | 'sistema';
     antecedenciaHoras: number;
     tardioMenor12h: boolean;
+    tardioMenor6h?: boolean;
+    isNoShow?: boolean;
+    justificativaValida?: boolean;
     motivoCurto: string;
     registradoEmUtcIso: string;
+  }): Promise<{ ok: true; id: string } | SupabaseStoreFailure>;
+  recordProAvailabilitySlotScoped(params: {
+    userJwt: string;
+    id: string;
+    profissionalId: string;
+    dataIso: string;
+    turno: 'diurno' | 'noturno' | '24h';
+    inicioHorario: string;
+    fimHorario: string;
+    areaId: string;
+    criadoEmIso: string;
   }): Promise<{ ok: true; id: string } | SupabaseStoreFailure>;
 }
 
@@ -1112,12 +1126,49 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
           cancelado_por: params.canceladoPor,
           antecedencia_horas: params.antecedenciaHoras,
           tardio_menor_12h: Boolean(params.tardioMenor12h),
+          tardio_menor_6h: Boolean(params.tardioMenor6h),
+          is_no_show: Boolean(params.isNoShow),
+          justificativa_valida: Boolean(params.justificativaValida),
           motivo_curto: params.motivoCurto.trim().slice(0, 180),
           registrado_em_utc: params.registradoEmUtcIso,
         }),
       });
       if (!res.ok) {
         return { ok: false, httpStatus: res.status, code: 'CANCEL_AUDIT_PERSIST_FAILED' };
+      }
+      return { ok: true, id: params.id };
+    },
+    async recordProAvailabilitySlotScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/profissional_disponibilidade_futura`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+        },
+        body: JSON.stringify({
+          id: params.id.trim().slice(0, 80),
+          profissional_id: params.profissionalId.trim().slice(0, 80),
+          data_iso: params.dataIso.trim().slice(0, 10),
+          turno: params.turno,
+          inicio_horario: params.inicioHorario.trim().slice(0, 8),
+          fim_horario: params.fimHorario.trim().slice(0, 8),
+          area_id: params.areaId.trim().slice(0, 48),
+          status: 'disponivel',
+          criado_em: params.criadoEmIso,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'PRO_AVAILABILITY_PERSIST_FAILED' };
       }
       return { ok: true, id: params.id };
     },

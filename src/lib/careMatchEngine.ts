@@ -2,11 +2,13 @@ import { AREAS_CATALOG, SPECIALTIES_CATALOG } from '../data/seedData';
 import type {
   AnchorClusterId,
   AreaOption,
+  Conversation,
   DirectoryModalityFilter,
   DirectoryShiftFilter,
   MacroZoneId,
   ProfessionalCategory,
   PublicProfessionalCard,
+  RadarPoleDemand24h,
   SpecialtyOption,
 } from '../types/carelink';
 import {
@@ -1576,3 +1578,66 @@ export function interpolateMapViewport(
     zoom: from.zoom + (to.zoom - from.zoom) * eased,
   };
 }
+
+/**
+ * Fatia U2: Aggregates 24h care demand strictly per macro-pole (Uber-style demand layer).
+ * Zero residential addresses, zero CEP, zero family/patient names (A8 compliant).
+ */
+export function computeSpPoleDemand24h(params: {
+  conversations: readonly Conversation[];
+  professionals: readonly PublicProfessionalCard[];
+  areasCatalog?: readonly AreaOption[];
+}): RadarPoleDemand24h[] {
+  const areasCatalog = params.areasCatalog ?? AREAS_CATALOG;
+  const areasList = [...areasCatalog];
+  const proPoleMap = new Map<string, RadarPoleId | null>();
+  for (const pro of params.professionals) {
+    proPoleMap.set(pro.id, resolveAreaToRadarPole(pro.areaPrincipalId, areasList));
+  }
+
+  const counts = new Map<RadarPoleId, { total: number; urgent: number }>();
+  for (const pole of RADAR_10_POLES) {
+    counts.set(pole.id, { total: 0, urgent: 0 });
+  }
+
+  for (const conv of params.conversations) {
+    if (!conv.criadaNasUltimas24h) continue;
+    const latestProposal = [...conv.mensagens].reverse().find((m) => Boolean(m.propostaPlantao));
+    const proposalPole = latestProposal?.propostaPlantao?.areaId
+      ? resolveAreaToRadarPole(latestProposal.propostaPlantao.areaId, areasList)
+      : null;
+    const targetPole = proposalPole ?? proPoleMap.get(conv.profissionalId) ?? null;
+    if (!targetPole) continue;
+    const bucket = counts.get(targetPole);
+    if (!bucket) continue;
+    bucket.total += 1;
+    const janela = latestProposal?.propostaPlantao?.janela;
+    if (janela === 'noturno_12h' || janela === 'plantao_24h') {
+      bucket.urgent += 1;
+    }
+  }
+
+  return RADAR_10_POLES.map((pole) => {
+    const bucket = counts.get(pole.id) ?? { total: 0, urgent: 0 };
+    const intensity: RadarPoleDemand24h['intensity'] =
+      bucket.total >= 4 ? 'alta' : bucket.total >= 2 ? 'media' : 'baixa';
+    const demandLabel =
+      bucket.total === 0
+        ? 'Sem novos pedidos nas últimas 24h'
+        : intensity === 'alta'
+        ? `Alta demanda hoje · ${bucket.total} pedidos`
+        : intensity === 'media'
+        ? `Demanda moderada · ${bucket.total} pedidos`
+        : `Movimento inicial · ${bucket.total} pedido${bucket.total === 1 ? '' : 's'}`;
+
+    return {
+      poleId: pole.id,
+      poleLabel: pole.label,
+      demandCount24h: bucket.total,
+      urgentRequests24h: bucket.urgent,
+      intensity,
+      demandLabel,
+    };
+  });
+}
+

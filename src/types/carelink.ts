@@ -140,6 +140,11 @@ export interface ProfessionalProfile {
   apelacaoPendente?: boolean;
   apelacaoMotivo?: string;
   bloqueadoPorModeracao?: boolean;
+  compromissoInfractionsCount?: number;
+  compromissoSuspensoAteIso?: string | null;
+  compromissoUltimoIncidenteEmIso?: string | null;
+  compromissoRecursoUsado?: boolean;
+  compromissoBanidoDefinitivo?: boolean;
 }
 
 export type ScaleReliabilityStatus =
@@ -226,6 +231,11 @@ export type PublicProfessionalCard = Omit<
   | 'apelacaoMotivo'
   | 'bloqueadoPorModeracao'
   | 'cancelamentosTardios12h'
+  | 'compromissoInfractionsCount'
+  | 'compromissoSuspensoAteIso'
+  | 'compromissoUltimoIncidenteEmIso'
+  | 'compromissoRecursoUsado'
+  | 'compromissoBanidoDefinitivo'
 >;
 
 export interface ChatMessage {
@@ -761,6 +771,9 @@ export interface ShiftCancellationAuditRecord {
   canceladoPorUserId: string;
   antecedenciaHoras: number;
   tardioMenor12h: boolean;
+  tardioMenor6h?: boolean;
+  isNoShow?: boolean;
+  justificativaValida?: boolean;
   motivoCurto: string;
   registradoEmUtcIso: string;
 }
@@ -841,3 +854,74 @@ export interface PersonaMomentPanelData {
     lacunas: number;
   };
 }
+
+// ============================================================================
+// FATIA U1 — COMPROMISSO (RN-11) & PAYWALL DE AVALIAÇÃO PRIVADA DA FAMÍLIA
+// ============================================================================
+
+export type CommitmentPenaltyLevel = 'none' | 'justified' | 'suspension_30d' | 'permanent_ban';
+
+export interface CommitmentPenaltyDecision {
+  penaltyApplied: boolean;
+  penaltyLevel: CommitmentPenaltyLevel;
+  infractionsCount: number;
+  suspensoAteIso: string | null;
+  banidoDefinitivo: boolean;
+  canAppeal: boolean;
+  reason: string;
+}
+
+export interface PrivateHirerReviewItem {
+  id: string;
+  conversaId: string;
+  nota: number;
+  clareza?: number;
+  pontualidade?: number;
+  segurancaAmbiente?: number;
+  tags: string[];
+  comentario: string;
+  criadoEmIso: string;
+  isOwnReview: boolean;
+}
+
+export interface PrivateHirerReviewsAccessResult {
+  ok: boolean;
+  httpStatus: 200 | 402 | 403;
+  code:
+    | 'PRIVATE_HIRER_REVIEWS_ALLOWED'
+    | 'PRO_SUBSCRIPTION_REQUIRED_FOR_FAMILY_REVIEWS'
+    | 'PRIVATE_HIRER_REVIEWS_FORBIDDEN';
+  hasFullDetailAccess: boolean;
+  totalAvaliacoes: number;
+  notaMediaFamilia: number | null;
+  ownNoteOnly: number | null;
+  visibleReviews: PrivateHirerReviewItem[];
+  paywallPrompt?: string;
+  ctaLabel?: string;
+}
+
+// ============================================================================
+// FATIA U2 — MAPA DE DEMANDA 24H, BAIRROS LIVRES & DISPONIBILIDADE FUTURA
+// ============================================================================
+
+export interface RadarPoleDemand24h {
+  poleId: string;
+  poleLabel: string;
+  demandCount24h: number;
+  urgentRequests24h: number;
+  intensity: 'baixa' | 'media' | 'alta';
+  demandLabel: string;
+}
+
+export interface ProFutureAvailabilitySlot {
+  id: string;
+  profissionalId: string;
+  dataIso: string;
+  turno: 'diurno' | 'noturno' | '24h';
+  inicioHorario: string;
+  fimHorario: string;
+  areaId: string;
+  status: 'disponivel';
+  criadoEmIso: string;
+}
+

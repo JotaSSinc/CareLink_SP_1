@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
   computeFilteredSpRadarMetrics,
+  computeSpPoleDemand24h,
   evaluateCareMatch,
   EXPANSION_ZONE_LAT_LNG,
   getAnchorClusterDefinition,
@@ -32,6 +33,7 @@ import {
 } from '../lib/careMatchEngine';
 import { CATEGORY_LABELS, SHIFT_FILTER_OPTIONS } from '../lib/carelinkRules';
 import type {
+  Conversation,
   DirectoryModalityFilter,
   DirectoryShiftFilter,
   MacroZoneId,
@@ -40,6 +42,7 @@ import type {
 
 interface SpCoverageRadarProps {
   professionals: PublicProfessionalCard[];
+  conversations?: Conversation[];
   selectedPoleId: RadarPoleId | 'todas';
   onSelectPole: (poleId: RadarPoleId | 'todas') => void;
   selectedClusterId?: AnchorClusterId | 'todos';
@@ -94,6 +97,7 @@ function buildTileUrl(provider: 'carto' | 'osm', z: number, x: number, y: number
 
 export function SpCoverageRadar({
   professionals,
+  conversations = [],
   selectedPoleId,
   onSelectPole,
   selectedClusterId = 'todos',
@@ -109,6 +113,7 @@ export function SpCoverageRadar({
   showPjSupplyPreview = false,
   onOpenPjAccess,
 }: SpCoverageRadarProps) {
+  const [radarLayerMode, setRadarLayerMode] = useState<'cobertura' | 'demanda_24h'>('cobertura');
   const [modalidade, setModalidade] = useState<DirectoryModalityFilter>(initialModality);
   const [localTurno, setLocalTurno] = useState<DirectoryShiftFilter>(turno ?? 'todos');
   const [apenasUrgenteHoje, setApenasUrgenteHoje] = useState(initialUrgenteHoje);
@@ -253,11 +258,23 @@ export function SpCoverageRadar({
     [professionals, modalidade, apenasUrgenteHoje, exigeCoren, effectiveTurno]
   );
 
+  const poleDemand24h = useMemo(
+    () => computeSpPoleDemand24h({ conversations, professionals }),
+    [conversations, professionals]
+  );
+
+  const poleDemandById = useMemo(
+    () => new Map(poleDemand24h.map((d) => [d.poleId, d])),
+    [poleDemand24h]
+  );
+
   const activePole: RadarPoleStats = useMemo(
     () =>
       snapshot.poles.find((p) => p.poleId === focusedPoleId) ?? snapshot.poles[0],
     [focusedPoleId, snapshot.poles]
   );
+
+  const activePoleDemand = poleDemandById.get(activePole.poleId);
 
   const neighborLookup = useMemo(() => {
     const map = new Map<RadarPoleId, number>();
@@ -449,7 +466,34 @@ export function SpCoverageRadar({
       ctx.stroke();
     }
 
-    // 3. Soft focus halo around active / hovered / cluster poles
+    // 3. 24h Demand Heat Halos ("Estilo Uber" macro-pole aggregate, zero PII)
+    if (radarLayerMode === 'demanda_24h') {
+      for (const item of poleDemand24h) {
+        const pos = poleScreenPositions.get(item.poleId as RadarPoleId);
+        if (!pos) continue;
+        const radius =
+          item.intensity === 'alta' ? 62 : item.intensity === 'media' ? 46 : 32;
+        const grad = ctx.createRadialGradient(pos.x, pos.y, 4, pos.x, pos.y, radius);
+        if (item.intensity === 'alta') {
+          grad.addColorStop(0, 'rgba(217, 119, 6, 0.34)');
+          grad.addColorStop(0.55, 'rgba(130, 10, 209, 0.22)');
+          grad.addColorStop(1, 'rgba(130, 10, 209, 0)');
+        } else if (item.intensity === 'media') {
+          grad.addColorStop(0, 'rgba(130, 10, 209, 0.26)');
+          grad.addColorStop(0.6, 'rgba(130, 10, 209, 0.12)');
+          grad.addColorStop(1, 'rgba(130, 10, 209, 0)');
+        } else {
+          grad.addColorStop(0, 'rgba(130, 10, 209, 0.12)');
+          grad.addColorStop(1, 'rgba(130, 10, 209, 0)');
+        }
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = grad;
+        ctx.fill();
+      }
+    }
+
+    // 4. Soft focus halo around active / hovered / cluster poles
     ctx.setLineDash([]);
     const haloTargets = new Set<RadarPoleId>([activePole.poleId]);
     if (hoveredPoleId) haloTargets.add(hoveredPoleId);
@@ -475,7 +519,9 @@ export function SpCoverageRadar({
     clusterPoleSet,
     hoveredPoleId,
     mapZoom,
+    poleDemand24h,
     poleScreenPositions,
+    radarLayerMode,
     viewport.height,
     viewport.width,
   ]);
@@ -555,6 +601,37 @@ export function SpCoverageRadar({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div
+            role="group"
+            aria-label="Camada de visualização do mapa"
+            className="inline-flex items-center rounded-full bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] p-1"
+          >
+            <button
+              type="button"
+              aria-pressed={radarLayerMode === 'cobertura'}
+              onClick={() => setRadarLayerMode('cobertura')}
+              className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold carelink-spring cursor-pointer ${
+                radarLayerMode === 'cobertura'
+                  ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white shadow-xs'
+                  : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+              }`}
+            >
+              Cobertura
+            </button>
+            <button
+              type="button"
+              aria-pressed={radarLayerMode === 'demanda_24h'}
+              onClick={() => setRadarLayerMode('demanda_24h')}
+              className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold carelink-spring cursor-pointer inline-flex items-center gap-1.5 ${
+                radarLayerMode === 'demanda_24h'
+                  ? 'bg-[#820ad1] text-white shadow-xs'
+                  : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5" />
+              <span>Demanda 24h</span>
+            </button>
+          </div>
           <div className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] px-3 py-2">
             <span className="text-[#5e5e66] dark:text-[#a1a1b2]">Na região </span>
             <strong className="font-mono tabular-nums text-[#0d0d12] dark:text-white">
@@ -785,6 +862,14 @@ export function SpCoverageRadar({
               const isHovered = hoveredPoleId === pole.poleId;
               const isNeighbor = neighborLookup.has(pole.poleId) && !isSelected && !isInCluster;
               const isEmpty = pole.hasZeroAvailability;
+              const poleDemand = poleDemandById.get(pole.poleId);
+              const isDemandMode = radarLayerMode === 'demanda_24h';
+              const badgeValue = isDemandMode
+                ? (poleDemand?.demandCount24h ?? 0)
+                : pole.totalDisponiveis;
+              const pinAriaLabel = isDemandMode && poleDemand
+                ? `${pole.label}: ${poleDemand.demandLabel}`
+                : `${pole.label}: ${pole.totalDisponiveis} profissional(is) disponível(is)`;
               return (
                 <button
                   key={pole.poleId}
@@ -795,7 +880,7 @@ export function SpCoverageRadar({
                   onFocus={() => setHoveredPoleId(pole.poleId)}
                   onBlur={() => setHoveredPoleId((curr) => (curr === pole.poleId ? null : curr))}
                   aria-pressed={isSelected || isInCluster}
-                  aria-label={`${pole.label}: ${pole.totalDisponiveis} profissional(is) disponível(is)`}
+                  aria-label={pinAriaLabel}
                   style={{
                     left: `${Math.round(pos.x)}px`,
                     top: `${Math.round(pos.y)}px`,
@@ -810,14 +895,20 @@ export function SpCoverageRadar({
                       ? 'z-25 bg-white text-[#6807aa] border border-[#820ad1] shadow-[0_8px_20px_rgba(130,10,209,0.18)]'
                       : isNeighbor
                       ? 'z-20 bg-[#f6eefc] text-[#4e0580] border border-[#c084fc] shadow-sm'
-                      : isEmpty
+                      : isEmpty && !isDemandMode
                       ? 'z-10 bg-white/95 text-[#5e5e66] border border-dashed border-black/30 shadow-xs'
                       : 'z-15 bg-white text-[#0d0d12] border border-black/15 shadow-sm hover:border-[#820ad1]'
                   }`}
                 >
                   <span
                     className={`w-2 h-2 rounded-full shrink-0 ${
-                      isSelected || isInCluster
+                      isDemandMode
+                        ? poleDemand?.intensity === 'alta'
+                          ? 'bg-amber-500'
+                          : poleDemand?.intensity === 'media'
+                          ? 'bg-[#820ad1]'
+                          : 'bg-slate-400'
+                        : isSelected || isInCluster
                         ? 'bg-[#c88df5]'
                         : isEmpty
                         ? 'bg-amber-500'
@@ -829,12 +920,14 @@ export function SpCoverageRadar({
                     className={`font-mono text-[11px] font-extrabold tabular-nums px-1.5 py-0.5 rounded-md ${
                       isSelected || isInCluster
                         ? 'bg-[#820ad1] text-white'
-                        : isEmpty
+                        : isDemandMode && poleDemand?.intensity === 'alta'
+                        ? 'bg-amber-100 text-amber-900'
+                        : isEmpty && !isDemandMode
                         ? 'bg-black/[0.06] text-[#5e5e66]'
                         : 'bg-[#f6eefc] text-[#6807aa]'
                     }`}
                   >
-                    {pole.totalDisponiveis}
+                    {badgeValue}
                   </span>
                 </button>
               );
@@ -875,10 +968,14 @@ export function SpCoverageRadar({
             </button>
           </div>
 
-          {/* Subtle Corridor Legend Pill */}
+          {/* Subtle Corridor / Demand Legend Pill */}
           <div className="pointer-events-none hidden sm:inline-flex items-center gap-1.5 absolute top-3 right-3 z-[7] rounded-full bg-white/90 backdrop-blur-sm border border-black/[0.08] px-3 py-1.5 text-[10px] font-medium text-[#4a4a52] shadow-xs">
             <span className="w-3.5 h-[3px] rounded-full bg-[#820ad1]/60 shrink-0" />
-            <span>Eixos viários · {activeClusterDef ? activeClusterDef.label : activePole.label}</span>
+            <span>
+              {radarLayerMode === 'demanda_24h'
+                ? 'Demanda agregada 24h · sem endereço residencial'
+                : `Eixos viários · ${activeClusterDef ? activeClusterDef.label : activePole.label}`}
+            </span>
           </div>
 
           {/* Offline / blocked-tile graceful fallback banner */}
@@ -945,6 +1042,26 @@ export function SpCoverageRadar({
               {activePole.totalDisponiveis} ativo{activePole.totalDisponiveis === 1 ? '' : 's'}
             </span>
           </div>
+
+          {activePoleDemand && (
+            <div
+              className={`shrink-0 rounded-2xl px-3 py-2 border text-xs flex items-center justify-between gap-2 ${
+                activePoleDemand.intensity === 'alta'
+                  ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30 text-amber-950 dark:text-amber-200'
+                  : activePoleDemand.intensity === 'media'
+                  ? 'bg-[#f6eefc] dark:bg-[#820ad1]/15 border-[#d9b8f1] dark:border-[#c084fc]/35 text-[#4e0580] dark:text-[#e9d5ff]'
+                  : 'bg-white dark:bg-[#101018] border-black/[0.06] dark:border-white/[0.08] text-[#5e5e66] dark:text-[#a1a1b2]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <Zap className="w-3.5 h-3.5 shrink-0" />
+                <span>{activePoleDemand.demandLabel}</span>
+              </span>
+              <span className="font-mono text-[11px] tabular-nums opacity-85">
+                {activePoleDemand.urgentRequests24h} noturno/24h
+              </span>
+            </div>
+          )}
 
           <div className="flex-1 min-h-0 flex flex-col">
             {activePole.hasZeroAvailability ? (

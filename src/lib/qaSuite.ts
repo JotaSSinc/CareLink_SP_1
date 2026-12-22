@@ -14,6 +14,7 @@ import {
   CAREMATCH_SCENARIO_PRESETS,
   computeAnchorClusterMetrics,
   computeFilteredSpRadarMetrics,
+  computeSpPoleDemand24h,
   computeSpRadarMetrics,
   evaluateCareMatch,
   EXPANSION_ZONE_LAT_LNG,
@@ -84,6 +85,7 @@ import {
   buildRebookingProposalDraft,
   buildSafePublicProfileJsonLd,
   buildSafePublicProfileMeta,
+  buildUpcomingShiftRemindersForBell,
   clearChatMessageDraft,
   clearSafeOnboardingDraft,
   computeMutualCompletedShiftsByPro,
@@ -107,6 +109,7 @@ import {
   saveSafeOnboardingDraft,
   summarizePjBatchResponses,
   toggleProfileInPjRoster,
+  validateAndAddFutureAvailabilitySlot,
   validatePjUnitCreation,
   type StorageLike,
 } from './cycleAndOpsEngine';
@@ -161,10 +164,12 @@ import {
   evaluateDelayedSignupAction,
   LGPD_HEALTH_DATA_NOTICE,
   evaluateAdminOperationAccess,
+  evaluateCommitmentPenaltyRN11,
   evaluateContingencyReadiness,
   evaluateEvidenceRetentionPolicy,
   evaluateModerationEscalation,
   evaluatePjReferralBenefits,
+  evaluatePrivateHirerReviewsAccess,
   evaluateProgressiveOnboardingDraft,
   evaluateSubscriptionGraceLifecycle,
   evaluateVerifiedReferralCredit,
@@ -217,6 +222,7 @@ import {
   sortProfessionalsFairly,
   toggleCompareSelection,
   toggleFavoriteProfileId,
+  toggleFreeNeighborhoodChoice,
   toPublicDirectoryCard,
   validarArquivoEvidencia,
   validarCNPJ,
@@ -262,6 +268,7 @@ import {
   shouldShowWelcomeGate,
 } from './qualityMetrics';
 import type {
+  BilateralReview,
   Conversation,
   CurrentActor,
   OutboxNotification,
@@ -4971,19 +4978,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 189 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 198 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 189 &&
+    CLOUDOPS_TOTAL_COUNT === 198 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 189 &&
+    post225Metrics.combinedPassed === results.length + 198 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
-    'Single Source / Coerência Fatia 30–37 & Certificação 18 Pontos',
-    'qualityMetrics reflete exatos 189 testes CloudOps + suíte QA ao vivo sem drift',
+    'Single Source / Coerência Fatia 30–37 & Contenção',
+    'qualityMetrics reflete exatos 198 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -7617,17 +7624,17 @@ export function runQaSuite(): QaTestCase[] {
     badgeStrictA8Ok
   );
 
-  // QA-298: Governança J5 — Verificação SSoT Coordenada (326 QA + 189 CloudOps = 515)
+  // QA-298: Governança J5 — Verificação SSoT Coordenada (336 QA + 198 CloudOps = 534)
   const totals298 = getBaselineVerificationTotals();
   const ssoFinalOk =
-    totals298.qaTotal === 326 &&
-    totals298.serverTotal === 189 &&
-    totals298.combinedTotal === 515;
+    totals298.qaTotal === 336 &&
+    totals298.serverTotal === 198 &&
+    totals298.combinedTotal === 534;
   push(
     'QA-298',
     'QA Crítico',
-    'Governança J5 / SSoT Final Sincronizado (515/515)',
-    'qualityMetrics SSoT reflete exatamente 326 QA + 189 CloudOps = 515 testes verdes',
+    'Governança J5 / SSoT Final Sincronizado (534/534)',
+    'qualityMetrics SSoT reflete exatamente 336 QA + 198 CloudOps = 534 testes verdes',
     'true',
     String(ssoFinalOk),
     ssoFinalOk
@@ -8615,7 +8622,507 @@ export function runQaSuite(): QaTestCase[] {
     qa326Pass
   );
 
-  // QA-295: Governança J5 / Zero-Drift SSoT Final (326 QA + 189 CloudOps = 515)
+  // QA-327: RN-11 1ª infração (no-show ou < 6h após confirmação mútua) -> suspensão automática 30d + 1 recurso
+  const basePro327: ProfessionalProfile = {
+    ...SEED_PROFESSIONALS[0],
+    id: 'pro-qa-327',
+    cpfHash: computeDeterministicIdentityHash('cpf', '52998224725'),
+    whatsappHash: computeDeterministicIdentityHash('whatsapp', '+5511998765432'),
+    publicado: true,
+    suspensoPreventivo: false,
+    bloqueadoPorModeracao: false,
+  };
+  const cancelAudit327 = buildShiftCancellationAudit({
+    conversaId: 'conv-qa-327',
+    profissionalId: basePro327.id,
+    canceladoPor: 'profissional',
+    canceladoPorUserId: basePro327.id,
+    inicioPrevistoIso: '2026-12-22T12:00:00.000Z',
+    motivoCurto: 'Imprevisto pessoal de última hora',
+    isNoShow: false,
+    justificativaValida: false,
+    nowIso: '2026-12-22T09:00:00.000Z',
+  });
+  const penalty1st327 = cancelAudit327.ok
+    ? evaluateCommitmentPenaltyRN11({
+        profile: basePro327,
+        record: cancelAudit327.record,
+        mutuallyConfirmed: true,
+        nowIso: '2026-12-22T09:00:00.000Z',
+      })
+    : null;
+  const appealAllowed327 = penalty1st327
+    ? canSubmitSuspensionAppeal({
+        actor: {
+          id: basePro327.id,
+          role: 'professional',
+          nome: basePro327.nomePublico,
+          pjAssinaturaAtiva: false,
+          linkedProfessionalId: basePro327.id,
+          sessaoAutenticada: true,
+        },
+        profile: penalty1st327.updatedProfile,
+        motivo: 'Apresento atestado médico justificando o imprevisto no trajeto.',
+      })
+    : { ok: false as const };
+  const qa327Pass = Boolean(
+    cancelAudit327.ok &&
+      cancelAudit327.record.tardioMenor6h &&
+      penalty1st327?.decision.penaltyApplied &&
+      penalty1st327.decision.penaltyLevel === 'suspension_30d' &&
+      penalty1st327.decision.infractionsCount === 1 &&
+      !penalty1st327.updatedProfile.publicado &&
+      penalty1st327.updatedProfile.suspensoPreventivo &&
+      !penalty1st327.updatedProfile.bloqueadoPorModeracao &&
+      Boolean(penalty1st327.updatedProfile.compromissoSuspensoAteIso) &&
+      appealAllowed327.ok
+  );
+  push(
+    'QA-327',
+    'QA Crítico',
+    'U1 / RN-11 Compromisso 1ª Infração (Suspensão 30d + 1 Recurso)',
+    'Cancelamento < 6h sem justificativa após confirmação mútua suspende por 30d, retira da vitrine e permite 1 recurso',
+    'true',
+    String(qa327Pass),
+    qa327Pass
+  );
+
+  // QA-328: RN-11 2ª infração (reincidência) -> banimento definitivo + bloqueio de recadastro por CPF/WhatsApp (A1/A2)
+  const noShowAudit328 = buildShiftCancellationAudit({
+    conversaId: 'conv-qa-328',
+    profissionalId: basePro327.id,
+    canceladoPor: 'profissional',
+    canceladoPorUserId: basePro327.id,
+    inicioPrevistoIso: '2027-02-10T07:00:00.000Z',
+    motivoCurto: 'Ausência sem aviso no plantão confirmado',
+    isNoShow: true,
+    justificativaValida: false,
+    nowIso: '2027-02-10T07:30:00.000Z',
+  });
+  const penalty2nd328 =
+    penalty1st327 && noShowAudit328.ok
+      ? evaluateCommitmentPenaltyRN11({
+          profile: penalty1st327.updatedProfile,
+          record: noShowAudit328.record,
+          mutuallyConfirmed: true,
+          nowIso: '2027-02-10T07:30:00.000Z',
+        })
+      : null;
+  const reRegisterBlocked328 = penalty2nd328
+    ? validateTrialAndDocumentUniqueness({
+        cpf: '52998224725',
+        whatsapp: '+5511998765432',
+        existingProfiles: [penalty2nd328.updatedProfile],
+      })
+    : { ok: true as const };
+  const qa328Pass = Boolean(
+    penalty2nd328?.decision.penaltyApplied &&
+      penalty2nd328.decision.penaltyLevel === 'permanent_ban' &&
+      penalty2nd328.decision.infractionsCount === 2 &&
+      penalty2nd328.updatedProfile.compromissoBanidoDefinitivo &&
+      penalty2nd328.updatedProfile.bloqueadoPorModeracao &&
+      !penalty2nd328.decision.canAppeal &&
+      !reRegisterBlocked328.ok &&
+      reRegisterBlocked328.code === 'DOCUMENT_BLOCKED_MODERATION'
+  );
+  push(
+    'QA-328',
+    'Validador Segurança & LGPD',
+    'U1 / RN-11 Reincidência (Banimento Definitivo + Bloqueio CPF/WhatsApp A1/A2)',
+    '2ª infração aplica bloqueio definitivo mantendo hashes cpfHash/whatsappHash contra recadastro',
+    'true',
+    String(qa328Pass),
+    qa328Pass
+  );
+
+  // QA-329: RN-11 Exceções (cancelamento por família/PJ, antes da confirmação, >= 6h ou justificativa válida nunca punem)
+  const familyCancel329 = buildShiftCancellationAudit({
+    conversaId: 'conv-qa-329a',
+    profissionalId: basePro327.id,
+    canceladoPor: 'contratante_pf',
+    canceladoPorUserId: 'pf-qa-329',
+    inicioPrevistoIso: '2026-12-22T10:00:00.000Z',
+    motivoCurto: 'Família mudou planos',
+    isNoShow: false,
+    nowIso: '2026-12-22T09:00:00.000Z',
+  });
+  const justifiedCancel329 = buildShiftCancellationAudit({
+    conversaId: 'conv-qa-329b',
+    profissionalId: basePro327.id,
+    canceladoPor: 'profissional',
+    canceladoPorUserId: basePro327.id,
+    inicioPrevistoIso: '2026-12-22T10:00:00.000Z',
+    motivoCurto: 'Atestado médico de emergência',
+    isNoShow: false,
+    justificativaValida: true,
+    nowIso: '2026-12-22T08:00:00.000Z',
+  });
+  const preConfirmCancel329 = buildShiftCancellationAudit({
+    conversaId: 'conv-qa-329c',
+    profissionalId: basePro327.id,
+    canceladoPor: 'profissional',
+    canceladoPorUserId: basePro327.id,
+    inicioPrevistoIso: '2026-12-22T10:00:00.000Z',
+    motivoCurto: 'Desistência prévia',
+    nowIso: '2026-12-22T08:00:00.000Z',
+  });
+  const decFam329 = familyCancel329.ok
+    ? evaluateCommitmentPenaltyRN11({ profile: basePro327, record: familyCancel329.record, mutuallyConfirmed: true })
+    : null;
+  const decJust329 = justifiedCancel329.ok
+    ? evaluateCommitmentPenaltyRN11({ profile: basePro327, record: justifiedCancel329.record, mutuallyConfirmed: true })
+    : null;
+  const decPre329 = preConfirmCancel329.ok
+    ? evaluateCommitmentPenaltyRN11({ profile: basePro327, record: preConfirmCancel329.record, mutuallyConfirmed: false })
+    : null;
+  const qa329Pass = Boolean(
+    decFam329 &&
+      !decFam329.decision.penaltyApplied &&
+      decJust329 &&
+      !decJust329.decision.penaltyApplied &&
+      decJust329.decision.penaltyLevel === 'justified' &&
+      decPre329 &&
+      !decPre329.decision.penaltyApplied
+  );
+  push(
+    'QA-329',
+    'QA Crítico',
+    'U1 / RN-11 Salvaguardas (Família/PJ, Pré-confirmação e Justificativa Válida)',
+    'Cancelamento por família/PJ, pré-confirmação ou com justificativa válida jamais penaliza o profissional',
+    'true',
+    String(qa329Pass),
+    qa329Pass
+  );
+
+  // QA-330: Avaliação Privada da Família + Paywall R$ 25/mês (200 ativo/trial vs 402 expirado, zero vazamento A8)
+  const trialPro330: ProfessionalProfile = { ...SEED_PROFESSIONALS[0], id: 'pro-330-trial', assinaturaStatus: 'trial', trialDiasRestantes: 25 };
+  const expiredPro330: ProfessionalProfile = {
+    ...SEED_PROFESSIONALS[1],
+    id: 'pro-330-exp',
+    assinaturaStatus: 'past_due',
+    carenciaDiasRestantes: 0,
+    trialDiasRestantes: 0,
+  };
+  const reviews330: BilateralReview[] = [
+    {
+      id: 'rev-fam-1',
+      conversaId: 'conv-330-a',
+      autorRole: 'professional',
+      proId: trialPro330.id,
+      contratanteId: 'pf-alvo-330',
+      nota: 5,
+      clareza: 5,
+      pontualidade: 5,
+      segurancaAmbiente: 5,
+      tags: ['Ambiente organizado'],
+      comentario: 'Família muito atenciosa e combinação clara.',
+      janelaExpiraEmIso: '2026-12-01T00:00:00.000Z',
+      ocultaDuploCego: false,
+      criadoEmIso: '2026-12-10T10:00:00.000Z',
+    },
+    {
+      id: 'rev-fam-2',
+      conversaId: 'conv-330-b',
+      autorRole: 'professional',
+      proId: expiredPro330.id,
+      contratanteId: 'pf-alvo-330',
+      nota: 4,
+      clareza: 4,
+      pontualidade: 4,
+      segurancaAmbiente: 5,
+      tags: ['Pagamento em dia'],
+      comentario: 'Tudo conforme combinado.',
+      janelaExpiraEmIso: '2026-12-01T00:00:00.000Z',
+      ocultaDuploCego: false,
+      criadoEmIso: '2026-12-11T10:00:00.000Z',
+    },
+  ];
+  const accessTrial330 = evaluatePrivateHirerReviewsAccess({
+    actor: { id: trialPro330.id, role: 'professional', nome: 'Pro Trial', pjAssinaturaAtiva: false, linkedProfessionalId: trialPro330.id, sessaoAutenticada: true },
+    professionalProfile: trialPro330,
+    contratanteId: 'pf-alvo-330',
+    reviews: reviews330,
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const accessExpired330 = evaluatePrivateHirerReviewsAccess({
+    actor: { id: expiredPro330.id, role: 'professional', nome: 'Pro Exp', pjAssinaturaAtiva: false, linkedProfessionalId: expiredPro330.id, sessaoAutenticada: true },
+    professionalProfile: expiredPro330,
+    contratanteId: 'pf-alvo-330',
+    reviews: reviews330,
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const publicCardStr330 = JSON.stringify(toPublicDirectoryCard(trialPro330));
+  const qa330Pass =
+    accessTrial330.httpStatus === 200 &&
+    accessTrial330.hasFullDetailAccess &&
+    accessTrial330.notaMediaFamilia === 4.5 &&
+    accessTrial330.visibleReviews.length === 2 &&
+    accessExpired330.httpStatus === 402 &&
+    !accessExpired330.hasFullDetailAccess &&
+    accessExpired330.ownNoteOnly === 4 &&
+    accessExpired330.visibleReviews.length === 1 &&
+    accessExpired330.ctaLabel === 'Assinar R$ 25/mês' &&
+    !publicCardStr330.includes('Família muito atenciosa');
+  push(
+    'QA-330',
+    'Validador Segurança & LGPD',
+    'U1 / Reputação Privada da Família + Paywall R$ 25/mês (200 vs 402 + A8)',
+    'Ativos/trial veem nota média e relatos de colegas; expirados veem apenas própria nota + CTA R$ 25/mês; zero vazamento A8',
+    'true',
+    String(qa330Pass),
+    qa330Pass
+  );
+
+  // QA-331: Mapa de Demanda 24h por Macropolo ("estilo Uber" sem PII residencial A8)
+  const cards331 = SEED_PROFESSIONALS.map((p) => toPublicDirectoryCard(p));
+  const convs331: Conversation[] = [
+    {
+      id: 'conv-u2-1',
+      profissionalId: SEED_PROFESSIONALS[0].id,
+      contratanteId: 'pf-u2-1',
+      contratanteNome: 'Família Silva',
+      contratanteTipo: 'family_pf',
+      criadaEmIso: '2026-12-21T10:00:00.000Z',
+      criadaNasUltimas24h: true,
+      mensagens: [
+        {
+          id: 'm-u2-1',
+          remetente: 'contratante',
+          autorNome: 'Família Silva',
+          texto: 'Proposta para Moema',
+          criadoEm: '2026-12-21T10:01:00.000Z',
+          propostaPlantao: {
+            areaId: 'sp-zs-moema',
+            areaNome: 'Moema',
+            janela: 'plantao_24h',
+            janelaLabel: 'Plantão 24h',
+            dataIso: '2026-12-22',
+            valorReferenciaBrl: 290,
+            observacoes: 'Apoio noturno',
+          },
+        },
+      ],
+      plantaoConfirmadoContratante: false,
+      plantaoConfirmadoProfissional: false,
+      avaliacaoFeita: false,
+    },
+  ];
+  const demand331 = computeSpPoleDemand24h({
+    conversations: convs331,
+    professionals: cards331,
+    areasCatalog: AREAS_CATALOG,
+  });
+  const demandBlob331 = JSON.stringify(demand331);
+  const zsPole331 = demand331.find((d) => d.demandCount24h > 0);
+  const qa331Pass =
+    demand331.length === RADAR_10_POLES.length &&
+    Boolean(zsPole331 && zsPole331.urgentRequests24h >= 1) &&
+    !demandBlob331.includes('Família Silva') &&
+    !demandBlob331.includes('pf-u2-1');
+  push(
+    'QA-331',
+    'Implementador',
+    'U2 / Mapa de Demanda 24h por Macropolo (Zero PII A8)',
+    'Agrega pedidos das últimas 24h por macropolo com contagem e urgência sem expor nomes ou endereços',
+    'true',
+    String(qa331Pass),
+    qa331Pass
+  );
+
+  // QA-332: Escolha Livre de Bairros em SP & Grande ABC sem trava geográfica (até 12 áreas)
+  let freeAreas332 = toggleFreeNeighborhoodChoice({
+    areaPrincipalId: 'sp-zs-moema',
+    currentSecondaryIds: [],
+    targetAreaId: 'abc-santo-andre',
+    areasCatalog: AREAS_CATALOG,
+  });
+  freeAreas332 = toggleFreeNeighborhoodChoice({
+    areaPrincipalId: 'sp-zs-moema',
+    currentSecondaryIds: freeAreas332,
+    targetAreaId: 'sp-zl-tatuape',
+    areasCatalog: AREAS_CATALOG,
+  });
+  freeAreas332 = toggleFreeNeighborhoodChoice({
+    areaPrincipalId: 'sp-zs-moema',
+    currentSecondaryIds: freeAreas332,
+    targetAreaId: 'sp-zs-moema',
+    areasCatalog: AREAS_CATALOG,
+  });
+  const qa332Pass =
+    freeAreas332.includes('abc-santo-andre') &&
+    freeAreas332.includes('sp-zl-tatuape') &&
+    !freeAreas332.includes('sp-zs-moema');
+  push(
+    'QA-332',
+    'Implementador',
+    'U2 / Bairros Livres em SP & Grande ABC (Sem Trava Geográfica)',
+    'Permite combinar livremente bairros de diferentes zonas (ex.: Moema + Santo André + Tatuapé) sem duplicar o principal',
+    'true',
+    String(qa332Pass),
+    qa332Pass
+  );
+
+  // QA-333: Agenda Futura com bloqueio de sobreposição (409) e alerta de descanso < 11h
+  const confirmedShift333 = {
+    id: 'shift-conf-333',
+    conversaId: 'conv-333',
+    dataIso: '2026-12-23',
+    turno: 'diurno' as const,
+    inicioHorario: '07:00',
+    fimHorario: '19:00',
+    valorBrl: 250,
+    contratantePublico: 'Família',
+    areaNome: 'Moema',
+    status: 'confirmado' as const,
+  };
+  const overlap333 = validateAndAddFutureAvailabilitySlot({
+    profissionalId: 'pro-333',
+    dataIso: '2026-12-23',
+    turno: 'diurno',
+    areaId: 'sp-zs-moema',
+    existingSlots: [],
+    confirmedSchedule: [confirmedShift333],
+    areasCatalog: AREAS_CATALOG,
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const validWithRestWarn333 = validateAndAddFutureAvailabilitySlot({
+    profissionalId: 'pro-333',
+    dataIso: '2026-12-23',
+    turno: 'noturno',
+    areaId: 'sp-zs-moema',
+    existingSlots: [],
+    confirmedSchedule: [confirmedShift333],
+    areasCatalog: AREAS_CATALOG,
+    nowIso: '2026-12-21T12:00:00.000Z',
+  });
+  const qa333Pass =
+    !overlap333.ok &&
+    overlap333.httpStatus === 409 &&
+    validWithRestWarn333.ok &&
+    validWithRestWarn333.slot.turno === 'noturno' &&
+    validWithRestWarn333.warnings.length >= 1;
+  push(
+    'QA-333',
+    'Arquiteto & Decompositor',
+    'U2 / Agenda Viva Futura (Bloqueio 409 + Alerta Descanso < 11h)',
+    'Impede marcar disponibilidade sobreposta a plantão confirmado (409) e alerta descanso < 11h em turno adjacente',
+    'true',
+    String(qa333Pass),
+    qa333Pass
+  );
+
+  // QA-334: Lembretes de Plantão Próximo no Sino ("Plantão amanhã às 07:00 em Moema") sem PII
+  const tomorrowConv334: Conversation = {
+    id: 'conv-bell-334',
+    profissionalId: SEED_PROFESSIONALS[0].id,
+    contratanteId: 'pf-bell-334',
+    contratanteNome: 'Maria Aparecida',
+    contratanteTipo: 'family_pf',
+    criadaEmIso: '2026-12-21T09:00:00.000Z',
+    criadaNasUltimas24h: true,
+    mensagens: [
+      {
+        id: 'm-bell-334',
+        remetente: 'contratante',
+        autorNome: 'Maria Aparecida',
+        texto: 'Plantão fechado',
+        criadoEm: '2026-12-21T09:05:00.000Z',
+        propostaStatus: 'aceita',
+        propostaPlantao: {
+          areaId: 'sp-zs-moema',
+          areaNome: 'Moema',
+          janela: 'diurno_12h',
+          janelaLabel: 'Diurno 12h',
+          dataIso: '2026-12-22',
+          valorReferenciaBrl: 240,
+          observacoes: 'Turno manhã',
+        },
+      },
+    ],
+    plantaoConfirmadoContratante: true,
+    plantaoConfirmadoProfissional: false,
+    avaliacaoFeita: false,
+  };
+  const bellReminders334 = buildUpcomingShiftRemindersForBell({
+    proId: SEED_PROFESSIONALS[0].id,
+    conversations: [tomorrowConv334],
+    areasCatalog: AREAS_CATALOG,
+    nowIso: '2026-12-21T15:00:00.000Z',
+  });
+  const feedWithBell334 = buildInAppAlertsFeed({
+    actor: {
+      id: SEED_PROFESSIONALS[0].id,
+      role: 'professional',
+      nome: SEED_PROFESSIONALS[0].nomePublico,
+      pjAssinaturaAtiva: false,
+      linkedProfessionalId: SEED_PROFESSIONALS[0].id,
+      sessaoAutenticada: true,
+    },
+    professionals: [toPublicDirectoryCard(SEED_PROFESSIONALS[0])],
+    conversations: [tomorrowConv334],
+    availabilityAlerts: [],
+    managedProfile: SEED_PROFESSIONALS[0],
+    areasCatalog: AREAS_CATALOG,
+    nowIso: '2026-12-21T15:00:00.000Z',
+  });
+  const bellBlob334 = JSON.stringify(bellReminders334);
+  const qa334Pass =
+    bellReminders334.length === 1 &&
+    bellReminders334[0].title === 'Plantão amanhã às 07:00 em Moema' &&
+    feedWithBell334.some((a) => a.title === 'Plantão amanhã às 07:00 em Moema') &&
+    !bellBlob334.includes('Maria Aparecida');
+  push(
+    'QA-334',
+    'Implementador',
+    'U2 / Lembrete de Plantão no Sino (Zero PII)',
+    'Emite lembrete claro ("Plantão amanhã às 07:00 em Moema") no sino In-App sem expor nome completo do contratante',
+    'true',
+    String(qa334Pass),
+    qa334Pass
+  );
+
+  // QA-335: Contenção — mensagem clara e honesta para 503 PERSISTENCE_NOT_CONNECTED
+  const persistenceMsg335 = mapHttpStatusToSafeMessage(503, 'PERSISTENCE_NOT_CONNECTED');
+  const generic503Msg335 = mapHttpStatusToSafeMessage(503, 'MAINTENANCE');
+  const qa335Pass =
+    persistenceMsg335.retryable === true &&
+    /gravação no banco não está conectada/i.test(persistenceMsg335.userMessage) &&
+    generic503Msg335.retryable === true &&
+    !/\b(SQL|postgres|supabase|stack)\b/i.test(persistenceMsg335.userMessage);
+  push(
+    'QA-335',
+    'Validador Segurança & LGPD',
+    'Contenção / Erro Honesto 503 Persistência Não Conectada',
+    '503 PERSISTENCE_NOT_CONNECTED exibe aviso claro sem mascarar falha ou vazar detalhe interno',
+    'true',
+    String(qa335Pass),
+    qa335Pass
+  );
+
+  // QA-336: Ponte de sessão em memória (connectAuthSession / disconnectAuthSession)
+  const prevHasToken336 = carelinkApi.hasBearerToken();
+  carelinkApi.connectAuthSession({ accessToken: 'tok-mem-336' });
+  const hasAfterConnect336 = carelinkApi.hasBearerToken();
+  carelinkApi.disconnectAuthSession();
+  const hasAfterDisconnect336 = carelinkApi.hasBearerToken();
+  const qa336Pass =
+    typeof carelinkApi.connectAuthSession === 'function' &&
+    typeof carelinkApi.disconnectAuthSession === 'function' &&
+    typeof carelinkApi.clearBearerToken === 'function' &&
+    hasAfterConnect336 === true &&
+    hasAfterDisconnect336 === false &&
+    prevHasToken336 === false;
+  push(
+    'QA-336',
+    'Validador Segurança & LGPD',
+    'Sessão / Ponte Bearer em Memória (Zero localStorage)',
+    'connectAuthSession/disconnectAuthSession gerenciam token apenas em memória volátil',
+    'true',
+    String(qa336Pass),
+    qa336Pass
+  );
+
+  // QA-295: Governança J5 / Zero-Drift SSoT Final (336 QA + 198 CloudOps = 534)
   const baselineTotals295 = getBaselineVerificationTotals();
   const routeBypasses295 =
     isBypassWelcomeRoute('/operacao') &&
@@ -8624,15 +9131,15 @@ export function runQaSuite(): QaTestCase[] {
     isBypassWelcomeRoute('/docs');
   const zeroDriftPass295 =
     BASELINE_QA_COUNT === results.length + 1 &&
-    baselineTotals295.qaTotal === 326 &&
-    baselineTotals295.serverTotal === 189 &&
-    baselineTotals295.combinedTotal === 515 &&
+    baselineTotals295.qaTotal === 336 &&
+    baselineTotals295.serverTotal === 198 &&
+    baselineTotals295.combinedTotal === 534 &&
     routeBypasses295;
   push(
     'QA-295',
     'QA Crítico',
-    'Governança J5 / Zero-Drift SSoT Final (515/515)',
-    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador) permanecem sincronizados em 515',
+    'Governança J5 / Zero-Drift SSoT Final (534/534)',
+    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador) permanecem sincronizados em 534',
     'true',
     String(zeroDriftPass295),
     zeroDriftPass295

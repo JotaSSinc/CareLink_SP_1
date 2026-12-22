@@ -1355,6 +1355,7 @@ export function DirectoryView({
           <div className="carelink-panel-enter bg-white dark:bg-[#101018] rounded-[24px] overflow-hidden carelink-surface p-3 sm:p-5">
             <SpCoverageRadar
               professionals={publishedPros}
+              conversations={conversations}
               selectedPoleId={selectedPoleId}
               onSelectPole={handleSelectRadarPole}
               selectedClusterId={cluster}

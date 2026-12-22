@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Compass,
@@ -14,6 +14,8 @@ import type {
   CheckoutResult,
   CheckoutTarget,
 } from './components/CheckoutModal';
+import { ApiUnavailableState } from './components/ApiUnavailableState';
+import { DemoModeBanner } from './components/DemoModeBanner';
 import { InAppAlertsBell } from './components/InAppAlertsBell';
 import { NetworkResilienceBar } from './components/NetworkResilienceBar';
 import { OfflineIndicator, PWAInstallButton } from './components/PwaControls';
@@ -154,6 +156,7 @@ import {
 import type {
   AppTab,
   AvailabilityAlert,
+  BilateralReview,
   ConsentLogEntry,
   Conversation,
   CurrentActor,
@@ -167,6 +170,7 @@ import type {
   PjRosterAssignments,
   PjRosterListId,
   PraiseTagId,
+  ProFutureAvailabilitySlot,
   ProfessionalProfile,
   PublicProfessionalCard,
   ReferralState,
@@ -196,6 +200,8 @@ interface PersistedState {
   availabilityAlerts: AvailabilityAlert[];
   referralState: ReferralState;
   pjRosters?: PjRosterAssignments;
+  bilateralReviews?: BilateralReview[];
+  futureAvailabilityByPro?: Record<string, ProFutureAvailabilitySlot[]>;
   syntheticMassSeed?: number;
   syntheticMassPreset?: SyntheticMassPreset;
   whatsappEnabled?: boolean;
@@ -256,6 +262,11 @@ function loadInitialState(): PersistedState {
           availabilityAlerts: checked.safeAvailabilityAlerts,
           referralState: mergedRef,
           pjRosters: parsed.pjRosters ?? createDefaultPjRosters(checked.safeFavoriteIds),
+          bilateralReviews: Array.isArray(parsed.bilateralReviews) ? parsed.bilateralReviews : [],
+          futureAvailabilityByPro:
+            parsed.futureAvailabilityByPro && typeof parsed.futureAvailabilityByPro === 'object'
+              ? parsed.futureAvailabilityByPro
+              : {},
           syntheticMassSeed: parsed.syntheticMassSeed ?? DEFAULT_SYNTHETIC_MASS_SEED,
           syntheticMassPreset: parsed.syntheticMassPreset ?? DEFAULT_SYNTHETIC_MASS_PRESET,
         };
@@ -284,6 +295,8 @@ function loadInitialState(): PersistedState {
       inboundRefCode: inboundRef,
     },
     pjRosters: initialMass.pjRosters,
+    bilateralReviews: [],
+    futureAvailabilityByPro: {},
     syntheticMassSeed: initialMass.seed,
     syntheticMassPreset: initialMass.preset,
   };
@@ -578,6 +591,12 @@ export default function App() {
   const [pjRosters, setPjRosters] = useState<PjRosterAssignments>(
     () => initial.pjRosters ?? createDefaultPjRosters(initial.favoriteProfileIds)
   );
+  const [bilateralReviews, setBilateralReviews] = useState<BilateralReview[]>(
+    () => initial.bilateralReviews ?? []
+  );
+  const [futureAvailabilityByPro, setFutureAvailabilityByPro] = useState<
+    Record<string, ProFutureAvailabilitySlot[]>
+  >(() => initial.futureAvailabilityByPro ?? {});
   const [syntheticMassSeed, setSyntheticMassSeed] = useState<number>(
     initial.syntheticMassSeed ?? DEFAULT_SYNTHETIC_MASS_SEED
   );
@@ -695,6 +714,8 @@ export default function App() {
         availabilityAlerts,
         referralState,
         pjRosters,
+        bilateralReviews,
+        futureAvailabilityByPro,
         syntheticMassSeed,
         syntheticMassPreset,
       };
@@ -714,6 +735,8 @@ export default function App() {
     availabilityAlerts,
     referralState,
     pjRosters,
+    bilateralReviews,
+    futureAvailabilityByPro,
     syntheticMassSeed,
     syntheticMassPreset,
   ]);
@@ -765,31 +788,46 @@ export default function App() {
     ]);
   };
 
+  const isApiModeActive = carelinkApi.isApiMode();
   const [apiDirectoryCards, setApiDirectoryCards] = useState<PublicProfessionalCard[] | null>(null);
+  const [apiDirectoryStatus, setApiDirectoryStatus] = useState<
+    'idle' | 'loading' | 'ready' | 'error'
+  >(() => (carelinkApi.isApiMode() ? 'loading' : 'idle'));
+  const [apiDirectoryError, setApiDirectoryError] = useState<string | null>(null);
+
+  const loadApiVitrine = useCallback(async () => {
+    if (!carelinkApi.isApiMode()) return;
+    setApiDirectoryStatus('loading');
+    setApiDirectoryError(null);
+    const res = await carelinkApi.getVitrine({}, []);
+    if (res.ok && Array.isArray(res.data?.items)) {
+      setApiDirectoryCards(res.data.items);
+      setApiDirectoryStatus('ready');
+    } else if (!res.ok) {
+      setApiDirectoryCards(null);
+      setApiDirectoryError(res.userMessage);
+      setApiDirectoryStatus('error');
+      showToast(res.userMessage);
+    } else {
+      setApiDirectoryCards(null);
+      setApiDirectoryError('Resposta inesperada do servidor ao carregar a vitrine.');
+      setApiDirectoryStatus('error');
+    }
+  }, []);
 
   useEffect(() => {
     if (!carelinkApi.isApiMode()) return;
-    let active = true;
-    void carelinkApi.getVitrine({}, professionals).then((res) => {
-      if (!active) return;
-      if (res.ok && Array.isArray(res.data?.items)) {
-        setApiDirectoryCards(res.data.items);
-      } else if (!res.ok) {
-        showToast(res.userMessage);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+    void loadApiVitrine();
+  }, [loadApiVitrine]);
 
-  // A8 Public Projection — strictly strips PII before DirectoryView & ProfileDrawer receive data
+  // A8 Public Projection — strictly strips PII before DirectoryView & ProfileDrawer receive data.
+  // Fail-closed: in API mode, never fall back silently to synthetic profiles on error.
   const publicDirectoryCards = useMemo<PublicProfessionalCard[]>(
     () =>
-      apiDirectoryCards && carelinkApi.isApiMode()
-        ? apiDirectoryCards
+      isApiModeActive
+        ? apiDirectoryCards ?? []
         : attachMutualCompletedShiftsCount(professionals, conversations).map(toPublicDirectoryCard),
-    [apiDirectoryCards, professionals, conversations]
+    [isApiModeActive, apiDirectoryCards, professionals, conversations]
   );
 
   const pfChatsUsed24h = useMemo(
@@ -812,6 +850,7 @@ export default function App() {
         availabilityAlerts,
         managedProfile: professionals.find((p) => p.id === actor.linkedProfessionalId) ?? null,
         pfChatsUsed24h,
+        nowIso: new Date().toISOString(),
       }),
     [actor, publicDirectoryCards, conversations, availabilityAlerts, professionals, pfChatsUsed24h]
   );
@@ -2842,6 +2881,41 @@ export default function App() {
     showToast('Recurso protocolado para análise da moderação.');
   };
 
+  const handleBilateralReviewSubmitted = (review: BilateralReview) => {
+    setBilateralReviews((prev) => [
+      review,
+      ...prev.filter((r) => r.id !== review.id && r.conversaId !== review.conversaId),
+    ]);
+  };
+
+  const handleApplyCommitmentProfileUpdate = (updated: ProfessionalProfile) => {
+    setProfessionals((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    if (updated.compromissoBanidoDefinitivo) {
+      appendConsentLog(
+        'suspensao_preventiva',
+        updated.nomePublico,
+        'Bloqueio definitivo aplicado por reincidência de ausência ou cancelamento tardio sem justificativa.'
+      );
+    } else if (updated.compromissoSuspensoAteIso) {
+      appendConsentLog(
+        'suspensao_preventiva',
+        updated.nomePublico,
+        'Suspensão automática de 30 dias aplicada por cancelamento tardio (< 6h) ou ausência após confirmação.'
+      );
+    }
+  };
+
+  const handleSaveFutureAvailabilitySlot = (slot: ProFutureAvailabilitySlot) => {
+    setFutureAvailabilityByPro((prev) => {
+      const current = prev[slot.profissionalId] ?? [];
+      return {
+        ...prev,
+        [slot.profissionalId]: [slot, ...current.filter((s) => s.id !== slot.id)],
+      };
+    });
+    showToast('Disponibilidade adicionada à sua agenda privada.');
+  };
+
   const handleResolveSuspensionAppeal = (
     proId: string,
     decision: 'deferir_reativar' | 'indeferir_manter',
@@ -3429,6 +3503,7 @@ export default function App() {
   if (showWelcomeGate) {
     return (
       <>
+        {!isApiModeActive && <DemoModeBanner compact />}
         <NetworkResilienceBar />
         <WelcomeGateView
           onSelectMode={handleSelectEntryMode}
@@ -3641,6 +3716,7 @@ export default function App() {
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-[#f8f7fa] dark:bg-[#06060a] editorial-ambient-glow text-[#0d0d12] dark:text-[#f5f5f8] pb-24 md:pb-0">
+      {!isApiModeActive && <DemoModeBanner compact />}
       <NetworkResilienceBar />
       <header className="sticky top-0 z-40 bg-[#f8f7fa]/88 dark:bg-[#06060a]/88 backdrop-blur-2xl border-b border-black/[0.06] dark:border-white/[0.08]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-8">
@@ -3796,7 +3872,18 @@ export default function App() {
               </div>
             );
           })()}
-          {activeTab === 'explorar' && (
+          {activeTab === 'explorar' && isApiModeActive && apiDirectoryStatus === 'error' && (
+            <ApiUnavailableState
+              message={apiDirectoryError}
+              onRetry={() => void loadApiVitrine()}
+            />
+          )}
+          {activeTab === 'explorar' && isApiModeActive && apiDirectoryStatus === 'loading' && (
+            <div className="max-w-xl mx-auto my-12 px-6 py-10 rounded-3xl bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-center text-sm text-[#52525b] dark:text-[#a1a1b2]">
+              Carregando profissionais verificados...
+            </div>
+          )}
+          {activeTab === 'explorar' && (!isApiModeActive || apiDirectoryStatus === 'ready') && (
             <DirectoryView
               professionals={publicDirectoryCards}
               favoriteIds={favoriteProfileIds}
@@ -3879,6 +3966,9 @@ export default function App() {
               onUpdateAgreementStatus={handleUpdateAgreementStatus}
               healthChatConsentAcceptedAtIso={healthChatConsentAcceptedAtIso}
               onAcceptHealthChatConsent={handleAcceptHealthChatConsent}
+              bilateralReviews={bilateralReviews}
+              onBilateralReviewSubmitted={handleBilateralReviewSubmitted}
+              onApplyCommitmentProfileUpdate={handleApplyCommitmentProfileUpdate}
             />
           )}
           {activeTab === 'perfil' && (
@@ -3917,6 +4007,13 @@ export default function App() {
               pfChatsUsed24h={pfChatsUsed24h}
               healthChatConsentAcceptedAtIso={healthChatConsentAcceptedAtIso}
               onRevokeHealthConsent={handleRevokeHealthConsent}
+              futureAvailabilitySlots={
+                futureAvailabilityByPro[
+                  (actor.role === 'professional' ? actor.linkedProfessionalId : professionals[0]?.id) ??
+                    'pro-1'
+                ] ?? []
+              }
+              onSaveFutureAvailabilitySlot={handleSaveFutureAvailabilitySlot}
             />
           )}
         </Suspense>

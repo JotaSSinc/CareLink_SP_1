@@ -25,6 +25,7 @@ import type {
   PjOrganizationUnit,
   PjTeamMember,
   PjUnitRole,
+  ProFutureAvailabilitySlot,
 } from '../types/carelink';
 import {
   buildStructuredShiftProposal,
@@ -246,7 +247,9 @@ export type InAppAlertKind =
   | 'polo_verificado'
   | 'proposta_lote'
   | 'documento_status'
-  | 'carencia_assinatura';
+  | 'carencia_assinatura'
+  | 'agenda_lembrete'
+  | 'compromisso_rn11';
 
 export interface InAppAlertItem {
   id: string;
@@ -317,6 +320,7 @@ export function buildInAppAlertsFeed(params: {
   managedProfile?: ProfessionalProfile | null;
   areasCatalog?: AreaOption[];
   pfChatsUsed24h?: number;
+  nowIso?: string;
 }): InAppAlertItem[] {
   const areasCatalog = params.areasCatalog ?? AREAS_CATALOG;
   const items: InAppAlertItem[] = [];
@@ -524,6 +528,32 @@ export function buildInAppAlertsFeed(params: {
         createdAtLabel: alert.criadoEm,
         targetTab: 'explorar',
       });
+    }
+  }
+
+  // 4. Fatia U2: Upcoming shift reminders ("Plantão amanhã às 07:00 em Moema")
+  if (params.actor.role === 'professional' && params.managedProfile && !params.managedProfile.anonimizadoLgpd) {
+    const mp = params.managedProfile;
+    if (mp.suspensoPreventivo && !mp.bloqueadoPorModeracao && (mp.compromissoInfractionsCount ?? 0) >= 1) {
+      items.unshift({
+        id: `rn11-susp-${mp.id}`,
+        kind: 'compromisso_rn11',
+        title: 'Perfil pausado por 30 dias (compromisso)',
+        body: mp.compromissoRecursoUsado
+          ? 'Recurso único já utilizado para este ciclo.'
+          : 'Você pode enviar 1 recurso na aba Perfil > Plano & Dados.',
+        createdAtLabel: 'Atenção',
+        targetTab: 'perfil',
+      });
+    }
+    const reminders = buildUpcomingShiftRemindersForBell({
+      proId: mp.id,
+      conversations: params.conversations,
+      areasCatalog,
+      nowIso: params.nowIso,
+    });
+    for (const rem of reminders) {
+      items.unshift(rem);
     }
   }
 
@@ -2507,6 +2537,171 @@ export function validatePjUnitCreation(input: {
     totalMensalidadeBrl: activeCount * 100,
   };
 }
+
+// =============================================================================
+// FATIA U2 — DISPONIBILIDADE FUTURA (AGENDA VIVA) & LEMBRETES NO SINO
+// =============================================================================
+
+export function mapAvailabilityShiftTimes(
+  turno: 'diurno' | 'noturno' | '24h'
+): { inicioHorario: string; fimHorario: string } {
+  if (turno === 'noturno') {
+    return { inicioHorario: '19:00', fimHorario: '07:00' };
+  }
+  if (turno === '24h') {
+    return { inicioHorario: '07:00', fimHorario: '07:00' };
+  }
+  return { inicioHorario: '07:00', fimHorario: '19:00' };
+}
+
+/**
+ * Validates and appends a future availability slot into the professional's schedule,
+ * automatically checking against confirmed shifts & existing slots for overnight clashes.
+ */
+export function validateAndAddFutureAvailabilitySlot(params: {
+  profissionalId: string;
+  dataIso: string;
+  turno: 'diurno' | 'noturno' | '24h';
+  areaId: string;
+  existingSlots: readonly ProFutureAvailabilitySlot[];
+  confirmedSchedule: readonly ShiftScheduleItem[];
+  areasCatalog?: readonly AreaOption[];
+  nowIso?: string;
+}):
+  | {
+      ok: true;
+      slot: ProFutureAvailabilitySlot;
+      warnings: ShiftConflictResult[];
+    }
+  | {
+      ok: false;
+      httpStatus: 409 | 422;
+      code: 'AVAILABILITY_INVALID_DATE' | 'AVAILABILITY_INVALID_AREA' | 'AVAILABILITY_CONFLICT';
+      reason: string;
+    } {
+  const cleanDate = params.dataIso.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    return {
+      ok: false,
+      httpStatus: 422,
+      code: 'AVAILABILITY_INVALID_DATE',
+      reason: 'Informe uma data válida no formato AAAA-MM-DD.',
+    };
+  }
+  const areasCatalog = params.areasCatalog ?? AREAS_CATALOG;
+  const matchedArea = areasCatalog.find((a) => a.id === params.areaId);
+  if (!matchedArea) {
+    return {
+      ok: false,
+      httpStatus: 422,
+      code: 'AVAILABILITY_INVALID_AREA',
+      reason: 'Selecione um bairro válido em São Paulo ou Grande ABC.',
+    };
+  }
+
+  const times = mapAvailabilityShiftTimes(params.turno);
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const candidateId = `avail_${cleanDate}_${params.turno}_${params.areaId}`;
+  const newSlot: ProFutureAvailabilitySlot = {
+    id: candidateId,
+    profissionalId: params.profissionalId.trim(),
+    dataIso: cleanDate,
+    turno: params.turno,
+    inicioHorario: times.inicioHorario,
+    fimHorario: times.fimHorario,
+    areaId: matchedArea.id,
+    status: 'disponivel',
+    criadoEmIso: nowIso,
+  };
+
+  const existingAsSchedule: ShiftScheduleItem[] = params.existingSlots.map((s) => ({
+    id: s.id,
+    conversaId: s.id,
+    dataIso: s.dataIso,
+    turno: s.turno,
+    inicioHorario: s.inicioHorario,
+    fimHorario: s.fimHorario,
+    valorBrl: 0,
+    contratantePublico: 'Disponibilidade aberta',
+    areaNome: areasCatalog.find((a) => a.id === s.areaId)?.nome ?? s.areaId,
+    status: 'pendente',
+  }));
+
+  const candidateItem: ShiftScheduleItem = {
+    id: candidateId,
+    conversaId: candidateId,
+    dataIso: cleanDate,
+    turno: params.turno,
+    inicioHorario: times.inicioHorario,
+    fimHorario: times.fimHorario,
+    valorBrl: 0,
+    contratantePublico: 'Disponibilidade aberta',
+    areaNome: matchedArea.nome,
+    status: 'pendente',
+  };
+
+  const conflicts = detectShiftScheduleConflicts([
+    ...params.confirmedSchedule,
+    ...existingAsSchedule,
+    candidateItem,
+  ]).filter((c) => c.turnoAId === candidateId || c.turnoBId === candidateId);
+
+  const directOverlap = conflicts.find((c) => c.severidade === 'conflito_direto');
+  if (directOverlap) {
+    return {
+      ok: false,
+      httpStatus: 409,
+      code: 'AVAILABILITY_CONFLICT',
+      reason:
+        directOverlap.mensagem ||
+        'Já existe um plantão ou disponibilidade neste horário.',
+    };
+  }
+
+  return {
+    ok: true,
+    slot: newSlot,
+    warnings: conflicts.filter((c) => c.severidade === 'descanso_insuficiente_lt11h'),
+  };
+}
+
+/**
+ * Generates concise Bell reminders for confirmed shifts happening today or tomorrow
+ * (e.g., "Plantão amanhã às 07:00 em Moema"), without leaking PII.
+ */
+export function buildUpcomingShiftRemindersForBell(params: {
+  proId: string;
+  conversations: readonly Conversation[];
+  areasCatalog?: readonly AreaOption[];
+  nowIso?: string;
+}): InAppAlertItem[] {
+  const schedule = buildPrivateShiftScheduleFromConversations(
+    params.proId,
+    params.conversations,
+    params.areasCatalog ?? AREAS_CATALOG
+  );
+  const nowDate = params.nowIso ? new Date(params.nowIso) : new Date();
+  const todayIso = nowDate.toISOString().slice(0, 10);
+  const tomorrowDate = new Date(nowDate.getTime() + 86_400_000);
+  const tomorrowIso = tomorrowDate.toISOString().slice(0, 10);
+
+  const alerts: InAppAlertItem[] = [];
+  for (const item of schedule) {
+    if (item.status !== 'confirmado' && item.status !== 'concluido') continue;
+    if (item.dataIso !== todayIso && item.dataIso !== tomorrowIso) continue;
+    const dayWord = item.dataIso === todayIso ? 'hoje' : 'amanhã';
+    alerts.push({
+      id: `upcoming-shift-${item.id}`,
+      kind: 'agenda_lembrete',
+      title: `Plantão ${dayWord} às ${item.inicioHorario} em ${item.areaNome}`,
+      body: `Turno ${item.turno === 'noturno' ? 'noturno' : item.turno === '24h' ? '24h' : 'diurno'} confirmado (${item.inicioHorario}–${item.fimHorario}).`,
+      createdAtLabel: dayWord === 'hoje' ? 'Hoje' : 'Amanhã',
+      targetTab: 'perfil',
+    });
+  }
+  return alerts.slice(0, 4);
+}
+
 
 
 

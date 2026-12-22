@@ -7,7 +7,9 @@ import type {
   AnchorClusterId,
   AreaOption,
   AvailabilityAlert,
+  BilateralReview,
   ChatFraudWarning,
+  CommitmentPenaltyDecision,
   ConsentLogEntry,
   Conversation,
   CurrentActor,
@@ -25,6 +27,8 @@ import type {
   PeerEndorsement,
   PjPrePaywallLiquidityProof,
   PraiseTagId,
+  PrivateHirerReviewItem,
+  PrivateHirerReviewsAccessResult,
   ProactiveEngagementAlert,
   ProfessionalCategory,
   ProfessionalProfile,
@@ -891,6 +895,11 @@ export function toPublicDirectoryCard(profile: ProfessionalProfile): PublicProfe
     apelacaoMotivo: _am,
     bloqueadoPorModeracao: _bm,
     cancelamentosTardios12h: _ct,
+    compromissoInfractionsCount: _cic,
+    compromissoSuspensoAteIso: _csa,
+    compromissoUltimoIncidenteEmIso: _cui,
+    compromissoRecursoUsado: _cru,
+    compromissoBanidoDefinitivo: _cbd,
     ...publicSafe
   } = profile;
   void _nc;
@@ -907,6 +916,11 @@ export function toPublicDirectoryCard(profile: ProfessionalProfile): PublicProfe
   void _am;
   void _bm;
   void _ct;
+  void _cic;
+  void _csa;
+  void _cui;
+  void _cru;
+  void _cbd;
 
   const reliability = computeScaleReliabilityBps({
     plantoesConfirmados: profile.plantoesConcluidosRede ?? 0,
@@ -2228,11 +2242,18 @@ export function canSubmitSuspensionAppeal(params: {
   if (!profile.suspensoPreventivo) {
     return { ok: false, code: 'NOT_SUSPENDED', reason: 'Este perfil não possui suspensão preventiva ativa.' };
   }
-  if (profile.bloqueadoPorModeracao) {
+  if (profile.bloqueadoPorModeracao || profile.compromissoBanidoDefinitivo) {
     return {
       ok: false,
       code: 'MODERATION_FINAL_BLOCK',
       reason: 'Conta com bloqueio definitivo pela moderação não aceita novo recurso.',
+    };
+  }
+  if (profile.compromissoRecursoUsado && (profile.compromissoInfractionsCount ?? 0) >= 1) {
+    return {
+      ok: false,
+      code: 'COMMITMENT_APPEAL_ALREADY_USED',
+      reason: 'Você já utilizou o recurso único previsto para suspensão por compromisso.',
     };
   }
   if (profile.apelacaoPendente) {
@@ -2262,10 +2283,13 @@ export function resolveSuspensionAppeal(params: {
   decision: 'deferir_reativar' | 'indeferir_manter';
   blockDocument?: boolean;
 }): ProfessionalProfile {
+  const isCommitmentSuspension = (params.profile.compromissoInfractionsCount ?? 0) >= 1;
   if (params.decision === 'deferir_reativar') {
     return {
       ...params.profile,
       suspensoPreventivo: false,
+      compromissoSuspensoAteIso: null,
+      compromissoRecursoUsado: isCommitmentSuspension ? true : params.profile.compromissoRecursoUsado,
       apelacaoPendente: false,
       apelacaoMotivo: undefined,
       bloqueadoPorModeracao: false,
@@ -2276,6 +2300,7 @@ export function resolveSuspensionAppeal(params: {
     ...params.profile,
     suspensoPreventivo: true,
     publicado: false,
+    compromissoRecursoUsado: isCommitmentSuspension ? true : params.profile.compromissoRecursoUsado,
     apelacaoPendente: false,
     bloqueadoPorModeracao: Boolean(params.blockDocument),
   };
@@ -5857,6 +5882,8 @@ export function buildShiftCancellationAudit(params: {
   canceladoPorUserId: string;
   inicioPrevistoIso: string;
   motivoCurto: string;
+  isNoShow?: boolean;
+  justificativaValida?: boolean;
   nowIso?: string;
 }):
   | { ok: true; record: ShiftCancellationAuditRecord; impactaConfiabilidadeProfissional: boolean }
@@ -5899,7 +5926,10 @@ export function buildShiftCancellationAudit(params: {
 
   const rawHours = (startMs - nowMs) / (1000 * 60 * 60);
   const antecedenciaHoras = Number(Math.max(0, rawHours).toFixed(1));
-  const tardioMenor12h = rawHours < 12;
+  const isNoShow = Boolean(params.isNoShow);
+  const tardioMenor12h = isNoShow || rawHours < 12;
+  const tardioMenor6h = isNoShow || rawHours < 6;
+  const justificativaValida = Boolean(params.justificativaValida);
 
   const record: ShiftCancellationAuditRecord = {
     id: `cnc_${nowIso.replace(/\D/g, '').slice(-10)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -5909,6 +5939,9 @@ export function buildShiftCancellationAudit(params: {
     canceladoPorUserId: params.canceladoPorUserId.trim().slice(0, 80),
     antecedenciaHoras,
     tardioMenor12h,
+    tardioMenor6h,
+    isNoShow,
+    justificativaValida,
     motivoCurto: cleanMotivo,
     registradoEmUtcIso: nowIso,
   };
@@ -5917,7 +5950,7 @@ export function buildShiftCancellationAudit(params: {
     ok: true,
     record,
     impactaConfiabilidadeProfissional:
-      record.canceladoPor === 'profissional' && record.tardioMenor12h,
+      record.canceladoPor === 'profissional' && record.tardioMenor12h && !justificativaValida,
   };
 }
 
@@ -6057,6 +6090,289 @@ export function buildPjOperationalDossierCsv(report: PjOperationalDossierReport)
 
   return [header.join(','), ...lines, '', ...footer].join('\n');
 }
+
+// ============================================================================
+// FATIA U1 — REGRA DE COMPROMISSO (RN-11) & PAYWALL AVALIAÇÃO PRIVADA DA FAMÍLIA
+// ============================================================================
+
+export const COMMITMENT_SUSPENSION_DAYS = 30;
+export const COMMITMENT_LATE_NOTICE_HOURS = 6;
+
+/**
+ * RN-11: Evaluates post-confirmation no-show or < 6h cancellation without valid justification.
+ * - Cancellation by family/PJ NEVER penalizes the professional.
+ * - 1st offense: 30-day automatic suspension (leaves vitrine, 1 appeal allowed via REQ-09).
+ * - 2nd offense: permanent ban (bloqueadoPorModeracao: true, preserving cpfHash/whatsappHash A1/A2).
+ */
+export function evaluateCommitmentPenaltyRN11(params: {
+  profile: ProfessionalProfile;
+  record: ShiftCancellationAuditRecord;
+  mutuallyConfirmed: boolean;
+  nowIso?: string;
+}): {
+  decision: CommitmentPenaltyDecision;
+  updatedProfile: ProfessionalProfile;
+} {
+  const currentCount = Math.max(0, params.profile.compromissoInfractionsCount ?? 0);
+  if (params.record.canceladoPor !== 'profissional') {
+    return {
+      decision: {
+        penaltyApplied: false,
+        penaltyLevel: 'none',
+        infractionsCount: currentCount,
+        suspensoAteIso: params.profile.compromissoSuspensoAteIso ?? null,
+        banidoDefinitivo: Boolean(params.profile.compromissoBanidoDefinitivo),
+        canAppeal: Boolean(params.profile.suspensoPreventivo && !params.profile.bloqueadoPorModeracao && !params.profile.compromissoRecursoUsado),
+        reason: 'Cancelamento efetuado pela parte contratante não penaliza o profissional.',
+      },
+      updatedProfile: params.profile,
+    };
+  }
+
+  if (!params.mutuallyConfirmed) {
+    return {
+      decision: {
+        penaltyApplied: false,
+        penaltyLevel: 'none',
+        infractionsCount: currentCount,
+        suspensoAteIso: params.profile.compromissoSuspensoAteIso ?? null,
+        banidoDefinitivo: Boolean(params.profile.compromissoBanidoDefinitivo),
+        canAppeal: false,
+        reason: 'Desistência antes da confirmação mútua não gera suspensão.',
+      },
+      updatedProfile: params.profile,
+    };
+  }
+
+  if (params.record.justificativaValida) {
+    return {
+      decision: {
+        penaltyApplied: false,
+        penaltyLevel: 'justified',
+        infractionsCount: currentCount,
+        suspensoAteIso: params.profile.compromissoSuspensoAteIso ?? null,
+        banidoDefinitivo: Boolean(params.profile.compromissoBanidoDefinitivo),
+        canAppeal: false,
+        reason: 'Justificativa válida registrada; nenhuma suspensão aplicada.',
+      },
+      updatedProfile: params.profile,
+    };
+  }
+
+  const isTrigger = Boolean(params.record.isNoShow) || params.record.antecedenciaHoras < COMMITMENT_LATE_NOTICE_HOURS;
+  if (!isTrigger) {
+    return {
+      decision: {
+        penaltyApplied: false,
+        penaltyLevel: 'none',
+        infractionsCount: currentCount,
+        suspensoAteIso: params.profile.compromissoSuspensoAteIso ?? null,
+        banidoDefinitivo: Boolean(params.profile.compromissoBanidoDefinitivo),
+        canAppeal: false,
+        reason: 'Cancelamento informado com 6h ou mais de antecedência; sem suspensão automática.',
+      },
+      updatedProfile: params.profile,
+    };
+  }
+
+  const nowIso = params.nowIso ?? params.record.registradoEmUtcIso ?? new Date().toISOString();
+  const nextCount = currentCount + 1;
+
+  if (nextCount === 1) {
+    const suspendedUntilIso = new Date(
+      Date.parse(nowIso) + COMMITMENT_SUSPENSION_DAYS * 86_400_000
+    ).toISOString();
+    const updatedProfile: ProfessionalProfile = {
+      ...params.profile,
+      suspensoPreventivo: true,
+      publicado: false,
+      compromissoInfractionsCount: 1,
+      compromissoSuspensoAteIso: suspendedUntilIso,
+      compromissoUltimoIncidenteEmIso: nowIso,
+      compromissoRecursoUsado: false,
+      compromissoBanidoDefinitivo: false,
+      bloqueadoPorModeracao: false,
+    };
+    return {
+      decision: {
+        penaltyApplied: true,
+        penaltyLevel: 'suspension_30d',
+        infractionsCount: 1,
+        suspensoAteIso: suspendedUntilIso,
+        banidoDefinitivo: false,
+        canAppeal: true,
+        reason:
+          '1ª ausência ou cancelamento com menos de 6h após confirmação mútua: suspensão automática por 30 dias com direito a 1 recurso.',
+      },
+      updatedProfile,
+    };
+  }
+
+  const updatedProfile: ProfessionalProfile = {
+    ...params.profile,
+    suspensoPreventivo: true,
+    publicado: false,
+    compromissoInfractionsCount: nextCount,
+    compromissoSuspensoAteIso: null,
+    compromissoUltimoIncidenteEmIso: nowIso,
+    compromissoBanidoDefinitivo: true,
+    bloqueadoPorModeracao: true,
+  };
+  return {
+    decision: {
+      penaltyApplied: true,
+      penaltyLevel: 'permanent_ban',
+      infractionsCount: nextCount,
+      suspensoAteIso: null,
+      banidoDefinitivo: true,
+      canAppeal: false,
+      reason:
+        'Reincidência após confirmação mútua: conta bloqueada definitivamente (documento e WhatsApp seguem impedidos de novo cadastro).',
+    },
+    updatedProfile,
+  };
+}
+
+/**
+ * Fatia U1: Private Family/Hirer Reviews Paywall.
+ * - Professional reviews about families/hirers are strictly private (NEVER in public A8 / SSR).
+ * - Active subscribers and active 60-day trial professionals see full family ratings + colleague notes before accepting.
+ * - Expired / past-due professionals see only their own submitted score + 402 Paywall CTA (R$ 25/mês).
+ */
+export function evaluatePrivateHirerReviewsAccess(params: {
+  actor: CurrentActor;
+  professionalProfile: ProfessionalProfile | null;
+  contratanteId: string;
+  reviews: readonly BilateralReview[];
+  conversations?: readonly Conversation[];
+  nowIso?: string;
+}): PrivateHirerReviewsAccessResult {
+  if (!params.actor.sessaoAutenticada || params.actor.role !== 'professional' || !params.professionalProfile) {
+    return {
+      ok: false,
+      httpStatus: 403,
+      code: 'PRIVATE_HIRER_REVIEWS_FORBIDDEN',
+      hasFullDetailAccess: false,
+      totalAvaliacoes: 0,
+      notaMediaFamilia: null,
+      ownNoteOnly: null,
+      visibleReviews: [],
+      paywallPrompt: 'Disponível exclusivamente para profissionais autenticados.',
+    };
+  }
+
+  const targetHirerId = params.contratanteId.trim();
+  const convMap = new Map((params.conversations ?? []).map((c) => [c.id, c]));
+  const hirerReviews = params.reviews.filter((r) => {
+    if (r.autorRole !== 'professional' || r.contratanteId !== targetHirerId) return false;
+    const conv = convMap.get(r.conversaId);
+    const vis = resolveBilateralReviewVisibility({
+      hirerSubmitted: Boolean(conv?.avaliacaoFeita),
+      proSubmitted: true,
+      janelaExpiraEmIso: r.janelaExpiraEmIso,
+      nowIso: params.nowIso,
+    });
+    return vis.visible || r.proId === params.professionalProfile?.id;
+  });
+
+  const proId = params.professionalProfile.id;
+  const ownReviews = hirerReviews.filter((r) => r.proId === proId);
+  const ownNoteOnly =
+    ownReviews.length > 0 ? ownReviews[ownReviews.length - 1].nota : null;
+
+  const hasActiveProPlan =
+    !params.professionalProfile.anonimizadoLgpd &&
+    (params.professionalProfile.assinaturaStatus === 'ativo' ||
+      (params.professionalProfile.assinaturaStatus === 'trial' &&
+        (params.professionalProfile.trialDiasRestantes ?? 0) > 0) ||
+      (params.professionalProfile.assinaturaStatus === 'past_due' &&
+        (params.professionalProfile.carenciaDiasRestantes ?? 0) > 0));
+  if (!hasActiveProPlan) {
+    return {
+      ok: false,
+      httpStatus: 402,
+      code: 'PRO_SUBSCRIPTION_REQUIRED_FOR_FAMILY_REVIEWS',
+      hasFullDetailAccess: false,
+      totalAvaliacoes: hirerReviews.length,
+      notaMediaFamilia: null,
+      ownNoteOnly,
+      visibleReviews: ownReviews.map((r) => ({
+        id: r.id,
+        conversaId: r.conversaId,
+        nota: r.nota,
+        tags: [...r.tags],
+        comentario: r.comentario,
+        criadoEmIso: r.criadoEmIso,
+        isOwnReview: true,
+      })),
+      paywallPrompt:
+        'Assine o plano de R$ 25/mês (zero comissão) para consultar a nota e os relatos de colegas sobre esta família antes de aceitar.',
+      ctaLabel: 'Assinar R$ 25/mês',
+    };
+  }
+
+  const avg =
+    hirerReviews.length > 0
+      ? Number(
+          (
+            hirerReviews.reduce((acc, item) => acc + item.nota, 0) /
+            hirerReviews.length
+          ).toFixed(1)
+        )
+      : null;
+
+  const visibleReviews: PrivateHirerReviewItem[] = hirerReviews.map((r) => ({
+    id: r.id,
+    conversaId: r.conversaId,
+    nota: r.nota,
+    clareza: r.clareza,
+    pontualidade: r.pontualidade,
+    segurancaAmbiente: r.segurancaAmbiente,
+    tags: [...r.tags],
+    comentario: r.comentario,
+    criadoEmIso: r.criadoEmIso,
+    isOwnReview: r.proId === proId,
+  }));
+
+  return {
+    ok: true,
+    httpStatus: 200,
+    code: 'PRIVATE_HIRER_REVIEWS_ALLOWED',
+    hasFullDetailAccess: true,
+    totalAvaliacoes: hirerReviews.length,
+    notaMediaFamilia: avg,
+    ownNoteOnly,
+    visibleReviews,
+  };
+}
+
+/**
+ * Fatia U2: Free neighborhood selection across SP & ABC without geographic lock.
+ */
+export function toggleFreeNeighborhoodChoice(params: {
+  areaPrincipalId: string;
+  currentSecondaryIds: readonly string[];
+  targetAreaId: string;
+  areasCatalog: readonly AreaOption[];
+  maxFreeChoices?: number;
+}): string[] {
+  const max = Math.max(1, Math.min(20, params.maxFreeChoices ?? 12));
+  const validIds = new Set(params.areasCatalog.map((a) => a.id));
+  if (!validIds.has(params.targetAreaId) || params.targetAreaId === params.areaPrincipalId) {
+    return params.currentSecondaryIds.filter((id) => validIds.has(id) && id !== params.areaPrincipalId);
+  }
+  const cleanCurrent = Array.from(
+    new Set(params.currentSecondaryIds.filter((id) => validIds.has(id) && id !== params.areaPrincipalId))
+  );
+  if (cleanCurrent.includes(params.targetAreaId)) {
+    return cleanCurrent.filter((id) => id !== params.targetAreaId);
+  }
+  if (cleanCurrent.length >= max) {
+    return cleanCurrent;
+  }
+  return [...cleanCurrent, params.targetAreaId];
+}
+
 
 
 

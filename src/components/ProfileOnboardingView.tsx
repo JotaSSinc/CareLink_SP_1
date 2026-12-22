@@ -57,6 +57,7 @@ import {
   SAFE_HIRING_POLICY_EDUCATION,
   sanitizarMensagemChat,
   SUBSCRIPTION_LABELS,
+  toggleFreeNeighborhoodChoice,
   toPublicDirectoryCard,
   validarArquivoEvidencia,
   validarCNPJ,
@@ -77,9 +78,11 @@ import type {
   CurrentActor,
   PaymentTransaction,
   ProactiveEngagementAlert,
+  ProFutureAvailabilitySlot,
   ProfessionalCategory,
   ProfessionalProfile,
   ReferralState,
+  ShiftConflictResult,
 } from '../types/carelink';
 import {
   buildBillingReceiptSummary,
@@ -156,6 +159,8 @@ interface ProfileOnboardingViewProps {
   pfChatsUsed24h?: number;
   healthChatConsentAcceptedAtIso?: string | null;
   onRevokeHealthConsent?: (targetProfileId?: string) => void;
+  futureAvailabilitySlots?: ProFutureAvailabilitySlot[];
+  onSaveFutureAvailabilitySlot?: (slot: ProFutureAvailabilitySlot) => void;
 }
 
 export function ProfileOnboardingView({
@@ -186,6 +191,8 @@ export function ProfileOnboardingView({
   pfChatsUsed24h = 0,
   healthChatConsentAcceptedAtIso = null,
   onRevokeHealthConsent,
+  futureAvailabilitySlots = [],
+  onSaveFutureAvailabilitySlot,
 }: ProfileOnboardingViewProps) {
   const initialSafeDraft = loadSafeOnboardingDraft();
   const [draftRestored, setDraftRestored] = useState<boolean>(Boolean(initialSafeDraft));
@@ -287,6 +294,18 @@ export function ProfileOnboardingView({
   const [appealError, setAppealError] = useState<string | null>(null);
   const [confirmAnon, setConfirmAnon] = useState(false);
   const [showPassportModal, setShowPassportModal] = useState(false);
+  const [availDateIso, setAvailDateIso] = useState<string>(() => {
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    return tomorrow.toISOString().slice(0, 10);
+  });
+  const [availShift, setAvailShift] = useState<'diurno' | 'noturno' | '24h'>('diurno');
+  const [availAreaId, setAvailAreaId] = useState<string>(
+    myManagedPro?.areaPrincipalId || AREAS_CATALOG[0]?.id || 'sp-zs-moema'
+  );
+  const [availError, setAvailError] = useState<string | null>(null);
+  const [availWarnings, setAvailWarnings] = useState<ShiftConflictResult[]>([]);
+  const [availSuccess, setAvailSuccess] = useState<string | null>(null);
+  const [availSaving, setAvailSaving] = useState(false);
 
   useEffect(() => {
     if (!myManagedPro) return;
@@ -327,13 +346,18 @@ export function ProfileOnboardingView({
 
   const handleToggleSecondaryArea = (id: string) => {
     if (id === areaPrincipalId) return;
-    if (areasSecundarias.includes(id)) {
-      setAreasSecundarias((prev) => prev.filter((a) => a !== id));
-    } else if (areasSecundarias.length < 4) {
-      setAreasSecundarias((prev) => [...prev, id]);
-    } else {
-      setFormError('Você pode escolher 1 bairro principal e até 4 bairros vizinhos.');
+    if (!areasSecundarias.includes(id) && areasSecundarias.length >= 12) {
+      setFormError('Você pode escolher 1 bairro principal e até 12 bairros adicionais.');
+      return;
     }
+    const nextIds = toggleFreeNeighborhoodChoice({
+      currentSecondaryIds: areasSecundarias,
+      targetAreaId: id,
+      areaPrincipalId,
+      areasCatalog: AREAS_CATALOG,
+    });
+    setFormError(null);
+    setAreasSecundarias(nextIds);
   };
 
   const handleApplyCategoryQuickPreset = (nextCat: ProfessionalCategory) => {
@@ -614,14 +638,17 @@ export function ProfileOnboardingView({
   const handleToggleEditArea = (id: string) => {
     if (!myManagedPro || id === myManagedPro.areaPrincipalId) return;
     setEditError(null);
-    setEditAreasSec((prev) => {
-      if (prev.includes(id)) return prev.filter((a) => a !== id);
-      if (prev.length >= 4) {
-        setEditError('Selecione no máximo 4 bairros vizinhos.');
-        return prev;
-      }
-      return [...prev, id];
+    if (!editAreasSec.includes(id) && editAreasSec.length >= 12) {
+      setEditError('Selecione no máximo 12 bairros adicionais.');
+      return;
+    }
+    const nextIds = toggleFreeNeighborhoodChoice({
+      currentSecondaryIds: editAreasSec,
+      targetAreaId: id,
+      areaPrincipalId: myManagedPro.areaPrincipalId,
+      areasCatalog: AREAS_CATALOG,
     });
+    setEditAreasSec(nextIds);
   };
 
   const handleToggleEditSpec = (id: string) => {
@@ -1260,30 +1287,31 @@ export function ProfileOnboardingView({
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-xs font-semibold text-[#0d0d12]">
-                      Bairros vizinhos (até 4 · {areasSecundarias.length}/4)
+                    <label className="text-xs font-semibold text-[#0d0d12] dark:text-white">
+                      Bairros adicionais em SP e ABC (até 12 · {areasSecundarias.length}/12)
                     </label>
-                    <div className="flex flex-wrap gap-2">
-                      {AREAS_CATALOG.filter((a) => a.id !== areaPrincipalId)
-                        .slice(0, 10)
-                        .map((a) => {
-                          const active = areasSecundarias.includes(a.id);
-                          return (
-                            <button
-                              key={a.id}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => handleToggleSecondaryArea(a.id)}
-                              className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-xs border active:scale-[0.97] carelink-spring cursor-pointer ${
-                                active
-                                  ? 'bg-[#820ad1] border-[#820ad1] text-white font-semibold'
-                                  : 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
-                              }`}
-                            >
-                              {a.nome}
-                            </button>
-                          );
-                        })}
+                    <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
+                      Escolha livremente qualquer bairro ou cidade de atuação, sem trava de região.
+                    </p>
+                    <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto carelink-slim-scroll pr-1">
+                      {AREAS_CATALOG.filter((a) => a.id !== areaPrincipalId).map((a) => {
+                        const active = areasSecundarias.includes(a.id);
+                        return (
+                          <button
+                            key={a.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => handleToggleSecondaryArea(a.id)}
+                            className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-xs border active:scale-[0.97] carelink-spring cursor-pointer ${
+                              active
+                                ? 'bg-[#820ad1] border-[#820ad1] text-white font-semibold'
+                                : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-[#f7f7f9] dark:hover:bg-white/[0.06]'
+                            }`}
+                          >
+                            {a.nome}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -2495,20 +2523,19 @@ export function ProfileOnboardingView({
                       ))}
                     </div>
 
-                    {/* Quick 1-tap neighboring areas feeding the live SP/ABC map (max 4, public macro-poles only) */}
-                    <div className="pt-2.5 border-t border-[#E6E6EB] space-y-2">
+                    {/* Quick 1-tap free neighborhood selection across SP & ABC (max 12, public macro-poles only) */}
+                    <div className="pt-2.5 border-t border-[#E6E6EB] dark:border-white/[0.08] space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-[11px] font-bold text-[#111111]">
-                          Polos e bairros vizinhos (até 4)
+                        <p className="text-[11px] font-bold text-[#111111] dark:text-white">
+                          Bairros atendidos em SP e ABC (até 12)
                         </p>
-                        <span className="font-mono text-[10px] text-[#5e5e66] tabular-nums">
-                          {myManagedPro.areasSecundariasIds.length}/4
+                        <span className="font-mono text-[10px] text-[#5e5e66] dark:text-[#a1a1b2] tabular-nums">
+                          {myManagedPro.areasSecundariasIds.length}/12
                         </span>
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {AREAS_CATALOG.filter((a) => a.id !== myManagedPro.areaPrincipalId)
-                          .slice(0, 8)
-                          .map((area) => {
+                      <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto carelink-slim-scroll pr-1">
+                        {AREAS_CATALOG.filter((a) => a.id !== myManagedPro.areaPrincipalId).map(
+                          (area) => {
                             const selected = myManagedPro.areasSecundariasIds.includes(area.id);
                             return (
                               <button
@@ -2516,9 +2543,19 @@ export function ProfileOnboardingView({
                                 type="button"
                                 aria-pressed={selected}
                                 onClick={() => {
-                                  const nextSec = selected
-                                    ? myManagedPro.areasSecundariasIds.filter((id) => id !== area.id)
-                                    : [...myManagedPro.areasSecundariasIds, area.id].slice(0, 4);
+                                  if (
+                                    !selected &&
+                                    myManagedPro.areasSecundariasIds.length >= 12
+                                  ) {
+                                    setEditError('Selecione no máximo 12 bairros adicionais.');
+                                    return;
+                                  }
+                                  const nextSec = toggleFreeNeighborhoodChoice({
+                                    currentSecondaryIds: myManagedPro.areasSecundariasIds,
+                                    targetAreaId: area.id,
+                                    areaPrincipalId: myManagedPro.areaPrincipalId,
+                                    areasCatalog: AREAS_CATALOG,
+                                  });
                                   const res = aplicarEdicaoSeguraPerfil(
                                     myManagedPro,
                                     {
@@ -2533,19 +2570,21 @@ export function ProfileOnboardingView({
                                     AREAS_CATALOG
                                   );
                                   if (res.ok) {
+                                    setEditError(null);
                                     onSafeUpdateProfile(res.updated);
                                   }
                                 }}
                                 className={`min-h-[44px] px-3 rounded-xl border text-[11px] font-semibold transition-colors cursor-pointer ${
                                   selected
-                                    ? 'border-[#820AD1] bg-[#EFE2FA] text-[#6807AA]'
-                                    : 'border-[#E6E6EB] bg-[#F7F7F9] text-[#5e5e66] hover:text-[#111111]'
+                                    ? 'border-[#820AD1] bg-[#EFE2FA] dark:bg-[#820AD1]/25 text-[#6807AA] dark:text-[#e9d5ff]'
+                                    : 'border-[#E6E6EB] dark:border-white/[0.1] bg-[#F7F7F9] dark:bg-[#161622] text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#111111] dark:hover:text-white'
                                 }`}
                               >
                                 {selected ? `✓ ${area.nome}` : `+ ${area.nome}`}
                               </button>
                             );
-                          })}
+                          }
+                        )}
                       </div>
                     </div>
                   </div>
@@ -2628,19 +2667,39 @@ export function ProfileOnboardingView({
               {myManagedPro.suspensoPreventivo && !myManagedPro.anonimizadoLgpd && (
                 <div
                   role="alert"
-                  className="bg-red-50 border border-red-200 rounded-2xl p-3.5 text-xs text-red-950 space-y-2.5"
+                  className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-2xl p-3.5 text-xs text-red-950 dark:text-red-100 space-y-2.5"
                 >
                   <p className="font-semibold flex items-center gap-1.5">
-                    <AlertTriangle className="w-4 h-4 text-red-700 shrink-0" />
-                    {myManagedPro.bloqueadoPorModeracao
+                    <AlertTriangle className="w-4 h-4 text-red-700 dark:text-red-300 shrink-0" />
+                    {myManagedPro.compromissoBanidoDefinitivo || myManagedPro.bloqueadoPorModeracao
                       ? 'Conta com bloqueio definitivo pela moderação'
+                      : myManagedPro.compromissoSuspensoAteIso
+                      ? 'Suspensão automática de 30 dias ativa'
                       : 'Perfil suspenso preventivamente pela moderação'}
                   </p>
+                  {myManagedPro.compromissoSuspensoAteIso &&
+                    !(myManagedPro.compromissoBanidoDefinitivo || myManagedPro.bloqueadoPorModeracao) && (
+                      <p className="text-[11px] text-red-900 dark:text-red-200 leading-relaxed">
+                        Seu perfil foi ocultado da vitrine pública até{' '}
+                        <strong>
+                          {new Date(myManagedPro.compromissoSuspensoAteIso).toLocaleDateString('pt-BR')}
+                        </strong>{' '}
+                        por cancelamento tardio (&lt; 6h) ou ausência após confirmação mútua. Você tem direito a 1 recurso formal.
+                      </p>
+                    )}
                   {myManagedPro.apelacaoPendente ? (
-                    <p className="text-red-900">
+                    <p className="text-red-900 dark:text-red-200">
                       Recurso em análise: &ldquo;{myManagedPro.apelacaoMotivo}&rdquo;
                     </p>
-                  ) : !myManagedPro.bloqueadoPorModeracao ? (
+                  ) : myManagedPro.compromissoBanidoDefinitivo || myManagedPro.bloqueadoPorModeracao ? (
+                    <p className="text-red-900 dark:text-red-200">
+                      Documento e WhatsApp bloqueados por reincidência de ausência ou violação grave.
+                    </p>
+                  ) : myManagedPro.compromissoRecursoUsado ? (
+                    <p className="text-red-900 dark:text-red-200">
+                      O recurso único para esta suspensão de 30 dias já foi utilizado.
+                    </p>
+                  ) : (
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
@@ -2664,26 +2723,22 @@ export function ProfileOnboardingView({
                       className="space-y-2"
                     >
                       {appealError && (
-                        <p className="text-[11px] font-medium text-red-800">{appealError}</p>
+                        <p className="text-[11px] font-medium text-red-800 dark:text-red-200">{appealError}</p>
                       )}
                       <input
                         type="text"
                         value={appealDraft}
                         onChange={(e) => setAppealDraft(e.target.value)}
                         placeholder="Protocolar recurso formal (15 a 400 chars, sem contatos)..."
-                        className="w-full px-3 py-2 text-xs bg-white border border-red-200 rounded-xl"
+                        className="w-full min-h-[44px] px-3 py-2 text-xs bg-white dark:bg-[#161622] text-[#0d0d12] dark:text-white border border-red-200 dark:border-red-800/60 rounded-xl"
                       />
                       <button
                         type="submit"
-                        className="px-3.5 py-1.5 rounded-full bg-red-800 text-white font-semibold hover:bg-red-900 cursor-pointer"
+                        className="min-h-[44px] px-4 py-1.5 rounded-full bg-red-800 text-white font-semibold hover:bg-red-900 cursor-pointer"
                       >
                         Enviar recurso à moderação
                       </button>
                     </form>
-                  ) : (
-                    <p className="text-red-900">
-                      Documento bloqueado por violação grave recorrente.
-                    </p>
                   )}
                 </div>
               )}
@@ -2730,30 +2785,28 @@ export function ProfileOnboardingView({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-semibold text-[#0d0d12]">
-                      Bairros vizinhos ({editAreasSec.length}/4)
+                    <label className="text-[11px] font-semibold text-[#0d0d12] dark:text-white">
+                      Bairros adicionais em SP e ABC ({editAreasSec.length}/12)
                     </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {AREAS_CATALOG.filter((a) => a.id !== myManagedPro.areaPrincipalId)
-                        .slice(0, 10)
-                        .map((a) => {
-                          const active = editAreasSec.includes(a.id);
-                          return (
-                            <button
-                              key={a.id}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => handleToggleEditArea(a.id)}
-                              className={`min-h-[44px] px-3 py-1.5 rounded-full text-[11px] border cursor-pointer ${
-                                active
-                                  ? 'bg-[#820ad1] border-[#820ad1] text-white font-semibold'
-                                  : 'bg-white border-black/[0.08] text-[#3a3a40]'
-                              }`}
-                            >
-                              {a.nome}
-                            </button>
-                          );
-                        })}
+                    <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto carelink-slim-scroll pr-1">
+                      {AREAS_CATALOG.filter((a) => a.id !== myManagedPro.areaPrincipalId).map((a) => {
+                        const active = editAreasSec.includes(a.id);
+                        return (
+                          <button
+                            key={a.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => handleToggleEditArea(a.id)}
+                            className={`min-h-[44px] px-3 py-1.5 rounded-full text-[11px] border cursor-pointer ${
+                              active
+                                ? 'bg-[#820ad1] border-[#820ad1] text-white font-semibold'
+                                : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0]'
+                            }`}
+                          >
+                            {a.nome}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                   <div className="space-y-2">
@@ -3181,45 +3234,213 @@ export function ProfileOnboardingView({
                   myManagedPro.id,
                   conversations
                 );
+                const proSlots = futureAvailabilitySlots.filter(
+                  (s) => s.profissionalId === myManagedPro.id
+                );
                 const privateConflicts = detectShiftScheduleConflicts(privateItems);
                 const privateIncome = computePrivateGrossIncomeSummary(privateItems);
+                const handleSaveAvailability = async (e: React.FormEvent) => {
+                  e.preventDefault();
+                  setAvailSaving(true);
+                  setAvailError(null);
+                  setAvailSuccess(null);
+                  try {
+                    const effectiveActor: CurrentActor =
+                      actor.role === 'professional'
+                        ? actor
+                        : {
+                            ...actor,
+                            role: 'professional',
+                            linkedProfessionalId: myManagedPro.id,
+                            sessaoAutenticada: true,
+                          };
+                    const res = await carelinkApi.saveProAvailabilitySlot({
+                      actor: effectiveActor,
+                      dataIso: availDateIso,
+                      turno: availShift,
+                      areaId: availAreaId,
+                      existingSlots: proSlots,
+                      conversations,
+                      areas: AREAS_CATALOG,
+                    });
+                    if (!res.ok || !res.data?.slot) {
+                      setAvailError(
+                        res.ok
+                          ? 'Não foi possível salvar na agenda.'
+                          : res.userMessage || 'Conflito de horário detectado.'
+                      );
+                      setAvailWarnings([]);
+                      return;
+                    }
+                    onSaveFutureAvailabilitySlot?.(res.data.slot);
+                    setAvailWarnings(res.data.warnings ?? []);
+                    setAvailSuccess('Disponibilidade salva na sua agenda viva.');
+                  } finally {
+                    setAvailSaving(false);
+                  }
+                };
                 return (
-                  <div className="pt-4 border-t border-black/[0.05] space-y-3">
+                  <div className="pt-4 border-t border-black/[0.05] dark:border-white/[0.08] space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="text-xs font-bold text-[#0d0d12]">
-                          Agenda &amp; Renda Privada
+                        <p className="text-xs font-bold text-[#0d0d12] dark:text-white">
+                          Agenda Viva &amp; Renda Privada
                         </p>
-                        <p className="text-[11px] text-[#5e5e66]">
+                        <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
                           Visível somente para você · fora da vitrine pública.
                         </p>
                       </div>
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f6eefc] text-[#6807aa] text-[10px] font-semibold">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#6807aa] dark:text-[#e9d5ff] text-[10px] font-semibold">
                         <Lock className="w-3 h-3" />
                         Privado
                       </span>
                     </div>
 
+                    <form
+                      onSubmit={(e) => {
+                        void handleSaveAvailability(e);
+                      }}
+                      className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f7f7f9] dark:bg-[#161622] p-3.5 space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-[#0d0d12] dark:text-white">
+                          Marcar disponibilidade futura
+                        </p>
+                        <span className="text-[10px] font-medium text-[#5e5e66] dark:text-[#a1a1b2]">
+                          Verificação automática de descanso
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <label className="block space-y-1 text-[11px] font-semibold text-[#0d0d12] dark:text-white">
+                          <span>Data</span>
+                          <input
+                            type="date"
+                            value={availDateIso}
+                            onChange={(e) => setAvailDateIso(e.target.value)}
+                            className="w-full min-h-[44px] px-3 py-2 text-xs rounded-xl bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.12] text-[#0d0d12] dark:text-white"
+                          />
+                        </label>
+
+                        <label className="block space-y-1 text-[11px] font-semibold text-[#0d0d12] dark:text-white">
+                          <span>Turno</span>
+                          <select
+                            value={availShift}
+                            onChange={(e) =>
+                              setAvailShift(e.target.value as 'diurno' | 'noturno' | '24h')
+                            }
+                            className="w-full min-h-[44px] px-3 py-2 text-xs rounded-xl bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.12] text-[#0d0d12] dark:text-white"
+                          >
+                            <option value="diurno">Diurno (07:00–19:00)</option>
+                            <option value="noturno">Noturno (19:00–07:00)</option>
+                            <option value="24h">24h (07:00–07:00)</option>
+                          </select>
+                        </label>
+
+                        <label className="block space-y-1 text-[11px] font-semibold text-[#0d0d12] dark:text-white">
+                          <span>Bairro em SP ou ABC</span>
+                          <select
+                            value={availAreaId}
+                            onChange={(e) => setAvailAreaId(e.target.value)}
+                            className="w-full min-h-[44px] px-3 py-2 text-xs rounded-xl bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.12] text-[#0d0d12] dark:text-white"
+                          >
+                            {AREAS_CATALOG.map((area) => (
+                              <option key={area.id} value={area.id}>
+                                {area.nome} ({area.municipio})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+
+                      {availError && (
+                        <p
+                          role="alert"
+                          className="text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 rounded-xl px-3 py-2"
+                        >
+                          {availError}
+                        </p>
+                      )}
+
+                      {availWarnings.length > 0 && (
+                        <div
+                          role="status"
+                          className="text-xs text-amber-950 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 rounded-xl px-3 py-2 space-y-1"
+                        >
+                          {availWarnings.map((w) => (
+                            <p key={`${w.turnoAId}_${w.turnoBId}`}>{w.mensagem}</p>
+                          ))}
+                        </div>
+                      )}
+
+                      {availSuccess && (
+                        <p
+                          role="status"
+                          className="text-xs text-emerald-900 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 rounded-xl px-3 py-2"
+                        >
+                          {availSuccess}
+                        </p>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={availSaving}
+                        className="w-full sm:w-auto min-h-[44px] px-5 rounded-full bg-[#820ad1] hover:bg-[#6807aa] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {availSaving ? 'Salvando...' : 'Salvar disponibilidade na agenda'}
+                      </button>
+                    </form>
+
+                    {proSlots.length > 0 && (
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-bold text-[#0d0d12] dark:text-white">
+                          Dias marcados como livres ({proSlots.length})
+                        </p>
+                        {proSlots.slice(0, 6).map((slot) => {
+                          const areaLabel =
+                            AREAS_CATALOG.find((a) => a.id === slot.areaId)?.nome ?? slot.areaId;
+                          return (
+                            <div
+                              key={slot.id}
+                              className="min-h-[44px] flex items-center justify-between gap-2 rounded-2xl border border-[#d9b8f1] dark:border-[#c084fc]/30 bg-[#f6eefc]/60 dark:bg-[#820ad1]/15 px-3 py-2 text-[11px]"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-semibold text-[#0d0d12] dark:text-white truncate">
+                                  {slot.dataIso.split('-').reverse().join('/')} · {slot.inicioHorario}–{slot.fimHorario}
+                                </p>
+                                <p className="text-[10px] text-[#4e0580] dark:text-[#e9d5ff] truncate">
+                                  {areaLabel}
+                                </p>
+                              </div>
+                              <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-white dark:bg-[#101018] text-[#6807aa] dark:text-[#e9d5ff]">
+                                Livre
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
                     <div className="grid grid-cols-2 gap-2.5">
-                      <div className="rounded-2xl border border-black/[0.06] bg-[#f7f7f9] p-3">
-                        <p className="text-[10px] font-semibold text-[#5e5e66]">
+                      <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f7f7f9] dark:bg-[#161622] p-3">
+                        <p className="text-[10px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
                           Receita bruta no mês
                         </p>
-                        <p className="text-sm font-bold text-[#0d0d12] tabular-nums mt-0.5">
+                        <p className="text-sm font-bold text-[#0d0d12] dark:text-white tabular-nums mt-0.5">
                           {formatBRL(privateIncome.receitaMesAtualBrl)}
                         </p>
-                        <p className="text-[10px] text-emerald-800 mt-0.5">
+                        <p className="text-[10px] text-emerald-800 dark:text-emerald-300 mt-0.5">
                           Comissão retida: R$ 0
                         </p>
                       </div>
-                      <div className="rounded-2xl border border-black/[0.06] bg-[#f7f7f9] p-3">
-                        <p className="text-[10px] font-semibold text-[#5e5e66]">
+                      <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f7f7f9] dark:bg-[#161622] p-3">
+                        <p className="text-[10px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
                           Plantões concluídos
                         </p>
-                        <p className="text-sm font-bold text-[#0d0d12] tabular-nums mt-0.5">
+                        <p className="text-sm font-bold text-[#0d0d12] dark:text-white tabular-nums mt-0.5">
                           {privateIncome.totalPlantoesConcluidos}
                         </p>
-                        <p className="text-[10px] text-[#5e5e66] tabular-nums mt-0.5">
+                        <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2] tabular-nums mt-0.5">
                           Média: {formatBRL(privateIncome.mediaPorPlantaoBrl)}
                         </p>
                       </div>
@@ -3252,21 +3473,21 @@ export function ProfileOnboardingView({
                         {privateItems.slice(0, 5).map((item) => (
                           <div
                             key={item.id}
-                            className="min-h-[44px] flex items-center justify-between gap-2 rounded-2xl border border-black/[0.06] bg-white px-3 py-2 text-[11px]"
+                            className="min-h-[44px] flex items-center justify-between gap-2 rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#101018] px-3 py-2 text-[11px]"
                           >
                             <div className="min-w-0">
-                              <p className="font-semibold text-[#0d0d12] truncate">
+                              <p className="font-semibold text-[#0d0d12] dark:text-white truncate">
                                 {item.dataIso} · {item.inicioHorario}–{item.fimHorario}
                               </p>
-                              <p className="text-[10px] text-[#5e5e66] truncate">
+                              <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2] truncate">
                                 {item.contratantePublico} · {item.areaNome}
                               </p>
                             </div>
                             <div className="text-right shrink-0">
-                              <p className="font-mono font-semibold text-[#0d0d12] tabular-nums">
+                              <p className="font-mono font-semibold text-[#0d0d12] dark:text-white tabular-nums">
                                 {formatBRL(item.valorBrl)}
                               </p>
-                              <p className="text-[10px] text-[#5e5e66] capitalize">
+                              <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2] capitalize">
                                 {item.status}
                               </p>
                             </div>
@@ -3274,7 +3495,7 @@ export function ProfileOnboardingView({
                         ))}
                       </div>
                     ) : (
-                      <p className="text-[11px] text-[#5e5e66] rounded-2xl border border-dashed border-black/[0.1] bg-[#f7f7f9]/60 px-3 py-2.5">
+                      <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] rounded-2xl border border-dashed border-black/[0.1] dark:border-white/[0.12] bg-[#f7f7f9]/60 dark:bg-[#161622]/60 px-3 py-2.5">
                         Seus plantões aceitos e confirmados nas conversas aparecerão aqui com verificação automática de choques de horário.
                       </p>
                     )}

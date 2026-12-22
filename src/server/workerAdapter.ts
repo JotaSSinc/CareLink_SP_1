@@ -25,8 +25,10 @@ import {
   detectOutboxCycleAnomaly,
   evaluateAdminOperationAccess,
   evaluateAssistedCredentialChecklist,
+  evaluateCommitmentPenaltyRN11,
   evaluateContingencyReadiness,
   evaluateModerationEscalation,
+  evaluatePrivateHirerReviewsAccess,
   evaluateSubscriptionGraceLifecycle,
   evaluateVerifiedReferralCredit,
   validateBillingDisputeRequest,
@@ -56,13 +58,16 @@ import {
   validateModerationReportInput,
   validateTrialAndDocumentUniqueness,
 } from '../lib/carelinkRules';
+import { computeSpPoleDemand24h } from '../lib/careMatchEngine';
 import { SPECIALTIES_CATALOG } from '../data/seedData';
 import type {
   AreaOption,
   AssistedCredentialChecklistResult,
+  BilateralReview,
   BillingDisputeReason,
   BillingDisputeRequest,
   ChatFraudWarning,
+  CommitmentPenaltyDecision,
   Conversation,
   CurrentActor,
   FeatureFlags,
@@ -74,9 +79,12 @@ import type {
   PjPrePaywallLiquidityProof,
   PjUnitRole,
   PrivateGrossIncomeSummary,
+  PrivateHirerReviewsAccessResult,
+  ProFutureAvailabilitySlot,
   ProfessionalCategory,
   ProfessionalProfile,
   PublicProfessionalCard,
+  RadarPoleDemand24h,
   ReferralState,
   ReviewItem,
   ShiftConflictResult,
@@ -121,6 +129,7 @@ import {
   createDefaultPjUnits,
   detectShiftScheduleConflicts,
   evaluateShiftCompletionEligibility,
+  validateAndAddFutureAvailabilitySlot,
   validatePjUnitCreation,
 } from '../lib/cycleAndOpsEngine';
 import {
@@ -920,6 +929,7 @@ export function handleVitrineSearchRequest(params: {
   profiles: ProfessionalProfile[];
   areas: AreaOption[];
   specialties?: SpecialtyOption[];
+  conversations?: readonly Conversation[];
   cursorToken?: string;
   cursorSecret: string;
   pageSize?: number;
@@ -931,6 +941,7 @@ export function handleVitrineSearchRequest(params: {
   totalMatched: number;
   nextCursor: string | null;
   pjLiquidityProof?: PjPrePaywallLiquidityProof;
+  poleDemand24h?: RadarPoleDemand24h[];
 } {
   const normalizedQuery = params.queryString.replace(/(^|[?&])zona=abc(?=&|$)/gi, '$1zona=grande_abc');
   const filters = parseDirectoryQuery(normalizedQuery);
@@ -1090,6 +1101,15 @@ export function handleVitrineSearchRequest(params: {
     areasCatalog: params.areas,
   });
 
+  const publicCardsForDemand = params.profiles
+    .filter((p) => p.publicado && !p.anonimizadoLgpd && !p.suspensoPreventivo)
+    .map((p) => toPublicDirectoryCard(p));
+  const poleDemand24h = computeSpPoleDemand24h({
+    conversations: params.conversations ?? [],
+    professionals: publicCardsForDemand,
+    areasCatalog: params.areas,
+  });
+
   return {
     httpStatus: 200,
     code: 'VITRINE_OK',
@@ -1097,6 +1117,7 @@ export function handleVitrineSearchRequest(params: {
     totalMatched: projected.length,
     nextCursor,
     pjLiquidityProof,
+    poleDemand24h,
   };
 }
 
@@ -4812,10 +4833,13 @@ export function handleShiftCancellationAuditRequest(params: {
   authenticatedUserId: string | null;
   actor: CurrentActor;
   conversation: Conversation | null;
+  profile?: ProfessionalProfile | null;
   body: {
     conversaId: string;
     inicioPrevistoIso: string;
     motivoCurto: string;
+    isNoShow?: boolean;
+    justificativaValida?: boolean;
   };
   nowIso?: string;
 }): {
@@ -4824,6 +4848,8 @@ export function handleShiftCancellationAuditRequest(params: {
   reason?: string;
   record?: ShiftCancellationAuditRecord;
   impactaConfiabilidadeProfissional?: boolean;
+  penaltyDecision?: CommitmentPenaltyDecision;
+  updatedProfile?: ProfessionalProfile;
   headers: Record<string, string>;
 } {
   const headers: Record<string, string> = {
@@ -4864,6 +4890,8 @@ export function handleShiftCancellationAuditRequest(params: {
     canceladoPorUserId: params.authenticatedUserId,
     inicioPrevistoIso: params.body.inicioPrevistoIso,
     motivoCurto: params.body.motivoCurto,
+    isNoShow: Boolean(params.body.isNoShow),
+    justificativaValida: Boolean(params.body.justificativaValida),
     nowIso: params.nowIso,
   });
 
@@ -4871,11 +4899,29 @@ export function handleShiftCancellationAuditRequest(params: {
     return { httpStatus: 422, code: built.code, reason: built.reason, headers };
   }
 
+  let penaltyDecision: CommitmentPenaltyDecision | undefined;
+  let updatedProfile: ProfessionalProfile | undefined;
+  if (params.profile) {
+    const mutuallyConfirmed = Boolean(
+      conv.plantaoConfirmadoContratante && conv.plantaoConfirmadoProfissional
+    );
+    const penaltyRes = evaluateCommitmentPenaltyRN11({
+      profile: params.profile,
+      record: built.record,
+      mutuallyConfirmed,
+      nowIso: params.nowIso,
+    });
+    penaltyDecision = penaltyRes.decision;
+    updatedProfile = penaltyRes.updatedProfile;
+  }
+
   return {
     httpStatus: 200,
     code: 'SHIFT_CANCEL_AUDITED',
     record: built.record,
     impactaConfiabilidadeProfissional: built.impactaConfiabilidadeProfissional,
+    penaltyDecision,
+    updatedProfile,
     headers,
   };
 }
@@ -4960,6 +5006,159 @@ export function handlePjOperationalDossierRequest(params: {
     headers,
   };
 }
+
+/**
+ * Fatia U1: GET /api/avaliacao/familia-privada
+ * Strictly private bilateral reviews about a hiring family/PJ.
+ * - Never exposed on A8 public SSR (/p/:slug) or directory.
+ * - Active / 60-day trial pros receive full colleague ratings; expired/past-due pros get 402 paywall CTA + own score only.
+ */
+export function handlePrivateHirerReviewsGetRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  profiles: readonly ProfessionalProfile[];
+  contratanteId: string;
+  reviews: readonly BilateralReview[];
+  conversations?: readonly Conversation[];
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 402 | 403;
+  code: string;
+  reason?: string;
+  access?: PrivateHirerReviewsAccessResult;
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+
+  if (!params.authenticatedUserId || !params.actor.sessaoAutenticada) {
+    return {
+      httpStatus: 401,
+      code: 'AUTH_REQUIRED',
+      reason: 'Entre na sua conta profissional para consultar avaliações privadas da família.',
+      headers,
+    };
+  }
+
+  const proId = params.actor.linkedProfessionalId || params.authenticatedUserId;
+  const professionalProfile = params.profiles.find((p) => p.id === proId) ?? null;
+
+  const access = evaluatePrivateHirerReviewsAccess({
+    actor: params.actor,
+    professionalProfile,
+    contratanteId: params.contratanteId,
+    reviews: params.reviews,
+    conversations: params.conversations,
+    nowIso: params.nowIso,
+  });
+
+  return {
+    httpStatus: access.httpStatus,
+    code: access.code,
+    reason: access.paywallPrompt,
+    access,
+    headers,
+  };
+}
+
+/**
+ * Fatia U2: POST /api/profissional/agenda
+ * Saves a future availability slot after checking overnight conflicts against confirmed shifts & existing slots.
+ */
+export function handleProAvailabilityPostRequest(params: {
+  authenticatedUserId: string | null;
+  actor: CurrentActor;
+  requestedProfileId?: string | null;
+  conversations: readonly Conversation[];
+  existingSlots: readonly ProFutureAvailabilitySlot[];
+  areas?: readonly AreaOption[];
+  body: {
+    dataIso: string;
+    turno: 'diurno' | 'noturno' | '24h';
+    areaId: string;
+  };
+  nowIso?: string;
+}): {
+  httpStatus: 200 | 401 | 403 | 409 | 422;
+  code: string;
+  reason?: string;
+  slot?: ProFutureAvailabilitySlot;
+  warnings?: ShiftConflictResult[];
+  headers: Record<string, string>;
+} {
+  const headers: Record<string, string> = {
+    ...buildEdgeSecurityHeaders({ isJsonApi: true }),
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+
+  if (!params.authenticatedUserId || !params.actor.sessaoAutenticada) {
+    return {
+      httpStatus: 401,
+      code: 'UNAUTHENTICATED',
+      reason: 'Entre na sua conta para registrar sua disponibilidade futura.',
+      headers,
+    };
+  }
+
+  if (params.actor.role !== 'professional') {
+    return {
+      httpStatus: 403,
+      code: 'PRIVATE_SCHEDULE_OWNER_ONLY',
+      reason: 'A agenda privada é exclusiva do profissional titular.',
+      headers,
+    };
+  }
+
+  const ownerProfileId = params.actor.linkedProfessionalId || params.authenticatedUserId;
+  const requestedId = (params.requestedProfileId ?? '').trim();
+  if (requestedId && requestedId !== ownerProfileId && requestedId !== params.authenticatedUserId) {
+    return {
+      httpStatus: 403,
+      code: 'PRIVATE_SCHEDULE_FORBIDDEN',
+      reason: 'Você não tem permissão para alterar a agenda de outro profissional.',
+      headers,
+    };
+  }
+
+  const confirmedSchedule = buildPrivateShiftScheduleFromConversations(
+    ownerProfileId,
+    params.conversations,
+    params.areas
+  );
+
+  const res = validateAndAddFutureAvailabilitySlot({
+    profissionalId: ownerProfileId,
+    dataIso: params.body.dataIso,
+    turno: params.body.turno,
+    areaId: params.body.areaId,
+    existingSlots: params.existingSlots,
+    confirmedSchedule,
+    areasCatalog: params.areas,
+    nowIso: params.nowIso,
+  });
+
+  if (!res.ok) {
+    return {
+      httpStatus: res.httpStatus,
+      code: res.code,
+      reason: res.reason,
+      headers,
+    };
+  }
+
+  return {
+    httpStatus: 200,
+    code: 'PRO_AVAILABILITY_SAVED',
+    slot: res.slot,
+    warnings: res.warnings,
+    headers,
+  };
+}
+
 
 
 
