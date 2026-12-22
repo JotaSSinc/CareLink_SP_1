@@ -54,25 +54,25 @@ export function PublicFamilyAccompanimentView({
 
   if (loading) {
     return (
-      <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[#f7f7f9] p-6 text-center text-[#0d0d12]">
+      <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[#f7f7f9] dark:bg-[#09090f] p-6 text-center text-[#0d0d12] dark:text-white">
         <div className="w-10 h-10 border-3 border-[#820ad1]/20 border-t-[#820ad1] rounded-full animate-spin mb-4" />
-        <p className="text-sm font-semibold text-[#0d0d12]">Carregando acompanhamento do plantão...</p>
-        <p className="text-xs text-[#5e5e66] mt-1">Verificando segurança e link temporário da família</p>
+        <p className="text-sm font-semibold text-[#0d0d12] dark:text-white">Carregando acompanhamento do plantão...</p>
+        <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] mt-1">Verificando segurança e link temporário da família</p>
       </div>
     );
   }
 
   if (errorStatus === 410 || (data && (data.status === 'expirado' || data.status === 'revogado'))) {
     return (
-      <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[#f7f7f9] p-6 text-center text-[#0d0d12]">
-        <div className="max-w-md w-full bg-white rounded-[28px] border border-black/[0.08] shadow-[0_8px_30px_rgba(13,13,18,0.06)] p-6 sm:p-8 space-y-4">
-          <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-700 flex items-center justify-center mx-auto">
+      <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[#f7f7f9] dark:bg-[#09090f] p-6 text-center text-[#0d0d12] dark:text-white">
+        <div className="max-w-md w-full bg-white dark:bg-[#101018] rounded-[28px] border border-black/[0.08] dark:border-white/[0.1] shadow-[0_8px_30px_rgba(13,13,18,0.06)] p-6 sm:p-8 space-y-4">
+          <div className="w-12 h-12 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center mx-auto">
             <Clock className="w-6 h-6" />
           </div>
-          <h2 className="font-display text-xl font-bold text-[#0d0d12]">
+          <h2 className="font-display text-xl font-bold text-[#0d0d12] dark:text-white">
             Link de Acompanhamento Expirado ou Revogado
           </h2>
-          <p className="text-xs text-[#5e5e66] leading-relaxed">
+          <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] leading-relaxed">
             Por política estrita de privacidade da LGPD Saúde, os links temporários de acompanhamento familiar expiram após o plantão ou quando revogados pelo titular.
           </p>
           <div className="pt-2">
@@ -91,10 +91,10 @@ export function PublicFamilyAccompanimentView({
 
   if (errorStatus === 404 || !data) {
     return (
-      <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[#f7f7f9] p-6 text-center text-[#0d0d12]">
-        <div className="max-w-md w-full bg-white rounded-[28px] border border-black/[0.08] shadow-[0_8px_30px_rgba(13,13,18,0.06)] p-6 sm:p-8 space-y-4">
-          <h2 className="font-display text-xl font-bold text-[#0d0d12]">Link Não Encontrado</h2>
-          <p className="text-xs text-[#5e5e66] leading-relaxed">
+      <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[#f7f7f9] dark:bg-[#09090f] p-6 text-center text-[#0d0d12] dark:text-white">
+        <div className="max-w-md w-full bg-white dark:bg-[#101018] rounded-[28px] border border-black/[0.08] dark:border-white/[0.1] shadow-[0_8px_30px_rgba(13,13,18,0.06)] p-6 sm:p-8 space-y-4">
+          <h2 className="font-display text-xl font-bold text-[#0d0d12] dark:text-white">Link Não Encontrado</h2>
+          <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] leading-relaxed">
             Este link de acompanhamento não foi localizado. Verifique se o endereço foi digitado corretamente.
           </p>
           <div className="pt-2">
@@ -112,20 +112,20 @@ export function PublicFamilyAccompanimentView({
   }
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-[#f7f7f9] text-[#0d0d12]">
+    <div className="min-h-[100dvh] flex flex-col bg-[#f7f7f9] dark:bg-[#09090f] text-[#0d0d12] dark:text-white">
       {/* Top Bar */}
-      <header className="sticky top-0 z-40 bg-[#f7f7f9]/90 backdrop-blur-md border-b border-black/[0.06] px-4 sm:px-6 py-3.5">
+      <header className="sticky top-0 z-40 bg-[#f7f7f9]/90 dark:bg-[#09090f]/90 backdrop-blur-md border-b border-black/[0.06] dark:border-white/[0.08] px-4 sm:px-6 py-3.5">
         <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={onExploreDirectory}
             aria-label="CareLink SP — Ir para a tela inicial"
-            className="cursor-pointer"
+            className="min-h-[44px] flex items-center cursor-pointer"
           >
             <BrandWordmark size="sm" priority />
           </button>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900">
-            <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-700/50 text-[11px] font-bold text-emerald-900 dark:text-emerald-200">
+            <span className="w-2 h-2 rounded-full bg-emerald-600 dark:bg-emerald-400 animate-pulse" />
             <span>Modo Família Conectada · Ao Vivo</span>
           </span>
         </div>
@@ -134,50 +134,50 @@ export function PublicFamilyAccompanimentView({
       {/* Main Container */}
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
         {/* Welcome Hero Card */}
-        <div className="rounded-[28px] bg-white border border-black/[0.08] shadow-[0_8px_30px_rgba(13,13,18,0.04)] p-6 sm:p-8 space-y-4">
+        <div className="rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] shadow-[0_8px_30px_rgba(13,13,18,0.04)] p-6 sm:p-8 space-y-4">
           <div className="space-y-1">
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#820ad1]">
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#820ad1] dark:text-[#c084fc]">
               Acompanhamento do Plantão
             </p>
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0d0d12] tracking-tight">
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0d0d12] dark:text-white tracking-tight">
               Rotina em Andamento com {data.profissionalPrimeiroNome}
             </h1>
-            <p className="text-xs sm:text-sm text-[#5e5e66] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#5e5e66] dark:text-[#a1a1b2] leading-relaxed">
               Acesso seguro e em tempo real para a família acompanhar o plantão com tranquilidade e transparência.
             </p>
           </div>
 
           {/* Quick Metrics Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-            <div className="rounded-2xl bg-[#f7f7f9] border border-black/[0.05] p-3.5 space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wide text-[#5e5e66] flex items-center gap-1.5">
-                <UserCheck className="w-3.5 h-3.5 text-[#820ad1]" />
+            <div className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.05] dark:border-white/[0.07] p-3.5 space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wide text-[#5e5e66] dark:text-[#a1a1b2] flex items-center gap-1.5">
+                <UserCheck className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
                 Profissional
               </span>
-              <p className="font-bold text-sm text-[#0d0d12]">
+              <p className="font-bold text-sm text-[#0d0d12] dark:text-white">
                 {data.profissionalPrimeiroNome}
               </p>
-              <p className="text-[11px] text-[#5e5e66]">
+              <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
                 {data.categoriaLabel} · {data.verificado ? 'Verificado ✓' : 'Em revisão'}
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#f7f7f9] border border-black/[0.05] p-3.5 space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wide text-[#5e5e66] flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-[#820ad1]" />
+            <div className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.05] dark:border-white/[0.07] p-3.5 space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wide text-[#5e5e66] dark:text-[#a1a1b2] flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
                 Turno &amp; Horário
               </span>
-              <p className="font-bold text-sm text-[#0d0d12]">{data.turnoLabel}</p>
-              <p className="text-[11px] text-[#5e5e66]">Data: {data.plantaoData}</p>
+              <p className="font-bold text-sm text-[#0d0d12] dark:text-white">{data.turnoLabel}</p>
+              <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">Data: {data.plantaoData}</p>
             </div>
 
-            <div className="rounded-2xl bg-[#f7f7f9] border border-black/[0.05] p-3.5 space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wide text-[#5e5e66] flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-[#820ad1]" />
+            <div className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.05] dark:border-white/[0.07] p-3.5 space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wide text-[#5e5e66] dark:text-[#a1a1b2] flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
                 Região
               </span>
-              <p className="font-bold text-sm text-[#0d0d12]">{data.areaNome}</p>
-              <p className="text-[11px] text-[#5e5e66]">São Paulo / Região</p>
+              <p className="font-bold text-sm text-[#0d0d12] dark:text-white">{data.areaNome}</p>
+              <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">São Paulo / Região</p>
             </div>
           </div>
 

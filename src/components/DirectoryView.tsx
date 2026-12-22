@@ -57,6 +57,7 @@ import type {
   DirectoryShiftFilter,
   DirectorySortMode,
   MacroZoneId,
+  PjOrganizationUnit,
   PjRosterAssignments,
   PjRosterListId,
   ProactiveEngagementAlert,
@@ -130,6 +131,8 @@ interface DirectoryViewProps {
   }) => void;
   onOpenConversation?: (conversationId: string) => void;
   onOpenCheckoutPj?: (areaId?: string) => void;
+  pjUnits?: PjOrganizationUnit[];
+  onPjUnitsChange?: (nextUnits: PjOrganizationUnit[]) => void;
 }
 
 function buildResponsiveAvatarSrcSet(url?: string): string | undefined {
@@ -385,6 +388,8 @@ export function DirectoryView({
   onDispatchBatchInvite,
   onOpenConversation,
   onOpenCheckoutPj,
+  pjUnits,
+  onPjUnitsChange,
 }: DirectoryViewProps) {
   const effectivePersona = useMemo(
     () =>
@@ -1264,19 +1269,19 @@ export function DirectoryView({
                   <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#0d0d12] dark:text-white break-words">
                     Escala Rápida &amp; Convite em Lote (PJ)
                   </p>
-                  <p className="text-xs text-[#5e5e66] leading-snug">
+                  <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] leading-snug">
                     {activeFavoriteCount} favoritos salvos · {savedAvailable24hCount} disponíveis 24h
                   </p>
                 </div>
               </div>
               <ChevronDown
-                className={`w-4 h-4 text-[#820ad1] shrink-0 transition-transform duration-150 ${
+                className={`w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0 transition-transform duration-150 ${
                   showPjBatchAccordion ? 'rotate-180' : ''
                 }`}
               />
             </button>
             {showPjBatchAccordion && (
-              <div className="border-t border-black/[0.06] p-3 sm:p-5 bg-[#f7f7f9]/50">
+              <div className="border-t border-black/[0.06] dark:border-white/[0.08] p-3 sm:p-5 bg-[#f7f7f9]/50 dark:bg-[#0c0c13]/80">
                 <PjRosterBatchPanel
                   actor={actor}
                   professionals={professionals}
@@ -1287,6 +1292,8 @@ export function DirectoryView({
                   onDispatchBatchInvite={onDispatchBatchInvite}
                   onOpenConversation={onOpenConversation}
                   onOpenCheckoutPj={onOpenCheckoutPj}
+                  pjUnits={pjUnits}
+                  onPjUnitsChange={onPjUnitsChange}
                 />
               </div>
             )}
@@ -1403,7 +1410,7 @@ export function DirectoryView({
         {categoria === 'cuidador' && selectedSpecialty?.exigeCoren && (
           <div
             role="status"
-            className="rounded-2xl border border-[#d9b8f1] bg-[#f6eefc]/85 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#350458]"
+            className="rounded-2xl border border-[#d9b8f1] dark:border-[#c084fc]/35 bg-[#f6eefc]/85 dark:bg-[#820ad1]/15 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#350458] dark:text-[#e9d5ff]"
           >
             <p className="leading-relaxed">
               Para segurança do paciente, <strong>{selectedSpecialty.label}</strong> exige registro ativo no Coren-SP (enfermeiro, técnico ou auxiliar). Para cuidadores, escolha <strong>Banho assistido</strong> ou cuidados gerais.
@@ -1426,7 +1433,7 @@ export function DirectoryView({
                   setEspecialidadeId('proc_banho_assistido');
                   setModalidade('procedimento_rapido');
                 }}
-                className="min-h-[44px] px-3.5 rounded-full bg-white border border-[#d9b8f1] text-[#4e0580] font-semibold hover:bg-[#f6eefc] cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-3.5 rounded-full bg-white dark:bg-[#101018] border border-[#d9b8f1] dark:border-[#c084fc]/35 text-[#4e0580] dark:text-[#e9d5ff] font-semibold hover:bg-[#f6eefc] dark:hover:bg-[#820ad1]/25 cursor-pointer whitespace-nowrap"
               >
                 Filtrar Banho assistido
               </button>
@@ -1437,18 +1444,18 @@ export function DirectoryView({
         {/* Saved Availability Alerts Bar */}
         {availabilityAlerts.length > 0 && (
           <div
-            className="flex flex-wrap items-center gap-2 bg-[#f6eefc]/70 border border-[#d9b8f1] rounded-2xl px-3.5 py-2.5"
+            className="flex flex-wrap items-center gap-2 bg-[#f6eefc]/70 dark:bg-[#820ad1]/15 border border-[#d9b8f1] dark:border-[#c084fc]/35 rounded-2xl px-3.5 py-2.5"
             role="region"
             aria-label="Alertas de disponibilidade salvos"
           >
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#4e0580]">
-              <Bell className="w-3.5 h-3.5 text-[#820ad1]" />
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#4e0580] dark:text-[#e9d5ff]">
+              <Bell className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
               Alertas ativos:
             </span>
             {availabilityAlerts.map((alert) => (
               <span
                 key={alert.id}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white text-[#4e0580] text-[11px] font-medium border border-[#d9b8f1]"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-[#101018] text-[#4e0580] dark:text-[#e9d5ff] text-[11px] font-medium border border-[#d9b8f1] dark:border-[#c084fc]/35"
               >
                 <span>{alert.label}</span>
                 {onRemoveAvailabilityAlert && (
@@ -1456,7 +1463,7 @@ export function DirectoryView({
                     type="button"
                     onClick={() => onRemoveAvailabilityAlert(alert.id)}
                     aria-label={`Remover alerta ${alert.label}`}
-                    className="w-5 h-5 rounded-full inline-flex items-center justify-center text-[#5e5e66] hover:bg-[#f6eefc] cursor-pointer"
+                    className="w-5 h-5 rounded-full inline-flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f6eefc] dark:hover:bg-white/10 cursor-pointer"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -1480,7 +1487,7 @@ export function DirectoryView({
                   setCluster('todos');
                   setExpandNeighbors(false);
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#0d0d12] text-white text-xs font-semibold hover:bg-[#272730] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#0d0d12] dark:bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#272730] dark:hover:bg-[#6807aa] transition-colors cursor-pointer"
               >
                 <span>
                   Cluster: {getAnchorClusterDefinition(cluster).label}
@@ -1498,7 +1505,7 @@ export function DirectoryView({
                   setAreaId('todas');
                   setExpandNeighbors(false);
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
               >
                 <span>
                   Região: {MACRO_ZONES.find((z) => z.id === zona)?.label || zona}
@@ -1514,7 +1521,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setAreaId('todas');
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
               >
                 <span>
                   Bairro: {AREAS_CATALOG.find((a) => a.id === areaId)?.nome || areaId}
@@ -1529,7 +1536,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setCategoria('todas');
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
               >
                 <span>Categoria: {CATEGORY_LABELS[categoria]}</span>
                 <X className="w-3.5 h-3.5" />
@@ -1542,7 +1549,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setModalidade('todos');
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
               >
                 <span>
                   Modalidade:{' '}
@@ -1558,7 +1565,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setEspecialidadeId('todas');
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
               >
                 <span>
                   Especialidade:{' '}
@@ -1575,7 +1582,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setDisponivel24h(false);
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-500/25 transition-colors cursor-pointer"
               >
                 <span>Livre 24h</span>
                 <X className="w-3.5 h-3.5" />
@@ -1588,7 +1595,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setApenasSelo(false);
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
               >
                 <span>Apenas Selo ativo</span>
                 <X className="w-3.5 h-3.5" />
@@ -1601,7 +1608,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setApenasFavoritos(false);
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
               >
                 <span>Favoritos</span>
                 <X className="w-3.5 h-3.5" />
@@ -1614,7 +1621,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setOrdenacao('ranking');
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
               >
                 <span>
                   Ordem: {ordenacao === 'avaliacoes' ? 'Mais avaliações' : 'Resposta mais rápida'}
@@ -1629,7 +1636,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setTurno('todos');
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
               >
                 <span>
                   Turno:{' '}
@@ -1642,7 +1649,7 @@ export function DirectoryView({
               <button
                 type="button"
                 onClick={() => setBusca('')}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] text-[#4e0580] text-xs font-semibold hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
               >
                 <span>Busca: “{busca.trim()}”</span>
                 <X className="w-3.5 h-3.5" />
@@ -1655,7 +1662,7 @@ export function DirectoryView({
           <p
             role="status"
             aria-live="polite"
-            className="text-xs text-[#6807aa] bg-[#f6eefc] border border-[#d9b8f1] rounded-2xl px-4 py-2.5"
+            className="text-xs text-[#6807aa] dark:text-[#e9d5ff] bg-[#f6eefc] dark:bg-[#820ad1]/20 border border-[#d9b8f1] dark:border-[#c084fc]/35 rounded-2xl px-4 py-2.5"
           >
             Você já selecionou 3 perfis para comparar. Remova um para incluir outro.
           </p>
@@ -2595,7 +2602,7 @@ export function DirectoryView({
                   }}
                   onOpenQuickShiftSheet={() => setUnifiedRequestTab('rapido')}
                 />
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-black/[0.06]">
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
                   <button
                     type="button"
                     onClick={() => setShowQuickShiftSheet(false)}
@@ -2612,9 +2619,9 @@ export function DirectoryView({
             <div className="space-y-2">
               <label
                 htmlFor="quick-shift-area"
-                className="text-xs font-semibold text-[#0d0d12] flex items-center gap-1.5"
+                className="text-xs font-semibold text-[#0d0d12] dark:text-white flex items-center gap-1.5"
               >
-                <span className="font-mono text-[#820ad1]">1.</span> Bairro ou cidade (SP e Grande ABC)
+                <span className="font-mono text-[#820ad1] dark:text-[#c084fc]">1.</span> Bairro ou cidade (SP e Grande ABC)
               </label>
               <div className="flex flex-wrap gap-1.5">
                 {AREAS_CATALOG.slice(0, 6).map((a) => (
@@ -2625,8 +2632,8 @@ export function DirectoryView({
                     onClick={() => setQuickAreaId(a.id)}
                     className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-xs font-semibold border carelink-spring cursor-pointer ${
                       quickAreaId === a.id
-                        ? 'bg-[#0d0d12] border-[#0d0d12] text-white'
-                        : 'bg-[#f7f7f9] border-black/[0.06] text-[#3a3a40] hover:bg-white'
+                        ? 'bg-[#0d0d12] dark:bg-[#820ad1] border-[#0d0d12] dark:border-[#a855f7] text-white'
+                        : 'bg-[#f7f7f9] dark:bg-[#161622] border-black/[0.06] dark:border-white/[0.08] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-white dark:hover:bg-[#1c1c2c]'
                     }`}
                   >
                     {a.nome}
@@ -2637,7 +2644,7 @@ export function DirectoryView({
                 id="quick-shift-area"
                 value={quickAreaId}
                 onChange={(e) => setQuickAreaId(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 py-2 text-xs bg-[#f7f7f9] border border-black/[0.08] rounded-xl text-[#0d0d12] focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                className="w-full min-h-[44px] px-3.5 py-2 text-xs bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-xl text-[#0d0d12] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
               >
                 {AREAS_CATALOG.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -2649,8 +2656,8 @@ export function DirectoryView({
 
             {/* Step 2: Turno */}
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-[#0d0d12] flex items-center gap-1.5">
-                <span className="font-mono text-[#820ad1]">2.</span> Turno desejado
+              <p className="text-xs font-semibold text-[#0d0d12] dark:text-white flex items-center gap-1.5">
+                <span className="font-mono text-[#820ad1] dark:text-[#c084fc]">2.</span> Turno desejado
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 {(['diurno', 'noturno', 'fim_de_semana'] as QuickShiftSlot[]).map((slot) => (
@@ -2662,7 +2669,7 @@ export function DirectoryView({
                     className={`min-h-[44px] px-3.5 py-2 rounded-2xl text-xs font-semibold border text-left carelink-spring cursor-pointer ${
                       quickShift === slot
                         ? 'bg-[#820ad1] border-[#820ad1] text-white shadow-[0_4px_12px_rgba(130,10,209,0.22)]'
-                        : 'bg-white border-black/[0.08] text-[#0d0d12] hover:border-[#820ad1]/40'
+                        : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.08] text-[#0d0d12] dark:text-white hover:border-[#820ad1]/40 dark:hover:border-[#c084fc]/50'
                     }`}
                   >
                     {QUICK_SHIFT_SLOT_META[slot].label}
@@ -2674,18 +2681,18 @@ export function DirectoryView({
             {/* Step 3: Especialidade */}
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-[#0d0d12] flex items-center gap-1.5">
-                  <span className="font-mono text-[#820ad1]">3.</span> Tipo de cuidado, especialidade ou procedimento
+                <p className="text-xs font-semibold text-[#0d0d12] dark:text-white flex items-center gap-1.5">
+                  <span className="font-mono text-[#820ad1] dark:text-[#c084fc]">3.</span> Tipo de cuidado, especialidade ou procedimento
                 </p>
                 {quickShiftResult.requiresCoren && (
-                  <span className="text-[11px] font-medium text-[#4e0580]">
+                  <span className="text-[11px] font-medium text-[#4e0580] dark:text-[#d8b4fe]">
                     Exige Coren-SP ativo · apenas enfermagem elegível
                   </span>
                 )}
               </div>
 
               <div className="space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#5e5e66]">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#5e5e66] dark:text-[#a1a1b2]">
                   Plantões e Pós-operatório
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2699,13 +2706,13 @@ export function DirectoryView({
                         onClick={() => setQuickSpecialtyId(spec.id)}
                         className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs border text-left flex items-center justify-between gap-2 carelink-spring cursor-pointer ${
                           active
-                            ? 'bg-[#f6eefc] border-[#820ad1] text-[#350458] font-semibold'
-                            : 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
+                            ? 'bg-[#f6eefc] dark:bg-[#820ad1]/20 border-[#820ad1] dark:border-[#c084fc] text-[#350458] dark:text-[#e9d5ff] font-semibold'
+                            : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.08] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-[#f7f7f9] dark:hover:bg-[#1c1c2c]'
                         }`}
                       >
                         <span className="leading-snug break-words min-w-0">{spec.label}</span>
                         {spec.exigeCoren && (
-                          <span className="text-[10px] font-mono text-[#820ad1] shrink-0">Coren</span>
+                          <span className="text-[10px] font-mono text-[#820ad1] dark:text-[#c084fc] shrink-0">Coren</span>
                         )}
                       </button>
                     );
@@ -2714,7 +2721,7 @@ export function DirectoryView({
               </div>
 
               <div className="space-y-2 pt-1">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#820ad1]">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#820ad1] dark:text-[#c084fc]">
                   Procedimentos rápidos
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2728,12 +2735,12 @@ export function DirectoryView({
                         onClick={() => setQuickSpecialtyId(spec.id)}
                         className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs border text-left flex items-center justify-between gap-2 carelink-spring cursor-pointer ${
                           active
-                            ? 'bg-[#f6eefc] border-[#820ad1] text-[#350458] font-semibold'
-                            : 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
+                            ? 'bg-[#f6eefc] dark:bg-[#820ad1]/20 border-[#820ad1] dark:border-[#c084fc] text-[#350458] dark:text-[#e9d5ff] font-semibold'
+                            : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.08] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-[#f7f7f9] dark:hover:bg-[#1c1c2c]'
                         }`}
                       >
                         <span className="leading-snug break-words min-w-0">{spec.label}</span>
-                        <span className="text-[10px] font-mono text-[#820ad1] shrink-0">
+                        <span className="text-[10px] font-mono text-[#820ad1] dark:text-[#c084fc] shrink-0">
                           {spec.exigeCoren ? 'Coren' : 'Geral'}
                         </span>
                       </button>
@@ -2745,7 +2752,7 @@ export function DirectoryView({
               {quickShiftResult.clinicalSafetyMessage && (
                 <p
                   role="status"
-                  className="rounded-xl border border-[#d9b8f1] bg-[#f6eefc]/85 px-3 py-2 text-[11px] text-[#350458] leading-snug"
+                  className="rounded-xl border border-[#d9b8f1] dark:border-[#c084fc]/30 bg-[#f6eefc]/85 dark:bg-[#820ad1]/15 px-3 py-2 text-[11px] text-[#350458] dark:text-[#e9d5ff] leading-snug"
                 >
                   {quickShiftResult.clinicalSafetyMessage}
                 </p>
@@ -2753,18 +2760,18 @@ export function DirectoryView({
             </div>
 
             {/* Live Compatible Matches (Public Projection only) */}
-            <div className="pt-3 border-t border-black/[0.06] space-y-3">
+            <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-bold text-[#0d0d12] tabular-nums">
+                <p className="text-xs font-bold text-[#0d0d12] dark:text-white tabular-nums">
                   {quickShiftResult.matches.length} profissional(is) compatível(is) em {quickShiftResult.areaNome}
                 </p>
-                <span className="text-[11px] text-[#5e5e66]">
+                <span className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
                   Envio protegido no chat · zero comissão
                 </span>
               </div>
 
               {quickShiftResult.matches.length === 0 ? (
-                <div className="rounded-2xl border border-black/[0.06] bg-[#f7f7f9] p-4 text-xs text-[#5e5e66]">
+                <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f7f7f9] dark:bg-[#161622] p-4 text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
                   Nenhum perfil encontrado para esta combinação exata agora. Tente outro turno ou bairro vizinho.
                 </div>
               ) : (
@@ -2774,17 +2781,17 @@ export function DirectoryView({
                     return (
                       <div
                         key={pro.id}
-                        className="rounded-2xl border border-black/[0.07] bg-[#f7f7f9] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        className="rounded-2xl border border-black/[0.07] dark:border-white/[0.08] bg-[#f7f7f9] dark:bg-[#161622] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-display text-sm font-bold text-[#0d0d12]">
+                            <span className="font-display text-sm font-bold text-[#0d0d12] dark:text-white">
                               {pro.nomePublico}
                             </span>
-                            <span className="text-[11px] text-[#5e5e66]">
+                            <span className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
                               {CATEGORY_LABELS[pro.categoria]}
                             </span>
-                            <span className="text-[11px] font-semibold text-[#4e0580]">
+                            <span className="text-[11px] font-semibold text-[#4e0580] dark:text-[#d8b4fe]">
                               {pro.statusVerificacao === 'verificado'
                                 ? pro.categoria === 'cuidador'
                                   ? 'Doc. Ativo'
@@ -2792,13 +2799,13 @@ export function DirectoryView({
                                 : 'Em conferência'}
                             </span>
                             {metrics.totalAvaliacoes > 0 && (
-                              <span className="inline-flex items-center gap-0.5 text-[11px] font-mono tabular-nums text-[#0d0d12]">
+                              <span className="inline-flex items-center gap-0.5 text-[11px] font-mono tabular-nums text-[#0d0d12] dark:text-white">
                                 <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
                                 {metrics.notaMedia.toFixed(1)}
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-[#5e5e66]">
+                          <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
                             {reasons.join(' · ')} · resposta ~{pro.tempoRespostaMin} min
                           </p>
                         </div>
@@ -2810,7 +2817,7 @@ export function DirectoryView({
                               setShowQuickShiftSheet(false);
                               onSelectProfile(pro);
                             }}
-                            className="min-h-[44px] px-3.5 py-2 rounded-full bg-white border border-black/[0.08] text-xs font-semibold text-[#0d0d12] hover:border-[#820ad1] cursor-pointer"
+                            className="min-h-[44px] px-3.5 py-2 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.12] text-xs font-semibold text-[#0d0d12] dark:text-white hover:border-[#820ad1] dark:hover:border-[#c084fc] cursor-pointer"
                           >
                             Ver perfil
                           </button>

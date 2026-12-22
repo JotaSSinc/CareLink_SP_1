@@ -842,7 +842,7 @@ export function ChatView({
             {actor.role === 'company_pj' && (
               <>
                 {actor.nome} ·{' '}
-                <span className={actor.pjAssinaturaAtiva ? 'text-[#0d0d12] font-medium' : 'text-red-700 font-semibold'}>
+                <span className={actor.pjAssinaturaAtiva ? 'text-[#0d0d12] dark:text-white font-medium' : 'text-red-700 dark:text-rose-400 font-semibold'}>
                   {actor.pjAssinaturaAtiva ? 'Acesso ilimitado ativo' : 'Plano institucional pendente'}
                 </span>
               </>
@@ -855,7 +855,7 @@ export function ChatView({
             {actor.role === 'professional' && linkedPro && (
               <>
                 {linkedPro.nomePublico} ·{' '}
-                <span className={linkedPro.assinaturaStatus === 'expirado' ? 'text-[#820ad1] font-semibold' : 'text-[#0d0d12] font-medium'}>
+                <span className={linkedPro.assinaturaStatus === 'expirado' ? 'text-[#820ad1] dark:text-[#c084fc] font-semibold' : 'text-[#0d0d12] dark:text-white font-medium'}>
                   {linkedPro.assinaturaStatus === 'expirado'
                     ? 'Ative seu plano para responder mensagens'
                     : 'Mensagens liberadas'}
@@ -893,9 +893,9 @@ export function ChatView({
       {!chatEnabled && (
         <div
           role="alert"
-          className="flex items-start gap-3 bg-amber-50 border border-amber-200 text-amber-950 rounded-2xl px-4 py-3 text-xs"
+          className="flex items-start gap-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-amber-950 dark:text-amber-100 rounded-2xl px-4 py-3 text-xs"
         >
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
           <div>
             <strong>Envio em manutenção temporária.</strong> Seu histórico autorizado continua visível.
           </div>
@@ -970,17 +970,17 @@ export function ChatView({
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-[#0d0d12] truncate">
+                        <span className="text-sm font-semibold text-[#0d0d12] dark:text-white truncate">
                           {title}
                         </span>
-                        <span className="text-[11px] font-mono text-[#5e5e66] shrink-0 tabular-nums">
+                        <span className="text-[11px] font-mono text-[#5e5e66] dark:text-[#a1a1b2] shrink-0 tabular-nums">
                           {lastMsg?.criadoEm.split(' ')[1] || ''}
                         </span>
                       </div>
-                      <p className="text-xs text-[#5e5e66] truncate mt-0.5 flex items-center gap-1.5">
+                      <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] truncate mt-0.5 flex items-center gap-1.5">
                         {!convAccess.allowed ? (
                           <>
-                            <Lock className="w-3 h-3 text-[#820ad1] shrink-0" />
+                            <Lock className="w-3 h-3 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
                             <span className="truncate">
                               {conv.mensagens.length}{' '}
                               {conv.mensagens.length === 1 ? 'mensagem protegida' : 'mensagens protegidas'}
@@ -1050,9 +1050,9 @@ export function ChatView({
                             setHandoffError(null);
                             setShowHandoffModal(true);
                           }}
-                          className="min-h-[44px] px-3.5 py-2 rounded-full bg-[#f7f7f9] text-xs font-semibold text-[#0d0d12] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
+                          className="min-h-[44px] px-3.5 py-2 rounded-full bg-[#f7f7f9] dark:bg-[#161622] border border-transparent dark:border-white/[0.08] text-xs font-semibold text-[#0d0d12] dark:text-white hover:bg-[#820ad1]/10 dark:hover:bg-[#820ad1]/25 hover:text-[#6807aa] dark:hover:text-[#e9d5ff] transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
                         >
-                          <Clock className="w-3.5 h-3.5 text-[#820ad1]" />
+                          <Clock className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
                           Passagem 60s
                         </button>
                         <button
@@ -1061,7 +1061,7 @@ export function ChatView({
                             setDiaryError(null);
                             setShowDiaryModal(true);
                           }}
-                          className="min-h-[44px] px-3.5 py-2 rounded-full bg-[#f6eefc] text-xs font-semibold text-[#6807aa] hover:bg-[#ecdcf8] transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
+                          className="min-h-[44px] px-3.5 py-2 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 border border-transparent dark:border-[#c084fc]/30 text-xs font-semibold text-[#6807aa] dark:text-[#e9d5ff] hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/30 transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
                         >
                           <ClipboardCheck className="w-3.5 h-3.5" />
                           Diário ({(diaryEntriesByConv[activeConv.id] ?? []).length})
@@ -1144,13 +1144,13 @@ export function ChatView({
                           setBilateralError(null);
                           setShowBilateralModal(true);
                         }}
-                        className="min-h-[44px] px-3.5 py-2 rounded-full bg-[#f7f7f9] text-xs font-semibold text-[#0d0d12] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer whitespace-nowrap"
+                        className="min-h-[44px] px-3.5 py-2 rounded-full bg-[#f7f7f9] dark:bg-[#161622] border border-transparent dark:border-white/[0.08] text-xs font-semibold text-[#0d0d12] dark:text-white hover:bg-[#820ad1]/10 dark:hover:bg-[#820ad1]/25 hover:text-[#6807aa] dark:hover:text-[#e9d5ff] transition-colors cursor-pointer whitespace-nowrap"
                       >
                         Avaliar contratante
                       </button>
                     )}
                   {actor.role === 'professional' && bilateralSubmittedByConv[activeConv.id] && (
-                    <span className="text-xs font-semibold text-[#6807aa] flex items-center gap-1">
+                    <span className="text-xs font-semibold text-[#6807aa] dark:text-[#d8b4fe] flex items-center gap-1">
                       <ShieldCheck className="w-3.5 h-3.5" />
                       <span className="hidden sm:inline">
                         {bilateralSubmittedByConv[activeConv.id].visible
@@ -1164,13 +1164,13 @@ export function ChatView({
                       type="button"
                       onClick={() => setShowReviewForm((v) => !v)}
                       aria-expanded={showReviewForm}
-                      className="min-h-[44px] px-4 py-2 rounded-full bg-[#f7f7f9] text-xs font-semibold text-[#0d0d12] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-4 py-2 rounded-full bg-[#f7f7f9] dark:bg-[#161622] border border-transparent dark:border-white/[0.08] text-xs font-semibold text-[#0d0d12] dark:text-white hover:bg-[#820ad1]/10 dark:hover:bg-[#820ad1]/25 hover:text-[#6807aa] dark:hover:text-[#e9d5ff] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Avaliar
                     </button>
                   )}
                   {activeConv.avaliacaoFeita && (
-                    <span className="text-xs font-semibold text-emerald-800 flex items-center gap-1">
+                    <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1">
                       <ShieldCheck className="w-3.5 h-3.5" />
                       <span className="hidden sm:inline">Avaliada</span>
                     </span>
@@ -1184,7 +1184,7 @@ export function ChatView({
                     title="Denunciar conversa"
                     aria-label="Denunciar conversa"
                     aria-expanded={showReportForm}
-                    className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#5e5e66] hover:text-red-700 hover:bg-[#f7f7f9] transition-colors cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#5e5e66] dark:text-[#a1a1b2] hover:text-red-700 dark:hover:text-rose-400 hover:bg-[#f7f7f9] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
                   >
                     <Flag className="w-4 h-4" />
                   </button>
@@ -1304,15 +1304,15 @@ export function ChatView({
               })()}
 
               {showReportForm && (
-                <div className="bg-red-50 border-b border-red-200 p-4 space-y-2.5">
-                  <p className="text-xs font-semibold text-red-950">
+                <div className="bg-red-50 dark:bg-rose-950/35 border-b border-red-200 dark:border-rose-800/50 p-4 space-y-2.5">
+                  <p className="text-xs font-semibold text-red-950 dark:text-rose-100">
                     Reportar comportamento nesta conversa
                   </p>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <select
                       value={reportReason}
                       onChange={(e) => setReportReason(e.target.value)}
-                      className="flex-1 min-h-[44px] px-3 py-2 text-xs bg-white border border-red-200 rounded-xl"
+                      className="flex-1 min-h-[44px] px-3 py-2 text-xs bg-white dark:bg-[#161622] text-[#0d0d12] dark:text-white border border-red-200 dark:border-rose-800/50 rounded-xl"
                     >
                       {REPORT_REASONS.map((r) => (
                         <option key={r} value={r}>
@@ -1333,7 +1333,7 @@ export function ChatView({
                     <button
                       type="button"
                       onClick={() => setShowReportForm(false)}
-                      className="min-h-[44px] px-4 py-2 rounded-full bg-white border border-red-200 text-xs text-red-900 whitespace-nowrap cursor-pointer"
+                      className="min-h-[44px] px-4 py-2 rounded-full bg-white dark:bg-[#161622] border border-red-200 dark:border-rose-800/50 text-xs text-red-900 dark:text-rose-200 whitespace-nowrap cursor-pointer"
                     >
                       Cancelar
                     </button>
@@ -1344,7 +1344,7 @@ export function ChatView({
               {/* Quick Review Modal is rendered at dialog level below */}
 
               {isPaywallBlocked ? (
-                <div className="relative flex-1 min-h-[380px] bg-[#f7f7f9] overflow-hidden flex items-center justify-center p-5 sm:p-8">
+                <div className="relative flex-1 min-h-[380px] bg-[#f7f7f9] dark:bg-[#0b0b11] overflow-hidden flex items-center justify-center p-5 sm:p-8">
                   {/* Synthetic blurred silhouettes — never exposes restricted conversation content */}
                   <div
                     aria-hidden="true"
@@ -1359,7 +1359,7 @@ export function ChatView({
                           className={`max-w-[78%] rounded-[20px] px-4 py-3 space-y-1 ${
                             item.mine
                               ? 'bg-[#820ad1] text-white'
-                              : 'bg-white border border-black/[0.06] text-[#0d0d12]'
+                              : 'bg-white dark:bg-[#181824] border border-black/[0.06] dark:border-white/[0.08] text-[#0d0d12] dark:text-white'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-4 text-[11px] opacity-75">
@@ -1373,13 +1373,13 @@ export function ChatView({
                   </div>
 
                   {/* Frosted-Glass Floating Paywall Card */}
-                  <div className="relative z-10 w-full max-w-md rounded-[28px] backdrop-blur-xl bg-white/88 border border-black/[0.06] shadow-[0_20px_50px_rgba(13,13,18,0.14)] p-6 sm:p-8 text-center space-y-5">
-                    <div className="w-14 h-14 mx-auto rounded-2xl bg-[#820ad1]/10 text-[#820ad1] flex items-center justify-center shadow-[0_0_28px_rgba(130,10,209,0.24)]">
+                  <div className="relative z-10 w-full max-w-md rounded-[28px] backdrop-blur-xl bg-white/88 dark:bg-[#141420]/90 border border-black/[0.06] dark:border-white/[0.12] shadow-[0_20px_50px_rgba(13,13,18,0.14)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.6)] p-6 sm:p-8 text-center space-y-5">
+                    <div className="w-14 h-14 mx-auto rounded-2xl bg-[#820ad1]/10 dark:bg-[#820ad1]/25 text-[#820ad1] dark:text-[#d8b4fe] flex items-center justify-center shadow-[0_0_28px_rgba(130,10,209,0.24)]">
                       <Lock className="w-6 h-6" />
                     </div>
 
                     <div className="space-y-2">
-                      <h3 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] tracking-[-0.02em] text-balance">
+                      <h3 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] dark:text-white tracking-[-0.02em] text-balance">
                         {isUnauthBlocked
                           ? 'Entre na sua conta para continuar'
                           : isProPaywallBlocked
@@ -1390,7 +1390,7 @@ export function ChatView({
                             } sua resposta`
                           : 'Ative seu plano institucional para ler e responder'}
                       </h3>
-                      <p className="text-xs sm:text-sm text-[#5e5e66] leading-relaxed">
+                      <p className="text-xs sm:text-sm text-[#5e5e66] dark:text-[#a1a1b2] leading-relaxed">
                         {isUnauthBlocked
                           ? 'Sua sessão foi encerrada. Restaure o acesso para visualizar suas conversas.'
                           : isProPaywallBlocked
@@ -1427,7 +1427,7 @@ export function ChatView({
                       ) : null}
 
                       {!isUnauthBlocked && (
-                        <p className="text-[11px] text-[#5e5e66]">Cancele quando quiser</p>
+                        <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">Cancele quando quiser</p>
                       )}
                     </div>
                   </div>
@@ -1545,7 +1545,7 @@ export function ChatView({
                             >
                               <div
                                 className={`text-[11px] flex items-center justify-between gap-4 ${
-                                  isMine ? 'text-[#ecdcf8]' : 'text-[#5e5e66]'
+                                  isMine ? 'text-[#ecdcf8]' : 'text-[#5e5e66] dark:text-[#a1a1b2]'
                                 }`}
                               >
                                 <span className="font-semibold">{msg.autorNome}</span>
@@ -1572,24 +1572,24 @@ export function ChatView({
                                   proposalStatus === 'aceita'
                                     ? isMine
                                       ? 'bg-emerald-500/25 text-emerald-100 border-emerald-300/40'
-                                      : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                      : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50'
                                     : proposalStatus === 'recusada'
                                     ? isMine
                                       ? 'bg-red-500/25 text-red-100 border-red-300/40'
-                                      : 'bg-red-50 text-red-700 border-red-200'
+                                      : 'bg-red-50 dark:bg-rose-950/50 text-red-700 dark:text-rose-300 border-red-200 dark:border-rose-800/50'
                                     : proposalStatus === 'contraproposta'
                                     ? isMine
                                       ? 'bg-white/20 text-white border-white/30'
-                                      : 'bg-white text-[#6807aa] border-[#d9b8f1]'
+                                      : 'bg-white dark:bg-[#101018] text-[#6807aa] dark:text-[#e9d5ff] border-[#d9b8f1] dark:border-[#c084fc]/35'
                                     : isMine
                                     ? 'bg-amber-400/25 text-amber-100 border-amber-300/40'
-                                    : 'bg-amber-50 text-amber-900 border-amber-200';
+                                    : 'bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-800/50';
                                 return (
                                   <div
                                     className={`mt-1 rounded-2xl p-3.5 space-y-2.5 text-xs ${
                                       isMine
                                         ? 'bg-white/15 text-white'
-                                        : 'bg-[#f6eefc] border border-[#d9b8f1] text-[#0d0d12]'
+                                        : 'bg-[#f6eefc] dark:bg-[#1e152c] border border-[#d9b8f1] dark:border-[#c084fc]/35 text-[#0d0d12] dark:text-white'
                                     }`}
                                   >
                                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1632,7 +1632,7 @@ export function ChatView({
                                         className={`pt-2 border-t border-current/15 flex flex-wrap items-center justify-between gap-2.5 rounded-xl px-3 py-2 ${
                                           isMine
                                             ? 'bg-emerald-500/20 text-white'
-                                            : 'bg-emerald-50/90 border border-emerald-200 text-emerald-950'
+                                            : 'bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 text-emerald-950 dark:text-emerald-100'
                                         }`}
                                       >
                                         <span className="inline-flex items-start gap-1.5 text-[11px] font-medium leading-snug">
@@ -1678,10 +1678,10 @@ export function ChatView({
                                               className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                                                 isMine
                                                   ? 'bg-amber-400/20 text-white border border-white/20 hover:bg-amber-400/30'
-                                                  : 'bg-amber-500/15 border border-amber-500/30 text-amber-900 hover:bg-amber-500/25'
+                                                  : 'bg-amber-500/15 border border-amber-500/30 text-amber-900 dark:text-amber-200 hover:bg-amber-500/25'
                                               }`}
                                             >
-                                              <Zap className="w-3.5 h-3.5 text-amber-600" />
+                                              <Zap className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                                               <span>Buscar substituição (Furo de Escala)</span>
                                             </button>
                                           </div>
@@ -1704,7 +1704,7 @@ export function ChatView({
                                               onClick={() =>
                                                 openCounterProposalSheet(msg.id, proposta)
                                               }
-                                              className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-white border border-[#d9b8f1] text-[#6807aa] text-[11px] font-semibold hover:bg-[#f6eefc] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                              className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-white dark:bg-[#101018] border border-[#d9b8f1] dark:border-[#c084fc]/40 text-[#6807aa] dark:text-[#e9d5ff] text-[11px] font-semibold hover:bg-[#f6eefc] dark:hover:bg-[#820ad1]/25 disabled:opacity-50 whitespace-nowrap cursor-pointer"
                                             >
                                               Contrapropor
                                             </button>
@@ -1718,7 +1718,7 @@ export function ChatView({
                                                   'recusada'
                                                 )
                                               }
-                                              className="min-h-[44px] px-3 py-1.5 rounded-full text-[#5e5e66] text-[11px] font-semibold hover:text-red-700 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                              className="min-h-[44px] px-3 py-1.5 rounded-full text-[#5e5e66] dark:text-[#a1a1b2] text-[11px] font-semibold hover:text-red-700 dark:hover:text-rose-400 disabled:opacity-50 whitespace-nowrap cursor-pointer"
                                             >
                                               Recusar
                                             </button>
@@ -1740,10 +1740,10 @@ export function ChatView({
                                     className={`mt-1.5 rounded-xl px-2.5 py-2 text-[11px] leading-snug flex items-start gap-1.5 ${
                                       isMine
                                         ? 'bg-amber-400/20 text-amber-50 border border-amber-200/40'
-                                        : 'bg-amber-50 text-amber-950 border border-amber-300'
+                                        : 'bg-amber-50 dark:bg-amber-950/40 text-amber-950 dark:text-amber-100 border border-amber-300 dark:border-amber-700/50'
                                     }`}
                                   >
-                                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
+                                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                                     <span>
                                       <strong>{msgFraud.warningTitle}:</strong>{' '}
                                       {msgFraud.warningMessage}
@@ -1759,25 +1759,25 @@ export function ChatView({
                     <div ref={messagesEndRef} />
                   </div>
 
-                  <div className="p-4 border-t border-black/[0.05] bg-white space-y-3">
+                  <div className="p-4 border-t border-black/[0.05] dark:border-white/[0.08] bg-white dark:bg-[#101018] space-y-3">
                     {!isHealthConsentAccepted ? (
                       <div
                         role="region"
                         aria-label="Aviso de proteção de dados de saúde"
-                        className="rounded-2xl border border-[#d9b8f1] bg-[#f6eefc]/85 p-3.5 space-y-2.5 text-xs text-[#27272e]"
+                        className="rounded-2xl border border-[#d9b8f1] dark:border-[#c084fc]/35 bg-[#f6eefc]/85 dark:bg-[#820ad1]/15 p-3.5 space-y-2.5 text-xs text-[#27272e] dark:text-[#e2e2ee]"
                       >
                         <div className="flex items-start gap-2">
-                          <ShieldCheck className="w-4 h-4 text-[#820ad1] shrink-0 mt-0.5" />
+                          <ShieldCheck className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0 mt-0.5" />
                           <div className="space-y-1">
-                            <p className="font-bold text-[#350458]">
+                            <p className="font-bold text-[#350458] dark:text-[#e9d5ff]">
                               {LGPD_HEALTH_DATA_NOTICE.chatArt11BannerTitle}
                             </p>
-                            <p className="text-[11px] leading-relaxed text-[#3a3a40]">
+                            <p className="text-[11px] leading-relaxed text-[#3a3a40] dark:text-[#c7c7d6]">
                               {LGPD_HEALTH_DATA_NOTICE.chatArt11BannerBody}
                             </p>
                           </div>
                         </div>
-                        <label className="min-h-[44px] flex items-center gap-2.5 rounded-xl bg-white border border-[#d9b8f1] px-3 py-2 text-[11px] font-medium text-[#0d0d12] cursor-pointer">
+                        <label className="min-h-[44px] flex items-center gap-2.5 rounded-xl bg-white dark:bg-[#161622] border border-[#d9b8f1] dark:border-[#c084fc]/30 px-3 py-2 text-[11px] font-medium text-[#0d0d12] dark:text-white cursor-pointer">
                           <input
                             type="checkbox"
                             checked={isHealthConsentAccepted}
@@ -1790,8 +1790,8 @@ export function ChatView({
                         </label>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-2 text-[11px] text-[#5e5e66] px-1">
-                        <ShieldCheck className="w-3.5 h-3.5 text-[#820ad1] shrink-0" />
+                      <div className="flex items-center gap-2 text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] px-1">
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
                         <span>
                           Proteção de dados de saúde ativa: não envie laudos nominais, prontuários ou CID.
                         </span>
@@ -1801,9 +1801,9 @@ export function ChatView({
                     {errorMsg && (
                       <div
                         role="alert"
-                        className="flex items-start gap-2.5 text-xs bg-red-50 border border-red-200 text-red-900 rounded-2xl px-3.5 py-2.5"
+                        className="flex items-start gap-2.5 text-xs bg-red-50 dark:bg-rose-950/35 border border-red-200 dark:border-rose-800/50 text-red-900 dark:text-rose-200 rounded-2xl px-3.5 py-2.5"
                       >
-                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-700 dark:text-rose-400" />
                         <span>{errorMsg}</span>
                       </div>
                     )}
@@ -1812,9 +1812,9 @@ export function ChatView({
                       <div
                         role="status"
                         aria-live="polite"
-                        className="flex items-start gap-2.5 text-xs bg-amber-50 border border-amber-200 text-amber-950 rounded-2xl px-3.5 py-2.5"
+                        className="flex items-start gap-2.5 text-xs bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/50 text-amber-950 dark:text-amber-100 rounded-2xl px-3.5 py-2.5"
                       >
-                        <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                        <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
                         <span>
                           <strong>Proteção de privacidade ativa:</strong> {liveSanitizeWarning}
                         </span>
@@ -1825,12 +1825,12 @@ export function ChatView({
                       <div
                         role="status"
                         aria-live="polite"
-                        className="flex items-start gap-2.5 text-xs bg-amber-50 border border-amber-300 text-amber-950 rounded-2xl px-3.5 py-2.5"
+                        className="flex items-start gap-2.5 text-xs bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700/50 text-amber-950 dark:text-amber-100 rounded-2xl px-3.5 py-2.5"
                       >
-                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
                         <div className="space-y-0.5">
-                          <p className="font-bold text-amber-950">{liveFraudWarning.warningTitle}</p>
-                          <p className="text-[11px] leading-snug text-amber-900">
+                          <p className="font-bold text-amber-950 dark:text-amber-100">{liveFraudWarning.warningTitle}</p>
+                          <p className="text-[11px] leading-snug text-amber-900 dark:text-amber-200">
                             {liveFraudWarning.warningMessage}
                           </p>
                         </div>
@@ -1867,7 +1867,7 @@ export function ChatView({
                                 openNewProposalSheet();
                               }
                             }}
-                            className="min-h-[44px] shrink-0 px-3.5 py-1 rounded-full bg-[#EFE2FA] text-[#6807aa] text-[11px] font-semibold hover:bg-[#e5d0f7] whitespace-nowrap cursor-pointer"
+                            className="min-h-[44px] shrink-0 px-3.5 py-1 rounded-full bg-[#EFE2FA] dark:bg-[#820ad1]/25 text-[#6807aa] dark:text-[#e9d5ff] text-[11px] font-semibold hover:bg-[#e5d0f7] dark:hover:bg-[#820ad1]/35 whitespace-nowrap cursor-pointer"
                           >
                             {nextAction.ctaLabel}
                           </button>
@@ -1877,16 +1877,16 @@ export function ChatView({
 
                     {/* Mutual Shift Completion Strip (1-tap "Confirmar Plantão Realizado") */}
                     {shiftCompletion?.hasAcceptedAgreement && (
-                      <div className="rounded-2xl border border-emerald-200 bg-emerald-50/75 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                        <div className="flex items-start gap-2 text-xs text-emerald-950">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                      <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800/50 bg-emerald-50/75 dark:bg-emerald-950/30 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <div className="flex items-start gap-2 text-xs text-emerald-950 dark:text-emerald-100">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
                           <div className="space-y-0.5">
                             <p className="font-semibold leading-snug">
                               {shiftCompletion.bothConfirmed
                                 ? 'Plantão realizado confirmado pelas duas partes'
                                 : 'Fechamento de plantão · R$ 0 de comissão'}
                             </p>
-                            <p className="text-[11px] text-emerald-900 leading-snug">
+                            <p className="text-[11px] text-emerald-900 dark:text-emerald-200 leading-snug">
                               {shiftCompletion.statusMessage}
                             </p>
                           </div>
@@ -1923,7 +1923,7 @@ export function ChatView({
                             <button
                               type="button"
                               onClick={openNewProposalSheet}
-                              className="min-h-[44px] px-4 py-1.5 rounded-full bg-white border border-emerald-300 text-emerald-900 text-xs font-semibold hover:bg-emerald-100/70 active:scale-[0.98] carelink-spring whitespace-nowrap cursor-pointer"
+                              className="min-h-[44px] px-4 py-1.5 rounded-full bg-white dark:bg-[#101018] border border-emerald-300 dark:border-emerald-700/60 text-emerald-900 dark:text-emerald-200 text-xs font-semibold hover:bg-emerald-100/70 dark:hover:bg-emerald-950/50 active:scale-[0.98] carelink-spring whitespace-nowrap cursor-pointer"
                             >
                               Agendar novamente
                             </button>
@@ -1939,10 +1939,10 @@ export function ChatView({
                           disabled={!chatEnabled}
                           aria-expanded={showProposalForm}
                           onClick={openNewProposalSheet}
-                          className={`min-h-[44px] px-3.5 py-1.5 rounded-full font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                          className={`min-h-[44px] px-3.5 py-1.5 rounded-full font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                             showProposalForm
                               ? 'bg-[#820ad1] text-white'
-                              : 'bg-[#f6eefc] text-[#6807aa] hover:bg-[#ecdcf8]'
+                              : 'bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#6807aa] dark:text-[#e9d5ff] hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/30'
                           }`}
                         >
                           <CalendarClock className="w-3.5 h-3.5" />
@@ -1953,9 +1953,9 @@ export function ChatView({
                             type="button"
                             disabled={!chatEnabled}
                             onClick={() => setProtocolSheetMode('acordo')}
-                            className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] border border-black/[0.06] text-[#0d0d12] font-semibold inline-flex items-center gap-1.5 hover:border-[#820ad1]/40 hover:text-[#6807aa] transition-colors cursor-pointer"
+                            className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] text-[#0d0d12] dark:text-white font-semibold inline-flex items-center gap-1.5 hover:border-[#820ad1]/40 dark:hover:border-[#c084fc]/50 hover:text-[#6807aa] dark:hover:text-[#e9d5ff] transition-colors cursor-pointer whitespace-nowrap"
                           >
-                            <ClipboardCheck className="w-3.5 h-3.5 text-[#820ad1]" />
+                            <ClipboardCheck className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
                             <span>
                               Acordo ({activeAgreementStatus})
                             </span>
@@ -1965,9 +1965,9 @@ export function ChatView({
                           <button
                             type="button"
                             onClick={() => setProtocolSheetMode('plano_b')}
-                            className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] border border-black/[0.06] text-[#0d0d12] font-semibold inline-flex items-center gap-1.5 hover:border-[#820ad1]/40 hover:text-[#6807aa] transition-colors cursor-pointer"
+                            className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] text-[#0d0d12] dark:text-white font-semibold inline-flex items-center gap-1.5 hover:border-[#820ad1]/40 dark:hover:border-[#c084fc]/50 hover:text-[#6807aa] dark:hover:text-[#e9d5ff] transition-colors cursor-pointer whitespace-nowrap"
                           >
-                            <Users className="w-3.5 h-3.5 text-[#820ad1]" />
+                            <Users className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
                             <span>Plano B</span>
                           </button>
                         )}
@@ -1975,7 +1975,7 @@ export function ChatView({
                           <button
                             type="button"
                             onClick={() => setShowHandoffModal(true)}
-                            className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f6eefc] border border-[#d9b8f1] text-[#6807aa] font-semibold inline-flex items-center gap-1.5 hover:bg-[#ecdcf8] transition-colors cursor-pointer"
+                            className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 border border-[#d9b8f1] dark:border-[#c084fc]/35 text-[#6807aa] dark:text-[#e9d5ff] font-semibold inline-flex items-center gap-1.5 hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/30 transition-colors cursor-pointer whitespace-nowrap"
                           >
                             <Users className="w-3.5 h-3.5" />
                             <span>Família Conectada</span>
@@ -1989,7 +1989,7 @@ export function ChatView({
                                 setDraft('Tenho disponibilidade no período informado. Qual é o bairro e o horário de entrada?');
                                 setErrorMsg(null);
                               }}
-                              className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] text-[#3a3a40] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer"
+                              className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] dark:bg-[#161622] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-[#820ad1]/10 dark:hover:bg-[#820ad1]/25 hover:text-[#6807aa] dark:hover:text-[#e9d5ff] transition-colors cursor-pointer whitespace-nowrap"
                             >
                               Confirmar disponibilidade
                             </button>
@@ -1999,7 +1999,7 @@ export function ChatView({
                                 setDraft('Pode detalhar a rotina de cuidados e se há necessidade de procedimento técnico?');
                                 setErrorMsg(null);
                               }}
-                              className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] text-[#3a3a40] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer"
+                              className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] dark:bg-[#161622] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-[#820ad1]/10 dark:hover:bg-[#820ad1]/25 hover:text-[#6807aa] dark:hover:text-[#e9d5ff] transition-colors cursor-pointer whitespace-nowrap"
                             >
                               Detalhar rotina
                             </button>
@@ -2012,7 +2012,7 @@ export function ChatView({
                                 setDraft('Olá! Podemos confirmar horário e turno desejado diretamente por aqui?');
                                 setErrorMsg(null);
                               }}
-                              className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] text-[#3a3a40] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer"
+                              className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] dark:bg-[#161622] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-[#820ad1]/10 dark:hover:bg-[#820ad1]/25 hover:text-[#6807aa] dark:hover:text-[#e9d5ff] transition-colors cursor-pointer whitespace-nowrap"
                             >
                               Confirmar horário
                             </button>
@@ -2022,14 +2022,14 @@ export function ChatView({
                                 setDraft('Pode informar detalhes da rotina esperada e perfil do paciente?');
                                 setErrorMsg(null);
                               }}
-                              className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] text-[#3a3a40] hover:bg-[#820ad1]/10 hover:text-[#6807aa] transition-colors cursor-pointer"
+                              className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f7f7f9] dark:bg-[#161622] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-[#820ad1]/10 dark:hover:bg-[#820ad1]/25 hover:text-[#6807aa] dark:hover:text-[#e9d5ff] transition-colors cursor-pointer whitespace-nowrap"
                             >
                               Detalhes da rotina
                             </button>
                           </>
                         )}
                       </div>
-                      <span className="font-mono text-[#5e5e66] tabular-nums">
+                      <span className="font-mono text-[#5e5e66] dark:text-[#a1a1b2] tabular-nums">
                         {draftRestoredNotice && draft.trim() ? 'Rascunho salvo · ' : ''}
                         {draft.length}/1.000 · {rateStatus.remaining}/30 min
                       </span>
@@ -2089,14 +2089,14 @@ export function ChatView({
         >
           <form
             onSubmit={handleProposalSubmit}
-            className="w-full max-w-lg rounded-t-[28px] bg-white p-4 sm:p-6 pb-safe shadow-2xl sm:rounded-[28px] space-y-4 max-h-[90dvh] overflow-y-auto"
+            className="w-full max-w-lg rounded-t-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-6 pb-safe shadow-2xl sm:rounded-[28px] space-y-4 max-h-[90dvh] overflow-y-auto"
           >
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1]">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] dark:text-[#c084fc]">
                   {counterTargetMessageId ? 'Ajuste de condições' : 'Acerto direto · sem comissão'}
                 </p>
-                <h3 className="font-display text-lg font-bold text-[#111111]">
+                <h3 className="font-display text-lg font-bold text-[#111111] dark:text-white">
                   {counterTargetMessageId ? 'Enviar contraproposta' : 'Proposta de plantão'}
                 </h3>
               </div>
@@ -2108,19 +2108,19 @@ export function ChatView({
                   setProposalError(null);
                 }}
                 aria-label="Fechar proposta de plantão"
-                className="flex h-11 w-11 items-center justify-center rounded-full border border-[#E6E6EB] bg-white text-[#111111] hover:bg-[#f5f5f7] cursor-pointer"
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-[#E6E6EB] dark:border-white/[0.12] bg-white dark:bg-[#161622] text-[#111111] dark:text-white hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
                 <span>Bairro</span>
                 <select
                   value={proposalAreaId}
                   onChange={(e) => setProposalAreaId(e.target.value)}
-                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] dark:text-white bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
                 >
                   {AREAS_CATALOG.map((area) => (
                     <option key={area.id} value={area.id}>
@@ -2130,12 +2130,12 @@ export function ChatView({
                 </select>
               </label>
 
-              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
                 <span>Turno / Modalidade</span>
                 <select
                   value={proposalWindow}
                   onChange={(e) => setProposalWindow(e.target.value as ShiftProposalWindow)}
-                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] dark:text-white bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
                 >
                   {SHIFT_PROPOSAL_WINDOWS.map((win) => (
                     <option key={win.id} value={win.id}>
@@ -2145,12 +2145,12 @@ export function ChatView({
                 </select>
               </label>
 
-              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
                 <span>Perfil / Ala do cuidado</span>
                 <select
                   value={proposalCareProfile}
                   onChange={(e) => setProposalCareProfile(e.target.value)}
-                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] dark:text-white bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
                 >
                   {SHIFT_CARE_PROFILES.map((perfil) => (
                     <option key={perfil} value={perfil}>
@@ -2160,7 +2160,7 @@ export function ChatView({
                 </select>
               </label>
 
-              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
                 <span>Data do plantão</span>
                 <input
                   type="date"
@@ -2169,11 +2169,11 @@ export function ChatView({
                     setProposalDateIso(e.target.value);
                     if (proposalError) setProposalError(null);
                   }}
-                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] dark:text-white bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
                 />
               </label>
 
-              <label className="sm:col-span-2 space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+              <label className="sm:col-span-2 space-y-1 text-[11px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
                 <span>Valor combinado direto entre as partes (R$)</span>
                 <input
                   type="number"
@@ -2185,12 +2185,12 @@ export function ChatView({
                     setProposalValue(e.target.value);
                     if (proposalError) setProposalError(null);
                   }}
-                  className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums text-[#0d0d12] dark:text-white bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
                 />
               </label>
             </div>
 
-            <label className="block space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+            <label className="block space-y-1 text-[11px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
               <span>Detalhes da rotina (sem telefone, link ou Pix)</span>
               <input
                 type="text"
@@ -2201,17 +2201,17 @@ export function ChatView({
                   if (proposalError) setProposalError(null);
                 }}
                 placeholder="Ex.: paciente acamado, passagem de plantão às 07h..."
-                className="w-full min-h-[44px] px-3.5 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                className="w-full min-h-[44px] px-3.5 py-2 text-xs text-[#0d0d12] dark:text-white bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
               />
             </label>
 
             {proposalError && (
-              <p role="alert" className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+              <p role="alert" className="text-xs font-medium text-red-700 dark:text-rose-200 bg-red-50 dark:bg-rose-950/35 border border-red-200 dark:border-rose-800/50 rounded-xl px-3 py-2">
                 {proposalError}
               </p>
             )}
 
-            <p className="text-[11px] text-[#5e5e66] leading-snug">
+            <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] leading-snug">
               O CareLink SP não intermedia o pagamento nem estabelece vínculo CLT. A confirmação serve apenas para organizar horário e valor.
             </p>
 
@@ -2223,7 +2223,7 @@ export function ChatView({
                   setCounterTargetMessageId(null);
                   setProposalError(null);
                 }}
-                className="min-h-[44px] flex-1 rounded-full border border-[#E6E6EB] bg-white px-4 text-sm font-semibold text-[#111111] hover:bg-[#f5f5f7] cursor-pointer"
+                className="min-h-[44px] flex-1 rounded-full border border-[#E6E6EB] dark:border-white/[0.12] bg-white dark:bg-[#161622] px-4 text-sm font-semibold text-[#111111] dark:text-white hover:bg-[#f5f5f7] dark:hover:bg-white/[0.08] cursor-pointer"
               >
                 Cancelar
               </button>
@@ -2250,16 +2250,16 @@ export function ChatView({
           <form
             onSubmit={handleReviewSubmit}
             onClick={(e) => e.stopPropagation()}
-            className="carelink-sheet-enter w-full sm:max-w-md rounded-t-[28px] sm:rounded-[28px] bg-white p-4 sm:p-6 pb-safe shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto"
+            className="carelink-sheet-enter w-full sm:max-w-md rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-6 pb-safe shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <BrandLogoMark size="sm" />
                 <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] leading-tight">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] dark:text-[#c084fc] leading-tight">
                     Avaliação verificada · pós-plantão
                   </p>
-                  <h3 className="font-display text-base sm:text-lg font-bold leading-tight text-[#0d0d12] break-words">
+                  <h3 className="font-display text-base sm:text-lg font-bold leading-tight text-[#0d0d12] dark:text-white break-words">
                     Como foi com {activePro?.nomePublico ?? 'o profissional'}?
                   </h3>
                 </div>
@@ -2268,13 +2268,13 @@ export function ChatView({
                 type="button"
                 onClick={() => setShowReviewForm(false)}
                 aria-label="Fechar avaliação"
-                className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f7f7f9] cursor-pointer"
+                className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f7f7f9] dark:hover:bg-white/[0.08] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="rounded-2xl bg-[#f7f7f9] border border-black/[0.05] p-4 flex flex-col items-center gap-2">
+            <div className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.05] dark:border-white/[0.08] p-4 flex flex-col items-center gap-2">
               <div className="flex items-center gap-1">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button
@@ -2282,25 +2282,25 @@ export function ChatView({
                     type="button"
                     onClick={() => setReviewNota(n)}
                     aria-label={`Nota ${n} de 5`}
-                    className="min-w-[48px] min-h-[48px] flex items-center justify-center rounded-full hover:bg-white transition-colors cursor-pointer"
+                    className="min-w-[48px] min-h-[48px] flex items-center justify-center rounded-full hover:bg-white dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
                   >
                     <Star
                       className={`w-7 h-7 transition-transform ${
                         n <= reviewNota
                           ? 'fill-amber-500 text-amber-500 scale-105'
-                          : 'text-slate-300'
+                          : 'text-slate-300 dark:text-white/25'
                       }`}
                     />
                   </button>
                 ))}
               </div>
-              <span className="font-mono text-xs font-bold text-[#0d0d12] tabular-nums">
+              <span className="font-mono text-xs font-bold text-[#0d0d12] dark:text-white tabular-nums">
                 {reviewNota},0 de 5,0 estrelas
               </span>
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-[11px] font-semibold text-[#5e5e66]">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
                 <span>Destaques objetivos (até {MAX_PRAISE_TAGS})</span>
                 <span className="font-mono tabular-nums">
                   {reviewTags.length}/{MAX_PRAISE_TAGS}
@@ -2318,7 +2318,7 @@ export function ChatView({
                       className={`min-h-[44px] px-3 py-2 rounded-2xl text-xs font-semibold border transition-colors cursor-pointer ${
                         selected
                           ? 'bg-[#820ad1] border-[#820ad1] text-white'
-                          : 'bg-[#f7f7f9] border-black/[0.08] text-[#0d0d12] hover:border-[#820ad1]/40'
+                          : 'bg-[#f7f7f9] dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.08] text-[#0d0d12] dark:text-white hover:border-[#820ad1]/40 dark:hover:border-[#c084fc]/50'
                       }`}
                     >
                       {selected ? `✓ ${tag.label}` : tag.label}
@@ -2328,7 +2328,7 @@ export function ChatView({
               </div>
             </div>
 
-            <label className="block space-y-1 text-[11px] font-semibold text-[#5e5e66]">
+            <label className="block space-y-1 text-[11px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
               <span>Comentário curto sobre o atendimento</span>
               <input
                 type="text"
@@ -2339,12 +2339,12 @@ export function ChatView({
                   if (reviewError) setReviewError(null);
                 }}
                 placeholder="Ex.: Pontual, atenciosa e excelente cuidado técnico."
-                className="w-full min-h-[44px] px-3.5 py-2 text-sm text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white"
+                className="w-full min-h-[44px] px-3.5 py-2 text-sm text-[#0d0d12] dark:text-white bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white dark:focus:bg-[#1b1b2a]"
               />
             </label>
 
             {reviewError && (
-              <p role="alert" className="text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+              <p role="alert" className="text-xs font-medium text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/50 rounded-xl px-3 py-2">
                 {reviewError}
               </p>
             )}
@@ -2353,7 +2353,7 @@ export function ChatView({
               <button
                 type="button"
                 onClick={() => setShowReviewForm(false)}
-                className="min-h-[44px] flex-1 rounded-full border border-black/[0.08] bg-white px-4 text-sm font-semibold text-[#0d0d12] hover:bg-[#f7f7f9] cursor-pointer"
+                className="min-h-[44px] flex-1 rounded-full border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#161622] px-4 text-sm font-semibold text-[#0d0d12] dark:text-white hover:bg-[#f7f7f9] dark:hover:bg-white/[0.08] cursor-pointer"
               >
                 Agora não
               </button>
@@ -2440,14 +2440,14 @@ export function ChatView({
               setBilateralComment('');
               setShowBilateralModal(false);
             }}
-            className="w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-[28px] p-6 space-y-4 shadow-2xl carelink-sheet-enter pb-safe"
+            className="w-full sm:max-w-md bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] rounded-t-[28px] sm:rounded-[28px] p-6 space-y-4 shadow-2xl carelink-sheet-enter pb-safe"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 id="carelink-bilateral-title" className="font-display text-lg font-bold text-[#0d0d12]">
+                <h3 id="carelink-bilateral-title" className="font-display text-lg font-bold text-[#0d0d12] dark:text-white">
                   Avaliar contratante
                 </h3>
-                <p className="text-xs text-[#4a4a52] mt-0.5">
+                <p className="text-xs text-[#4a4a52] dark:text-[#a1a1b2] mt-0.5">
                   Proteção duplo-cego: sua avaliação só aparece quando ambas as partes avaliam ou ao fim de 7 dias.
                 </p>
               </div>
@@ -2455,7 +2455,7 @@ export function ChatView({
                 type="button"
                 aria-label="Fechar avaliação"
                 onClick={() => setShowBilateralModal(false)}
-                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f4f4f7] cursor-pointer"
+                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f4f4f7] dark:hover:bg-white/[0.08] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2469,7 +2469,7 @@ export function ChatView({
               ] as const
             ).map((row) => (
               <div key={row.label} className="flex items-center justify-between gap-3">
-                <span className="text-xs font-semibold text-[#27272e]">{row.label}</span>
+                <span className="text-xs font-semibold text-[#27272e] dark:text-[#e2e2ee]">{row.label}</span>
                 <div className="flex items-center gap-1">
                   {[1, 2, 3, 4, 5].map((n) => (
                     <button
@@ -2477,10 +2477,10 @@ export function ChatView({
                       type="button"
                       onClick={() => row.set(n)}
                       aria-label={`${row.label}: ${n} de 5`}
-                      className={`min-w-[36px] min-h-[36px] rounded-full text-xs font-bold cursor-pointer ${
+                      className={`min-w-[44px] min-h-[44px] rounded-full text-xs font-bold cursor-pointer ${
                         n <= row.value
                           ? 'bg-[#820ad1] text-white'
-                          : 'bg-[#f4f4f7] text-[#5e5e66]'
+                          : 'bg-[#f4f4f7] dark:bg-[#161622] text-[#5e5e66] dark:text-[#a1a1b2]'
                       }`}
                     >
                       {n}
@@ -2502,10 +2502,10 @@ export function ChatView({
                         selected ? prev.filter((id) => id !== tag.id) : [...prev, tag.id]
                       )
                     }
-                    className={`min-h-[38px] px-3 rounded-full text-xs font-semibold border cursor-pointer ${
+                    className={`min-h-[44px] px-3 rounded-full text-xs font-semibold border cursor-pointer ${
                       selected
-                        ? 'bg-[#f6eefc] border-[#820ad1] text-[#6807aa]'
-                        : 'bg-white border-black/10 text-[#3a3a40]'
+                        ? 'bg-[#f6eefc] dark:bg-[#820ad1]/20 border-[#820ad1] dark:border-[#c084fc] text-[#6807aa] dark:text-[#e9d5ff]'
+                        : 'bg-white dark:bg-[#161622] border-black/10 dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0]'
                     }`}
                   >
                     {tag.label}
@@ -2515,7 +2515,7 @@ export function ChatView({
             </div>
 
             <label className="block space-y-1">
-              <span className="text-xs font-semibold text-[#27272e]">
+              <span className="text-xs font-semibold text-[#27272e] dark:text-[#e2e2ee]">
                 Comentário breve (opcional, sem telefone ou dados pessoais)
               </span>
               <input
@@ -2524,12 +2524,12 @@ export function ChatView({
                 value={bilateralComment}
                 onChange={(e) => setBilateralComment(e.target.value)}
                 placeholder="Ex.: Equipe organizada e horários claros."
-                className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f7f7f9] border border-black/10 rounded-xl"
+                className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f7f7f9] dark:bg-[#161622] text-[#0d0d12] dark:text-white border border-black/10 dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
               />
             </label>
 
             {bilateralError && (
-              <p role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+              <p role="alert" className="text-xs text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/50 rounded-xl px-3 py-2">
                 {bilateralError}
               </p>
             )}
@@ -2538,7 +2538,7 @@ export function ChatView({
               <button
                 type="button"
                 onClick={() => setShowBilateralModal(false)}
-                className="min-h-[44px] flex-1 rounded-full border border-black/10 text-sm font-semibold text-[#0d0d12] cursor-pointer"
+                className="min-h-[44px] flex-1 rounded-full border border-black/10 dark:border-white/[0.12] bg-white dark:bg-[#161622] text-sm font-semibold text-[#0d0d12] dark:text-white hover:bg-[#f7f7f9] dark:hover:bg-white/[0.08] cursor-pointer"
               >
                 Agora não
               </button>
@@ -2595,14 +2595,14 @@ export function ChatView({
               setDiaryObs('');
               setDiaryError(null);
             }}
-            className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto carelink-slim-scroll bg-white rounded-t-[28px] sm:rounded-[28px] p-6 space-y-4 shadow-2xl carelink-sheet-enter pb-safe"
+            className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto carelink-slim-scroll bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] rounded-t-[28px] sm:rounded-[28px] p-6 space-y-4 shadow-2xl carelink-sheet-enter pb-safe"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 id="carelink-diary-title" className="font-display text-lg font-bold text-[#0d0d12]">
+                <h3 id="carelink-diary-title" className="font-display text-lg font-bold text-[#0d0d12] dark:text-white">
                   Diário leve do plantão
                 </h3>
-                <p className="text-xs text-[#4a4a52] mt-0.5">
+                <p className="text-xs text-[#4a4a52] dark:text-[#a1a1b2] mt-0.5">
                   Apenas check-in e resumo operacional. Não informe diagnósticos, prontuários ou dados pessoais de pacientes.
                 </p>
               </div>
@@ -2610,7 +2610,7 @@ export function ChatView({
                 type="button"
                 aria-label="Fechar diário"
                 onClick={() => setShowDiaryModal(false)}
-                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#5e5e66] hover:bg-[#f4f4f7] cursor-pointer"
+                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f4f4f7] dark:hover:bg-white/[0.08] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2624,8 +2624,8 @@ export function ChatView({
                   onClick={() => setDiaryTipo(mode)}
                   className={`min-h-[44px] rounded-xl text-xs font-semibold border cursor-pointer ${
                     diaryTipo === mode
-                      ? 'bg-[#0d0d12] text-white border-[#0d0d12]'
-                      : 'bg-white text-[#27272e] border-black/10'
+                      ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white border-[#0d0d12] dark:border-[#a855f7]'
+                      : 'bg-white dark:bg-[#161622] text-[#27272e] dark:text-[#d4d4e0] border-black/10 dark:border-white/[0.1]'
                   }`}
                 >
                   {mode === 'checkin' ? 'Check-in de entrada' : 'Resumo do turno'}
@@ -2639,7 +2639,7 @@ export function ChatView({
                 return (
                   <label
                     key={item.id}
-                    className="flex items-center gap-2.5 rounded-xl border border-black/[0.08] px-3 py-2.5 text-xs text-[#27272e] cursor-pointer"
+                    className="flex items-center gap-2.5 rounded-xl border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#161622] px-3 py-2.5 text-xs text-[#27272e] dark:text-white cursor-pointer"
                   >
                     <input
                       type="checkbox"
@@ -2658,7 +2658,7 @@ export function ChatView({
             </div>
 
             <label className="block space-y-1">
-              <span className="text-xs font-semibold text-[#27272e]">
+              <span className="text-xs font-semibold text-[#27272e] dark:text-[#e2e2ee]">
                 Nota operacional curta (opcional)
               </span>
               <input
@@ -2667,12 +2667,12 @@ export function ChatView({
                 value={diaryObs}
                 onChange={(e) => setDiaryObs(e.target.value)}
                 placeholder="Ex.: Turno encerrado às 19h com passagem alinhada."
-                className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f7f7f9] border border-black/10 rounded-xl"
+                className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f7f7f9] dark:bg-[#161622] text-[#0d0d12] dark:text-white border border-black/10 dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
               />
             </label>
 
             {diaryError && (
-              <p role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+              <p role="alert" className="text-xs text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/50 rounded-xl px-3 py-2">
                 {diaryError}
               </p>
             )}
@@ -2685,12 +2685,12 @@ export function ChatView({
             </button>
 
             {(diaryEntriesByConv[activeConv.id] ?? []).length > 0 && (
-              <div className="pt-3 border-t border-black/[0.06] space-y-2">
-                <p className="text-xs font-semibold text-[#27272e]">Registros desta conversa</p>
+              <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] space-y-2">
+                <p className="text-xs font-semibold text-[#27272e] dark:text-white">Registros desta conversa</p>
                 {(diaryEntriesByConv[activeConv.id] ?? []).map((entry) => (
                   <div
                     key={entry.id}
-                    className="rounded-xl bg-[#f7f7f9] border border-black/[0.06] px-3 py-2 text-xs text-[#27272e]"
+                    className="rounded-xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] px-3 py-2 text-xs text-[#27272e] dark:text-[#e2e2ee]"
                   >
                     {entry.resumoEstruturado}
                   </div>
@@ -3070,7 +3070,7 @@ export function ChatView({
                     type="button"
                     disabled={handoffRevoking}
                     onClick={() => handleRevokeFastHandoff(activeHandoffCard.tokenAcessoHash)}
-                    className="w-full min-h-[44px] rounded-full border border-rose-300 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-800 cursor-pointer disabled:opacity-50"
+                    className="w-full min-h-[44px] rounded-full border border-rose-300 dark:border-rose-700/60 bg-rose-50 dark:bg-rose-950/35 hover:bg-rose-100 dark:hover:bg-rose-950/50 text-xs font-semibold text-rose-800 dark:text-rose-200 cursor-pointer disabled:opacity-50"
                   >
                     {handoffRevoking ? 'Revogando...' : 'Revogar acesso imediato'}
                   </button>
@@ -3123,7 +3123,7 @@ export function ChatView({
                 </label>
 
                 {handoffError && (
-                  <p role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                  <p role="alert" className="text-xs text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/50 rounded-xl px-3 py-2">
                     {handoffError}
                   </p>
                 )}
@@ -3180,7 +3180,7 @@ export function ChatView({
             </div>
 
             {emergencyChatError && (
-              <p role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+              <p role="alert" className="text-xs text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/50 rounded-xl px-3 py-2">
                 {emergencyChatError}
               </p>
             )}

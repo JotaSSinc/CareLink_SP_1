@@ -13,7 +13,6 @@ import {
   evaluatePrivateHirerReviewsAccess,
   evaluateSubscriptionGraceLifecycle,
   normalizeUnicodeForSecurity,
-  OFFICIAL_PLAN_PRICES_BRL,
   REFERRAL_MAX_DAILY_EVENTS,
   resolveReviewContestation,
   resolveShiftProposalResponse,
@@ -309,6 +308,7 @@ export interface CheckoutCreatePayload {
   metodo: 'pix' | 'cartao';
   idempotencyKey: string;
   alvoNome?: string;
+  unidadesAtivas?: number;
 }
 
 export type SubscriptionLifecyclePayload =
@@ -334,6 +334,7 @@ export type SubscriptionLifecyclePayload =
       chaveIdempotencia: string;
       tomadorDocRaw?: string;
       competenciaIso?: string;
+      unidadesAtivas?: number;
     };
 
 export interface PjBatchInvitePayload {
@@ -1040,7 +1041,9 @@ export function createCareLinkSandboxAdapter() {
       valorMensal: number;
       idempotencyKey: string;
       existingKeys: ReadonlySet<string>;
-    }): CareLinkApiResult<{ valorMensal: number; valorCentavos: number }> {
+      proId?: string;
+      unidadesAtivas?: number;
+    }): CareLinkApiResult<{ valorMensal: number; valorCentavos: number; unidadesAtivas: number }> {
       if (!params.checkoutEnabled) {
         return {
           ok: false,
@@ -1052,11 +1055,16 @@ export function createCareLinkSandboxAdapter() {
         };
       }
       const check = validateCheckoutTarget(
-        { tipo: params.tipo, valorMensal: params.valorMensal },
+        {
+          tipo: params.tipo,
+          valorMensal: params.valorMensal,
+          proId: params.proId ?? (params.tipo === 'professional' ? 'pro-sandbox' : undefined),
+          unidadesAtivas: params.unidadesAtivas,
+        },
         { idempotencyKey: params.idempotencyKey, existingKeys: params.existingKeys }
       );
       if (!check.ok) {
-        const status = check.code === 'DUPLICATE_IDEMPOTENCY' ? 409 : 422;
+        const status = check.code === 'DUPLICATE_IDEMPOTENCY_KEY' ? 409 : 422;
         return {
           ok: false,
           mode: 'sandbox',
@@ -1066,13 +1074,16 @@ export function createCareLinkSandboxAdapter() {
           userMessage: check.reason,
         };
       }
-      const officialBrl = OFFICIAL_PLAN_PRICES_BRL[params.tipo];
       return {
         ok: true,
         mode: 'sandbox',
         status: 200,
         code: 'CHECKOUT_READY',
-        data: { valorMensal: officialBrl, valorCentavos: officialBrl * 100 },
+        data: {
+          valorMensal: check.expectedValorMensal,
+          valorCentavos: check.expectedValorMensal * 100,
+          unidadesAtivas: check.unidadesAtivas,
+        },
       };
     },
 
@@ -1560,7 +1571,7 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
     async createCheckout(
       payload: CheckoutCreatePayload,
       sandboxCtx?: { checkoutEnabled: boolean; existingKeys: ReadonlySet<string> }
-    ): Promise<CareLinkApiResult<{ valorMensal?: number; valorCentavos?: number }>> {
+    ): Promise<CareLinkApiResult<{ valorMensal?: number; valorCentavos?: number; unidadesAtivas?: number }>> {
       if (mode === 'sandbox') {
         const tipo = payload.plano === 'pj_mensal_100' ? 'company_pj' : 'professional';
         return sandbox.createCheckout({
@@ -1569,6 +1580,7 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
           valorMensal: Math.round(payload.declaredValorCentavos / 100),
           idempotencyKey: payload.idempotencyKey,
           existingKeys: sandboxCtx?.existingKeys ?? new Set<string>(),
+          unidadesAtivas: payload.unidadesAtivas,
         });
       }
       return requestJson({
@@ -1580,6 +1592,7 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
           declaredValorCentavos: payload.declaredValorCentavos,
           metodo: payload.metodo,
           idempotencyKey: payload.idempotencyKey,
+          ...(typeof payload.unidadesAtivas === 'number' ? { unidadesAtivas: payload.unidadesAtivas } : {}),
         },
       });
     },
@@ -3149,3 +3162,206 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
 }
 
 export const carelinkApi = createCareLinkApiClient();
+
+export interface SupabasePublicClientConfig {
+  configured: boolean;
+  supabaseUrl: string;
+  anonKey: string;
+}
+
+export interface SupabaseAuthOutcome {
+  ok: true;
+  accessToken: string | null;
+  needsEmailConfirmation: boolean;
+  userId: string;
+  email: string;
+  role: 'family_pf' | 'professional' | 'company_pj';
+}
+
+export interface SupabaseAuthFailure {
+  ok: false;
+  status: number;
+  userMessage: string;
+}
+
+export function getSupabasePublicClientConfig(envOverride?: {
+  VITE_SUPABASE_URL?: string;
+  VITE_SUPABASE_ANON_KEY?: string;
+}): SupabasePublicClientConfig {
+  const metaEnv =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? (import.meta.env as Record<string, string | undefined>)
+      : {};
+  const rawUrl = (envOverride?.VITE_SUPABASE_URL ?? metaEnv.VITE_SUPABASE_URL ?? '').trim();
+  const rawAnon = (envOverride?.VITE_SUPABASE_ANON_KEY ?? metaEnv.VITE_SUPABASE_ANON_KEY ?? '').trim();
+  if (!rawUrl || !rawAnon) {
+    return { configured: false, supabaseUrl: '', anonKey: '' };
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') {
+      return { configured: false, supabaseUrl: '', anonKey: '' };
+    }
+    return {
+      configured: true,
+      supabaseUrl: `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, ''),
+      anonKey: rawAnon,
+    };
+  } catch {
+    return { configured: false, supabaseUrl: '', anonKey: '' };
+  }
+}
+
+function mapAuthRoleFromMetadata(
+  meta: Record<string, unknown> | undefined,
+  fallback: 'family_pf' | 'professional' | 'company_pj'
+): 'family_pf' | 'professional' | 'company_pj' {
+  const raw =
+    (typeof meta?.carelink_role === 'string' && meta.carelink_role) ||
+    (typeof meta?.role === 'string' && meta.role) ||
+    '';
+  if (raw === 'professional' || raw === 'company_pj' || raw === 'family_pf') {
+    return raw;
+  }
+  return fallback;
+}
+
+export async function signInWithSupabasePassword(params: {
+  email: string;
+  password: string;
+  fallbackRole?: 'family_pf' | 'professional' | 'company_pj';
+  fetchImpl?: typeof fetch;
+  envOverride?: { VITE_SUPABASE_URL?: string; VITE_SUPABASE_ANON_KEY?: string };
+}): Promise<SupabaseAuthOutcome | SupabaseAuthFailure> {
+  const cfg = getSupabasePublicClientConfig(params.envOverride);
+  if (!cfg.configured) {
+    return {
+      ok: false,
+      status: 503,
+      userMessage: 'Login indisponível: configure o endereço público de autenticação do projeto.',
+    };
+  }
+  const email = params.email.trim();
+  if (!email || !params.password) {
+    return { ok: false, status: 422, userMessage: 'Informe seu e-mail e senha para entrar.' };
+  }
+  const fetchFn = params.fetchImpl ?? fetch;
+  try {
+    const res = await fetchFn(`${cfg.supabaseUrl}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: {
+        apikey: cfg.anonKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ email, password: params.password }),
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      access_token?: string;
+      error_description?: string;
+      msg?: string;
+      user?: { id?: string; email?: string; user_metadata?: Record<string, unknown> };
+    };
+    if (!res.ok || !body.access_token || !body.user?.id) {
+      return {
+        ok: false,
+        status: res.status || 401,
+        userMessage:
+          res.status === 400 || res.status === 401
+            ? 'E-mail ou senha incorretos. Confira os dados e tente novamente.'
+            : body.error_description || body.msg || 'Não foi possível entrar agora. Tente em instantes.',
+      };
+    }
+    return {
+      ok: true,
+      accessToken: body.access_token,
+      needsEmailConfirmation: false,
+      userId: body.user.id,
+      email: body.user.email || email,
+      role: mapAuthRoleFromMetadata(body.user.user_metadata, params.fallbackRole ?? 'family_pf'),
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      userMessage: 'Sem conexão com o serviço de entrada. Confira sua internet e tente novamente.',
+    };
+  }
+}
+
+export async function signUpWithSupabasePassword(params: {
+  email: string;
+  password: string;
+  displayName: string;
+  role: 'family_pf' | 'professional' | 'company_pj';
+  fetchImpl?: typeof fetch;
+  envOverride?: { VITE_SUPABASE_URL?: string; VITE_SUPABASE_ANON_KEY?: string };
+}): Promise<SupabaseAuthOutcome | SupabaseAuthFailure> {
+  const cfg = getSupabasePublicClientConfig(params.envOverride);
+  if (!cfg.configured) {
+    return {
+      ok: false,
+      status: 503,
+      userMessage: 'Cadastro indisponível: configure o endereço público de autenticação do projeto.',
+    };
+  }
+  const email = params.email.trim();
+  const displayName = params.displayName.trim().slice(0, 80);
+  if (!email || params.password.length < 6 || displayName.length < 2) {
+    return {
+      ok: false,
+      status: 422,
+      userMessage: 'Preencha nome, e-mail válido e uma senha com pelo menos 6 caracteres.',
+    };
+  }
+  const fetchFn = params.fetchImpl ?? fetch;
+  try {
+    const res = await fetchFn(`${cfg.supabaseUrl}/auth/v1/signup`, {
+      method: 'POST',
+      headers: {
+        apikey: cfg.anonKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        email,
+        password: params.password,
+        data: {
+          carelink_role: params.role,
+          full_name: displayName,
+        },
+      }),
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      access_token?: string;
+      msg?: string;
+      error_description?: string;
+      user?: { id?: string; email?: string; user_metadata?: Record<string, unknown> };
+    };
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status || 400,
+        userMessage: body.error_description || body.msg || 'Não foi possível criar a conta agora.',
+      };
+    }
+    const accessToken = typeof body.access_token === 'string' && body.access_token.trim()
+      ? body.access_token.trim()
+      : null;
+    return {
+      ok: true,
+      accessToken,
+      needsEmailConfirmation: !accessToken,
+      userId: body.user?.id || '',
+      email: body.user?.email || email,
+      role: params.role,
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      userMessage: 'Sem conexão ao criar conta. Confira sua internet e tente novamente.',
+    };
+  }
+}
+

@@ -24,7 +24,7 @@ compatibility_flags = ["nodejs_compat"]
 [assets]
 directory = "./dist"
 binding = "ASSETS"
-run_worker_first = ["/api/*", "/webhooks/*", "/healthz", "/p/*"]
+run_worker_first = ["/", "/api/*", "/webhooks/*", "/healthz", "/p/*", "/cuidador-idosos/*", "/tecnico-enfermagem/*", "/enfermeiro/*", "/familia/*", "/passagem/*"]
 not_found_handling = "single-page-application"
 
 [vars]

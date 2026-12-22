@@ -408,7 +408,8 @@ export interface NfseEmitPayload {
   idempotencyKey: string;
   pessoaId: string;
   plano: 'pro_mensal_25' | 'pj_mensal_100';
-  valorCentavos: 2500 | 10000;
+  valorCentavos: number;
+  unidadesAtivas?: number;
   competenciaIso: string;
   customerMaskedDoc: string;
 }
@@ -424,6 +425,7 @@ export function buildNfseEmitPayload(input: {
   valorCentavos: number;
   competenciaIso: string;
   customerMaskedDoc: string;
+  unidadesAtivas?: number;
 }): { ok: true; payload: NfseEmitPayload } | { ok: false; reason: string } {
   const cleanEventId = input.paymentEventId.trim();
   if (!/^[a-zA-Z0-9:_-]{6,80}$/.test(cleanEventId)) {
@@ -433,7 +435,17 @@ export function buildNfseEmitPayload(input: {
   if (!cleanPessoaId) {
     return { ok: false, reason: 'MISSING_PESSOA_ID' };
   }
-  const expectedAmount = input.plano === 'pro_mensal_25' ? 2500 : 10000;
+  const rawUnits = input.unidadesAtivas;
+  if (rawUnits !== undefined) {
+    if (!Number.isInteger(rawUnits) || rawUnits < 1 || rawUnits > 50) {
+      return { ok: false, reason: 'INVALID_UNIT_COUNT' };
+    }
+    if (input.plano === 'pro_mensal_25' && rawUnits !== 1) {
+      return { ok: false, reason: 'INVALID_UNIT_COUNT' };
+    }
+  }
+  const units = input.plano === 'pj_mensal_100' ? rawUnits ?? 1 : 1;
+  const expectedAmount = (input.plano === 'pro_mensal_25' ? 2500 : 10000) * units;
   if (input.valorCentavos !== expectedAmount) {
     return { ok: false, reason: 'INVALID_PLAN_AMOUNT' };
   }
@@ -455,6 +467,7 @@ export function buildNfseEmitPayload(input: {
       pessoaId: cleanPessoaId,
       plano: input.plano,
       valorCentavos: expectedAmount,
+      ...(input.plano === 'pj_mensal_100' && units > 1 ? { unidadesAtivas: units } : {}),
       competenciaIso: input.competenciaIso,
       customerMaskedDoc: doc,
     },

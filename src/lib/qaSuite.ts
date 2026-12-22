@@ -116,8 +116,10 @@ import {
 import {
   buildCareLinkApiRequestSpec,
   carelinkApi,
+  createCareLinkApiClient,
   createCareLinkSandboxAdapter,
   executeWithOptimisticRollback,
+  getSupabasePublicClientConfig,
   mapHttpStatusToSafeMessage,
   normalizeCareLinkHttpResponse,
 } from './carelinkApi';
@@ -147,7 +149,9 @@ import {
   computeDeterministicIdentityHash,
   computeMetrics,
   computeOnboardingProgressAndPreview,
+  computePjBillingLedgerSummary,
   computePjPrePaywallLiquidityProof,
+  computeProTrialValueSummary,
   computeProactiveEngagementAlerts,
   computeProfileCompletionScore,
   computeRevenueSimulation,
@@ -241,6 +245,7 @@ import {
   validateLgpdExportIntegrity,
   validateModerationReportInput,
   validateProfilePhotoFileBytes,
+  validateReferralAttributionLink,
   validateTrialAndDocumentUniqueness,
   verificarIntegridadeEstadoLocal,
 } from './carelinkRules';
@@ -4978,19 +4983,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 198 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 206 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 198 &&
+    CLOUDOPS_TOTAL_COUNT === 206 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 198 &&
+    post225Metrics.combinedPassed === results.length + 206 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
-    'Single Source / Coerência Fatia 30–37 & Contenção',
-    'qualityMetrics reflete exatos 198 testes CloudOps + suíte QA ao vivo sem drift',
+    'Single Source / Coerência Fatia 30–37 & Trilha Crítica',
+    'qualityMetrics reflete exatos 206 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -7624,17 +7629,17 @@ export function runQaSuite(): QaTestCase[] {
     badgeStrictA8Ok
   );
 
-  // QA-298: Governança J5 — Verificação SSoT Coordenada (336 QA + 198 CloudOps = 534)
+  // QA-298: Governança J5 — Verificação SSoT Coordenada (343 QA + 206 CloudOps = 549)
   const totals298 = getBaselineVerificationTotals();
   const ssoFinalOk =
-    totals298.qaTotal === 336 &&
-    totals298.serverTotal === 198 &&
-    totals298.combinedTotal === 534;
+    totals298.qaTotal === 343 &&
+    totals298.serverTotal === 206 &&
+    totals298.combinedTotal === 549;
   push(
     'QA-298',
     'QA Crítico',
-    'Governança J5 / SSoT Final Sincronizado (534/534)',
-    'qualityMetrics SSoT reflete exatamente 336 QA + 198 CloudOps = 534 testes verdes',
+    'Governança J5 / SSoT Final Sincronizado (549/549)',
+    'qualityMetrics SSoT reflete exatamente 343 QA + 206 CloudOps = 549 testes verdes',
     'true',
     String(ssoFinalOk),
     ssoFinalOk
@@ -9122,7 +9127,327 @@ export function runQaSuite(): QaTestCase[] {
     qa336Pass
   );
 
-  // QA-295: Governança J5 / Zero-Drift SSoT Final (336 QA + 198 CloudOps = 534)
+  // QA-337: Validação estrita de configuração pública Supabase Auth (HTTPS/localhost vs. HTTP remoto)
+  const validHttpsCfg337 = getSupabasePublicClientConfig({
+    VITE_SUPABASE_URL: 'https://demo.supabase.co///',
+    VITE_SUPABASE_ANON_KEY: 'anon-pub-key',
+  });
+  const validLocalCfg337 = getSupabasePublicClientConfig({
+    VITE_SUPABASE_URL: 'http://127.0.0.1:54321',
+    VITE_SUPABASE_ANON_KEY: 'anon-local',
+  });
+  const insecureRemoteCfg337 = getSupabasePublicClientConfig({
+    VITE_SUPABASE_URL: 'http://evil.example.com',
+    VITE_SUPABASE_ANON_KEY: 'anon-key',
+  });
+  const missingKeyCfg337 = getSupabasePublicClientConfig({
+    VITE_SUPABASE_URL: 'https://demo.supabase.co',
+    VITE_SUPABASE_ANON_KEY: '',
+  });
+  const qa337Pass =
+    validHttpsCfg337.configured === true &&
+    validHttpsCfg337.supabaseUrl === 'https://demo.supabase.co' &&
+    validLocalCfg337.configured === true &&
+    insecureRemoteCfg337.configured === false &&
+    missingKeyCfg337.configured === false;
+  push(
+    'QA-337',
+    'Validador Segurança & LGPD',
+    'Auth UI / Validação Segura de Endpoint Público Supabase',
+    'getSupabasePublicClientConfig aceita HTTPS/localhost e bloqueia HTTP remoto ou chave ausente',
+    'true',
+    String(qa337Pass),
+    qa337Pass
+  );
+
+  // QA-338: Cliente isolado em modo API limpa Bearer apenas em memória e aciona handler de sessão expirada
+  let unauthHandlerSet338 = false;
+  const isoClient338 = createCareLinkApiClient({
+    mode: 'api',
+    baseUrl: 'https://carelinksp.com.br',
+    onUnauthorized: () => {
+      unauthHandlerSet338 = true;
+    },
+  });
+  isoClient338.connectAuthSession({ accessToken: '  tok-mem-338  ' });
+  const hasTokAfterConnect338 = isoClient338.hasBearerToken();
+  isoClient338.clearBearerToken();
+  const cleared338 = !isoClient338.hasBearerToken();
+  isoClient338.connectAuthSession({
+    accessToken: 'tok-mem-338-b',
+    onUnauthorized: () => {
+      unauthHandlerSet338 = true;
+    },
+  });
+  isoClient338.disconnectAuthSession();
+  const qa338Pass =
+    hasTokAfterConnect338 &&
+    cleared338 &&
+    !isoClient338.hasBearerToken() &&
+    !unauthHandlerSet338;
+  push(
+    'QA-338',
+    'Validador Segurança & LGPD',
+    'Auth UI / Isolamento de Sessão API em Memória',
+    'createCareLinkApiClient mantém Bearer sanitizado em memória sem vazar nem disparar callback indevido',
+    'true',
+    String(qa338Pass),
+    qa338Pass
+  );
+
+  // QA-339: Faturamento multiunidade PJ (N × R$ 100/mês) e trava de integridade em validateCheckoutTarget + NFSe
+  const multiPjValid339 = validateCheckoutTarget({
+    tipo: 'company_pj',
+    valorMensal: 300,
+    unidadesAtivas: 3,
+  });
+  const multiPjTamper339 = validateCheckoutTarget({
+    tipo: 'company_pj',
+    valorMensal: 100,
+    unidadesAtivas: 3,
+  });
+  const zeroUnits339 = validateCheckoutTarget({
+    tipo: 'company_pj',
+    valorMensal: 0,
+    unidadesAtivas: 0,
+  });
+  const proMultiUnits339 = validateCheckoutTarget({
+    tipo: 'professional',
+    valorMensal: 50,
+    proId: 'pro-1',
+    unidadesAtivas: 2,
+  });
+  const nfseMulti339 = buildNfseReceiptPayload({
+    tipo: 'company_pj',
+    tomadorNome: 'Grupo São Lucas ILPI',
+    valorMensal: 300,
+    unidadesAtivas: 3,
+    chaveIdempotencia: 'idem-pj-multi-339',
+    tomadorDocRaw: '11222333000181',
+  });
+  const qa339Pass =
+    multiPjValid339.ok === true &&
+    multiPjValid339.expectedValorMensal === 300 &&
+    multiPjValid339.unidadesAtivas === 3 &&
+    !multiPjTamper339.ok &&
+    multiPjTamper339.code === 'PLAN_PRICE_MISMATCH' &&
+    !zeroUnits339.ok &&
+    zeroUnits339.code === 'INVALID_UNIT_COUNT' &&
+    !proMultiUnits339.ok &&
+    proMultiUnits339.code === 'INVALID_UNIT_COUNT' &&
+    nfseMulti339.ok === true &&
+    nfseMulti339.valorLiquidoBrl === 300 &&
+    nfseMulti339.codigoServicoLC116 === '01.05';
+  push(
+    'QA-339',
+    'QA Crítico',
+    'Faturamento / Multiunidade PJ (R$ 100/unidade) & NFSe',
+    'validateCheckoutTarget e buildNfseReceiptPayload exigem N × R$ 100 e bloqueiam adulteração ou Pro > 1 unidade',
+    'true',
+    String(qa339Pass),
+    qa339Pass
+  );
+
+  // QA-340: Alavancagem — Validação ?ref= bloqueia PII e autoindicação (SELF_REFERRAL)
+  const peerRef340 = buildReferralCode('pro', 'pro-2');
+  const ownRef340 = buildReferralCode('pro', 'pro-1');
+  const validRef340 = validateReferralAttributionLink({
+    rawInboundRef: peerRef340,
+    ownSlugsOrIds: ['pro-1', 'mariana-c-enf-moema'],
+  });
+  const selfRef340 = validateReferralAttributionLink({
+    rawInboundRef: ownRef340,
+    ownSlugsOrIds: ['pro-1', 'mariana-c-enf-moema'],
+  });
+  const phoneRef340 = validateReferralAttributionLink({
+    rawInboundRef: '11987654321',
+    ownSlugsOrIds: ['pro-1'],
+  });
+  const qa340Pass =
+    validRef340.valid === true &&
+    validRef340.sanitizedRefCode === peerRef340 &&
+    selfRef340.valid === false &&
+    selfRef340.blockedReason === 'SELF_REFERRAL' &&
+    phoneRef340.valid === false &&
+    phoneRef340.blockedReason === 'EMPTY_OR_INVALID';
+  push(
+    'QA-340',
+    'Validador Segurança & LGPD',
+    'Alavancagem / ?ref= Bloqueia PII e Autoindicação',
+    'validateReferralAttributionLink aceita código opaco de terceiro e bloqueia SELF_REFERRAL ou telefone',
+    'true',
+    String(qa340Pass),
+    qa340Pass
+  );
+
+  // QA-341: Captura de Valor do Trial Pro (60d -> R$ 25/mês) e trava anti-2º-trial após expirado
+  const samplePro341: ProfessionalProfile = {
+    ...SEED_PROFESSIONALS[0],
+    id: 'pro-341',
+    assinaturaStatus: 'trial',
+    trialDiasRestantes: 12,
+  };
+  const conv341: Conversation = {
+    id: 'conv-341',
+    profissionalId: 'pro-341',
+    contratanteId: 'pf-341',
+    contratanteNome: 'Família Teste',
+    contratanteTipo: 'family_pf',
+    criadaEmIso: '2026-12-20T10:00:00Z',
+    criadaNasUltimas24h: true,
+    plantaoConfirmadoContratante: true,
+    plantaoConfirmadoProfissional: true,
+    mensagens: [
+      {
+        id: 'm-341',
+        remetente: 'contratante',
+        autorNome: 'Família Teste',
+        texto: 'Proposta aceita.',
+        criadoEm: '20/12 10:05',
+        propostaStatus: 'aceita',
+        propostaPlantao: {
+          areaId: 'sp-zs-moema',
+          areaNome: 'Moema',
+          janela: 'diurno_12h',
+          janelaLabel: 'Diurno 12h',
+          dataIso: '2026-12-22',
+          valorReferenciaBrl: 400,
+        },
+      },
+    ],
+  };
+  const trialSummary341 = computeProTrialValueSummary({
+    profile: samplePro341,
+    conversations: [conv341],
+    transactions: [],
+  });
+  const expiredSummary341 = computeProTrialValueSummary({
+    profile: { ...samplePro341, assinaturaStatus: 'expirado', trialDiasRestantes: 0 },
+    conversations: [conv341],
+    transactions: [],
+  });
+  const qa341Pass =
+    trialSummary341.grossNegotiatedBrl === 400 &&
+    trialSummary341.commissionSavedVsBenchmarkBrl === 60 &&
+    trialSummary341.eligibleForFreeTrial === true &&
+    expiredSummary341.eligibleForFreeTrial === false &&
+    expiredSummary341.trialConsumed === true &&
+    expiredSummary341.monthlyPriceBrl === 25;
+  push(
+    'QA-341',
+    'Implementador',
+    'Alavancagem / Valor Real no Trial & Anti-2º-Trial',
+    'computeProTrialValueSummary mede valor negociado real + 15% economizados e veda 2º período grátis',
+    'true',
+    String(qa341Pass),
+    qa341Pass
+  );
+
+  // QA-342: Ledger PJ Multiunidade + Banner de Status sincronizado (N × R$ 100/mês)
+  const units342 = [
+    ...createDefaultPjUnits('11222333'),
+    {
+      id: 'unit-2',
+      nomeUnidade: 'Unidade Brooklin',
+      areaId: 'sp-zs-brooklin',
+      cnpjRaiz: '11222333',
+      mensalidadeBrl: 100 as const,
+      ativa: true,
+      membros: [],
+      criadoEmIso: '2026-12-10T10:00:00Z',
+    },
+    {
+      id: 'unit-3',
+      nomeUnidade: 'Unidade Perdizes',
+      areaId: 'sp-zo-perdizes',
+      cnpjRaiz: '11222333',
+      mensalidadeBrl: 100 as const,
+      ativa: true,
+      membros: [],
+      criadoEmIso: '2026-12-11T10:00:00Z',
+    },
+  ];
+  const actorPj342: CurrentActor = {
+    id: 'pj-342',
+    role: 'company_pj',
+    nome: 'Rede São Lucas',
+    pjAssinaturaAtiva: true,
+    pjAssinaturaStatus: 'past_due',
+    linkedProfessionalId: '',
+    sessaoAutenticada: true,
+  };
+  const ledger342 = computePjBillingLedgerSummary({
+    actor: actorPj342,
+    units: units342,
+    transactions: [],
+    professionals: SEED_PROFESSIONALS,
+    conversations: [],
+  });
+  const banner342 = resolveHumanSubscriptionBanner({
+    role: 'company_pj',
+    status: 'past_due',
+    pjAssinaturaAtiva: true,
+    pjActiveUnitsCount: 3,
+  });
+  const qa342Pass =
+    ledger342.activeUnitsCount === 3 &&
+    ledger342.monthlyTotalBrl === 300 &&
+    ledger342.commissionBrl === 0 &&
+    ledger342.graceDaysRemaining === 5 &&
+    banner342.descricao.includes('R$ 300/mês') &&
+    banner342.descricao.includes('3 unidades') &&
+    (banner342.ctaLabel?.includes('R$ 300') ?? false);
+  push(
+    'QA-342',
+    'Implementador',
+    'Faturamento / Ledger PJ Multiunidade & Banner Carência 5d',
+    'computePjBillingLedgerSummary e resolveHumanSubscriptionBanner consolidam 3 unidades em R$ 300/mês',
+    'true',
+    String(qa342Pass),
+    qa342Pass
+  );
+
+  // QA-343: Sandbox Checkout Adapter repassa unidadesAtivas e emite código exato DUPLICATE_IDEMPOTENCY_KEY
+  const sbOk343 = carelinkApi.sandbox.createCheckout({
+    checkoutEnabled: true,
+    tipo: 'company_pj',
+    valorMensal: 200,
+    unidadesAtivas: 2,
+    idempotencyKey: 'idem-343-ok',
+    existingKeys: new Set(['idem-343-prev']),
+  });
+  const sbDup343 = carelinkApi.sandbox.createCheckout({
+    checkoutEnabled: true,
+    tipo: 'company_pj',
+    valorMensal: 200,
+    unidadesAtivas: 2,
+    idempotencyKey: 'idem-343-prev',
+    existingKeys: new Set(['idem-343-prev']),
+  });
+  const sbNfse343 = carelinkApi.sandbox.buildNfseReceipt({
+    tipo: 'company_pj',
+    tomadorNome: 'Rede Care 2',
+    valorMensal: 200,
+    unidadesAtivas: 2,
+    chaveIdempotencia: 'idem-343-ok',
+  });
+  const qa343Pass =
+    sbOk343.ok === true &&
+    !sbDup343.ok &&
+    sbDup343.code === 'DUPLICATE_IDEMPOTENCY_KEY' &&
+    sbNfse343.ok === true &&
+    sbNfse343.valorLiquidoBrl === 200;
+  push(
+    'QA-343',
+    'Implementador',
+    'Faturamento / Paridade Sandbox Checkout Multiunidade',
+    'carelinkApi.sandbox.createCheckout valida multiunidade e retorna DUPLICATE_IDEMPOTENCY_KEY consistente',
+    'true',
+    String(qa343Pass),
+    qa343Pass
+  );
+
+  // QA-295: Governança J5 / Zero-Drift SSoT Final (343 QA + 206 CloudOps = 549)
   const baselineTotals295 = getBaselineVerificationTotals();
   const routeBypasses295 =
     isBypassWelcomeRoute('/operacao') &&
@@ -9131,15 +9456,15 @@ export function runQaSuite(): QaTestCase[] {
     isBypassWelcomeRoute('/docs');
   const zeroDriftPass295 =
     BASELINE_QA_COUNT === results.length + 1 &&
-    baselineTotals295.qaTotal === 336 &&
-    baselineTotals295.serverTotal === 198 &&
-    baselineTotals295.combinedTotal === 534 &&
+    baselineTotals295.qaTotal === 343 &&
+    baselineTotals295.serverTotal === 206 &&
+    baselineTotals295.combinedTotal === 549 &&
     routeBypasses295;
   push(
     'QA-295',
     'QA Crítico',
-    'Governança J5 / Zero-Drift SSoT Final (534/534)',
-    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador) permanecem sincronizados em 534',
+    'Governança J5 / Zero-Drift SSoT Final (549/549)',
+    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador) permanecem sincronizados em 549',
     'true',
     String(zeroDriftPass295),
     zeroDriftPass295

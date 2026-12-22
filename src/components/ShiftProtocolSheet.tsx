@@ -685,7 +685,7 @@ export function ShiftProtocolSheet({
                           ? day > 2 && actor.role === 'family_pf'
                             ? 'bg-amber-600 text-white border-amber-600'
                             : 'bg-[#820ad1] text-white border-[#820ad1]'
-                          : 'bg-white text-[#3a3a40] border-black/[0.08] hover:border-[#820ad1]/40'
+                          : 'bg-white dark:bg-[#161622] text-[#3a3a40] dark:text-[#d4d4e0] border-black/[0.08] dark:border-white/[0.1] hover:border-[#820ad1]/40'
                       }`}
                     >
                       {day}d
@@ -732,10 +732,10 @@ export function ShiftProtocolSheet({
                       onClick={() => toggleActivity(act.id)}
                       className={`min-h-[44px] px-3 py-2 rounded-xl border text-left text-xs flex items-center justify-between gap-2 carelink-spring cursor-pointer ${
                         blockedForCuidador
-                          ? 'bg-[#f7f7f9] border-black/[0.05] text-slate-400 line-through'
+                          ? 'bg-[#f7f7f9] dark:bg-[#12121a] border-black/[0.05] dark:border-white/[0.06] text-slate-400 dark:text-[#6f6f82] line-through'
                           : selected
-                          ? 'bg-[#f6eefc] border-[#820ad1] text-[#350458] font-semibold'
-                          : 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
+                          ? 'bg-[#f6eefc] dark:bg-[#820ad1]/20 border-[#820ad1] dark:border-[#c084fc] text-[#350458] dark:text-[#e9d5ff] font-semibold'
+                          : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-[#f7f7f9] dark:hover:bg-[#1b1b29]'
                       }`}
                     >
                       <span>{act.label}</span>
@@ -852,10 +852,10 @@ export function ShiftProtocolSheet({
                           }}
                           className={`min-h-[44px] px-3 py-2 rounded-xl border text-left text-xs flex items-center justify-between gap-2 cursor-pointer ${
                             blocked
-                              ? 'bg-[#f7f7f9] border-black/[0.05] text-slate-400 line-through'
+                              ? 'bg-[#f7f7f9] dark:bg-[#12121a] border-black/[0.05] dark:border-white/[0.06] text-slate-400 dark:text-[#6f6f82] line-through'
                               : checked
-                              ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-semibold'
-                              : 'bg-white border-black/[0.08] text-[#3a3a40] hover:bg-[#f7f7f9]'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-300 dark:border-emerald-700/60 text-emerald-950 dark:text-emerald-100 font-semibold'
+                              : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-[#f7f7f9] dark:hover:bg-[#1b1b29]'
                           }`}
                         >
                           <span>{item.label}</span>

@@ -12,11 +12,12 @@ import {
 } from '../src/server/security';
 import {
   createSupabaseRestStore,
+  mapVitrineRowsToProfiles,
   resolvePersistenceMode,
   type PersistenceMode,
   type SupabaseRestStore,
 } from '../src/server/supabaseStore';
-import type { WebhookEventStore } from '../src/server/webhooks';
+import type { OutboxRow, WebhookEventStore } from '../src/server/webhooks';
 import {
   dispatchWorkerHttpRequest,
   type WorkerRouterContext,
@@ -316,6 +317,208 @@ export function buildWorkerRouterContext(params: {
     },
     hooks: supabaseStore
       ? {
+          loadPublicProfiles: async () => {
+            const vitrine = await supabaseStore.fetchPublicVitrine({ limit: 100 });
+            if (!vitrine.ok) {
+              return { ok: false, httpStatus: vitrine.httpStatus, code: vitrine.code };
+            }
+            const reviews = await supabaseStore.fetchPublicReviews({ limit: 200 });
+            const reviewRows = reviews.ok ? reviews.rows : [];
+            return {
+              ok: true,
+              profiles: mapVitrineRowsToProfiles(vitrine.rows, reviewRows),
+            };
+          },
+          loadUserConversations: async (userJwt: string) => {
+            return supabaseStore.fetchUserConversationsScoped({ userJwt, limit: 50 });
+          },
+          checkWebhookEvent: async ({ provider, eventId }) => {
+            return supabaseStore.getWebhookEventServerSide({ provider, eventId });
+          },
+          persistWebhookEvent: async ({ provider, eventId, payloadHash }) => {
+            return supabaseStore.recordWebhookEventServerSide({
+              provider,
+              eventId,
+              payloadHash,
+            });
+          },
+          persistChatRpc: async ({ userJwt, profissionalId, conteudoSanitizado }) => {
+            const jwt = userJwt?.trim() || auth.userJwt?.trim() || '';
+            const res = await supabaseStore.callUserRpc<string>({
+              userJwt: jwt,
+              rpcName: 'iniciar_ou_enviar_mensagem',
+              body: {
+                p_profissional_id: profissionalId,
+                p_conteudo: conteudoSanitizado,
+              },
+            });
+            if (!res.ok) {
+              return { ok: false, httpStatus: res.httpStatus, code: res.code };
+            }
+            return {
+              ok: true,
+              conversaId: typeof res.data === 'string' ? res.data : undefined,
+            };
+          },
+          persistProfileUpdate: async ({
+            userJwt,
+            bio,
+            areasSecundariasIds,
+            especialidadesIds,
+          }) => {
+            const jwt = userJwt?.trim() || auth.userJwt?.trim() || '';
+            const res = await supabaseStore.callUserRpc({
+              userJwt: jwt,
+              rpcName: 'editar_perfil_seguro',
+              body: {
+                p_bio: bio,
+                p_areas_secundarias_ids: areasSecundariasIds,
+                p_especialidades_ids: especialidadesIds,
+              },
+            });
+            return res.ok ? { ok: true } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          persistOnboarding: async ({
+            userJwt,
+            cpfHash,
+            whatsappHash,
+            categoria,
+            nomePublico,
+          }) => {
+            const jwt = userJwt?.trim() || auth.userJwt?.trim() || '';
+            const res = await supabaseStore.callUserRpc({
+              userJwt: jwt,
+              rpcName: 'registrar_onboarding_credencial',
+              body: {
+                p_cpf_hash: cpfHash,
+                p_whatsapp_hash: whatsappHash,
+                p_categoria: categoria,
+                ...(nomePublico ? { p_nome_exibicao: nomePublico } : {}),
+              },
+            });
+            return res.ok ? { ok: true } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          persistReviewSubmit: async ({ userJwt, conversaId, nota, elogio }) => {
+            const jwt = userJwt?.trim() || auth.userJwt?.trim() || '';
+            const res = await supabaseStore.callUserRpc({
+              userJwt: jwt,
+              rpcName: 'registrar_avaliacao',
+              body: {
+                p_conversa_id: conversaId,
+                p_estrelas: nota,
+                p_comentario: elogio,
+              },
+            });
+            return res.ok ? { ok: true } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          persistReviewWithdrawal: async ({ userJwt, reviewAuthorId, reviewId, motivo }) => {
+            const jwt = userJwt?.trim() || auth.userJwt?.trim() || '';
+            let targetReviewId =
+              reviewId && /^[0-9a-f-]{36}$/i.test(reviewId.trim()) ? reviewId.trim() : '';
+            if (!targetReviewId) {
+              const selected = await supabaseStore.selectUserScoped<{ id?: string }>({
+                userJwt: jwt,
+                relation: 'relato_avaliacao',
+                profile: 'public',
+                queryString: `select=id&avaliador_id=eq.${encodeURIComponent(reviewAuthorId)}&limit=1`,
+              });
+              if (!selected.ok) {
+                return { ok: false, httpStatus: selected.httpStatus, code: selected.code };
+              }
+              targetReviewId = typeof selected.rows[0]?.id === 'string' ? selected.rows[0].id : '';
+            }
+            if (!targetReviewId) {
+              return { ok: false, httpStatus: 404, code: 'REVIEW_NOT_FOUND' };
+            }
+            const res = await supabaseStore.callUserRpc({
+              userJwt: jwt,
+              rpcName: 'retirar_avaliacao',
+              body: {
+                p_avaliacao_id: targetReviewId,
+                p_motivo: motivo,
+              },
+            });
+            return res.ok ? { ok: true } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          persistCheckoutIntent: async ({
+            userJwt,
+            plano,
+            metodo,
+            idempotencyKey,
+            createdAtIso,
+          }) => {
+            const jwt = userJwt?.trim() || auth.userJwt?.trim() || '';
+            const rawKey = (idempotencyKey || `chk-${createdAtIso}`).replace(/[^a-zA-Z0-9:_-]/g, '-');
+            const safeKey =
+              rawKey.length >= 12 ? rawKey.slice(0, 80) : `${rawKey}-carelink-2026`.slice(0, 80);
+            const res = await supabaseStore.callUserRpc({
+              userJwt: jwt,
+              rpcName: 'criar_ou_renovar_cobranca',
+              body: {
+                p_plano: plano,
+                p_metodo: metodo,
+                p_idempotency_key: safeKey,
+              },
+            });
+            return res.ok ? { ok: true } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          persistSupportTicket: async ({
+            userJwt,
+            ticketId,
+            categoria,
+            regiaoLabel,
+            contextoTela,
+            resumo,
+          }) => {
+            const jwt = userJwt?.trim() || auth.userJwt?.trim() || '';
+            const res = await supabaseStore.createSupportTicketScoped({
+              userJwt: jwt,
+              categoria,
+              regiaoLabel: regiaoLabel || 'São Paulo',
+              contextoTela: contextoTela || 'Suporte CareLink',
+              resumo: resumo || 'Solicitação registrada pelo canal de suporte.',
+              protocolo: ticketId,
+            });
+            return res.ok ? { ok: true } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          persistLgpdConsent: async ({
+            userJwt,
+            targetProfileId,
+            action,
+            consentScope,
+            recordedAtIso,
+          }) => {
+            const res = await supabaseStore.recordLgpdConsentScoped({
+              userJwt,
+              targetProfileId,
+              action,
+              consentScope,
+              recordedAtIso,
+            });
+            return res.ok ? { ok: true } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          persistPlanBActivation: async ({
+            userJwt,
+            sourceConversationId,
+            targetProfileId,
+            areaId,
+            turno,
+            exigeCoren,
+            idempotencyKey,
+            activatedAtIso,
+          }) => {
+            const res = await supabaseStore.recordPlanBActivationScoped({
+              userJwt,
+              sourceConversationId,
+              targetProfileId,
+              areaId,
+              turno,
+              exigeCoren,
+              idempotencyKey,
+              activatedAtIso,
+            });
+            return res.ok ? { ok: true } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
           createSignedEvidenceUpload: async ({ safePath, ttlSeconds }) => {
             const created = await supabaseStore.createEvidenceSignedUploadUrl({
               objectPath: safePath,
@@ -353,14 +556,29 @@ export function buildWorkerRouterContext(params: {
   return { context, persistenceMode, supabaseStore };
 }
 
-function withEdgeSecurityHeaders(response: Response): Response {
+function isPrivateTokenDocumentPath(pathname: string): boolean {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  return clean.startsWith('/familia/') || clean.startsWith('/passagem/');
+}
+
+function withEdgeSecurityHeaders(
+  response: Response,
+  options?: { isPrivateTokenDocument?: boolean }
+): Response {
   const headers = new Headers(response.headers);
   headers.set('X-Content-Type-Options', 'nosniff');
-  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set(
+    'Referrer-Policy',
+    options?.isPrivateTokenDocument ? 'no-referrer' : 'strict-origin-when-cross-origin'
+  );
   headers.set(
     'Permissions-Policy',
     'camera=(), microphone=(), geolocation=(), payment=()'
   );
+  if (options?.isPrivateTokenDocument) {
+    headers.set('Cache-Control', 'private, no-store');
+    headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -398,16 +616,17 @@ export default {
     }
 
     if (env.ASSETS) {
+      const privateTokenDoc = isPrivateTokenDocumentPath(url.pathname);
       const assetResponse = await env.ASSETS.fetch(request);
       if (assetResponse.status !== 404 || request.method !== 'GET' || !isSpaDocumentPath(url.pathname)) {
-        return withEdgeSecurityHeaders(assetResponse);
+        return withEdgeSecurityHeaders(assetResponse, { isPrivateTokenDocument: privateTokenDoc });
       }
       const fallbackRequest = new Request(new URL('/index.html', url.origin).toString(), {
         method: 'GET',
         headers: request.headers,
       });
       const fallbackResponse = await env.ASSETS.fetch(fallbackRequest);
-      return withEdgeSecurityHeaders(fallbackResponse);
+      return withEdgeSecurityHeaders(fallbackResponse, { isPrivateTokenDocument: privateTokenDoc });
     }
 
     return new Response(JSON.stringify({ code: 'ASSETS_BINDING_MISSING' }), {
@@ -429,7 +648,7 @@ export default {
     if (!cronSecret) return;
 
     const nowMs = controller.scheduledTime || Date.now();
-    const { context: routerContext } = buildWorkerRouterContext({
+    const { context: routerContext, supabaseStore } = buildWorkerRouterContext({
       env,
       nowMs,
       auth: {
@@ -441,16 +660,43 @@ export default {
         actor: buildUnauthenticatedActor(),
       },
     });
-    const cronRequest = new Request('https://internal.carelink.invalid/api/cron/outbox', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${cronSecret}`,
-        'Content-Type': 'application/json',
-        'X-Request-Id': `cron_${controller.scheduledTime}`,
-      },
-      body: '{}',
-    });
 
-    ctx.waitUntil(dispatchWorkerHttpRequest(cronRequest, routerContext).then(() => undefined));
+    ctx.waitUntil(
+      (async () => {
+        if (supabaseStore) {
+          const outboxFetch = await supabaseStore.fetchPendingOutboxServerSide(50);
+          if (outboxFetch.ok) {
+            const rows: OutboxRow[] = [];
+            for (const raw of outboxFetch.rows) {
+              if (!raw || typeof raw !== 'object') continue;
+              const r = raw as Record<string, unknown>;
+              if (typeof r.id !== 'string') continue;
+              rows.push({
+                id: r.id,
+                status: 'pending',
+                tentativas: typeof r.tentativas === 'number' ? r.tentativas : 0,
+                maxTentativas: typeof r.max_tentativas === 'number' ? r.max_tentativas : 3,
+                nextRetryAtMs:
+                  typeof r.next_retry_at === 'string'
+                    ? Date.parse(r.next_retry_at) || nowMs
+                    : nowMs,
+                ultimoErro: typeof r.ultimo_erro === 'string' ? r.ultimo_erro : undefined,
+              });
+            }
+            routerContext.data.outboxRows = rows;
+          }
+        }
+        const cronRequest = new Request('https://internal.carelink.invalid/api/cron/outbox', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${cronSecret}`,
+            'Content-Type': 'application/json',
+            'X-Request-Id': `cron_${controller.scheduledTime}`,
+          },
+          body: '{}',
+        });
+        await dispatchWorkerHttpRequest(cronRequest, routerContext);
+      })()
+    );
   },
 };

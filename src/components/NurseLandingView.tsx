@@ -180,9 +180,9 @@ export function NurseLandingView({
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#faf9f7] text-[#111318] pb-24 md:pb-16">
+    <div className="min-h-[100dvh] bg-[#faf9f7] dark:bg-[#09090f] text-[#111318] dark:text-white pb-24 md:pb-16">
       {/* Focused Conversion Top Bar — zero horizontal overflow at 360px–390px */}
-      <header className="sticky top-0 z-40 bg-[#faf9f7]/92 backdrop-blur-xl border-b border-[rgba(15,17,23,0.08)]">
+      <header className="sticky top-0 z-40 bg-[#faf9f7]/92 dark:bg-[#09090f]/92 backdrop-blur-xl border-b border-[rgba(15,17,23,0.08)] dark:border-white/[0.08]">
         <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-2 sm:gap-5 min-w-0">
           <button
             type="button"
@@ -193,27 +193,27 @@ export function NurseLandingView({
             <BrandWordmark size="responsive" priority />
           </button>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#5a5e6b]" aria-label="Links da página">
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#5a5e6b] dark:text-[#a1a1b2]" aria-label="Links da página">
             {onReturnWelcome && (
               <button
                 type="button"
                 onClick={onReturnWelcome}
-                className="min-h-[44px] hover:text-[#6d0eb5] transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 font-semibold text-[#6d0eb5]"
+                className="min-h-[44px] hover:text-[#6d0eb5] dark:hover:text-[#c084fc] transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 font-semibold text-[#6d0eb5] dark:text-[#c084fc]"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Início · Trocar perfil
               </button>
             )}
-            <a href="#como-funciona" className="min-h-[44px] inline-flex items-center hover:text-[#111318] transition-colors whitespace-nowrap shrink-0">
+            <a href="#como-funciona" className="min-h-[44px] inline-flex items-center hover:text-[#111318] dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
               Como funciona
             </a>
-            <a href="#beneficios" className="min-h-[44px] inline-flex items-center hover:text-[#111318] transition-colors whitespace-nowrap shrink-0">
+            <a href="#beneficios" className="min-h-[44px] inline-flex items-center hover:text-[#111318] dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
               Benefícios
             </a>
             <button
               type="button"
               onClick={onExploreDirectory}
-              className="min-h-[44px] hover:text-[#111318] transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1"
+              className="min-h-[44px] hover:text-[#111318] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1"
             >
               Diretório
             </button>
@@ -224,7 +224,7 @@ export function NurseLandingView({
               <button
                 type="button"
                 onClick={onReturnWelcome}
-                className="md:hidden min-h-[44px] px-2.5 sm:px-3 py-2 rounded-full bg-white border border-[rgba(15,17,23,0.08)] text-xs font-semibold text-[#111318] hover:border-[#6d0eb5] hover:text-[#6d0eb5] active:scale-[0.98] carelink-spring inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                className="md:hidden min-h-[44px] px-2.5 sm:px-3 py-2 rounded-full bg-white dark:bg-[#161622] border border-[rgba(15,17,23,0.08)] dark:border-white/[0.1] text-xs font-semibold text-[#111318] dark:text-white hover:border-[#6d0eb5] hover:text-[#6d0eb5] dark:hover:text-[#c084fc] active:scale-[0.98] carelink-spring inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
                 <span>Início</span>
@@ -245,17 +245,17 @@ export function NurseLandingView({
       <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-12 space-y-16 sm:space-y-24">
         {/* Hero Split — Light Editorial Surface on Porcelain Silk */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
-          <div className="lg:col-span-7 bg-white rounded-[28px] p-6 sm:p-10 lg:p-12 flex flex-col justify-between carelink-surface">
+          <div className="lg:col-span-7 bg-white dark:bg-[#101018] border border-transparent dark:border-white/[0.08] rounded-[28px] p-6 sm:p-10 lg:p-12 flex flex-col justify-between carelink-surface">
             <div className="space-y-5">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6d0eb5]">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6d0eb5] dark:text-[#c084fc]">
                 São Paulo &amp; Grande ABC · Enfermeiros, Técnicos e Cuidadores
               </p>
-              <h1 className="font-display text-[30px] sm:text-[2.75rem] font-extrabold text-[#111318] leading-[1.06] tracking-[-0.03em] text-balance">
+              <h1 className="font-display text-[30px] sm:text-[2.75rem] font-extrabold text-[#111318] dark:text-white leading-[1.06] tracking-[-0.03em] text-balance">
                 Saia dos grupos lotados. Receba contatos direto no seu bairro.
               </h1>
-              <p className="text-sm sm:text-base text-[#434753] leading-relaxed max-w-lg text-pretty">
+              <p className="text-sm sm:text-base text-[#434753] dark:text-[#a1a1b2] leading-relaxed max-w-lg text-pretty">
                 Perfil verificado com Coren oculto na vitrine, escolha dos seus bairros em SP e{' '}
-                <span className="font-semibold text-[#111318] tabular-nums">R$ 0</span> de comissão sobre plantões.
+                <span className="font-semibold text-[#111318] dark:text-white tabular-nums">R$ 0</span> de comissão sobre plantões.
               </p>
             </div>
 
@@ -272,13 +272,13 @@ export function NurseLandingView({
                 <button
                   type="button"
                   onClick={onExploreDirectory}
-                  className="min-h-[44px] inline-flex items-center px-4 py-2 text-sm font-semibold text-[#111318] hover:text-[#6d0eb5] active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center px-4 py-2 text-sm font-semibold text-[#111318] dark:text-white hover:text-[#6d0eb5] dark:hover:text-[#c084fc] active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Ver profissionais no ar
                 </button>
               </div>
-              <div className="pt-3 border-t border-[rgba(15,17,23,0.08)] flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs font-medium text-[#5a5e6b] tabular-nums">
+              <div className="pt-3 border-t border-[rgba(15,17,23,0.08)] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs font-medium text-[#5a5e6b] dark:text-[#a1a1b2] tabular-nums">
                   60 dias grátis · depois R$ 25/mês · cancelamento em 1 clique
                 </p>
                 {onOpenVideo && (
@@ -322,19 +322,19 @@ export function NurseLandingView({
         </section>
 
         {/* Proof Strip — Quiet Editorial Numbers with tabular-nums */}
-        <section className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[rgba(15,17,23,0.08)] rounded-[26px] overflow-hidden carelink-surface">
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[rgba(15,17,23,0.08)] dark:bg-white/[0.08] rounded-[26px] overflow-hidden carelink-surface border border-transparent dark:border-white/[0.08]">
           {[
             { value: 'R$ 0', label: 'Comissão por plantão', sub: 'Você combina o valor direto' },
             { value: '60 dias', label: 'Grátis para começar', sub: 'Sem cartão no início' },
             { value: '4.545', label: 'ILPIs em SP', sub: 'Demanda local recorrente' },
             { value: '660 mil', label: 'Coren-SP', sub: 'Capital, ABC e região' },
           ].map((stat) => (
-            <div key={stat.label} className="bg-white p-5 sm:p-7">
-              <div className="font-display text-2xl sm:text-[2rem] font-extrabold text-[#111318] tabular-nums tracking-[-0.03em] leading-none">
+            <div key={stat.label} className="bg-white dark:bg-[#101018] p-5 sm:p-7">
+              <div className="font-display text-2xl sm:text-[2rem] font-extrabold text-[#111318] dark:text-white tabular-nums tracking-[-0.03em] leading-none">
                 {stat.value}
               </div>
-              <div className="text-xs sm:text-sm font-semibold text-[#111318] mt-2">{stat.label}</div>
-              <div className="text-xs text-[#5a5e6b] mt-0.5">{stat.sub}</div>
+              <div className="text-xs sm:text-sm font-semibold text-[#111318] dark:text-white mt-2">{stat.label}</div>
+              <div className="text-xs text-[#5a5e6b] dark:text-[#a1a1b2] mt-0.5">{stat.sub}</div>
             </div>
           ))}
         </section>
@@ -342,24 +342,24 @@ export function NurseLandingView({
         {/* Accordion: Economy Proof & Annual Economy Calculator (pure-CSS 60fps grid transition) */}
         <section
           aria-label="Comparativo de economia para profissionais"
-          className="rounded-[28px] bg-white carelink-surface overflow-hidden"
+          className="rounded-[28px] bg-white dark:bg-[#101018] border border-transparent dark:border-white/[0.08] carelink-surface overflow-hidden"
         >
           <button
             type="button"
             aria-expanded={showEconomyAccordion}
             onClick={() => setShowEconomyAccordion((v) => !v)}
-            className="w-full min-h-[68px] px-6 sm:px-8 py-5 flex items-center justify-between gap-4 text-left hover:bg-[#faf9f7] active:scale-[0.995] carelink-spring cursor-pointer"
+            className="w-full min-h-[68px] px-6 sm:px-8 py-5 flex items-center justify-between gap-4 text-left hover:bg-[#faf9f7] dark:hover:bg-[#161622] active:scale-[0.995] carelink-spring cursor-pointer"
           >
             <div className="space-y-1 min-w-0">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6d0eb5]">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6d0eb5] dark:text-[#c084fc]">
                 Calculadora Zero Comissão
               </p>
-              <p className="font-display text-base sm:text-xl font-bold text-[#111318] tracking-[-0.03em]">
+              <p className="font-display text-base sm:text-xl font-bold text-[#111318] dark:text-white tracking-[-0.03em]">
                 Simule sua economia frente às agências tradicionais
               </p>
             </div>
             <ChevronDown
-              className={`w-5 h-5 shrink-0 text-[#6d0eb5] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              className={`w-5 h-5 shrink-0 text-[#6d0eb5] dark:text-[#c084fc] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 showEconomyAccordion ? 'rotate-180' : ''
               }`}
             />
@@ -371,13 +371,13 @@ export function NurseLandingView({
             aria-hidden={!showEconomyAccordion}
           >
             <div className="carelink-accordion-inner">
-              <div className="border-t border-[rgba(15,17,23,0.08)] p-6 sm:p-8 space-y-6 bg-[#faf9f7]/70">
+              <div className="border-t border-[rgba(15,17,23,0.08)] dark:border-white/[0.08] p-6 sm:p-8 space-y-6 bg-[#faf9f7]/70 dark:bg-[#0d0d14]">
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                   <div className="space-y-1.5 max-w-2xl">
-                    <h2 className="font-display text-xl sm:text-2xl font-bold text-[#111318] tracking-[-0.03em]">
+                    <h2 className="font-display text-xl sm:text-2xl font-bold text-[#111318] dark:text-white tracking-[-0.03em]">
                       {PROFESSIONAL_ECONOMY_PROOF.headline}
                     </h2>
-                    <p className="text-sm text-[#434753] leading-relaxed">
+                    <p className="text-sm text-[#434753] dark:text-[#a1a1b2] leading-relaxed">
                       {PROFESSIONAL_ECONOMY_PROOF.summary}
                     </p>
                   </div>
@@ -385,7 +385,7 @@ export function NurseLandingView({
                     type="button"
                     onClick={onStartOnboarding}
                     tabIndex={showEconomyAccordion ? 0 : -1}
-                    className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#111318] text-white text-xs font-semibold hover:bg-[#242733] active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
+                    className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#111318] dark:bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#242733] dark:hover:bg-[#6807aa] active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     Criar perfil em ~30s
                   </button>
@@ -394,15 +394,15 @@ export function NurseLandingView({
                   {PROFESSIONAL_ECONOMY_PROOF.comparisonItems.map((item) => (
                     <div
                       key={item.label}
-                      className="rounded-2xl border border-[rgba(15,17,23,0.08)] bg-white p-5 space-y-1.5 carelink-card-lift"
+                      className="rounded-2xl border border-[rgba(15,17,23,0.08)] dark:border-white/[0.08] bg-white dark:bg-[#101018] p-5 space-y-1.5 carelink-card-lift"
                     >
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5a5e6b]">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5a5e6b] dark:text-[#a1a1b2]">
                         {item.label}
                       </p>
-                      <p className="font-display text-lg font-bold text-[#111318] tabular-nums tracking-[-0.02em]">
+                      <p className="font-display text-lg font-bold text-[#111318] dark:text-white tabular-nums tracking-[-0.02em]">
                         {item.carelink}
                       </p>
-                      <p className="text-xs text-[#5a5e6b] tabular-nums">Agência tradicional: {item.agency}</p>
+                      <p className="text-xs text-[#5a5e6b] dark:text-[#a1a1b2] tabular-nums">Agência tradicional: {item.agency}</p>
                     </div>
                   ))}
                 </div>
@@ -418,7 +418,7 @@ export function NurseLandingView({
         {safeVideoUrl && isDirectVideo ? (
           <section
             aria-label="Vídeo oficial do CareLink SP"
-            className="overflow-hidden rounded-[28px] border border-[#e6e6eb] bg-white shadow-[0_2px_12px_rgba(17,17,17,0.04)] grid grid-cols-1 lg:grid-cols-12 items-stretch"
+            className="overflow-hidden rounded-[28px] border border-[#e6e6eb] dark:border-white/[0.1] bg-white dark:bg-[#101018] shadow-[0_2px_12px_rgba(17,17,17,0.04)] grid grid-cols-1 lg:grid-cols-12 items-stretch"
           >
             <div className="lg:col-span-7 bg-[#0d0d12]">
               <div className="relative aspect-video w-full overflow-hidden">
@@ -434,13 +434,13 @@ export function NurseLandingView({
             </div>
             <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between gap-5">
               <div className="space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#820ad1]">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#820ad1] dark:text-[#c084fc]">
                   Vídeo oficial
                 </p>
-                <h2 className="font-display text-xl sm:text-2xl font-bold text-[#111111] tracking-tight leading-snug">
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-[#111111] dark:text-white tracking-tight leading-snug">
                   Veja como funciona sem comissão por plantão
                 </h2>
-                <p className="text-sm text-[#5e5e66] leading-relaxed">
+                <p className="text-sm text-[#5e5e66] dark:text-[#a1a1b2] leading-relaxed">
                   Radar SP por bairro, proposta direta no chat, Coren conferido e segurança LGPD real.
                 </p>
               </div>
@@ -449,7 +449,7 @@ export function NurseLandingView({
                   <button
                     type="button"
                     onClick={onOpenVideo}
-                    className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#e6e6eb] bg-[#f7f7f9] text-xs font-semibold text-[#111111] hover:border-[#820ad1]/40 hover:bg-[#f2e8fa] hover:text-[#820ad1] active:scale-[0.98] transition-colors cursor-pointer"
+                    className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#e6e6eb] dark:border-white/[0.12] bg-[#f7f7f9] dark:bg-[#161622] text-xs font-semibold text-[#111111] dark:text-white hover:border-[#820ad1]/40 hover:bg-[#f2e8fa] dark:hover:bg-[#820ad1]/20 hover:text-[#820ad1] dark:hover:text-[#e9d5ff] active:scale-[0.98] transition-colors cursor-pointer"
                   >
                     <Maximize2 className="w-3.5 h-3.5" />
                     Expandir
@@ -482,31 +482,31 @@ export function NurseLandingView({
         {/* Proof of Value — Editorial Bento without tinted purple noise */}
         <section id="beneficios" className="scroll-mt-24 space-y-8">
           <div className="max-w-2xl space-y-2.5">
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6d0eb5]">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6d0eb5] dark:text-[#c084fc]">
               Por que profissionais migram para o CareLink SP
             </p>
-            <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-[#111318] tracking-[-0.03em] leading-[1.08] text-balance">
+            <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-[#111318] dark:text-white tracking-[-0.03em] leading-[1.08] text-balance">
               Você controla seu valor, seus bairros e sua reputação
             </h2>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <article className="lg:col-span-5 bg-white carelink-surface rounded-[28px] p-7 sm:p-8 flex flex-col justify-between gap-8">
+            <article className="lg:col-span-5 bg-white dark:bg-[#101018] border border-transparent dark:border-white/[0.08] carelink-surface rounded-[28px] p-7 sm:p-8 flex flex-col justify-between gap-8">
               <div className="space-y-3">
-                <p className="font-mono text-xs font-semibold text-[#6d0eb5] tabular-nums">01</p>
-                <h3 className="font-display text-xl font-bold text-[#111318] tracking-[-0.03em]">
+                <p className="font-mono text-xs font-semibold text-[#6d0eb5] dark:text-[#c084fc] tabular-nums">01</p>
+                <h3 className="font-display text-xl font-bold text-[#111318] dark:text-white tracking-[-0.03em]">
                   Sem comissão sobre plantão
                 </h3>
-                <p className="text-sm text-[#434753] leading-relaxed">
+                <p className="text-sm text-[#434753] dark:text-[#a1a1b2] leading-relaxed">
                   Não intermediamos pagamentos nem descontamos porcentagem do seu turno. O CareLink SP funciona como seu cartão de visitas verificado em São Paulo.
                 </p>
               </div>
-              <p className="font-mono text-xs text-[#5a5e6b] pt-4 border-t border-[rgba(15,17,23,0.08)] tabular-nums">
+              <p className="font-mono text-xs text-[#5a5e6b] dark:text-[#a1a1b2] pt-4 border-t border-[rgba(15,17,23,0.08)] dark:border-white/[0.08] tabular-nums">
                 60 dias grátis · depois R$ 25/mês fixo
               </p>
             </article>
 
-            <article className="lg:col-span-7 bg-[#111318] text-white rounded-[28px] p-7 sm:p-9 flex flex-col justify-between gap-8 border border-white/[0.08]">
+            <article className="lg:col-span-7 bg-[#111318] dark:bg-[#161622] text-white rounded-[28px] p-7 sm:p-9 flex flex-col justify-between gap-8 border border-white/[0.08]">
               <div className="space-y-3 max-w-xl">
                 <p className="font-mono text-xs font-semibold text-[#d8b4fe] tabular-nums">02</p>
                 <h3 className="font-display text-xl sm:text-2xl font-bold text-white tracking-[-0.03em]">
@@ -525,52 +525,52 @@ export function NurseLandingView({
               </div>
             </article>
 
-            <article className="lg:col-span-7 bg-white carelink-surface rounded-[28px] p-7 sm:p-9 flex flex-col justify-between gap-6">
+            <article className="lg:col-span-7 bg-white dark:bg-[#101018] border border-transparent dark:border-white/[0.08] carelink-surface rounded-[28px] p-7 sm:p-9 flex flex-col justify-between gap-6">
               <div className="space-y-3 max-w-xl">
-                <p className="font-mono text-xs font-semibold text-[#6d0eb5] tabular-nums">03</p>
-                <h3 className="font-display text-xl font-bold text-[#111318] tracking-[-0.03em]">
+                <p className="font-mono text-xs font-semibold text-[#6d0eb5] dark:text-[#c084fc] tabular-nums">03</p>
+                <h3 className="font-display text-xl font-bold text-[#111318] dark:text-white tracking-[-0.03em]">
                   Chat blindado com privacidade
                 </h3>
-                <p className="text-sm text-[#434753] leading-relaxed">
+                <p className="text-sm text-[#434753] dark:text-[#a1a1b2] leading-relaxed">
                   Seu telefone, e-mail, CPF e número do Coren ficam protegidos contra coleta automática e grupos abertos. Combine datas, horários e valores com calma dentro do chat antes de compartilhar contato pessoal.
                 </p>
               </div>
-              <p className="text-xs text-[#5a5e6b] pt-4 border-t border-[rgba(15,17,23,0.08)]">
+              <p className="text-xs text-[#5a5e6b] dark:text-[#a1a1b2] pt-4 border-t border-[rgba(15,17,23,0.08)] dark:border-white/[0.08]">
                 Exclusão e anonimização disponíveis a qualquer momento (LGPD Art. 18)
               </p>
             </article>
 
-            <article className="lg:col-span-5 bg-white carelink-surface rounded-[28px] p-7 sm:p-8 flex flex-col justify-between gap-6">
-              <blockquote className="text-sm sm:text-[15px] text-[#111318] leading-relaxed">
+            <article className="lg:col-span-5 bg-white dark:bg-[#101018] border border-transparent dark:border-white/[0.08] carelink-surface rounded-[28px] p-7 sm:p-8 flex flex-col justify-between gap-6">
+              <blockquote className="text-sm sm:text-[15px] text-[#111318] dark:text-white leading-relaxed">
                 “Antes eu respondia dez grupos ao mesmo tempo só para achar um plantão perto de casa. Agora deixo meus bairros da Zona Sul atualizados e as ILPIs já chegam com data e horário.”
               </blockquote>
-              <div className="pt-4 border-t border-[rgba(15,17,23,0.08)] text-xs">
-                <p className="font-bold text-[#111318]">Mariana S.</p>
-                <p className="text-[#5a5e6b] mt-0.5">Técnica de Enfermagem · Moema, SP (perfil demonstrativo)</p>
+              <div className="pt-4 border-t border-[rgba(15,17,23,0.08)] dark:border-white/[0.08] text-xs">
+                <p className="font-bold text-[#111318] dark:text-white">Mariana S.</p>
+                <p className="text-[#5a5e6b] dark:text-[#a1a1b2] mt-0.5">Técnica de Enfermagem · Moema, SP (perfil demonstrativo)</p>
               </div>
             </article>
           </div>
         </section>
 
         {/* WhatsApp Share Preview Card */}
-        <section className="bg-white rounded-[28px] p-6 sm:p-9 grid grid-cols-1 lg:grid-cols-12 gap-7 items-center carelink-surface">
+        <section className="bg-white dark:bg-[#101018] border border-transparent dark:border-white/[0.08] rounded-[28px] p-6 sm:p-9 grid grid-cols-1 lg:grid-cols-12 gap-7 items-center carelink-surface">
           <div className="lg:col-span-6 space-y-3.5">
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6d0eb5]">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6d0eb5] dark:text-[#c084fc]">
               Compartilhe com colegas da equipe
             </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#111318] tracking-[-0.03em]">
+            <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#111318] dark:text-white tracking-[-0.03em]">
               Link pronto para enviar no WhatsApp
             </h2>
-            <p className="text-sm text-[#434753] leading-relaxed">
+            <p className="text-sm text-[#434753] dark:text-[#a1a1b2] leading-relaxed">
               Envie o convite direto nos grupos de enfermagem com prévia limpa e sem expor seus dados pessoais.
             </p>
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={handleCopyInviteLink}
-                className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#faf9f7] border border-[rgba(15,17,23,0.12)] text-xs font-semibold text-[#111318] hover:border-[#6d0eb5] hover:text-[#6d0eb5] active:scale-[0.98] carelink-spring cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#faf9f7] dark:bg-[#161622] border border-[rgba(15,17,23,0.12)] dark:border-white/[0.12] text-xs font-semibold text-[#111318] dark:text-white hover:border-[#6d0eb5] hover:text-[#6d0eb5] dark:hover:text-[#c084fc] active:scale-[0.98] carelink-spring cursor-pointer"
               >
-                {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                 {copiedLink ? 'Convite copiado!' : 'Copiar link de convite'}
               </button>
               <a
@@ -587,7 +587,7 @@ export function NurseLandingView({
           </div>
 
           <div className="lg:col-span-6">
-            <div className="border border-[rgba(15,17,23,0.08)] rounded-2xl overflow-hidden bg-[#faf9f7] max-w-md lg:ml-auto">
+            <div className="border border-[rgba(15,17,23,0.08)] dark:border-white/[0.1] rounded-2xl overflow-hidden bg-[#faf9f7] dark:bg-[#161622] max-w-md lg:ml-auto">
               <div className="relative aspect-[16/9] bg-[#111318] overflow-hidden">
                 {!ogImgFailed ? (
                   <img
@@ -611,14 +611,14 @@ export function NurseLandingView({
                   </span>
                 </div>
               </div>
-              <div className="p-4 space-y-1 bg-white">
-                <p className="text-[11px] font-mono text-[#5a5e6b] truncate">
+              <div className="p-4 space-y-1 bg-white dark:bg-[#101018]">
+                <p className="text-[11px] font-mono text-[#5a5e6b] dark:text-[#a1a1b2] truncate">
                   {inviteShareUrl.replace(/^https?:\/\//, '')}
                 </p>
-                <p className="text-sm font-bold text-[#111318] leading-snug">
+                <p className="text-sm font-bold text-[#111318] dark:text-white leading-snug">
                   CareLink SP — Para Enfermeiros, Técnicos e Cuidadores
                 </p>
-                <p className="text-xs text-[#5a5e6b] leading-relaxed">
+                <p className="text-xs text-[#5a5e6b] dark:text-[#a1a1b2] leading-relaxed">
                   Chega de caos nos grupos de WhatsApp. Crie seu perfil grátis por 60 dias e receba contatos diretos no seu bairro.
                 </p>
               </div>
@@ -629,14 +629,14 @@ export function NurseLandingView({
         {/* Concise FAQ Section — Smooth 60fps Pure-CSS Accordion */}
         <section id="faq" className="space-y-6 scroll-mt-24">
           <div className="space-y-2 max-w-2xl">
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6d0eb5]">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6d0eb5] dark:text-[#c084fc]">
               Dúvidas frequentes
             </p>
-            <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-[#111318] tracking-[-0.03em]">
+            <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-[#111318] dark:text-white tracking-[-0.03em]">
               Perguntas rápidas antes de começar
             </h2>
           </div>
-          <div className="bg-white rounded-[28px] divide-y divide-[rgba(15,17,23,0.08)] overflow-hidden carelink-surface">
+          <div className="bg-white dark:bg-[#101018] border border-transparent dark:border-white/[0.08] rounded-[28px] divide-y divide-[rgba(15,17,23,0.08)] dark:divide-white/[0.08] overflow-hidden carelink-surface">
             {FAQ_ITEMS.map((item, idx) => {
               const isOpen = openFaqIdx === idx;
               return (
@@ -645,13 +645,13 @@ export function NurseLandingView({
                     type="button"
                     aria-expanded={isOpen}
                     onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                    className="w-full min-h-[58px] flex items-center justify-between gap-4 px-6 sm:px-7 py-5 text-left hover:bg-[#faf9f7] active:scale-[0.995] carelink-spring cursor-pointer"
+                    className="w-full min-h-[58px] flex items-center justify-between gap-4 px-6 sm:px-7 py-5 text-left hover:bg-[#faf9f7] dark:hover:bg-[#161622] active:scale-[0.995] carelink-spring cursor-pointer"
                   >
-                    <span className="font-display text-sm sm:text-base font-bold text-[#111318] tracking-[-0.02em]">
+                    <span className="font-display text-sm sm:text-base font-bold text-[#111318] dark:text-white tracking-[-0.02em]">
                       {item.q}
                     </span>
                     <ChevronDown
-                      className={`w-4 h-4 shrink-0 text-[#6d0eb5] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      className={`w-4 h-4 shrink-0 text-[#6d0eb5] dark:text-[#c084fc] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                         isOpen ? 'rotate-180' : ''
                       }`}
                     />
@@ -662,7 +662,7 @@ export function NurseLandingView({
                     aria-hidden={!isOpen}
                   >
                     <div className="carelink-accordion-inner">
-                      <div className="px-6 sm:px-7 pb-6 text-sm text-[#434753] leading-relaxed max-w-3xl">
+                      <div className="px-6 sm:px-7 pb-6 text-sm text-[#434753] dark:text-[#a1a1b2] leading-relaxed max-w-3xl">
                         {item.a}
                       </div>
                     </div>
@@ -674,7 +674,7 @@ export function NurseLandingView({
         </section>
 
         {/* Closing High-Conversion CTA — Obsidian Editorial Finish */}
-        <section className="bg-[#111318] text-white rounded-[30px] p-8 sm:p-14 text-center space-y-5 border border-white/[0.08]">
+        <section className="bg-[#111318] dark:bg-[#161622] text-white rounded-[30px] p-8 sm:p-14 text-center space-y-5 border border-white/[0.08]">
           <div className="flex justify-center">
             <BrandLogoMark size="lg" className="ring-1 ring-white/20 shadow-[0_10px_28px_rgba(0,0,0,0.45)]" />
           </div>
@@ -701,7 +701,7 @@ export function NurseLandingView({
       {/* Mobile-only Sticky Bottom CTA — auto-hidden via IntersectionObserver whenever Hero or Closing CTA is visible */}
       <div
         aria-hidden={!showStickyBottomCta}
-        className={`md:hidden fixed inset-x-0 bottom-0 z-40 bg-white/95 backdrop-blur-md border-t border-[rgba(15,17,23,0.08)] px-4 pt-2.5 pb-safe carelink-sticky-bar ${
+        className={`md:hidden fixed inset-x-0 bottom-0 z-40 bg-white/95 dark:bg-[#09090f]/95 backdrop-blur-md border-t border-[rgba(15,17,23,0.08)] dark:border-white/[0.08] px-4 pt-2.5 pb-safe carelink-sticky-bar ${
           showStickyBottomCta
             ? 'translate-y-0 opacity-100 pointer-events-auto'
             : 'translate-y-full opacity-0 pointer-events-none'

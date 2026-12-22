@@ -48,7 +48,7 @@
 | `src/lib/shiftPassport.ts` | Sanitizador `A8` + trava `CL-17` para o **Passaporte CareLink (Canvas 1080×1350 PNG)** (incl. `plantoesConcluidosRede` sem valores monetários) e **Calculadora de Economia Anual ("Zero Comissão")**. |
 | `src/lib/shiftProtocol.ts` | Motor do **Protocolo de Acordo**, **Checklist de 5 Perguntas Pré-Plantão (F2-A)**, **Roteiro de Rotina Operacional não-clínico (F2-A, anti-PEP/CID-10 Art. 11)**, **Checklist de Passagem**, **Modo Família Conectada (`/familia/:token`, SHA-256, `410 Gone`)** e **Plano B** (`5/24h`). |
 | `src/lib/cycleAndOpsEngine.ts` | Motor operacional e de ciclo: confirmação mútua (`REQ-06`), Central de Alertas In-App, Grade Semanal PJ 7×2, Listas & Lote PJ, Risco PJ 7d, URL `/p/:slug`, banners humanos e rascunhos LGPD-safe. |
-| `src/lib/qualityMetrics.ts` | Single Source of Truth de métricas executivas (**`515/515`**: `326` QA + `189` CloudOps), saúde por pilar, liquidez regional e mix sintético para gráficos CSS puros sem drift entre `/ceo`, `/admin` e `/docs`. |
+| `src/lib/qualityMetrics.ts` | Single Source of Truth de métricas executivas (**`549/549`**: `343` QA + `206` CloudOps), saúde por pilar, liquidez regional e mix sintético para gráficos CSS puros sem drift entre `/ceo`, `/admin` e `/docs`. |
 | `src/data/seedData.ts` + `src/data/syntheticMassGenerator.ts` | Catálogos (`MACRO_ZONES`, `AREAS_CATALOG`, `SPECIALTIES_CATALOG`), requisitos (`11/11`), seed base (8 perfis) e **gerador aleatório determinístico seeded** (`44` pros padrão / `80` pros Stress Test · `18/32` PF · `12/20` PJ · `C12` zero PII real). |
 | `src/components/WelcomeGateView.tsx` | Porta de entrada progressiva em 3 cartões táteis (`>= 48px`: Família PF, Clínica PJ, Profissional), exibida sempre ao abrir/reiniciar `/` sem bloquear links diretos e acessível pelo logo **CareLink SP** ou **`← Início · Trocar perfil`** de qualquer tela. |
 | `src/components/BrandLogo.tsx` | Identidade visual oficial (`BrandLogoMark` / `BrandWordmark`) aplicada em cabeçalhos, modais, `/p/:slug`, Passaporte PNG e portais `/docs`. |
@@ -71,37 +71,38 @@
 | `src/components/CheckoutModal.tsx` | Checkout em bottom-sheet para assinatura fixa (`R$ 25` Pro / `R$ 100` PJ) e exibição/cópia do protocolo RPS/NFSe. |
 | `src/components/ExecutiveChartsSection.tsx` | Gráficos executivos 100% HTML/CSS puros (Evolução de Fatias, Saúde por Pilar, Radar SP/ABC e Mix/MRR Sintético) sem `<svg>` e compartilhados entre `/admin` e `/docs`. |
 | `src/components/PublicFamilyAccompanimentView.tsx` | Tela pública somente leitura `/familia/:token` (Onda 12 + F2-A): Timeline Operacional não-clínica (Check-in → Etapas da rotina → Check-out), aviso de receita física, revogação `410 Gone` e blindagem `A8`. |
-| `src/components/ExecutiveHubView.tsx` | Hub Executivo da Camada 3 (`/ceo`) com indicadores SSoT (`515/515`), governança e atalhos para `/docs`, `/docs/apresentacao-ceo.html` e `/admin`. |
+| `src/components/ExecutiveHubView.tsx` | Hub Executivo da Camada 3 (`/ceo`) com indicadores SSoT (`549/549`), governança e atalhos para `/docs`, `/docs/apresentacao-ceo.html` e `/admin`. |
 | `src/components/ExecutiveLiquidityCockpit.tsx` | Cockpit de Liquidez em `/admin` (Camada 3): Risco PJ 7d, 4 Clusters Âncora e **Kit A4 PNG para parceiros locais**. |
 | `src/components/SupportHelpSheet.tsx` | Drawer contextual WCAG 3.3.7 (ID anônimo, perfil, bairro e tela — sem PII), canal DPO `[EMAIL_REDACTADO]` e prazo legal de 15 dias. |
 | `src/components/PwaControls.tsx` | Controles de instalação/atualização PWA zero-dep (`public/manifest.webmanifest`, `public/sw.js`, ícones WebP/PNG). |
-| `src/components/OperationsView.tsx` | Console interno: Kill Switches, **Gerador de Massa Sintética (`44/80` pros)**, Gráficos Executivos CSS & Auditoria QA (**`326/326`**, colapsada em accordion), Fila Coren (com checklist assistido), Denúncias, LGPD, Outbox e matriz `REQ & A1–A18`. *(Chunk lazy)* |
+| `src/components/OperationsView.tsx` | Console interno: Kill Switches, **Gerador de Massa Sintética (`44/80` pros)**, Gráficos Executivos CSS & Auditoria QA (**`343/343`**, colapsada em accordion), Fila Coren (com checklist assistido), Denúncias, LGPD, Outbox e matriz `REQ & A1–A18`. *(Chunk lazy)* |
 | `src/components/SimulatorView.tsx` | Simulador financeiro SaaS (receita PJ + Pro, break-even de infraestrutura). *(Chunk lazy)* |
 | `src/components/TechPersonasPanel.tsx` | Troca rápida de personas (`Empresa PJ`, `Família PF`, `Pro ativa`, `Pro expirada`), status de assinatura, sessão demo, **geração 1-clique de massa sintética (`44/80` pros)**, inadimplência PJ e avanço de carência (`+6 dias`). *(Chunk lazy)* |
 | `src/components/ErrorBoundary.tsx` | Barreira de erro global para evitar tela branca em falhas inesperadas de renderização. |
 | `src/components/Avatar.tsx` | Renderização resiliente de avatares WebP otimizados (**-92,3%**) com fallback tipográfico. |
 | `src/components/marketing/CareLinkMotionCarousel.tsx` | Carrossel editorial animado respeitando `prefers-reduced-motion`. |
-| `src/lib/carelinkApi.ts` | Adapter tipado do frontend (`VITE_DATA_MODE='sandbox'|'api'`) cobrindo as **`44` rotas client-callable**, mensagens humanas `0/4xx/5xx` e `executeWithOptimisticRollback`. |
+| `src/lib/carelinkApi.ts` | Adapter tipado do frontend (`VITE_DATA_MODE='sandbox'|'api'`) cobrindo as **`45` rotas client-callable**, mensagens humanas `0/4xx/5xx`, ponte Bearer em memória e `executeWithOptimisticRollback`. |
 
 ### Camada de Servidor / BFF Alvo (`worker/` e `src/server/`)
 | Arquivo | Responsabilidade |
 | :--- | :--- |
-| `worker/index.ts` | Entrypoint Cloudflare Worker (`fetch` + `scheduled` cron) com verificação JWT Web Crypto fail-closed e detecção automática Supabase vs. memória. *(Trilha Crítica travada)* |
+| `worker/index.ts` | Entrypoint Cloudflare Worker (`fetch` + `scheduled` cron) com verificação JWT Web Crypto fail-closed e detecção automática Supabase vs. memória (**Staging publicado em `carelink-sp-staging.jstracci-inc.workers.dev`**). *(Trilha Crítica travada)* |
 | `src/server/supabaseStore.ts` | Adapter nativo `fetch` para Supabase REST/RLS (repassa JWT do usuário), operações server-only (`service_role`), `suporte_tickets`, `avaliacoes_bilaterais`, `diario_plantao`, `creditos_indicacao`, `familia_links` (hash SHA-256), `alinhamento`, `roteiro`, `pj_unidades`, `disputas` e URLs assinadas (`TTL <= 180s`). |
-| `src/server/workerRouter.ts` | Roteador HTTP Web Standard (`dispatchWorkerHttpRequest`): **`55` endpoints Edge** (`48` em `ROUTE_ALLOWED_METHODS` + `5` SSR + `2` dinâmicas `/api/familia/acompanhar/:token` e `DELETE /api/plantao/familia-link/:id`). |
-| `src/server/workerAdapter.ts` | Handlers BFF com paridade completa das regras de domínio, SSR OG/CSP com nonce, cache de borda e validação server-side de preços/cotas/RBAC. |
-| `src/server/webhooks.ts` | Processamento idempotente de webhooks de pagamento e WhatsApp, FSM de assinatura, fila Outbox/DLQ, circuit breaker e payload NFSe. |
+| `src/server/workerRouter.ts` | Roteador HTTP Web Standard (`dispatchWorkerHttpRequest`): **`56` endpoints Edge** (`49` em `ROUTE_ALLOWED_METHODS` + `5` SSR + `2` dinâmicas `/api/familia/acompanhar/:token` e `/api/plantao/passagem/:token`). |
+| `src/server/workerAdapter.ts` | Handlers BFF com paridade completa das regras de domínio, SSR OG/CSP com nonce, cache de borda e validação server-side de preços/unidades PJ (`1..50`), cotas e RBAC. |
+| `src/server/webhooks.ts` | Processamento idempotente de webhooks de pagamento e WhatsApp, FSM de assinatura, fila Outbox/DLQ, circuit breaker e payload NFSe LC 116 `01.05`. |
 | `src/server/security.ts` | Primitivas de segurança: JWT Supabase Web Crypto (`HS256`/`RS256` JWKS) + `ADMIN_EMAIL_ALLOWLIST`, HMAC em tempo constante, anti-replay, magic bytes de upload, CSP nonce (`img-src` CARTO/OSM), rate limit deslizante, anti-poluição JSON, redação de PII em logs e `isDemoResetAllowed`. |
-| `src/server/cloudOps.test.ts` | Suíte automatizada com **`167` asserções** validando roteador, BFF, JWT Web Crypto, SupabaseStore, F2-A, webhooks, segurança e invariantes Edge. |
+| `src/server/cloudOps.test.ts` | Suíte automatizada com **`206` asserções** validando roteador, BFF, JWT Web Crypto, SupabaseStore, F2-A/F2-B, Multiunidade PJ (`1..50`), loop E2E Sandbox Worker, webhooks, segurança 18 pontos e invariantes Edge. |
 
 ### Infraestrutura SQL & CI (`infra/` e `.github/`)
 - `infra/supabase/migrations/0001_carelink_sp_init.sql` — Schema base.
 - `infra/supabase/migrations/0002_carelink_edicao3_unified.sql` — Schema unificado Edição 3 (com RLS e funções `SECURITY DEFINER` com `SET search_path = ''`).
+- `infra/supabase/migrations/0003_fatias_35_36_37.sql`..`0007_u1_u2_compromisso_agenda_e_hardening_permissoes.sql` — Suporte, avaliações bilaterais, diário, créditos, pausa, disputas CDC 7d, multiunidade PJ, check-ins voluntários, cancelamentos auditados `RN-11` e agenda futura com RLS estrito.
 - `infra/supabase/seed/0001_catalogos_edicao3.sql` — Catálogos oficiais.
 - `infra/supabase/checks/tabela_aberta.sql` — Invariantes de auditoria de exposição/RLS.
 - `infra/supabase/tests/0001_matriz_acesso.test.sql` — Testes `pgTAP` de matriz de acesso.
 - `infra/scripts/backup-verify.sh` e `infra/scripts/guard-destino.sh` — Scripts operacionais de verificação e proteção de destino.
-- `.github/workflows/carelink-ci-cd.yml` — Pipeline de CI/CD (alinhado na Fatia 19; execução remota pendente de push no GitHub).
+- `.github/workflows/carelink-ci-cd.yml` — Pipeline de CI/CD alinhado a `0002–0007` e `343`/`206` (`deploy-staging` sob confirmação manual).
 
 ---
 
@@ -123,7 +124,7 @@ Acessível **apenas** via link discreto **`Ambiente Técnico · QA & Simulação
 Composto por 3 áreas:
 1. **Operação & QA (`OperationsView.tsx`):**
    - **Kill Switches (`FeatureFlags`):** liga/desliga `Disparos WhatsApp`, `Envio no Chat` e `Checkout PIX/Cartão`.
-   - **Gráficos Executivos & Auditoria QA:** painel visual 100% HTML/CSS + tabela das **`308` asserções** (`Todos`, `Aprovados`, `Falhas`) em acordeão recolhido por padrão.
+   - **Gráficos Executivos & Auditoria QA:** painel visual 100% HTML/CSS + tabela das **`343` asserções** (`Todos`, `Aprovados`, `Falhas`) em acordeão recolhido por padrão.
    - **Fila Coren:** aprovação/rejeição de credenciais pendentes com motivo auditável.
    - **Denúncias:** triagem (`Todas`, `Abertas`, `Resolvidas`), retirada auditada de avaliação (`CL-17`) e decisão de recurso de suspensão.
    - **LGPD:** visualização de `consentLogs` e ações de auditoria/exportação/anonimização.

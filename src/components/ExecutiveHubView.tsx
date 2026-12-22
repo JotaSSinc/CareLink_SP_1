@@ -95,10 +95,16 @@ export function ExecutiveHubView({
                 </p>
               </div>
               <div className="rounded-2xl bg-white/[0.04] border border-white/[0.1] px-3.5 py-3">
-                <p className="text-[11px] font-medium text-[#c2c4d4]">Corte em nuvem</p>
-                <p className="font-mono text-xs sm:text-sm font-bold text-amber-300 mt-1.5 leading-snug">
-                  NÃO EXECUTADO
-                </p>
+                <p className="text-[11px] font-medium text-[#c2c4d4]">Staging Cloud</p>
+                <a
+                  href="https://carelink-sp-staging.jstracci-inc.workers.dev/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono text-xs sm:text-sm font-bold text-emerald-300 mt-1.5 leading-snug inline-flex items-center gap-1 hover:underline"
+                >
+                  WORKER ATIVO
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
               </div>
               <div className="rounded-2xl bg-white/[0.04] border border-white/[0.1] px-3.5 py-3">
                 <p className="text-[11px] font-medium text-[#c2c4d4]">Catálogo ativo</p>
@@ -120,7 +126,7 @@ export function ExecutiveHubView({
               Modelo comercial ativo: Profissional <strong className="text-white font-semibold">R$ 25/mês</strong> (60d grátis) · Empresa PJ <strong className="text-white font-semibold">R$ 100/mês</strong> · <strong className="text-emerald-300 font-semibold">R$ 0 comissão</strong>
             </span>
             <span className="font-mono text-[11px] text-[#e9d5ff] tabular-nums">
-              Zero-Bluff · Local auditado · Produção/Cloud: NÃO EXECUTADO
+              Zero-Bluff · Worker Staging ativo · Produção final D2–D5 pendente
             </span>
           </div>
         </section>

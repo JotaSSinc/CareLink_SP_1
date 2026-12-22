@@ -24,7 +24,11 @@ import type {
   ModerationReport,
   OnboardingPhotoValidationResult,
   OutboxNotification,
+  PaymentTransaction,
   PeerEndorsement,
+  PjAgencySavingsSummary,
+  PjBillingLedgerSummary,
+  PjOrganizationUnit,
   PjPrePaywallLiquidityProof,
   PraiseTagId,
   PrivateHirerReviewItem,
@@ -32,7 +36,9 @@ import type {
   ProactiveEngagementAlert,
   ProfessionalCategory,
   ProfessionalProfile,
+  ProTrialValueSummary,
   PublicProfessionalCard,
+  ReferralAttributionDecision,
   ReferralState,
   ReviewItem,
   ShiftProposalStatus,
@@ -1461,20 +1467,50 @@ export const OFFICIAL_PLAN_PRICES_BRL = {
   company_pj: 100,
 } as const;
 
+export const MAX_PJ_BILLABLE_UNITS = 50;
+
 /**
- * R-61: Domain checkout integrity validator — enforces fixed plan amounts (R$ 25 / R$ 100)
- * and blocks duplicate idempotency keys before unlocking entitlements.
+ * R-61: Domain checkout integrity validator — enforces fixed plan amounts
+ * (R$ 25 Pro / R$ 100 per active PJ unit) and blocks duplicate idempotency keys.
  */
 export function validateCheckoutTarget(
-  target: { tipo: 'professional' | 'company_pj'; valorMensal: number; proId?: string },
+  target: {
+    tipo: 'professional' | 'company_pj';
+    valorMensal: number;
+    proId?: string;
+    unidadesAtivas?: number;
+  },
   options?: { idempotencyKey?: string; existingKeys?: ReadonlySet<string> }
-): { ok: true; expectedValorMensal: number } | { ok: false; code: string; reason: string } {
-  const expected = OFFICIAL_PLAN_PRICES_BRL[target.tipo];
+):
+  | { ok: true; expectedValorMensal: number; unidadesAtivas: number }
+  | { ok: false; code: string; reason: string } {
+  const rawUnits = target.unidadesAtivas;
+  if (rawUnits !== undefined) {
+    if (!Number.isInteger(rawUnits) || rawUnits < 1 || rawUnits > MAX_PJ_BILLABLE_UNITS) {
+      return {
+        ok: false,
+        code: 'INVALID_UNIT_COUNT',
+        reason: `Quantidade de unidades deve ser um inteiro entre 1 e ${MAX_PJ_BILLABLE_UNITS}.`,
+      };
+    }
+    if (target.tipo === 'professional' && rawUnits !== 1) {
+      return {
+        ok: false,
+        code: 'INVALID_UNIT_COUNT',
+        reason: 'Plano profissional é individual (1 titular · R$ 25/mês).',
+      };
+    }
+  }
+  const unitCount = target.tipo === 'company_pj' ? rawUnits ?? 1 : 1;
+  const expected = OFFICIAL_PLAN_PRICES_BRL[target.tipo] * unitCount;
   if (target.valorMensal !== expected) {
     return {
       ok: false,
       code: 'PLAN_PRICE_MISMATCH',
-      reason: `Valor inválido para plano ${target.tipo} (esperado R$ ${expected}/mês).`,
+      reason:
+        target.tipo === 'company_pj' && unitCount > 1
+          ? `Valor inválido para ${unitCount} unidades PJ (esperado R$ ${expected}/mês).`
+          : `Valor inválido para plano ${target.tipo} (esperado R$ ${expected}/mês).`,
     };
   }
   if (target.tipo === 'professional' && !target.proId?.trim()) {
@@ -1491,7 +1527,7 @@ export function validateCheckoutTarget(
       reason: 'Esta solicitação de pagamento já foi processada anteriormente.',
     };
   }
-  return { ok: true, expectedValorMensal: expected };
+  return { ok: true, expectedValorMensal: expected, unidadesAtivas: unitCount };
 }
 
 export interface OutboxSlaReport {
@@ -2425,6 +2461,7 @@ export function buildNfseReceiptPayload(params: {
   chaveIdempotencia: string;
   tomadorDocRaw?: string;
   competenciaIso?: string;
+  unidadesAtivas?: number;
 }):
   | {
       ok: true;
@@ -2436,9 +2473,28 @@ export function buildNfseReceiptPayload(params: {
       valorLiquidoBrl: number;
       tomadorDocMascarado: string;
       exigivelNfsePj: boolean;
+      unidadesAtivas: number;
     }
   | { ok: false; code: string; reason: string } {
-  const expected = OFFICIAL_PLAN_PRICES_BRL[params.tipo];
+  const rawUnits = params.unidadesAtivas;
+  if (rawUnits !== undefined) {
+    if (!Number.isInteger(rawUnits) || rawUnits < 1 || rawUnits > MAX_PJ_BILLABLE_UNITS) {
+      return {
+        ok: false,
+        code: 'INVALID_UNIT_COUNT',
+        reason: `Quantidade de unidades inválida para emissão fiscal (1 a ${MAX_PJ_BILLABLE_UNITS}).`,
+      };
+    }
+    if (params.tipo === 'professional' && rawUnits !== 1) {
+      return {
+        ok: false,
+        code: 'INVALID_UNIT_COUNT',
+        reason: 'Recibo profissional individual permite exatamente 1 unidade.',
+      };
+    }
+  }
+  const unitCount = params.tipo === 'company_pj' ? rawUnits ?? 1 : 1;
+  const expected = OFFICIAL_PLAN_PRICES_BRL[params.tipo] * unitCount;
   if (params.valorMensal !== expected) {
     return {
       ok: false,
@@ -2477,6 +2533,7 @@ export function buildNfseReceiptPayload(params: {
     valorLiquidoBrl: params.valorMensal,
     tomadorDocMascarado: params.tomadorDocRaw ? maskDocumentLGPD(params.tomadorDocRaw) : 'Cadastro verificado',
     exigivelNfsePj: params.tipo === 'company_pj',
+    unidadesAtivas: unitCount,
   };
 }
 
@@ -6372,6 +6429,392 @@ export function toggleFreeNeighborhoodChoice(params: {
   }
   return [...cleanCurrent, params.targetAreaId];
 }
+
+// ============================================================================
+// LEVERAGE & BILLING LIFECYCLE ENGINES (Trial ROI, Multi-Unit PJ, Anti-Self-Ref)
+// ============================================================================
+
+/**
+ * Validates an inbound `?ref=` attribution parameter on entry or onboarding,
+ * blocking PII-like patterns and preventing self-referral attribution.
+ */
+export function validateReferralAttributionLink(params: {
+  rawInboundRef: unknown;
+  ownSlugsOrIds?: readonly string[];
+}): ReferralAttributionDecision {
+  const sanitized = sanitizeReferralCode(params.rawInboundRef);
+  if (!sanitized) {
+    return {
+      valid: false,
+      sanitizedRefCode: null,
+      blockedReason: 'EMPTY_OR_INVALID',
+    };
+  }
+  const ownTokens = new Set<string>();
+  for (const rawOwn of params.ownSlugsOrIds ?? []) {
+    const cleanOwn = sanitizeReferralCode(rawOwn);
+    if (cleanOwn) ownTokens.add(cleanOwn);
+    ownTokens.add(buildReferralCode('pro', rawOwn));
+    ownTokens.add(buildReferralCode('pj', rawOwn));
+    ownTokens.add(buildReferralCode('perfil', rawOwn));
+  }
+  if (ownTokens.has(sanitized)) {
+    return {
+      valid: false,
+      sanitizedRefCode: null,
+      blockedReason: 'SELF_REFERRAL',
+      humanNotice: 'Autoindicação não contabiliza bônus de rede.',
+    };
+  }
+  return {
+    valid: true,
+    sanitizedRefCode: sanitized,
+    humanNotice: 'Convite da rede identificado · seus 60 dias grátis e R$ 0 comissão estão garantidos.',
+  };
+}
+
+/**
+ * Computes verifiable Pro Trial-to-Paid value capture strictly from real conversations
+ * and confirmed transactions — never inventing fake metrics, and enforcing the
+ * "no 2nd free trial" invariant once trial is consumed or converted.
+ */
+export function computeProTrialValueSummary(params: {
+  profile: ProfessionalProfile;
+  conversations: readonly Conversation[];
+  transactions?: readonly PaymentTransaction[];
+}): ProTrialValueSummary {
+  const proConvs = params.conversations.filter((c) => c.profissionalId === params.profile.id);
+  let totalConfirmedShifts = 0;
+  let grossNegotiatedBrl = 0;
+
+  for (const conv of proConvs) {
+    const acceptedOrConfirmed = conv.mensagens.filter(
+      (m) => Boolean(m.propostaPlantao) && m.propostaStatus === 'aceita'
+    );
+    const isMutuallyConfirmed = Boolean(
+      conv.plantaoConfirmadoContratante && conv.plantaoConfirmadoProfissional
+    );
+    if (isMutuallyConfirmed || acceptedOrConfirmed.length > 0) {
+      totalConfirmedShifts += 1;
+      const latestAccepted = [...acceptedOrConfirmed].reverse()[0]?.propostaPlantao;
+      const fallbackProposal = [...conv.mensagens]
+        .reverse()
+        .find((m) => Boolean(m.propostaPlantao))?.propostaPlantao;
+      const valueBrl = latestAccepted?.valorReferenciaBrl ?? fallbackProposal?.valorReferenciaBrl ?? 0;
+      if (Number.isFinite(valueBrl) && valueBrl > 0) {
+        grossNegotiatedBrl += Math.round(valueBrl);
+      }
+    }
+  }
+
+  const commissionSavedVsBenchmarkBrl = Math.round(grossNegotiatedBrl * 0.15);
+  const netGainMultiplier =
+    grossNegotiatedBrl > 0
+      ? Number((grossNegotiatedBrl / OFFICIAL_PLAN_PRICES_BRL.professional).toFixed(1))
+      : 0;
+
+  const trialDays = Math.max(0, Math.round(params.profile.trialDiasRestantes ?? 0));
+  const graceDays =
+    params.profile.assinaturaStatus === 'past_due'
+      ? Math.max(1, Math.min(GRACE_PERIOD_MAX_DAYS, Math.round(params.profile.carenciaDiasRestantes ?? GRACE_PERIOD_MAX_DAYS)))
+      : 0;
+
+  const hasConfirmedProTx = (params.transactions ?? []).some(
+    (t) =>
+      t.alvoTipo === 'professional' &&
+      t.status === 'confirmado' &&
+      (t.alvoNome === params.profile.nomePublico || t.alvoNome === params.profile.nomeCompleto)
+  );
+  const trialConsumed =
+    params.profile.assinaturaStatus !== 'trial' || hasConfirmedProTx || trialDays < 60;
+  const eligibleForFreeTrial = params.profile.assinaturaStatus === 'trial' && trialDays > 0 && !hasConfirmedProTx;
+
+  if (params.profile.assinaturaStatus === 'past_due') {
+    return {
+      assinaturaStatus: 'past_due',
+      trialDiasRestantes: 0,
+      carenciaDiasRestantes: graceDays,
+      trialConsumed: true,
+      eligibleForFreeTrial: false,
+      totalDirectContacts: proConvs.length,
+      totalConfirmedShifts,
+      grossNegotiatedBrl,
+      commissionSavedVsBenchmarkBrl,
+      monthlyPriceBrl: 25,
+      netGainMultiplier,
+      tone: 'amber',
+      headline: `Carência de ${graceDays} dia(s) · Regularize R$ 25/mês para manter respostas abertas`,
+      subcopy:
+        grossNegotiatedBrl > 0
+          ? `Você já negociou ${formatBRL(grossNegotiatedBrl)} sem comissão e economizou ${formatBRL(commissionSavedVsBenchmarkBrl)} vs. agências. Reative em 1 clique sem perder seu histórico.`
+          : 'Reative sua assinatura de R$ 25/mês em 1 clique antes do fim da carência para continuar respondendo propostas.',
+      ctaLabel: 'Regularizar por R$ 25/mês',
+    };
+  }
+
+  if (params.profile.assinaturaStatus === 'expirado') {
+    return {
+      assinaturaStatus: 'expirado',
+      trialDiasRestantes: 0,
+      carenciaDiasRestantes: 0,
+      trialConsumed: true,
+      eligibleForFreeTrial: false,
+      totalDirectContacts: proConvs.length,
+      totalConfirmedShifts,
+      grossNegotiatedBrl,
+      commissionSavedVsBenchmarkBrl,
+      monthlyPriceBrl: 25,
+      netGainMultiplier,
+      tone: 'rose',
+      headline: 'Período grátis concluído · Reative por R$ 25/mês fixos',
+      subcopy:
+        'O período gratuito inicial é único por CPF e WhatsApp. Ao reativar por R$ 25/mês fixos, seu selo, avaliações e conversas voltam imediatamente com R$ 0 comissão.',
+      ctaLabel: 'Reativar agora · R$ 25/mês',
+    };
+  }
+
+  if (params.profile.assinaturaStatus === 'ativo') {
+    return {
+      assinaturaStatus: 'ativo',
+      trialDiasRestantes: 0,
+      carenciaDiasRestantes: 0,
+      trialConsumed: true,
+      eligibleForFreeTrial: false,
+      totalDirectContacts: proConvs.length,
+      totalConfirmedShifts,
+      grossNegotiatedBrl,
+      commissionSavedVsBenchmarkBrl,
+      monthlyPriceBrl: 25,
+      netGainMultiplier,
+      tone: 'emerald',
+      headline:
+        grossNegotiatedBrl > 0
+          ? `${formatBRL(commissionSavedVsBenchmarkBrl)} economizados em comissão até aqui`
+          : 'Plano ativo · R$ 25/mês fixos e R$ 0 por plantão',
+      subcopy:
+        grossNegotiatedBrl > 0
+          ? `Valor negociado direto: ${formatBRL(grossNegotiatedBrl)} (${netGainMultiplier}× o valor da mensalidade). Cancelamento em 1 clique ou pausa de 30 dias disponíveis.`
+          : 'Seu perfil está aberto para contatos diretos de famílias e clínicas sem qualquer desconto por plantão.',
+      ctaLabel: 'Ver comprovantes e PIX/Cartão',
+    };
+  }
+
+  return {
+    assinaturaStatus: 'trial',
+    trialDiasRestantes: trialDays,
+    carenciaDiasRestantes: 0,
+    trialConsumed,
+    eligibleForFreeTrial,
+    totalDirectContacts: proConvs.length,
+    totalConfirmedShifts,
+    grossNegotiatedBrl,
+    commissionSavedVsBenchmarkBrl,
+    monthlyPriceBrl: 25,
+    netGainMultiplier,
+    tone: trialDays <= 10 ? 'amber' : 'purple',
+    headline:
+      trialDays <= 10
+        ? `Restam ${trialDays} dia(s) grátis · Garanta R$ 25/mês sem pausa`
+        : `60 dias grátis ativos · ${trialDays} dia(s) restantes`,
+    subcopy:
+      grossNegotiatedBrl > 0
+        ? `Você já acumula ${formatBRL(grossNegotiatedBrl)} em negociações diretas (${formatBRL(commissionSavedVsBenchmarkBrl)} poupados vs. agências). Após o período grátis, o plano segue por R$ 25/mês.`
+        : 'Aproveite seus 60 dias gratuitos para receber propostas na vitrine. Depois do período grátis, apenas R$ 25/mês fixos e zero comissão.',
+    ctaLabel: trialDays <= 10 ? 'Garantir plano · R$ 25/mês' : 'Ativar plano fixo · R$ 25/mês',
+  };
+}
+
+/**
+ * Computes consolidated Multi-Unit PJ Billing & Liquidity Summary (R$ 100/mês per active unit,
+ * Day 1 activation, 5d grace protection, zero commission).
+ */
+export function computePjBillingLedgerSummary(params: {
+  actor: CurrentActor;
+  units: readonly PjOrganizationUnit[];
+  transactions: readonly PaymentTransaction[];
+  professionals: readonly (ProfessionalProfile | PublicProfessionalCard)[];
+  conversations: readonly Conversation[];
+}): PjBillingLedgerSummary {
+  const activeUnits = params.units.filter((u) => u.ativa);
+  const inactiveUnits = params.units.filter((u) => !u.ativa);
+  const activeUnitsCount = Math.max(1, activeUnits.length);
+  const monthlyTotalBrl = activeUnitsCount * OFFICIAL_PLAN_PRICES_BRL.company_pj;
+
+  const verifiedPoolCount = params.professionals.filter(
+    (p) => p.publicado && !p.anonimizadoLgpd && !p.suspensoPreventivo && p.statusVerificacao === 'verificado'
+  ).length;
+  const pjConvs = params.conversations.filter((c) => c.contratanteTipo === 'company_pj');
+  const pjConfirmedShifts = pjConvs.filter(
+    (c) =>
+      (c.plantaoConfirmadoContratante && c.plantaoConfirmadoProfissional) ||
+      c.acordoStatus === 'confirmado'
+  ).length;
+
+  const lastConfirmedPjTx = params.transactions.find(
+    (t) => t.alvoTipo === 'company_pj' && t.status === 'confirmado'
+  );
+
+  const status: SubscriptionStatus =
+    params.actor.pjAssinaturaStatus ??
+    (params.actor.pjAssinaturaAtiva ? 'ativo' : 'expirado');
+  const graceDaysRemaining = status === 'past_due' ? GRACE_PERIOD_MAX_DAYS : 0;
+
+  if (status === 'past_due') {
+    return {
+      pjAssinaturaAtiva: params.actor.pjAssinaturaAtiva,
+      assinaturaStatus: 'past_due',
+      activeUnitsCount,
+      inactiveUnitsCount: inactiveUnits.length,
+      unitPriceBrl: 100,
+      monthlyTotalBrl,
+      commissionBrl: 0,
+      graceDaysRemaining,
+      verifiedPoolCount,
+      pjOpenConversations: pjConvs.length,
+      pjConfirmedShifts,
+      lastConfirmedRps: lastConfirmedPjTx?.nfseRpsNumero,
+      lastConfirmedCompetencia: lastConfirmedPjTx?.nfseCompetencia,
+      lastConfirmedAmountBrl: lastConfirmedPjTx?.valorMensal,
+      tone: 'amber',
+      headline: `Carência institucional (5d) · ${activeUnitsCount} unidade(s) · ${formatBRL(monthlyTotalBrl)}/mês`,
+      subcopy: `Regularize a assinatura consolidada (${activeUnitsCount} × R$ 100/mês) para não interromper convites em lote para ${verifiedPoolCount} profissionais verificados.`,
+      ctaLabel: `Regularizar ${formatBRL(monthlyTotalBrl)}/mês`,
+    };
+  }
+
+  if (!params.actor.pjAssinaturaAtiva || status === 'expirado') {
+    return {
+      pjAssinaturaAtiva: false,
+      assinaturaStatus: 'expirado',
+      activeUnitsCount,
+      inactiveUnitsCount: inactiveUnits.length,
+      unitPriceBrl: 100,
+      monthlyTotalBrl,
+      commissionBrl: 0,
+      graceDaysRemaining: 0,
+      verifiedPoolCount,
+      pjOpenConversations: pjConvs.length,
+      pjConfirmedShifts,
+      lastConfirmedRps: lastConfirmedPjTx?.nfseRpsNumero,
+      lastConfirmedCompetencia: lastConfirmedPjTx?.nfseCompetencia,
+      lastConfirmedAmountBrl: lastConfirmedPjTx?.valorMensal,
+      tone: 'rose',
+      headline: `Ative o acesso PJ para ${activeUnitsCount} unidade(s) · ${formatBRL(monthlyTotalBrl)}/mês`,
+      subcopy: `Sem período gratuito para empresas: acesso imediato desde o Dia 1 com ${verifiedPoolCount} profissionais verificados na rede e R$ 0 de comissão por plantão.`,
+      ctaLabel: `Ativar agora · ${formatBRL(monthlyTotalBrl)}/mês`,
+    };
+  }
+
+  return {
+    pjAssinaturaAtiva: true,
+    assinaturaStatus: 'ativo',
+    activeUnitsCount,
+    inactiveUnitsCount: inactiveUnits.length,
+    unitPriceBrl: 100,
+    monthlyTotalBrl,
+    commissionBrl: 0,
+    graceDaysRemaining: 0,
+    verifiedPoolCount,
+    pjOpenConversations: pjConvs.length,
+    pjConfirmedShifts,
+    lastConfirmedRps: lastConfirmedPjTx?.nfseRpsNumero,
+    lastConfirmedCompetencia: lastConfirmedPjTx?.nfseCompetencia,
+    lastConfirmedAmountBrl: lastConfirmedPjTx?.valorMensal,
+    tone: 'emerald',
+    headline: `Plano PJ ativo · ${activeUnitsCount} unidade(s) · ${formatBRL(monthlyTotalBrl)}/mês`,
+    subcopy: `${pjConvs.length} conversa(s) institucionais e ${pjConfirmedShifts} cobertura(s) confirmadas com R$ 0 de comissão por turno e NFSe LC 116 01.05.`,
+    ctaLabel: `Gerenciar cobrança (${formatBRL(monthlyTotalBrl)}/mês)`,
+  };
+}
+
+/**
+ * Computes transparent PJ Agency-Fee Savings vs. fixed multi-unit SaaS cost (N x R$ 100/mês).
+ * Uses ONLY real confirmed/accepted PJ conversations for confirmed volume; when zero shifts are
+ * confirmed yet, states the exact break-even threshold (at 15% typical agency fee on R$ 280/plantão)
+ * without fabricating savings.
+ */
+export function computePjAgencySavingsSummary(params: {
+  activeUnitsCount: number;
+  conversations: readonly Conversation[];
+}): PjAgencySavingsSummary {
+  const safeUnits = Math.max(
+    1,
+    Math.min(MAX_PJ_BILLABLE_UNITS, Math.round(params.activeUnitsCount || 1))
+  );
+  const monthlyFixedCostBrl = safeUnits * OFFICIAL_PLAN_PRICES_BRL.company_pj;
+  const agencyBenchmarkRatePct = 15 as const;
+
+  const pjConvs = params.conversations.filter((c) => c.contratanteTipo === 'company_pj');
+  let confirmedPjShiftsCount = 0;
+  let confirmedGrossVolumeBrl = 0;
+
+  for (const conv of pjConvs) {
+    const acceptedProposals = conv.mensagens.filter(
+      (m) => Boolean(m.propostaPlantao) && m.propostaStatus === 'aceita'
+    );
+    const isConfirmed =
+      Boolean(conv.plantaoConfirmadoContratante && conv.plantaoConfirmadoProfissional) ||
+      conv.acordoStatus === 'confirmado' ||
+      acceptedProposals.length > 0;
+    if (!isConfirmed) continue;
+
+    confirmedPjShiftsCount += 1;
+    const latestAccepted = [...acceptedProposals].reverse()[0]?.propostaPlantao;
+    const fallbackProposal = [...conv.mensagens]
+      .reverse()
+      .find((m) => Boolean(m.propostaPlantao))?.propostaPlantao;
+    const valueBrl = latestAccepted?.valorReferenciaBrl ?? fallbackProposal?.valorReferenciaBrl ?? 0;
+    if (Number.isFinite(valueBrl) && valueBrl > 0) {
+      confirmedGrossVolumeBrl += Math.round(valueBrl);
+    }
+  }
+
+  const estimatedAgencyFeeOnConfirmedBrl = Math.round(
+    confirmedGrossVolumeBrl * (agencyBenchmarkRatePct / 100)
+  );
+  const netSavingsConfirmedBrl = estimatedAgencyFeeOnConfirmedBrl - monthlyFixedCostBrl;
+  const isNetPositiveOnConfirmed =
+    confirmedGrossVolumeBrl > 0 && netSavingsConfirmedBrl > 0;
+  const benchmarkFeePerShiftBrl = 280 * (agencyBenchmarkRatePct / 100); // R$ 42
+  const breakEvenShiftsPerMonth = Math.max(
+    1,
+    Math.ceil(monthlyFixedCostBrl / benchmarkFeePerShiftBrl)
+  );
+
+  if (confirmedPjShiftsCount > 0 && confirmedGrossVolumeBrl > 0) {
+    return {
+      activeUnitsCount: safeUnits,
+      monthlyFixedCostBrl,
+      confirmedPjShiftsCount,
+      confirmedGrossVolumeBrl,
+      agencyBenchmarkRatePct,
+      estimatedAgencyFeeOnConfirmedBrl,
+      netSavingsConfirmedBrl,
+      breakEvenShiftsPerMonth,
+      isNetPositiveOnConfirmed,
+      headline: isNetPositiveOnConfirmed
+        ? `Economia líquida real de ${formatBRL(netSavingsConfirmedBrl)} vs. taxa de agência`
+        : `${formatBRL(estimatedAgencyFeeOnConfirmedBrl)} evitados em taxa (${confirmedPjShiftsCount} cobertura${confirmedPjShiftsCount > 1 ? 's' : ''})`,
+      subcopy: `Em ${confirmedPjShiftsCount} cobertura(s) PJ confirmada(s) (${formatBRL(confirmedGrossVolumeBrl)} direto), uma agência típica de ${agencyBenchmarkRatePct}% cobraria ${formatBRL(estimatedAgencyFeeOnConfirmedBrl)}. Na CareLink, você paga só ${formatBRL(monthlyFixedCostBrl)}/mês (${safeUnits} unid.) e R$ 0 por plantão.`,
+    };
+  }
+
+  return {
+    activeUnitsCount: safeUnits,
+    monthlyFixedCostBrl,
+    confirmedPjShiftsCount: 0,
+    confirmedGrossVolumeBrl: 0,
+    agencyBenchmarkRatePct,
+    estimatedAgencyFeeOnConfirmedBrl: 0,
+    netSavingsConfirmedBrl: -monthlyFixedCostBrl,
+    breakEvenShiftsPerMonth,
+    isNetPositiveOnConfirmed: false,
+    headline: `Ponto de equilíbrio: ${breakEvenShiftsPerMonth} plantões/mês para ${safeUnits} unidade(s)`,
+    subcopy: `Com ${formatBRL(monthlyFixedCostBrl)}/mês fixos e R$ 0 de comissão, a partir de ${breakEvenShiftsPerMonth} coberturas diretas (~R$ 280/turno) a assinatura já custa menos que 15% de intermediação tradicional.`,
+  };
+}
+
+
 
 
 

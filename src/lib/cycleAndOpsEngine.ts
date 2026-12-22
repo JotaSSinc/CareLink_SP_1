@@ -1356,6 +1356,7 @@ export function resolveHumanSubscriptionBanner(params: {
   trialDiasRestantes?: number;
   carenciaDiasRestantes?: number;
   pjAssinaturaAtiva?: boolean;
+  pjActiveUnitsCount?: number;
   pfChatsUsed24h?: number;
 }): HumanAccountBanner {
   const {
@@ -1364,8 +1365,12 @@ export function resolveHumanSubscriptionBanner(params: {
     trialDiasRestantes = 0,
     carenciaDiasRestantes = 5,
     pjAssinaturaAtiva = true,
+    pjActiveUnitsCount = 1,
     pfChatsUsed24h = 0,
   } = params;
+  const safeUnits = Math.max(1, Math.min(50, Math.round(pjActiveUnitsCount)));
+  const pjTotalBrl = safeUnits * 100;
+  const pjUnitsSuffix = safeUnits > 1 ? ` (${safeUnits} unidades)` : '';
 
   if (role === 'family_pf') {
     const used = Math.max(0, Math.floor(pfChatsUsed24h));
@@ -1401,8 +1406,8 @@ export function resolveHumanSubscriptionBanner(params: {
         badge: `Carência · ${Math.max(1, carenciaDiasRestantes)}d restantes`,
         titulo: 'Seu plano institucional está em período de carência',
         descricao:
-          'Sua clínica mantém acesso às escalas e mensagens por até 5 dias. Regularize a mensalidade de R$ 100/mês para evitar interrupção.',
-        ctaLabel: 'Regularizar agora · R$ 100/mês',
+          `Sua clínica mantém acesso às escalas e mensagens por até 5 dias. Regularize a mensalidade de R$ ${pjTotalBrl}/mês${pjUnitsSuffix} para evitar interrupção.`,
+        ctaLabel: `Regularizar agora · R$ ${pjTotalBrl}/mês`,
       };
     }
     if (!pjAssinaturaAtiva || status === 'expirado') {
@@ -1412,17 +1417,17 @@ export function resolveHumanSubscriptionBanner(params: {
         badge: 'Assinatura pausada',
         titulo: 'Ative o plano da clínica para liberar contatos e escalas em lote',
         descricao:
-          'Com R$ 100/mês fixos (sem comissão por plantão), sua equipe dispara convites em lote e conversa de forma ilimitada desde o Dia 1.',
-        ctaLabel: 'Ativar plano institucional · R$ 100/mês',
+          `Com R$ ${pjTotalBrl}/mês fixos${pjUnitsSuffix} (sem comissão por plantão), sua equipe dispara convites em lote e conversa de forma ilimitada desde o Dia 1.`,
+        ctaLabel: `Ativar plano institucional · R$ ${pjTotalBrl}/mês`,
       };
     }
     return {
       id: 'pj_ativo',
       tone: 'emerald',
-      badge: 'Plano Institucional Ativo',
+      badge: safeUnits > 1 ? `Plano Institucional · ${safeUnits} unidades` : 'Plano Institucional Ativo',
       titulo: 'Clínica com acesso ilimitado desde o Dia 1',
       descricao:
-        'Disparo de escalas em lote, listas rápidas e conversas ilimitadas por R$ 100/mês fixos, com R$ 0 de comissão e cancelamento em 1 clique.',
+        `Disparo de escalas em lote, listas rápidas e conversas ilimitadas por R$ ${pjTotalBrl}/mês fixos${pjUnitsSuffix}, com R$ 0 de comissão e cancelamento em 1 clique.`,
       secondaryCtaLabel: 'Cancelar recorrência em 1 clique',
     };
   }

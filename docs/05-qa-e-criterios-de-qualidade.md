@@ -1,24 +1,24 @@
 # 05 — QA, Evidências e Critérios de Qualidade (CareLink SP)
 
-> **Status consolidado (`2026-12-21` · Certificação de Segurança 18 Pontos + F2-B/F3-C + Massa Sintética `44/80` pros concluídos):**
-> - **Suíte de Domínio, UX e LGPD (`src/lib/qaSuite.ts`):** **`326/326` aprovados (`FAIL=0`)**
-> - **Suíte CloudOps, BFF e Segurança Edge (`src/server/cloudOps.test.ts`):** **`189/189` aprovados (`FAIL=0`)**
-> - **Total Combinado:** **`515/515` aprovados (`FAIL=0`)**
+> **Status consolidado (`2026-12-22` · Regras, Alavancagem, Faturamento Multiunidade PJ & Loop Sandbox Worker concluídos):**
+> - **Suíte de Domínio, UX e LGPD (`src/lib/qaSuite.ts`):** **`343/343` aprovados (`FAIL=0`)**
+> - **Suíte CloudOps, BFF e Segurança Edge (`src/server/cloudOps.test.ts`):** **`206/206` aprovados (`FAIL=0`)**
+> - **Total Combinado:** **`549/549` aprovados (`FAIL=0`)**
 > - **TypeScript / Lint (`tsc --noEmit`):** **`0` erros**
 > - **Build estrito (`ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build`):** **verde (`SERVER_SECRETS_IN_BUNDLE=0`, `dist/docs/` copiado sem `.md`)**
 
 ---
 
-## 1. Distribuição SSoT Auditada (`computeUnifiedQualityMetrics` — `515/515`)
+## 1. Distribuição SSoT Auditada (`computeUnifiedQualityMetrics` — `549/549`)
 
 | Grupo (`agente`) | Quantidade | Participação | Escopo Validado |
 | :--- | :---: | :---: | :--- |
-| **CloudOps, BFF, JWT & Supabase Store** | **`189/189`** | **`36,7%`** | Roteador Edge (`55` endpoints: `48` + `5` SSR + `2` dinâmicos), BFF, **Certificação de Segurança 18 Pontos (`R-148a..R-148j`)**, JWT Web Crypto fail-closed, `supabaseStore.ts` RLS + guarda PostgREST/SSRF/CSRF/CORS, URLs assinadas (`TTL <= 180s`), F2-A/F2-B/F3-C, massa sintética Web Standard (`R-147l`), Pontos 1–5, Onda 12, webhooks HMAC, Outbox/DLQ e CSP nonce. |
-| **Validador Segurança & LGPD** | **`135/135`** | **`26,2%`** | Projeção pública `A8`, massa sintética `C12` zero PII real (`QA-325`), anti-PEP/CID-10 Art. 11 (`QA-305`), aviso receita física, hash SHA-256 + `410 Gone` no `/familia/:token` e `/passagem/:token`, `collectsCriminalRecord = false`, magic bytes `5 MB`, sanitização `A4`, `RN-09`, cota PF `5/24h`, retenção `30d/7d/0d`, exportação/anonimização Art. 18 e CSV anti-injection (`A14`). |
-| **QA Crítico (cenários limite)** | **`87/87`** | **`16,9%`** | Fronteira `CL-17` (`469` vs. `470 bps`), polos zerados (`Diadema`/`Mauá`), unicidade de trial pós-anonimização, `RN-09` nas 5 perguntas pré-plantão (`QA-299..QA-308`), checklist assistido sem autoaprovação, disputa CDC 7d, Plano B `5/24h`, carência `5d`, escalonamento S2 e idempotência. |
-| **Implementador (fluxos & UX)** | **`84/84`** | **`16,3%`** | Porta de entrada 3 perfis, massa sintética stress `80` pros determinística (`QA-326`), `Lista | Mapa`, fotos WebP (`-92,3%`), PWA zero-dep, alinhamento pré-plantão 1 toque, roteiro 6 etapas não-clínico, timeline `/familia/:token`, `/passagem/:token`, Painel "Meu Momento" (6 marcos reais), confirmação mútua + avaliação bilateral, grade semanal PJ 7×2 + Multi-Unidade PJ, Risco PJ 7d, `/p/:slug`, Hub `/ceo`, Cockpit `/admin` + Kit A4 PNG e NFSe `LC 116 · 01.05`. |
-| **Arquiteto & Decompositor** | **`20/20`** | **`3,9%`** | Contratos SSoT, integridade de estado local, coordenadas macro-regionais `RADAR_POLE_GEO_COORDS`, paridade `carelinkApi` (**`44` rotas**), `qualityMetrics.ts` Zero Drift, requisitos `11/11` em `'detalhado'` e portabilidade Web Standard (`src/server/*`). |
-| **Total Combinado** | **`515/515`** | **`100,0%`** | **100% aprovado, zero regressões.** |
+| **CloudOps, BFF, JWT & Supabase Store** | **`206/206`** | **`37,5%`** | Roteador Edge (`56` endpoints: `49` + `5` SSR + `2` dinâmicos), BFF, **Faturamento Multiunidade PJ + Loop E2E Sandbox Worker (`R-152a..R-152c`)**, **Certificação de Segurança 18 Pontos (`R-148a..R-148j`)**, JWT Web Crypto fail-closed, `supabaseStore.ts` RLS + guarda PostgREST/SSRF/CSRF/CORS, URLs assinadas (`TTL <= 180s`), F2-A/F2-B/F3-C, massa sintética Web Standard (`R-147l`), webhooks HMAC e Outbox/DLQ. |
+| **Validador Segurança & LGPD** | **`142/142`** | **`25,9%`** | Projeção pública `A8`, bloqueio PII/autoindicação `?ref=` (`QA-340`), ponte Bearer em memória (`QA-336..QA-338`), massa sintética `C12` zero PII real (`QA-325`), anti-PEP/CID-10 Art. 11 (`QA-305`), `/familia/:token` e `/passagem/:token` SHA-256 + `410 Gone`, `collectsCriminalRecord = false`, magic bytes `5 MB`, sanitização `A4`, `RN-09`, cota PF `5/24h` e retenção `30d/7d/0d`. |
+| **QA Crítico (cenários limite)** | **`90/90`** | **`16,4%`** | Fronteira `CL-17` (`469` vs. `470 bps`), **multiunidade PJ + NFSe `LC 116 · 01.05` (`QA-339`)**, SSoT Zero-Drift (`QA-295`/`QA-298`), polos zerados (`Diadema`/`Mauá`), unicidade de trial pós-anonimização, `RN-09` nas 5 perguntas pré-plantão, disputa CDC 7d, Plano B `5/24h`, carência `5d`, escalonamento S2 e idempotência. |
+| **Implementador (fluxos & UX)** | **`90/90`** | **`16,4%`** | **Valor real no trial Pro & anti-2º-trial (`QA-341`)**, **Ledger PJ multiunidade + banner carência (`QA-342`)**, **Paridade sandbox checkout (`QA-343`)**, demanda 24h (`QA-331`), bairros livres (`QA-332`), agenda futura (`QA-333`), lembretes no sino (`QA-334`), massa sintética stress `80` pros, `Lista | Mapa`, fotos WebP, PWA zero-dep, Hub `/ceo` e Cockpit `/admin`. |
+| **Arquiteto & Decompositor** | **`21/21`** | **`3,8%`** | Contratos SSoT, integridade de estado local, coordenadas macro-regionais `RADAR_POLE_GEO_COORDS`, paridade `carelinkApi` (**`45` rotas**), `qualityMetrics.ts` Zero Drift, requisitos `11/11` em `'detalhado'` e portabilidade Web Standard (`src/server/*`). |
+| **Total Combinado** | **`549/549`** | **`100,0%`** | **100% aprovado, zero regressões.** |
 
 ---
 
@@ -30,36 +30,33 @@
 
 ---
 
-## 3. Verificações Estruturais Confirmadas (Gate `E5` Local — `2026-12-21`)
+## 3. Verificações Estruturais Confirmadas (Gate `E5` Local — `2026-12-22`)
 
 - `JARGON_HITS=0`: zero jargão técnico (`REQ-*`, `RN-09`, `CL-17`, `A4`, `A8`, `DTO`, `bps`, `kill switch`) nas Camadas 1 e 2.
 - `NEW_VISUALS_SVG_MERMAID=0`: `docs/index.html`, `docs/apresentacao-ceo.html`, `SpCoverageRadar.tsx`, `ExecutiveChartsSection.tsx`, `PublicFamilyAccompanimentView.tsx` e demais componentes de produto sem `<svg>` novo e sem Mermaid.
 - `SERVER_SECRETS_IN_BUNDLE=0` em `dist/` e `DOCS_SECRETS=0` em `docs/`.
 - `TS_ANY=0`: zero `: any`, `as any`, `@ts-ignore` ou `@ts-nocheck` em `src/`.
 - `EMAIL_LEAK_HITS=0`: nenhum e-mail pessoal real no repositório (`[EMAIL_REDACTADO]`).
-- Ergonomia mobile-first (`360px–430px`): alvos `>= 44×44px`, dual-theme Porcelana/Obsidiana (`>= 4,5:1`), `100dvh + pb-safe` e suporte a `prefers-reduced-motion`.
+- Ergonomia mobile-first (`360px–430px`): alvos `>= 44×44px`, dual-theme Porcelana/Obsidiana (`>= 4,5:1`, 100% `dark:` nas Camadas 1 e 2), `100dvh + pb-safe` e suporte a `prefers-reduced-motion`.
 
 ---
 
-## 4. Pendências em Ambiente Remoto (`NÃO EXECUTADO`)
+## 4. Staging Publicado vs. Pendências de Produção Final (`D2–D5`)
 
-- `git push` remoto, publicação do **GitHub Pages** e execução remota do **GitHub Actions** em `JotaSSInc/CareLink_SP_1`.
-- Aplicação das migrations (`0001`, `0002` + futuras **`0003`**, **`0004`**, **`0005`**) e execução da suíte `pgTAP` no **Supabase Pro (`sa-east-1`)**.
-- Deploy remoto do **Cloudflare Worker** (`wrangler deploy`), `wrangler secret put` e virada `VITE_DATA_MODE=api`.
-- Webhooks reais (Asaas/PIX e Meta WhatsApp Cloud API), emissão real de NFSe e validação em dispositivos físicos.
+- **Worker Staging Ativo:** `https://carelink-sp-staging.jstracci-inc.workers.dev/` com banco Supabase conectado e migrations `0001`–`0007` prontas em disco.
+- **Pendente até Go-Live Comercial:** sincronização final no GitHub (`JotaSSInc/CareLink_SP_1`), execução final `pgTAP` em Supabase Pro (`sa-east-1`) de produção, promoção do Worker para domínio oficial (`app.carelinksp.com.br`), webhooks reais (Asaas/PIX e Meta WhatsApp Cloud API), emissão real de NFSe e validação em dispositivos físicos.
 
 ---
 
 ## 5. Critérios Objetivos para Liberar Ida para Produção (Go-Live)
 
-1. Conclusão da **Fatia F2-B (Clínica PJ)** + **Feature Freeze** do Caminho B.
-2. Pipeline de CI verde no GitHub Actions (preferencialmente em repositório privado).
-3. `tsc --noEmit`, `qaSuite` (`>= 326`), `cloudOps` (`>= 189`) e build estrito (`ALLOW_DEMO_RESET=false`, `SERVER_SECRETS_IN_BUNDLE=0`) aprovados no mesmo SHA.
-4. Migrations `0001`–`0006` + seed aplicados no **Supabase Pro (`sa-east-1`)**, `tabela_aberta.sql` limpo e `pgTAP` verde.
-5. Bucket privado `evidencias` validado (`TTL <= 180s`, expurgo `30d/7d/0d`).
-6. **Cloudflare Worker** publicado com `worker/index.ts`, `wrangler.toml`, JWT Supabase, Cron (`*/5 * * * *`), DNS/TLS, Turnstile e secrets fora do código.
-7. Webhooks reais de pagamento e WhatsApp testados com HMAC e idempotência em homologação sintética.
-8. Revisão jurídica final (`D4`: Termos, LGPD, DPO, marca INPI), critério Cuidador vs. Coren (`D3`) e aprovação humana explícita (`Trava 7` CMF v3.1.0).
+1. Sincronização final no GitHub (`JotaSSInc/CareLink_SP_1`) com pipeline de CI verde no GitHub Actions.
+2. `tsc --noEmit`, `qaSuite` (`>= 343`), `cloudOps` (`>= 206`) e build estrito (`ALLOW_DEMO_RESET=false`, `SERVER_SECRETS_IN_BUNDLE=0`) aprovados no mesmo SHA.
+3. Migrations `0001`–`0007` + seed aplicados no **Supabase Pro (`sa-east-1`)** de produção, `tabela_aberta.sql` limpo e `pgTAP` verde.
+4. Bucket privado `evidencias` validado em produção (`TTL <= 180s`, expurgo `30d/7d/0d`).
+5. **Cloudflare Worker** promovido para produção oficial com `worker/index.ts`, `wrangler.toml`, JWT Supabase, Cron (`*/5 * * * *`), DNS/TLS, Turnstile e secrets fora do código.
+6. Webhooks reais de pagamento e WhatsApp testados com HMAC e idempotência em homologação sintética.
+7. Revisão jurídica final (`D4`: Termos, LGPD, DPO, marca INPI), critério Cuidador vs. Coren (`D3`) e aprovação humana explícita (`Trava 7` CMF v3.1.0).
 
 
 ## Plano de Excelência Final — F2-B, F3-A, F3-B, F3-C & Massa Sintética (`QA-309..QA-326` & `R-147a..R-147l`)

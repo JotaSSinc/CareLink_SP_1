@@ -38,19 +38,19 @@ export function EconomyCalculatorCard({
   return (
     <section
       aria-label="Calculadora interativa de economia anual sem comissão"
-      className="rounded-[28px] border border-black/[0.06] bg-white carelink-surface p-5 sm:p-8 space-y-6"
+      className="rounded-[28px] border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#101018] carelink-surface p-5 sm:p-8 space-y-6"
     >
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="space-y-1 max-w-2xl">
-          <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#820ad1]">
+          <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#820ad1] dark:text-[#c084fc]">
             <Calculator className="w-3.5 h-3.5" />
             <span>Calculadora de Economia Anual · Zero Comissão</span>
           </p>
-          <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] tracking-[-0.02em]">
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] dark:text-white tracking-[-0.02em]">
             Quanto fica no seu bolso sem desconto por plantão?
           </h2>
-          <p className="text-xs sm:text-sm text-[#5e5e66] leading-relaxed">
-            Compare sua assinatura fixa de <strong className="text-[#0d0d12]">R$ 25/mês</strong> (com 60 dias grátis no início) contra uma taxa ilustrativa de intermediação que você pode ajustar abaixo.
+          <p className="text-xs sm:text-sm text-[#5e5e66] dark:text-[#a1a1b2] leading-relaxed">
+            Compare sua assinatura fixa de <strong className="text-[#0d0d12] dark:text-white">R$ 25/mês</strong> (com 60 dias grátis no início) contra uma taxa ilustrativa de intermediação que você pode ajustar abaixo.
           </p>
         </div>
         {onPrimaryAction && (
@@ -67,11 +67,11 @@ export function EconomyCalculatorCard({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Editable Sliders */}
-        <div className="lg:col-span-6 rounded-2xl bg-[#f7f7f9] border border-black/[0.06] p-4 sm:p-5 space-y-5">
+        <div className="lg:col-span-6 rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-5 space-y-5">
           <label className="block space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-[#0d0d12]">Plantões por mês</span>
-              <span className="font-mono font-bold text-[#820ad1] tabular-nums">
+              <span className="font-semibold text-[#0d0d12] dark:text-white">Plantões por mês</span>
+              <span className="font-mono font-bold text-[#820ad1] dark:text-[#c084fc] tabular-nums">
                 {result.plantoesMes} plantões/mês
               </span>
             </div>
@@ -89,8 +89,8 @@ export function EconomyCalculatorCard({
 
           <label className="block space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-[#0d0d12]">Valor médio do plantão</span>
-              <span className="font-mono font-bold text-[#0d0d12] tabular-nums">
+              <span className="font-semibold text-[#0d0d12] dark:text-white">Valor médio do plantão</span>
+              <span className="font-mono font-bold text-[#0d0d12] dark:text-white tabular-nums">
                 {formatBrlWhole(result.valorMedioPlantaoBrl)}
               </span>
             </div>
@@ -108,10 +108,10 @@ export function EconomyCalculatorCard({
 
           <label className="block space-y-2">
             <div className="flex items-center justify-between text-xs gap-2">
-              <span className="font-semibold text-[#0d0d12]">
+              <span className="font-semibold text-[#0d0d12] dark:text-white">
                 Taxa ilustrativa de intermediação (editável)
               </span>
-              <span className="font-mono font-bold text-[#0d0d12] tabular-nums">
+              <span className="font-mono font-bold text-[#0d0d12] dark:text-white tabular-nums">
                 {result.taxaIntermediacaoPct}%
               </span>
             </div>
@@ -129,7 +129,7 @@ export function EconomyCalculatorCard({
         </div>
 
         {/* Live Output Summary */}
-        <div className="lg:col-span-6 rounded-2xl bg-[#0d0d12] text-white p-5 sm:p-6 flex flex-col justify-between gap-5">
+        <div className="lg:col-span-6 rounded-2xl bg-[#0d0d12] dark:bg-[#161622] border border-transparent dark:border-white/[0.1] text-white p-5 sm:p-6 flex flex-col justify-between gap-5">
           <div className="space-y-1.5">
             <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#d9b8f1]">
               Economia estimada no 1º ano (com 60 dias grátis)

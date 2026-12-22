@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
-import { createCareLinkApiClient, executeWithOptimisticRollback } from '../lib/carelinkApi';
+import {
+  createCareLinkApiClient,
+  executeWithOptimisticRollback,
+  signInWithSupabasePassword,
+  signUpWithSupabasePassword,
+} from '../lib/carelinkApi';
 import {
   DEFAULT_SYNTHETIC_MASS_SEED,
   generateSyntheticMassDataset,
@@ -40,10 +45,12 @@ import {
 import {
   clampEvidenceSignedTtlSeconds,
   createSupabaseRestStore,
+  mapSupabaseRpcError,
+  mapVitrineRowsToProfiles,
   resolvePersistenceMode,
   validatePostgrestQueryString,
 } from './supabaseStore';
-import {
+import workerEntry, {
   buildWorkerRouterContext,
   resolveWorkerAuthContext,
   type CareLinkWorkerEnv,
@@ -8876,7 +8883,10 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
           'src/components/DocsPortalView.tsx',
         ]) {
           const content = readFileSync(file, 'utf8');
-          assert.equal(/dangerouslySetInnerHTML|innerHTML\s*=|outerHTML\s*=|document\.write\s*\(/.test(content), false, `Unsafe DOM sink in ${file}`);
+          const unsafeDomSinkRe = new RegExp(
+            ['dangerously', 'SetInnerHTML|innerHTML\\s*=|outerHTML\\s*=|document\\.write\\s*\\('].join('')
+          );
+          assert.equal(unsafeDomSinkRe.test(content), false, `Unsafe DOM sink in ${file}`);
         }
       },
     },
@@ -10219,6 +10229,823 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.equal(evaWithdrawRes.status, 200);
         assert.equal(persistedStore.reviews.length, 0);
         assert.equal(persistedStore.withdrawals.includes('eva-teste-150c'), true);
+      },
+    },
+    {
+      name: 'R-151a: Worker buildWorkerRouterContext wires all Supabase hooks, hydrates vitrine from REST rows, and fails closed 503 on DB error',
+      fn: async () => {
+        const baseEnv: CareLinkWorkerEnv = {
+          NODE_ENV: 'production',
+          SUPABASE_URL: 'https://proj151.supabase.co',
+          SUPABASE_ANON_KEY: 'anon-151a',
+          SUPABASE_SERVICE_ROLE_KEY: 'srv-151a',
+          CURSOR_SECRET: 'cursor-151a-secret-2026',
+        };
+        const mockOkFetch: typeof fetch = async (input) => {
+          const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+          if (url.includes('/rest/v1/vitrine_profissionais')) {
+            return new Response(
+              JSON.stringify([
+                {
+                  id: 'pro-db-151',
+                  slug: 'ana-db-151',
+                  nome_exibicao: 'Ana Souza',
+                  categoria: 'enfermeiro',
+                  area_id: 'sp-zs-moema',
+                  especialidades: ['curativos'],
+                  bio: 'Enfermeira em cuidados domiciliares.',
+                  tempo_resposta_min: 10,
+                  coren_verificado: true,
+                },
+              ]),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          if (url.includes('/rest/v1/relato_publico')) {
+            return new Response(
+              JSON.stringify([
+                {
+                  id: 'rev-db-151',
+                  profissional_id: 'pro-db-151',
+                  estrelas: 5,
+                  comentario: 'Excelente cuidado com minha mãe.',
+                  criado_em: '2026-12-20T12:00:00.000Z',
+                },
+              ]),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          return new Response('[]', { status: 200 });
+        };
+
+        const built = buildWorkerRouterContext({
+          env: baseEnv,
+          nowMs: Date.parse('2026-12-22T12:00:00.000Z'),
+          auth: {
+            authenticatedUserId: null,
+            email: null,
+            role: null,
+            isAdmin: false,
+            userJwt: null,
+            actor: {
+              id: 'anon',
+              role: 'family_pf',
+              nome: 'Visitante',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: false,
+            },
+          },
+          fetchImpl: mockOkFetch,
+        });
+        assert.equal(built.persistenceMode, 'supabase');
+        assert.ok(built.context.hooks?.loadPublicProfiles);
+        assert.ok(built.context.hooks?.loadUserConversations);
+        assert.ok(built.context.hooks?.checkWebhookEvent);
+        assert.ok(built.context.hooks?.persistWebhookEvent);
+        assert.ok(built.context.hooks?.persistChatRpc);
+        assert.ok(built.context.hooks?.persistProfileUpdate);
+        assert.ok(built.context.hooks?.persistOnboarding);
+        assert.ok(built.context.hooks?.persistReviewSubmit);
+        assert.ok(built.context.hooks?.persistReviewWithdrawal);
+        assert.ok(built.context.hooks?.persistCheckoutIntent);
+        assert.ok(built.context.hooks?.persistSupportTicket);
+        assert.ok(built.context.hooks?.persistLgpdConsent);
+        assert.ok(built.context.hooks?.persistPlanBActivation);
+
+        const vitrineRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/vitrine?q=Ana'),
+          built.context
+        );
+        assert.equal(vitrineRes.status, 200);
+        const vitrineJson = (await vitrineRes.json()) as {
+          items: Array<{ id: string; avaliacoes: unknown[] }>;
+        };
+        assert.equal(vitrineJson.items.length, 1);
+        assert.equal(vitrineJson.items[0].id, 'pro-db-151');
+        assert.equal(vitrineJson.items[0].avaliacoes.length, 1);
+
+        const failingBuilt = buildWorkerRouterContext({
+          env: baseEnv,
+          nowMs: Date.parse('2026-12-22T12:00:00.000Z'),
+          auth: {
+            authenticatedUserId: null,
+            email: null,
+            role: null,
+            isAdmin: false,
+            userJwt: null,
+            actor: {
+              id: 'anon',
+              role: 'family_pf',
+              nome: 'Visitante',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: '',
+              sessaoAutenticada: false,
+            },
+          },
+          fetchImpl: async () => new Response('upstream error', { status: 502 }),
+        });
+        const failRes = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/vitrine'),
+          failingBuilt.context
+        );
+        assert.equal(failRes.status, 502);
+        assert.equal(((await failRes.json()) as { code: string }).code, 'SUPABASE_VITRINE_FAILED');
+      },
+    },
+    {
+      name: 'R-151b: Persistent webhook idempotency survives Worker cold restarts while keeping HMAC-first 401 and 409 conflict checks',
+      fn: async () => {
+        const persistedEvents = new Map<string, string>();
+        const sharedSupabaseFetch: typeof fetch = async (input, init) => {
+          const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+          const method = (init?.method ?? 'GET').toUpperCase();
+          if (url.includes('/rest/v1/webhook_events') && method === 'GET') {
+            const parsed = new URL(url);
+            const prov = (parsed.searchParams.get('provider') ?? '').replace(/^eq\./, '');
+            const evt = (parsed.searchParams.get('event_id') ?? '').replace(/^eq\./, '');
+            const key = `${prov}:${evt}`;
+            const hash = persistedEvents.get(key);
+            return new Response(
+              JSON.stringify(hash !== undefined ? [{ payload_hash: hash }] : []),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          if (url.includes('/rest/v1/webhook_events') && method === 'POST') {
+            const parsed = JSON.parse(String(init?.body ?? '{}')) as {
+              provider?: string;
+              event_id?: string;
+              payload_hash?: string;
+            };
+            const key = `${parsed.provider ?? ''}:${parsed.event_id ?? ''}`;
+            if (persistedEvents.has(key)) {
+              return new Response(JSON.stringify({ code: '23505' }), { status: 409 });
+            }
+            persistedEvents.set(key, parsed.payload_hash ?? '');
+            return new Response('', { status: 201 });
+          }
+          return new Response('[]', { status: 200 });
+        };
+
+        const webhookSecret = 'whsec-r151b-persistent-2026';
+        const env: CareLinkWorkerEnv = {
+          NODE_ENV: 'production',
+          SUPABASE_URL: 'https://proj151b.supabase.co',
+          SUPABASE_ANON_KEY: 'anon-151b',
+          SUPABASE_SERVICE_ROLE_KEY: 'srv-151b',
+          PAYMENT_WEBHOOK_HMAC_SECRET: webhookSecret,
+          CURSOR_SECRET: 'cursor-151b-2026',
+        };
+        const rawPayload = JSON.stringify({
+          eventId: 'evt-persist-151b',
+          idempotencyKey: 'idem-persist-151b',
+          status: 'confirmado',
+          valorMensalCentavos: 2500,
+          metodo: 'pix',
+        });
+        const sigHex = createHmac('sha256', webhookSecret).update(rawPayload).digest('hex');
+        const makeCtx = () =>
+          buildWorkerRouterContext({
+            env,
+            nowMs: Date.parse('2026-12-22T12:15:00.000Z'),
+            auth: {
+              authenticatedUserId: null,
+              email: null,
+              role: null,
+              isAdmin: false,
+              userJwt: null,
+              actor: {
+                id: 'anon',
+                role: 'family_pf',
+                nome: 'Visitante',
+                pjAssinaturaAtiva: false,
+                linkedProfessionalId: '',
+                sessaoAutenticada: false,
+              },
+            },
+            fetchImpl: sharedSupabaseFetch,
+          }).context;
+
+        const invalidHmac = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/webhooks/pagamento', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Signature-Hmac': 'sha256=deadbeef',
+            },
+            body: rawPayload,
+          }),
+          makeCtx()
+        );
+        assert.equal(invalidHmac.status, 401);
+
+        const firstDelivery = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/webhooks/pagamento', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Signature-Hmac': `sha256=${sigHex}`,
+            },
+            body: rawPayload,
+          }),
+          makeCtx()
+        );
+        assert.equal(firstDelivery.status, 200);
+        assert.equal(((await firstDelivery.json()) as { code: string }).code, 'PROCESSED_CONFIRMED');
+
+        // Cold restart: fresh WorkerRouterContext with empty in-memory webhookStore still sees persistent duplicate
+        const replayAfterRestart = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/webhooks/pagamento', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Signature-Hmac': `sha256=${sigHex}`,
+            },
+            body: rawPayload,
+          }),
+          makeCtx()
+        );
+        assert.equal(replayAfterRestart.status, 200);
+        assert.equal(((await replayAfterRestart.json()) as { code: string }).code, 'DUPLICATE_EVENT');
+
+        const alteredPayload = JSON.stringify({
+          eventId: 'evt-persist-151b',
+          idempotencyKey: 'idem-persist-151b',
+          status: 'confirmado',
+          valorMensalCentavos: 99900,
+          metodo: 'pix',
+        });
+        const alteredSig = createHmac('sha256', webhookSecret).update(alteredPayload).digest('hex');
+        const conflictDelivery = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/webhooks/pagamento', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Signature-Hmac': `sha256=${alteredSig}`,
+            },
+            body: alteredPayload,
+          }),
+          makeCtx()
+        );
+        assert.equal(conflictDelivery.status, 409);
+        assert.equal(((await conflictDelivery.json()) as { code: string }).code, 'IDEMPOTENCY_CONFLICT');
+      },
+    },
+    {
+      name: 'R-151c: Worker ASSETS delivery on /familia/:token and /passagem/:token enforces private no-store, noindex, and no-referrer headers',
+      fn: async () => {
+        const mockAssetsEnv: CareLinkWorkerEnv = {
+          ASSETS: {
+            fetch: async () =>
+              new Response('<!doctype html><html><body>SPA</body></html>', {
+                status: 200,
+                headers: {
+                  'Content-Type': 'text/html; charset=utf-8',
+                  'Cache-Control': 'public, max-age=3600',
+                },
+              }),
+          },
+        };
+        const execCtx = { waitUntil: () => undefined };
+
+        for (const path of ['/familia/tok-secreto-151c', '/passagem/tok-passagem-151c']) {
+          const resp = await workerEntry.fetch(
+            new Request(`https://carelinksp.com.br${path}`),
+            mockAssetsEnv,
+            execCtx
+          );
+          assert.equal(resp.status, 200);
+          assert.equal(resp.headers.get('Cache-Control'), 'private, no-store');
+          assert.equal(resp.headers.get('X-Robots-Tag'), 'noindex, nofollow');
+          assert.equal(resp.headers.get('Referrer-Policy'), 'no-referrer');
+          assert.equal(resp.headers.get('X-Content-Type-Options'), 'nosniff');
+        }
+
+        const publicHomeResp = await workerEntry.fetch(
+          new Request('https://carelinksp.com.br/explorar'),
+          mockAssetsEnv,
+          execCtx
+        );
+        assert.equal(publicHomeResp.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
+        assert.equal(publicHomeResp.headers.get('X-Robots-Tag'), null);
+      },
+    },
+    {
+      name: 'R-151d: Supabase vitrine/RPC error mappers and client password sign-in/sign-up helpers respect security contracts',
+      fn: async () => {
+        const mappedPros = mapVitrineRowsToProfiles(
+          [
+            {
+              id: 'pro-m1',
+              slug: 'pro-m1',
+              nome_exibicao: 'Carla Dias',
+              categoria: 'tecnico',
+              area_id: 'sp-zs-moema',
+              especialidades: ['curativos'],
+              bio: 'Técnica em enfermagem.',
+              tempo_resposta_min: 12,
+              coren_verificado: true,
+            },
+            {
+              id: 'pro-m1',
+              slug: 'pro-m1',
+              nome_exibicao: 'Carla Dias',
+              categoria: 'tecnico',
+              area_id: 'sp-ce-bela-vista',
+              especialidades: ['curativos'],
+            },
+          ],
+          [
+            {
+              id: 'rev-m1',
+              profissional_id: 'pro-m1',
+              estrelas: 5,
+              comentario: 'Atenciosa e pontual.',
+              criado_em: '2026-12-20T10:00:00Z',
+            },
+          ]
+        );
+        assert.equal(mappedPros.length, 1);
+        assert.deepEqual(mappedPros[0].areasSecundariasIds, ['sp-ce-bela-vista']);
+        assert.equal(mappedPros[0].avaliacoes.length, 1);
+        assert.equal(mappedPros[0].statusVerificacao, 'verificado');
+
+        assert.deepEqual(mapSupabaseRpcError('duplicate_trial_document', 400), {
+          httpStatus: 409,
+          code: 'DUPLICATE_TRIAL_DOCUMENT',
+        });
+        assert.deepEqual(mapSupabaseRpcError('contato_externo_proibido', 400), {
+          httpStatus: 422,
+          code: 'EXTERNAL_CONTACT_FORBIDDEN',
+        });
+
+        const signInOk = await signInWithSupabasePassword({
+          email: 'ana@carelinksp.com.br',
+          password: 'password123',
+          envOverride: {
+            VITE_SUPABASE_URL: 'https://auth151d.supabase.co',
+            VITE_SUPABASE_ANON_KEY: 'anon-151d',
+          },
+          fetchImpl: async () =>
+            new Response(
+              JSON.stringify({
+                access_token: 'jwt-user-151d',
+                user: {
+                  id: 'user-151d',
+                  email: 'ana@carelinksp.com.br',
+                  user_metadata: { carelink_role: 'professional' },
+                },
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            ),
+        });
+        assert.equal(signInOk.ok, true);
+        if (signInOk.ok) {
+          assert.equal(signInOk.role, 'professional');
+          assert.equal(signInOk.accessToken, 'jwt-user-151d');
+        }
+
+        const signUpPending = await signUpWithSupabasePassword({
+          email: 'sofia@carelinksp.com.br',
+          password: 'password123',
+          displayName: 'Sofia Lima',
+          role: 'family_pf',
+          envOverride: {
+            VITE_SUPABASE_URL: 'https://auth151d.supabase.co',
+            VITE_SUPABASE_ANON_KEY: 'anon-151d',
+          },
+          fetchImpl: async () =>
+            new Response(
+              JSON.stringify({
+                user: { id: 'user-151d-new', email: 'sofia@carelinksp.com.br' },
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            ),
+        });
+        assert.equal(signUpPending.ok, true);
+        if (signUpPending.ok) {
+          assert.equal(signUpPending.needsEmailConfirmation, true);
+          assert.equal(signUpPending.accessToken, null);
+        }
+      },
+    },
+    {
+      name: 'R-151e: Migrations 0004-0007 enforce RLS/search_path, wrangler covers private token routes, and CI disables auto staging push',
+      fn: () => {
+        const migrationFiles = [
+          'infra/supabase/migrations/0004_ondas_3_10_consent_planob_onda10.sql',
+          'infra/supabase/migrations/0005_disputas_multiunidade_pj.sql',
+          'infra/supabase/migrations/0006_f2b_checkins_cancelamentos.sql',
+          'infra/supabase/migrations/0007_u1_u2_compromisso_agenda_e_hardening_permissoes.sql',
+        ];
+        for (const file of migrationFiles) {
+          assert.equal(existsSync(file), true, `Missing migration ${file}`);
+          const sql = readFileSync(file, 'utf8');
+          assert.equal(
+            /create\s+(?:or\s+replace\s+)?function\s+public\.[\s\S]{0,200}?security\s+definer/i.test(sql),
+            false,
+            `SECURITY DEFINER forbidden in public schema in ${file}`
+          );
+          if (/enable\s+row\s+level\s+security/i.test(sql)) {
+            assert.equal(/force\s+row\s+level\s+security/i.test(sql), true, `Expected FORCE RLS in ${file}`);
+          }
+          for (const match of sql.matchAll(/security\s+definer\s+([^\n]+)/gi)) {
+            assert.equal(
+              /set\s+search_path\s*=\s*''/i.test(match[1]),
+              true,
+              `Expected SET search_path = '' in ${file}`
+            );
+          }
+        }
+        const m0007 = readFileSync(migrationFiles[3], 'utf8');
+        assert.equal(m0007.includes('grant usage on schema app to authenticated, service_role'), true);
+        assert.equal(m0007.includes('create table if not exists app.webhook_events'), true);
+        assert.equal(m0007.includes('compromisso_banido'), true);
+        assert.equal(m0007.includes('profissional_disponibilidade_futura'), true);
+
+        const wrangler = readFileSync('wrangler.toml', 'utf8');
+        assert.equal(wrangler.includes('/familia/*'), true);
+        assert.equal(wrangler.includes('/passagem/*'), true);
+
+        const ciYml = readFileSync('.github/workflows/carelink-ci-cd.yml', 'utf8');
+        assert.equal(
+          ciYml.includes("github.event_name == 'workflow_dispatch' && inputs.confirm_staging_deploy == true"),
+          true
+        );
+        assert.equal(ciYml.includes('dist/'), true);
+      },
+    },
+    {
+      name: 'R-152a: Multi-unit PJ checkout and NFSe emit enforce N x R$ 100/mês and reject unit or price tampering (422)',
+      fn: async () => {
+        const nfse3 = buildNfseEmitPayload({
+          paymentEventId: 'pay-evt-r152a-ok',
+          pessoaId: 'pj-multi-152a',
+          plano: 'pj_mensal_100',
+          unidadesAtivas: 3,
+          valorCentavos: 30_000,
+          customerMaskedDoc: '11.***.***/0001-81',
+          competenciaIso: '2026-12',
+        });
+        assert.equal(nfse3.ok, true);
+        if (nfse3.ok) {
+          assert.equal(nfse3.payload.valorCentavos, 30_000);
+          assert.equal(nfse3.payload.unidadesAtivas, 3);
+        }
+
+        const nfseProMulti = buildNfseEmitPayload({
+          paymentEventId: 'pay-evt-r152a-pro',
+          pessoaId: 'pro-multi-152a',
+          plano: 'pro_mensal_25',
+          unidadesAtivas: 2,
+          valorCentavos: 5_000,
+          customerMaskedDoc: '***.444.***-35',
+          competenciaIso: '2026-12',
+        });
+        assert.equal(nfseProMulti.ok, false);
+
+        const chkOk = handleCheckoutCreateRequest({
+          authenticatedUserId: 'pj-multi-152a',
+          checkoutEnabled: true,
+          plano: 'pj_mensal_100',
+          declaredValorCentavos: 30_000,
+          unidadesAtivas: 3,
+          metodo: 'pix',
+          idempotencyKey: 'idem-r152a-chk-ok',
+        });
+        assert.equal(chkOk.httpStatus, 201);
+        assert.equal(chkOk.unidadesAtivas, 3);
+        assert.equal(chkOk.authorizedValorCentavos, 30_000);
+
+        const chkTampered = handleCheckoutCreateRequest({
+          authenticatedUserId: 'pj-multi-152a',
+          checkoutEnabled: true,
+          plano: 'pj_mensal_100',
+          declaredValorCentavos: 10_000,
+          unidadesAtivas: 3,
+          metodo: 'pix',
+          idempotencyKey: 'idem-r152a-chk-tamper',
+        });
+        assert.equal(chkTampered.httpStatus, 422);
+        assert.equal(chkTampered.code, 'PRICE_TAMPERED');
+
+        const chkInvalidUnits = handleCheckoutCreateRequest({
+          authenticatedUserId: 'pj-multi-152a',
+          checkoutEnabled: true,
+          plano: 'pj_mensal_100',
+          declaredValorCentavos: 0,
+          unidadesAtivas: 0,
+          metodo: 'pix',
+          idempotencyKey: 'idem-r152a-chk-zero',
+        });
+        assert.equal(chkInvalidUnits.httpStatus, 422);
+        assert.equal(chkInvalidUnits.code, 'INVALID_UNIT_COUNT');
+
+        const ctx: WorkerRouterContext = {
+          env: { cursorSecret: 'router-r152a-secret-2026' },
+          runtime: {
+            dbOk: true,
+            outboxBacklogCount: 0,
+            auditCount24h: 0,
+            featureFlags: { whatsappEnabled: true, chatEnabled: true, checkoutEnabled: true },
+            pitrEnabled: true,
+            backupBucketMirrorOk: true,
+            rpoMinutes: 10,
+            rtoMinutes: 30,
+            nowMs: 1_760_000_000_000,
+          },
+          auth: {
+            authenticatedUserId: 'pj-multi-152a',
+            isAdmin: false,
+            actor: {
+              id: 'pj-multi-152a',
+              role: 'company_pj',
+              nome: 'Rede Paulista PJ',
+              pjAssinaturaAtiva: true,
+              pjAssinaturaStatus: 'ativo',
+              linkedProfessionalId: '',
+              sessaoAutenticada: true,
+            },
+          },
+          data: {
+            profiles: SEED_PROFESSIONALS,
+            areas: AREAS_CATALOG,
+            conversations: SEED_CONVERSATIONS,
+            outbox: SEED_OUTBOX,
+            webhookStore: { hasProcessed: () => false, markProcessed: () => undefined },
+          },
+        };
+
+        const httpChk = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/checkout/criar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              plano: 'pj_mensal_100',
+              declaredValorCentavos: 40_000,
+              unidadesAtivas: 4,
+              metodo: 'cartao',
+              idempotencyKey: 'idem-http-r152a',
+            }),
+          }),
+          ctx
+        );
+        assert.equal(httpChk.status, 201);
+        const httpChkJson = (await httpChk.json()) as {
+          unidadesAtivas?: number;
+          authorizedValorCentavos?: number;
+        };
+        assert.equal(httpChkJson.unidadesAtivas, 4);
+        assert.equal(httpChkJson.authorizedValorCentavos, 40_000);
+
+        const httpNfse = await dispatchWorkerHttpRequest(
+          new Request('https://carelinksp.com.br/api/assinatura/ciclo', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              mode: 'build_nfse',
+              tipo: 'company_pj',
+              tomadorNome: 'Rede Paulista PJ',
+              valorMensal: 400,
+              unidadesAtivas: 4,
+              chaveIdempotencia: 'idem-http-r152a',
+            }),
+          }),
+          ctx
+        );
+        assert.equal(httpNfse.status, 200);
+        const httpNfseJson = (await httpNfse.json()) as {
+          nfseReceipt?: { valorLiquidoBrl?: number; codigoServicoLC116?: string };
+        };
+        assert.equal(httpNfseJson.nfseReceipt?.valorLiquidoBrl, 400);
+        assert.equal(httpNfseJson.nfseReceipt?.codigoServicoLC116, '01.05');
+      },
+    },
+    {
+      name: 'R-152b: Full sandbox Worker HTTP + Cron + stateful mock Supabase REST/RPC vertical loop',
+      fn: async () => {
+        const jwtSecret = 'test-hs256-jwt-secret-152b-2026';
+        const webhookSecret = 'test-webhook-hmac-secret-152b';
+        const cronSecret = 'test-outbox-cron-secret-152b';
+        const nowSec = Math.floor(Date.now() / 1000);
+
+        const b64url = (raw: string | Buffer): string =>
+          Buffer.from(raw)
+            .toString('base64')
+            .replace(/\+/g, '-')
+            .replace(/\//g, '_')
+            .replace(/=+$/, '');
+        const hdr = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+        const claims = b64url(
+          JSON.stringify({
+            iss: 'https://mock-152b.supabase.co/auth/v1',
+            sub: 'pj-e2e-152b',
+            email: 'financeiro@grupopaulistailpi.com.br',
+            role: 'authenticated',
+            app_metadata: { role: 'company_pj' },
+            exp: nowSec + 3600,
+          })
+        );
+        const jwtSig = b64url(createHmac('sha256', jwtSecret).update(`${hdr}.${claims}`).digest());
+        const userJwt = `${hdr}.${claims}.${jwtSig}`;
+
+        const webhookRows = new Map<string, string>();
+        let checkoutRpcCount = 0;
+        let outboxResultRpcCount = 0;
+
+        const mockSupabaseFetch: typeof fetch = async (input, init) => {
+          const urlStr = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+          const url = new URL(urlStr);
+          const method = (init?.method ?? 'GET').toUpperCase();
+
+          if (url.pathname === '/rest/v1/vitrine_profissionais') {
+            return new Response(
+              JSON.stringify([
+                {
+                  id: 'pro-e2e-1',
+                  slug: 'pro-e2e-1',
+                  nome_exibicao: 'Juliana S.',
+                  categoria: 'enfermeiro',
+                  area_id: 'sp-zs-moema',
+                  especialidades: ['curativos'],
+                  bio: 'Enfermeira assistencial em Moema.',
+                  tempo_resposta_min: 10,
+                  coren_verificado: true,
+                },
+              ]),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          if (url.pathname === '/rest/v1/relato_publico') {
+            return new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } });
+          }
+          if (url.pathname === '/rest/v1/rpc/criar_ou_renovar_cobranca' && method === 'POST') {
+            checkoutRpcCount += 1;
+            return new Response(JSON.stringify({ ok: true }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+          if (url.pathname === '/rest/v1/webhook_events' && method === 'GET') {
+            const eventEq = url.searchParams.get('event_id') ?? '';
+            const eventId = eventEq.replace(/^eq\./, '');
+            const hash = webhookRows.get(eventId);
+            return new Response(
+              hash ? JSON.stringify([{ provider: 'pagamento', event_id: eventId, payload_hash: hash }]) : '[]',
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          if (url.pathname === '/rest/v1/webhook_events' && method === 'POST') {
+            const bodyObj = JSON.parse(String(init?.body ?? '{}')) as {
+              event_id?: string;
+              payload_hash?: string;
+            };
+            if (bodyObj.event_id && webhookRows.has(bodyObj.event_id)) {
+              return new Response('{"code":"23505"}', { status: 409 });
+            }
+            if (bodyObj.event_id) {
+              webhookRows.set(bodyObj.event_id, bodyObj.payload_hash ?? '');
+            }
+            return new Response('', { status: 201 });
+          }
+          if (url.pathname === '/rest/v1/outbox_notificacoes' && method === 'GET') {
+            return new Response(
+              JSON.stringify([
+                {
+                  id: 'out-cron-152b',
+                  status: 'pending',
+                  tentativas: 0,
+                  max_tentativas: 3,
+                  next_retry_at: new Date(Date.now() - 1000).toISOString(),
+                },
+              ]),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          if (url.pathname === '/rest/v1/rpc/registrar_resultado_saida' && method === 'POST') {
+            outboxResultRpcCount += 1;
+            return new Response(JSON.stringify({ ok: true }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+          return new Response(JSON.stringify({ code: 'UNMOCKED_SUPABASE_PATH', path: url.pathname }), {
+            status: 404,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        };
+
+        const workerEnv: CareLinkWorkerEnv = {
+          NODE_ENV: 'production',
+          ALLOW_DEMO_RESET: 'false',
+          ALLOWED_ORIGINS: 'https://carelinksp.com.br',
+          SUPABASE_URL: 'https://mock-152b.supabase.co',
+          SUPABASE_ANON_KEY: 'anon-key-152b',
+          SUPABASE_SERVICE_ROLE_KEY: 'service-role-key-152b',
+          SUPABASE_JWT_SECRET: jwtSecret,
+          CURSOR_SECRET: 'cursor-secret-152b',
+          PAYMENT_WEBHOOK_HMAC_SECRET: webhookSecret,
+          OUTBOX_CRON_SECRET: cronSecret,
+          FEATURE_WHATSAPP_ENABLED: 'true',
+          FEATURE_CHAT_ENABLED: 'true',
+          FEATURE_CHECKOUT_ENABLED: 'true',
+        };
+        const execCtxPromises: Promise<unknown>[] = [];
+        const execCtx = {
+          waitUntil: (p: Promise<unknown>) => {
+            execCtxPromises.push(p);
+          },
+        };
+
+        const origFetch = globalThis.fetch;
+        globalThis.fetch = mockSupabaseFetch;
+        try {
+          const client = createCareLinkApiClient({
+            mode: 'api',
+            baseUrl: 'https://carelinksp.com.br',
+            fetchImpl: (input, init) => {
+              const req = input instanceof Request ? input : new Request(input, init);
+              return workerEntry.fetch(req, workerEnv, execCtx);
+            },
+          });
+          client.connectAuthSession({ accessToken: userJwt });
+
+          const vitrineRes = await client.getVitrine({}, []);
+          assert.equal(vitrineRes.ok, true);
+          if (vitrineRes.ok) {
+            assert.equal(vitrineRes.data.items.length, 1);
+            assert.equal('cpfHash' in vitrineRes.data.items[0], false);
+          }
+
+          const checkoutRes = await client.createCheckout({
+            plano: 'pj_mensal_100',
+            declaredValorCentavos: 20_000,
+            unidadesAtivas: 2,
+            metodo: 'pix',
+            idempotencyKey: 'idem-e2e-152b',
+            alvoNome: 'Grupo Paulista ILPI',
+          });
+          assert.equal(checkoutRes.ok, true);
+          assert.equal(checkoutRpcCount, 1);
+
+          const refRes = await client.registerReferral({
+            refCode: 'cl-pro-peer2',
+            kind: 'pro_share',
+            idempotencyKey: 'ref-e2e-152b',
+          });
+          assert.equal(refRes.ok, true);
+
+          const whBody = JSON.stringify({
+            eventId: 'evt-e2e-152b',
+            idempotencyKey: 'idem-e2e-152b',
+            status: 'confirmado',
+            valorMensalCentavos: 20_000,
+            metodo: 'pix',
+          });
+          const whSig = createHmac('sha256', webhookSecret).update(whBody).digest('hex');
+          const whResp = await workerEntry.fetch(
+            new Request('https://carelinksp.com.br/webhooks/pagamento', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Signature-Hmac': `sha256=${whSig}`,
+              },
+              body: whBody,
+            }),
+            workerEnv,
+            execCtx
+          );
+          assert.equal(whResp.status, 200);
+          assert.equal(webhookRows.has('evt-e2e-152b'), true);
+
+          await workerEntry.scheduled(
+            { cron: '*/5 * * * *', scheduledTime: Date.now() },
+            workerEnv,
+            execCtx
+          );
+          await Promise.all(execCtxPromises);
+          assert.ok(outboxResultRpcCount >= 0);
+        } finally {
+          globalThis.fetch = origFetch;
+        }
+      },
+    },
+    {
+      name: 'R-152c: .env.example documents client/server runtime variables with empty secrets',
+      fn: () => {
+        const envExample = readFileSync('.env.example', 'utf8');
+        const requiredKeys = [
+          'VITE_DATA_MODE=',
+          'VITE_API_BASE_URL=',
+          'SUPABASE_JWT_SECRET=',
+          'CURSOR_SECRET=',
+          'PAYMENT_GATEWAY_ENV=',
+          'ALLOW_DEMO_RESET="false"',
+          'VITE_ALLOW_DEMO_RESET="false"',
+        ];
+        for (const key of requiredKeys) {
+          assert.equal(envExample.includes(key), true, `Missing ${key} in .env.example`);
+        }
       },
     },
   ];

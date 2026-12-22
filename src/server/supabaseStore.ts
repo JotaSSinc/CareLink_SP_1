@@ -1,3 +1,9 @@
+import type {
+  Conversation,
+  ProfessionalCategory,
+  ProfessionalProfile,
+  ReviewItem,
+} from '../types/carelink';
 import {
   assertSafeOutboundHttpsUrl,
   sanitizeEvidenceObjectPath,
@@ -74,6 +80,13 @@ export interface SupabaseRestStore {
   fetchPublicVitrine(params?: { limit?: number }): Promise<
     { ok: true; rows: unknown[] } | SupabaseStoreFailure
   >;
+  fetchPublicReviews(params?: { limit?: number }): Promise<
+    { ok: true; rows: unknown[] } | SupabaseStoreFailure
+  >;
+  fetchUserConversationsScoped(params: {
+    userJwt: string;
+    limit?: number;
+  }): Promise<{ ok: true; conversations: Conversation[] } | SupabaseStoreFailure>;
   callUserRpc<T = unknown>(params: {
     userJwt: string;
     rpcName: string;
@@ -83,7 +96,12 @@ export interface SupabaseRestStore {
     userJwt: string;
     relation: string;
     queryString?: string;
+    profile?: 'api' | 'public' | 'app';
   }): Promise<{ ok: true; rows: T[] } | SupabaseStoreFailure>;
+  getWebhookEventServerSide(params: {
+    provider: string;
+    eventId: string;
+  }): Promise<{ ok: true; exists: boolean; payloadHash?: string } | SupabaseStoreFailure>;
   recordWebhookEventServerSide(params: {
     provider: string;
     eventId: string;
@@ -92,6 +110,12 @@ export interface SupabaseRestStore {
   fetchPendingOutboxServerSide(limit?: number): Promise<
     { ok: true; rows: unknown[] } | SupabaseStoreFailure
   >;
+  markOutboxResultServerSide(params: {
+    saidaId: string;
+    delivered: boolean;
+    httpStatus: number;
+    errorText?: string;
+  }): Promise<{ ok: true; status: string } | SupabaseStoreFailure>;
   purgeExpiredEvidenceServerSide(objectPaths: string[]): Promise<
     { ok: true; purgedPaths: string[] } | SupabaseStoreFailure
   >;
@@ -324,6 +348,145 @@ function buildAbsoluteStorageUrl(baseUrl: string, rawReturnedUrl: string): strin
   return `${baseUrl}/storage/v1/${trimmed}`;
 }
 
+const VALID_PRO_CATEGORIES: readonly ProfessionalCategory[] = [
+  'enfermeiro',
+  'tecnico',
+  'auxiliar',
+  'cuidador',
+];
+
+function computeInitialsFromDisplayName(displayName: string): string {
+  const parts = displayName
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'CP';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase() || 'CP';
+}
+
+/**
+ * Pure mapper converting `api.vitrine_profissionais` + `api.relato_publico` rows
+ * into sanitized `ProfessionalProfile[]` without fabricating PII fields.
+ */
+export function mapVitrineRowsToProfiles(
+  rows: readonly unknown[],
+  publicReviewRows: readonly unknown[] = []
+): ProfessionalProfile[] {
+  const reviewsByPro = new Map<string, ReviewItem[]>();
+  for (const rawRev of publicReviewRows) {
+    if (!rawRev || typeof rawRev !== 'object') continue;
+    const rev = rawRev as Record<string, unknown>;
+    const proId = typeof rev.profissional_id === 'string' ? rev.profissional_id.trim() : '';
+    const revId = typeof rev.id === 'string' ? rev.id.trim() : '';
+    if (!proId || !revId) continue;
+    const nota = typeof rev.estrelas === 'number' && Number.isFinite(rev.estrelas) ? rev.estrelas : 5;
+    const elogio = typeof rev.comentario === 'string' ? rev.comentario : '';
+    const dataIso =
+      typeof rev.criado_em === 'string' && rev.criado_em.length >= 10
+        ? rev.criado_em.slice(0, 10)
+        : new Date().toISOString().slice(0, 10);
+    const list = reviewsByPro.get(proId) ?? [];
+    list.push({
+      id: revId,
+      conversaId: `conv-${proId}`,
+      autorNome: 'Contratante verificado',
+      autorTipo: 'family_pf',
+      nota,
+      elogio,
+      dataIso,
+    });
+    reviewsByPro.set(proId, list);
+  }
+
+  const byId = new Map<string, ProfessionalProfile>();
+  for (const rawRow of rows) {
+    if (!rawRow || typeof rawRow !== 'object') continue;
+    const row = rawRow as Record<string, unknown>;
+    const id = typeof row.id === 'string' ? row.id.trim() : '';
+    const slug = typeof row.slug === 'string' ? row.slug.trim() : '';
+    if (!id || !slug) continue;
+    const areaId = typeof row.area_id === 'string' ? row.area_id.trim() : '';
+    const existing = byId.get(id);
+    if (existing) {
+      if (areaId && areaId !== existing.areaPrincipalId && !existing.areasSecundariasIds.includes(areaId)) {
+        existing.areasSecundariasIds.push(areaId);
+      }
+      continue;
+    }
+
+    const nomePublico =
+      typeof row.nome_exibicao === 'string' && row.nome_exibicao.trim()
+        ? row.nome_exibicao.trim().slice(0, 80)
+        : 'Profissional CareLink';
+    const rawCat = typeof row.categoria === 'string' ? row.categoria.trim() : '';
+    const categoria: ProfessionalCategory = (VALID_PRO_CATEGORIES as readonly string[]).includes(rawCat)
+      ? (rawCat as ProfessionalCategory)
+      : 'cuidador';
+    const especialidadesIds = Array.isArray(row.especialidades)
+      ? row.especialidades.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      : [];
+    const tempoRespostaMin =
+      typeof row.tempo_resposta_min === 'number' && Number.isFinite(row.tempo_resposta_min)
+        ? Math.max(1, Math.round(row.tempo_resposta_min))
+        : 15;
+    const corenVerificado = row.coren_verificado === true;
+
+    byId.set(id, {
+      id,
+      slug,
+      nomeCompleto: nomePublico,
+      nomePublico,
+      iniciais: computeInitialsFromDisplayName(nomePublico),
+      avatarUrl: typeof row.avatar_url === 'string' && row.avatar_url.startsWith('https://') ? row.avatar_url : undefined,
+      categoria,
+      areaPrincipalId: areaId || 'sp-zs-moema',
+      areasSecundariasIds: [],
+      especialidadesIds,
+      bio: typeof row.bio === 'string' ? row.bio : '',
+      statusVerificacao: corenVerificado ? 'verificado' : 'pendente',
+      assinaturaStatus: 'ativo',
+      publicado: true,
+      anonimizadoLgpd: false,
+      suspensoPreventivo: false,
+      disponibilidadeTexto: 'Disponibilidade a combinar',
+      tempoRespostaMin,
+      avaliacoes: reviewsByPro.get(id) ?? [],
+    });
+  }
+
+  return Array.from(byId.values());
+}
+
+export function mapSupabaseRpcError(
+  rawBodyText: string,
+  fallbackStatus: number
+): { httpStatus: number; code: string } {
+  const lower = rawBodyText.toLowerCase();
+  if (lower.includes('duplicate_trial_document')) {
+    return { httpStatus: 409, code: 'DUPLICATE_TRIAL_DOCUMENT' };
+  }
+  if (lower.includes('contato_externo_proibido')) {
+    return { httpStatus: 422, code: 'EXTERNAL_CONTACT_FORBIDDEN' };
+  }
+  if (lower.includes('dialogo_obrigatorio')) {
+    return { httpStatus: 422, code: 'DIALOGUE_REQUIRED' };
+  }
+  if (lower.includes('assinatura_ou_cota_invalida') || lower.includes('assinatura_inativa')) {
+    return { httpStatus: 429, code: 'QUOTA_OR_SUBSCRIPTION_BLOCKED' };
+  }
+  if (lower.includes('nao_autorizado') || lower.includes('apenas_admin')) {
+    return { httpStatus: 403, code: 'FORBIDDEN' };
+  }
+  if (lower.includes('nao_autenticado')) {
+    return { httpStatus: 401, code: 'UNAUTHENTICATED' };
+  }
+  if (lower.includes('conflito_idempotencia')) {
+    return { httpStatus: 409, code: 'IDEMPOTENCY_CONFLICT' };
+  }
+  return { httpStatus: fallbackStatus, code: 'SUPABASE_RPC_FAILED' };
+}
+
 /**
  * Native `fetch` Supabase REST/RLS + Private Storage adapter for Cloudflare Workers.
  * - End-user operations ALWAYS forward the caller's verified JWT + `anonKey` (RLS enforced in Postgres).
@@ -371,6 +534,128 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
       return { ok: true, rows: Array.isArray(rows) ? rows : [] };
     },
 
+    async fetchPublicReviews(params) {
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const limit = Math.min(200, Math.max(1, Math.floor(params?.limit ?? 100)));
+      const res = await fetchFn(
+        `${baseUrl}/rest/v1/relato_publico?select=id,profissional_id,estrelas,comentario,criado_em&order=criado_em.desc&limit=${limit}`,
+        {
+          method: 'GET',
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${anonKey}`,
+            'Accept-Profile': 'api',
+            Accept: 'application/json',
+          },
+        }
+      );
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'SUPABASE_REVIEWS_FAILED' };
+      }
+      const rows = (await res.json()) as unknown;
+      return { ok: true, rows: Array.isArray(rows) ? rows : [] };
+    },
+
+    async fetchUserConversationsScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const limit = Math.min(100, Math.max(1, Math.floor(params.limit ?? 50)));
+      const convRes = await fetchFn(
+        `${baseUrl}/rest/v1/conversa?select=id,contratante_id,profissional_id,criada_em,ultima_mensagem_em&order=ultima_mensagem_em.desc&limit=${limit}`,
+        {
+          method: 'GET',
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${jwt}`,
+            'Accept-Profile': 'public',
+            Accept: 'application/json',
+          },
+        }
+      );
+      if (!convRes.ok) {
+        return { ok: false, httpStatus: convRes.status, code: 'SUPABASE_CONVERSATIONS_FAILED' };
+      }
+      const rawConvs = (await convRes.json()) as unknown;
+      const convList = Array.isArray(rawConvs) ? rawConvs : [];
+      const msgRes = await fetchFn(
+        `${baseUrl}/rest/v1/mensagens_conversa?select=id,conversa_id,remetente_id,conteudo,enviada_em&order=enviada_em.asc&limit=200`,
+        {
+          method: 'GET',
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${jwt}`,
+            'Accept-Profile': 'api',
+            Accept: 'application/json',
+          },
+        }
+      );
+      const rawMsgs = msgRes.ok ? ((await msgRes.json()) as unknown) : [];
+      const msgList = Array.isArray(rawMsgs) ? rawMsgs : [];
+      const msgsByConv = new Map<string, Conversation['mensagens']>();
+      const convMetaById = new Map<string, { profissionalId: string; contratanteId: string }>();
+      for (const rawC of convList) {
+        if (!rawC || typeof rawC !== 'object') continue;
+        const c = rawC as Record<string, unknown>;
+        if (typeof c.id === 'string' && typeof c.profissional_id === 'string' && typeof c.contratante_id === 'string') {
+          convMetaById.set(c.id, { profissionalId: c.profissional_id, contratanteId: c.contratante_id });
+        }
+      }
+      for (const rawM of msgList) {
+        if (!rawM || typeof rawM !== 'object') continue;
+        const m = rawM as Record<string, unknown>;
+        const cid = typeof m.conversa_id === 'string' ? m.conversa_id : '';
+        const mid = typeof m.id === 'string' ? m.id : '';
+        const senderId = typeof m.remetente_id === 'string' ? m.remetente_id : '';
+        const texto = typeof m.conteudo === 'string' ? m.conteudo : '';
+        if (!cid || !mid || !texto) continue;
+        const meta = convMetaById.get(cid);
+        const remetente: 'contratante' | 'profissional' =
+          meta && senderId === meta.profissionalId ? 'profissional' : 'contratante';
+        const bucket = msgsByConv.get(cid) ?? [];
+        bucket.push({
+          id: mid,
+          remetente,
+          autorNome: remetente === 'profissional' ? 'Profissional' : 'Contratante',
+          texto,
+          criadoEm: typeof m.enviada_em === 'string' ? m.enviada_em : new Date().toISOString(),
+        });
+        msgsByConv.set(cid, bucket);
+      }
+
+      const nowMs = Date.now();
+      const conversations: Conversation[] = [];
+      for (const rawC of convList) {
+        if (!rawC || typeof rawC !== 'object') continue;
+        const c = rawC as Record<string, unknown>;
+        const id = typeof c.id === 'string' ? c.id : '';
+        const profissionalId = typeof c.profissional_id === 'string' ? c.profissional_id : '';
+        const contratanteId = typeof c.contratante_id === 'string' ? c.contratante_id : '';
+        if (!id || !profissionalId || !contratanteId) continue;
+        const criadaEmIso = typeof c.criada_em === 'string' ? c.criada_em : new Date(nowMs).toISOString();
+        const createdMs = Date.parse(criadaEmIso);
+        const criadaNasUltimas24h = Number.isFinite(createdMs) && nowMs - createdMs <= 86_400_000;
+        conversations.push({
+          id,
+          profissionalId,
+          contratanteId,
+          contratanteNome: 'Contratante verificado',
+          contratanteTipo: 'family_pf',
+          criadaEmIso,
+          criadaNasUltimas24h,
+          mensagens: msgsByConv.get(id) ?? [],
+          avaliacaoFeita: false,
+        });
+      }
+      return { ok: true, conversations };
+    },
+
     async callUserRpc<T = unknown>(params: {
       userJwt: string;
       rpcName: string;
@@ -399,7 +684,9 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
         body: JSON.stringify(params.body),
       });
       if (!res.ok) {
-        return { ok: false, httpStatus: res.status, code: 'SUPABASE_RPC_FAILED' };
+        const errText = await res.text().catch(() => '');
+        const mapped = mapSupabaseRpcError(errText, res.status);
+        return { ok: false, httpStatus: mapped.httpStatus, code: mapped.code };
       }
       const data = (await res.json()) as T;
       return { ok: true, data };
@@ -409,6 +696,7 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
       userJwt: string;
       relation: string;
       queryString?: string;
+      profile?: 'api' | 'public' | 'app';
     }) {
       const jwt = params.userJwt.trim();
       if (!jwt) {
@@ -429,7 +717,7 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
         headers: {
           apikey: anonKey,
           Authorization: `Bearer ${jwt}`,
-          'Accept-Profile': 'api',
+          'Accept-Profile': params.profile ?? 'api',
           Accept: 'application/json',
         },
       });
@@ -438,6 +726,39 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
       }
       const rows = (await res.json()) as unknown;
       return { ok: true, rows: Array.isArray(rows) ? (rows as T[]) : [] };
+    },
+
+    async getWebhookEventServerSide(params) {
+      if (!serviceRoleKey) {
+        return { ok: false, httpStatus: 503, code: 'SERVICE_ROLE_KEY_REQUIRED' };
+      }
+      const provider = encodeURIComponent(params.provider.trim().slice(0, 64));
+      const eventId = encodeURIComponent(params.eventId.trim().slice(0, 160));
+      const res = await fetchFn(
+        `${baseUrl}/rest/v1/webhook_events?provider=eq.${provider}&event_id=eq.${eventId}&select=provider,event_id,payload_hash&limit=1`,
+        {
+          method: 'GET',
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+            'Accept-Profile': 'app',
+            Accept: 'application/json',
+          },
+        }
+      );
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'WEBHOOK_LOOKUP_FAILED' };
+      }
+      const rows = (await res.json()) as unknown;
+      if (!Array.isArray(rows) || rows.length === 0 || !rows[0] || typeof rows[0] !== 'object') {
+        return { ok: true, exists: false };
+      }
+      const row = rows[0] as Record<string, unknown>;
+      return {
+        ok: true,
+        exists: true,
+        payloadHash: typeof row.payload_hash === 'string' ? row.payload_hash : undefined,
+      };
     },
 
     async recordWebhookEventServerSide(params) {
@@ -460,6 +781,9 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
         }),
       });
       if (!res.ok) {
+        if (res.status === 409) {
+          return { ok: false, httpStatus: 409, code: 'WEBHOOK_DUPLICATE_EVENT' };
+        }
         return { ok: false, httpStatus: res.status, code: 'WEBHOOK_PERSIST_FAILED' };
       }
       return { ok: true };
@@ -487,6 +811,34 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
       }
       const rows = (await res.json()) as unknown;
       return { ok: true, rows: Array.isArray(rows) ? rows : [] };
+    },
+
+    async markOutboxResultServerSide(params) {
+      if (!serviceRoleKey) {
+        return { ok: false, httpStatus: 503, code: 'SERVICE_ROLE_KEY_REQUIRED' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/rpc/registrar_resultado_saida`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Profile': 'api',
+          'Accept-Profile': 'api',
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          p_saida_id: params.saidaId,
+          p_ok: params.delivered,
+          p_http_status: params.httpStatus,
+          p_erro: params.errorText ?? null,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'OUTBOX_RESULT_UPDATE_FAILED' };
+      }
+      const status = (await res.json()) as unknown;
+      return { ok: true, status: typeof status === 'string' ? status : 'unknown' };
     },
 
     async purgeExpiredEvidenceServerSide(objectPaths) {

@@ -10,7 +10,7 @@
   ```bash
   git init
   git add .
-  git commit -m "chore: baseline CareLink SP (515/515 testes + Certificacao Seguranca 18 Pontos + F2-B/F3-C)"
+  git commit -m "chore: baseline CareLink SP (549/549 testes + Certificacao Seguranca 18 Pontos + Faturamento PJ/Alavancagem)"
   git branch -M main
   git remote add origin <URL_REPO_PRIVADO>
   git push -u origin main
@@ -26,13 +26,16 @@
 ## Fase 2 — Banco de Dados, Auth e Storage Privado (`Supabase Pro · sa-east-1`)
 
 - [ ] Criar projeto **Supabase Pro** na região **São Paulo (`sa-east-1`)** com **PITR** habilitado (`RPO <= 15 min`, `RTO <= 60 min`).
-- [ ] Executar em ambiente descartável/staging e depois produção:
+- [x] **Concluído em disco (`0001`–`0007`):**
   1. `infra/supabase/migrations/0001_carelink_sp_init.sql`
   2. `infra/supabase/migrations/0002_carelink_edicao3_unified.sql`
-  3. Migrations futuras de **Trilha Crítica** especificadas em `/HANDOFF.md`: **`0003_fatias_35_36_37.sql`** (suporte, avaliações bilaterais, diário, créditos, pausa), **`0004_...`** (Onda 12 + Pontos 1–5: links familiares SHA-256, unidades PJ, disputas CDC 7d, checklist assistido) e **`0005_f2a_familia_rotina_unidades.sql`** (alinhamento 5 perguntas + roteiro operacional não-clínico)
-  4. `infra/supabase/seed/0001_catalogos_edicao3.sql`
-- [ ] Executar `infra/supabase/checks/tabela_aberta.sql` e confirmar **zero exposições** de tabelas/privilégios.
-- [ ] Executar a suíte **`pgTAP`** (`infra/supabase/tests/0001_matriz_acesso.test.sql`) com 100% de aprovação.
+  3. `infra/supabase/migrations/0003_fatias_35_36_37.sql` (suporte, avaliações bilaterais, diário, créditos, pausa)
+  4. `infra/supabase/migrations/0004_ondas_3_10_consent_planob_onda10.sql` (consentimentos, plano B, passagens, links familiares SHA-256, alinhamento e roteiro)
+  5. `infra/supabase/migrations/0005_disputas_multiunidade_pj.sql` (disputas CDC 7d e multiunidade PJ)
+  6. `infra/supabase/migrations/0006_f2b_checkins_cancelamentos.sql` (check-ins voluntários e cancelamentos auditados)
+  7. `infra/supabase/migrations/0007_u1_u2_compromisso_agenda_e_hardening_permissoes.sql` (`RN-11`, agenda futura, `app.webhook_events`, `app.outbox_notificacoes` e hardening de permissões)
+  8. `infra/supabase/seed/0001_catalogos_edicao3.sql`
+- [ ] Validar em projeto Supabase Pro de produção (`sa-east-1`): `infra/supabase/checks/tabela_aberta.sql` + suíte **`pgTAP`** (`infra/supabase/tests/0001_matriz_acesso.test.sql`).
 - [ ] Criar bucket privado **`evidencias`**:
   - Acesso público **desabilitado**
   - MIME permitido: `application/pdf,image/jpeg,image/png`
@@ -47,13 +50,14 @@
 
 - [x] **Concluído na Fatia 19:** Criados `worker/index.ts` (conectado a `dispatchWorkerHttpRequest` + `scheduled` cron, autenticação fail-closed e fallback SPA `ASSETS`) e `wrangler.toml` (`nodejs_compat`, cron `*/5 * * * *` e ambiente `staging`).
 - [x] **Concluído na Fatia 22:** Implementados verificação real Web Crypto JWT (`HS256`/`RS256` JWKS) + `ADMIN_EMAIL_ALLOWLIST` em `worker/index.ts`/`src/server/security.ts` e adapter nativo `src/server/supabaseStore.ts` (RLS + URLs assinadas `TTL <= 180s` em `evidencias`, fallback automático em memória sem `SUPABASE_URL`).
-- [ ] Configurar segredos via `wrangler secret put` (nunca em `VITE_*` nem commitados):
+- [x] **Staging Cloudflare Worker Publicado:** ativo em **`https://carelink-sp-staging.jstracci-inc.workers.dev/`** com banco Supabase conectado.
+- [ ] Promover para produção oficial com segredos via `wrangler secret put` (nunca em `VITE_*` nem commitados):
   - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`
   - `SUPABASE_JWT_SECRET` (ou `JWT_SECRET`), `AUTH_ISSUER_URL`
   - `LGPD_HASH_SALT`, `RATE_LIMIT_SALT`, `OUTBOX_CRON_SECRET`, `ADMIN_EMAIL_ALLOWLIST`
   - `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`
 - [ ] Publicar variáveis públicas de build no frontend apenas com prefixo `VITE_`: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_TURNSTILE_SITE_KEY`, `VITE_ALLOW_DEMO_RESET="false"`.
-- [ ] Configurar domínio próprio, DNS/TLS e **Cloudflare Turnstile** no onboarding/chat.
+- [ ] Configurar domínio próprio (`app.carelinksp.com.br`), DNS/TLS e **Cloudflare Turnstile** no onboarding/chat.
 
 ---
 
@@ -73,8 +77,8 @@
 
 ## Fase 5 — Integração Frontend → API Real
 
-- [x] **Concluído na Fatia 20 (evoluído até Fatia F2-A):** Adapter tipado `src/lib/carelinkApi.ts` (`VITE_DATA_MODE='sandbox'|'api'`) mapeando **`44` rotas client-callable** em paridade com os **`55` endpoints Edge** de `src/server/workerRouter.ts`.
-- [ ] Virar `VITE_DATA_MODE="api"` no build de produção assim que o Cloudflare Worker + Supabase Pro SP estiverem ativos:
+- [x] **Concluído (Multiunidade PJ + Loop E2E Sandbox):** Adapter tipado `src/lib/carelinkApi.ts` (`VITE_DATA_MODE='sandbox'|'api'`) mapeando **`45` rotas client-callable** em paridade com os **`56` endpoints Edge** de `src/server/workerRouter.ts`.
+- [ ] Virar `VITE_DATA_MODE="api"` no build de produção assim que o domínio oficial e os webhooks produtivos estiverem ativos:
   1. Vitrine pública (`GET /api/vitrine`) e SSR de perfil (`GET /p/:slug`)
   2. Sessão, onboarding (`POST /api/onboarding/concluir`), edição segura (`POST /api/perfil/editar`) e upload de evidência (`POST /api/evidencias/upload-intent`)
   3. Chat (`POST /api/chat/enviar`), propostas (`POST /api/chat/proposta` e `POST /api/chat/proposta-resposta`)
@@ -86,8 +90,8 @@
 
 ## Fase 6 — Decisões Não-Técnicas e Corte de Produção (`D3`, `D4`, `D5`)
 
-- [ ] **Caminho B — Próximo passo pré-Freeze:** concluir **Fatia F2-B (Clínica PJ)** (cronômetro transparente de furo sem falsa garantia de SLA / sem GPS contínuo/CLT + dossiê operacional de cobertura PJ `@media print` + CSV `A14`, blindado `A8`) → **Feature Freeze** → **Cutover Real (`D1–D5`)**.
+- [x] **Pré-Go-Live concluído em código + Staging Worker Live:** `549/549` testes (`343` QA + `206` CloudOps), F2-B, Alavancagem, Faturamento Multiunidade PJ (`1..50`), paridade visual Obsidiana (`dark:`), migrations `0001–0007` e `https://carelink-sp-staging.jstracci-inc.workers.dev/`.
 - [ ] **`D3` (Editorial):** fechar política oficial de verificação e escopo para categoria `Cuidador` vs. categorias reguladas pelo Coren-SP.
 - [ ] **`D4` (Jurídico):** revisão formal dos Termos de Uso, Política de Privacidade, Art. 11 LGPD (anti-PEP) e canal definitivo do DPO.
-- [ ] **`D5` (Observabilidade & SLO):** conectar `SENTRY_DSN` e/ou `OTEL_EXPORTER_OTLP_ENDPOINT`, validar kill switches, realizar homologação sintética ponta a ponta e conceder aprovação humana final (`Trava 7`).
+- [ ] **`D5` (Observabilidade & SLO):** conectar `SENTRY_DSN` e/ou `OTEL_EXPORTER_OTLP_ENDPOINT`, validar kill switches, realizar homologação sintética ponta a ponta em produção e conceder aprovação humana final (`Trava 7`).
 - [ ] Publicar versão atual no link compartilhado do AI Studio (`Publish`) quando desejar compartilhar a demonstração interativa antes do domínio definitivo.

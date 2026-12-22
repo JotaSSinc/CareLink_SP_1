@@ -14,11 +14,13 @@ import {
 import { AREAS_CATALOG } from '../data/seedData';
 import {
   buildNfseReceiptPayload,
+  computePjAgencySavingsSummary,
   computePjPrePaywallLiquidityProof,
   formatBRL,
+  MAX_PJ_BILLABLE_UNITS,
   validateCheckoutTarget,
 } from '../lib/carelinkRules';
-import type { PublicProfessionalCard } from '../types/carelink';
+import type { Conversation, PublicProfessionalCard } from '../types/carelink';
 import { BrandLogoMark } from './BrandLogo';
 
 export interface CheckoutTarget {
@@ -26,6 +28,7 @@ export interface CheckoutTarget {
   nome: string;
   proId?: string;
   valorMensal: number;
+  unidadesAtivas?: number;
   tomadorDocRaw?: string;
   areaId?: string;
 }
@@ -40,6 +43,7 @@ interface CheckoutModalProps {
   target: CheckoutTarget | null;
   checkoutEnabled: boolean;
   professionals?: PublicProfessionalCard[];
+  conversations?: Conversation[];
   onClose: () => void;
   onComplete: (target: CheckoutTarget, result: CheckoutResult) => void;
 }
@@ -48,6 +52,7 @@ export function CheckoutModal({
   target,
   checkoutEnabled,
   professionals = [],
+  conversations = [],
   onClose,
   onComplete,
 }: CheckoutModalProps) {
@@ -58,6 +63,7 @@ export function CheckoutModal({
   const [phase, setPhase] = useState<'idle' | 'processing' | 'error' | 'success'>('idle');
   const [idempKey, setIdempKey] = useState('');
   const [selectedPjAreaId, setSelectedPjAreaId] = useState<string>('sp-zs-moema');
+  const [pjUnitsOverride, setPjUnitsOverride] = useState<number | null>(null);
 
   useEffect(() => {
     if (target) {
@@ -67,6 +73,7 @@ export function CheckoutModal({
       setComprovanteCopiado(false);
       setIdempKey(`idem-${target.tipo}-${Date.now()}`);
       setSelectedPjAreaId(target.areaId || 'sp-zs-moema');
+      setPjUnitsOverride(null);
     }
   }, [target]);
 
@@ -81,16 +88,38 @@ export function CheckoutModal({
 
   if (!target) return null;
 
-  const targetCheck = validateCheckoutTarget(target);
+  const activeUnits =
+    target.tipo === 'company_pj'
+      ? Math.max(1, Math.min(MAX_PJ_BILLABLE_UNITS, pjUnitsOverride ?? target.unidadesAtivas ?? 1))
+      : 1;
+  const effectiveValorMensal =
+    target.tipo === 'company_pj'
+      ? activeUnits * 100
+      : target.valorMensal;
+  const effectiveTarget: CheckoutTarget =
+    target.tipo === 'company_pj'
+      ? { ...target, valorMensal: effectiveValorMensal, unidadesAtivas: activeUnits }
+      : target;
+
+  const pjSavings =
+    effectiveTarget.tipo === 'company_pj'
+      ? computePjAgencySavingsSummary({
+          activeUnitsCount: activeUnits,
+          conversations,
+        })
+      : null;
+
+  const targetCheck = validateCheckoutTarget(effectiveTarget);
   const nfsePreview = buildNfseReceiptPayload({
-    tipo: target.tipo,
-    tomadorNome: target.nome,
-    valorMensal: target.valorMensal,
-    chaveIdempotencia: idempKey || `idem-${target.tipo}`,
-    tomadorDocRaw: target.tomadorDocRaw,
+    tipo: effectiveTarget.tipo,
+    tomadorNome: effectiveTarget.nome,
+    valorMensal: effectiveTarget.valorMensal,
+    chaveIdempotencia: idempKey || `idem-${effectiveTarget.tipo}`,
+    tomadorDocRaw: effectiveTarget.tomadorDocRaw,
+    unidadesAtivas: effectiveTarget.unidadesAtivas,
   });
 
-  const pixPayload = `00020126580014BR.GOV.BCB.PIX0136carelinksp-demo-${target.tipo}-${target.valorMensal}5204000053039865802BR5913CARELINK SP6009SAO PAULO62070503***6304DEMO`;
+  const pixPayload = `00020126580014BR.GOV.BCB.PIX0136carelinksp-demo-${effectiveTarget.tipo}-${effectiveTarget.valorMensal}5204000053039865802BR5913CARELINK SP6009SAO PAULO62070503***6304DEMO`;
 
   const handleCopy = () => {
     navigator.clipboard?.writeText(pixPayload).catch(() => {});
@@ -101,7 +130,7 @@ export function CheckoutModal({
   const handleSubmitPayment = () => {
     if (phase === 'processing' || !checkoutEnabled || !targetCheck.ok) return;
     const activeKey =
-      phase === 'error' ? `idem-${target.tipo}-${Date.now()}-retry` : idempKey;
+      phase === 'error' ? `idem-${effectiveTarget.tipo}-${Date.now()}-retry` : idempKey;
     if (phase === 'error') {
       setIdempKey(activeKey);
     }
@@ -109,14 +138,14 @@ export function CheckoutModal({
     window.setTimeout(() => {
       if (simularRecusa) {
         setPhase('error');
-        onComplete(target, {
+        onComplete(effectiveTarget, {
           chaveIdempotencia: activeKey,
           metodo,
           status: 'recusado',
         });
       } else {
         setPhase('success');
-        onComplete(target, {
+        onComplete(effectiveTarget, {
           chaveIdempotencia: activeKey,
           metodo,
           status: 'confirmado',
@@ -175,20 +204,29 @@ export function CheckoutModal({
                 Pagamento confirmado via {metodo.toUpperCase()}
               </p>
               <p className="text-xs text-emerald-900 dark:text-emerald-300/90">
-                Recursos liberados imediatamente ({formatBRL(target.valorMensal)}/mês).
+                Recursos liberados imediatamente ({formatBRL(effectiveTarget.valorMensal)}/mês
+                {effectiveTarget.tipo === 'company_pj' && activeUnits > 1 ? ` · ${activeUnits} unidades` : ''}).
               </p>
             </div>
 
             <div className="bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] rounded-2xl p-4 space-y-1.5 text-xs">
               <p className="font-semibold text-[#0d0d12] dark:text-white">
-                {target.tipo === 'company_pj'
+                {effectiveTarget.tipo === 'company_pj'
                   ? 'Espelho NFSe PJ · São Paulo (simulação)'
                   : 'Espelho de Recibo / RPS (simulação)'}
               </p>
               <div className="flex justify-between gap-2 text-[#3a3a40] dark:text-[#a1a1b2]">
                 <span>Assinante</span>
-                <span className="font-medium text-[#0d0d12] dark:text-white text-right break-words min-w-0">{target.nome}</span>
+                <span className="font-medium text-[#0d0d12] dark:text-white text-right break-words min-w-0">{effectiveTarget.nome}</span>
               </div>
+              {effectiveTarget.tipo === 'company_pj' && (
+                <div className="flex justify-between gap-2 text-[#3a3a40] dark:text-[#a1a1b2]">
+                  <span>Unidades ativas</span>
+                  <span className="font-mono text-[#0d0d12] dark:text-white tabular-nums">
+                    {activeUnits} × R$ 100/mês
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between gap-2 text-[#3a3a40] dark:text-[#a1a1b2]">
                 <span>RPS / Protocolo</span>
                 <span className="font-mono text-[#0d0d12] dark:text-white">
@@ -228,12 +266,13 @@ export function CheckoutModal({
                   onClick={() => {
                     const rps = nfsePreview.ok ? nfsePreview.rpsNumero : idempKey;
                     const comp = nfsePreview.ok ? nfsePreview.competencia : '';
-                    const summary = `Comprovante CareLink SP · ${target.nome} · ${formatBRL(target.valorMensal)}/mês · ${rps} (${comp})`;
+                    const unitsNote = effectiveTarget.tipo === 'company_pj' ? ` · ${activeUnits} unid.` : '';
+                    const summary = `Comprovante CareLink SP · ${effectiveTarget.nome} · ${formatBRL(effectiveTarget.valorMensal)}/mês${unitsNote} · ${rps} (${comp})`;
                     navigator.clipboard?.writeText(summary).catch(() => {});
                     setComprovanteCopiado(true);
                     window.setTimeout(() => setComprovanteCopiado(false), 1800);
                   }}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] text-xs font-semibold text-[#820ad1] dark:text-[#c084fc] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold text-[#820ad1] dark:text-[#c084fc] hover:underline cursor-pointer"
                 >
                   {comprovanteCopiado ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   {comprovanteCopiado ? 'Protocolo copiado' : 'Copiar protocolo do recibo'}
@@ -329,16 +368,85 @@ export function CheckoutModal({
               );
             })()}
 
-            <div className="bg-[#f4f3f8] dark:bg-[#161622] border border-transparent dark:border-white/[0.06] rounded-2xl p-4 space-y-1">
+            <div className="bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.06] rounded-2xl p-4 space-y-2.5">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-sm font-medium text-[#3a3a40] dark:text-[#d4d4e0]">Mensalidade</span>
                 <span className="font-display text-2xl font-bold text-[#0d0d12] dark:text-white tabular-nums">
-                  {formatBRL(target.valorMensal)}
+                  {formatBRL(effectiveTarget.valorMensal)}
                   <span className="text-xs font-sans font-medium text-[#5e5e66] dark:text-[#a1a1b2]">/mês</span>
                 </span>
               </div>
+              {effectiveTarget.tipo === 'company_pj' && (
+                <div className="space-y-2.5 pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[#3a3a40] dark:text-[#d4d4e0]">
+                      Unidades ativas (R$ 100/unid · até {MAX_PJ_BILLABLE_UNITS})
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-label="Diminuir unidades"
+                        disabled={activeUnits <= 1 || phase === 'processing'}
+                        onClick={() => {
+                          setPjUnitsOverride(Math.max(1, activeUnits - 1));
+                          if (phase === 'error') setPhase('idle');
+                        }}
+                        className="min-w-[44px] min-h-[44px] rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#101018] text-sm font-bold text-[#0d0d12] dark:text-white disabled:opacity-40 cursor-pointer"
+                      >
+                        -
+                      </button>
+                      <span className="w-8 text-center font-mono text-sm font-bold text-[#0d0d12] dark:text-white tabular-nums">
+                        {activeUnits}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Adicionar unidade"
+                        disabled={activeUnits >= MAX_PJ_BILLABLE_UNITS || phase === 'processing'}
+                        onClick={() => {
+                          setPjUnitsOverride(Math.min(MAX_PJ_BILLABLE_UNITS, activeUnits + 1));
+                          if (phase === 'error') setPhase('idle');
+                        }}
+                        className="min-w-[44px] min-h-[44px] rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#101018] text-sm font-bold text-[#0d0d12] dark:text-white disabled:opacity-40 cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[1, 3, 5, 10].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        disabled={phase === 'processing'}
+                        aria-pressed={activeUnits === preset}
+                        onClick={() => {
+                          setPjUnitsOverride(preset);
+                          if (phase === 'error') setPhase('idle');
+                        }}
+                        className={`min-h-[36px] px-2.5 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          activeUnits === preset
+                            ? 'bg-[#820ad1] border-[#820ad1] text-white'
+                            : 'bg-white dark:bg-[#101018] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0] hover:border-[#820ad1]/40'
+                        }`}
+                      >
+                        {preset} {preset === 1 ? 'unidade' : 'unidades'}
+                      </button>
+                    ))}
+                  </div>
+                  {pjSavings && (
+                    <div className="rounded-xl bg-white dark:bg-[#101018] border border-black/[0.06] dark:border-white/[0.08] px-3 py-2 space-y-0.5">
+                      <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                        {pjSavings.headline}
+                      </p>
+                      <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2] leading-snug">
+                        {pjSavings.subcopy}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
               <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
-                {target.tipo === 'company_pj'
+                {effectiveTarget.tipo === 'company_pj'
                   ? 'Acesso institucional desde o 1º dia · zero comissão por turno · cancele em 1 clique'
                   : 'Zero comissão por plantão · cancele em 1 clique quando quiser'}
               </p>

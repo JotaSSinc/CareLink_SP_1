@@ -44,7 +44,7 @@ export function ExplainerVideoTrigger({
       <button
         type="button"
         onClick={onClick}
-        className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap shrink-0 rounded-full border border-[#E6E6EB] bg-white px-4 py-2 text-xs font-semibold text-[#111111] transition-all hover:border-[#820AD1] hover:text-[#820AD1] active:scale-[0.98]"
+        className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap shrink-0 rounded-full border border-[#E6E6EB] dark:border-white/[0.12] bg-white dark:bg-[#161622] px-4 py-2 text-xs font-semibold text-[#111111] dark:text-white transition-all hover:border-[#820AD1] hover:text-[#820AD1] dark:hover:text-[#c084fc] active:scale-[0.98]"
       >
         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#820AD1] text-white">
           <Play className="h-3 w-3 translate-x-[1px] fill-current" />
@@ -59,7 +59,7 @@ export function ExplainerVideoTrigger({
       <button
         type="button"
         onClick={onClick}
-        className="inline-flex min-h-[44px] items-center gap-2.5 rounded-full bg-[#F5F5F7] px-4 py-2 text-sm font-semibold text-[#111111] transition-colors hover:bg-[#EFE2FA] hover:text-[#820AD1] active:scale-[0.98]"
+        className="inline-flex min-h-[44px] items-center gap-2.5 rounded-full bg-[#F5F5F7] dark:bg-[#161622] border border-transparent dark:border-white/[0.1] px-4 py-2 text-sm font-semibold text-[#111111] dark:text-white transition-colors hover:bg-[#EFE2FA] dark:hover:bg-[#820AD1]/20 hover:text-[#820AD1] dark:hover:text-[#e9d5ff] active:scale-[0.98]"
       >
         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#820AD1] text-white">
           <Play className="h-3.5 w-3.5 translate-x-[1px] fill-current" />
@@ -73,7 +73,7 @@ export function ExplainerVideoTrigger({
     <button
       type="button"
       onClick={onClick}
-      className="group flex w-full items-center justify-between gap-4 rounded-[24px] border border-[#E6E6EB] bg-white p-4 text-left shadow-[0_2px_12px_rgba(17,17,17,0.04)] transition-all hover:border-[#820AD1]/40 hover:shadow-[0_8px_24px_rgba(130,10,209,0.08)] active:scale-[0.99] sm:p-5"
+      className="group flex w-full items-center justify-between gap-4 rounded-[24px] border border-[#E6E6EB] dark:border-white/[0.1] bg-white dark:bg-[#101018] p-4 text-left shadow-[0_2px_12px_rgba(17,17,17,0.04)] transition-all hover:border-[#820AD1]/40 hover:shadow-[0_8px_24px_rgba(130,10,209,0.08)] active:scale-[0.99] sm:p-5"
     >
       <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
         {isDirectVideo && safeVideoUrl ? (
@@ -102,18 +102,18 @@ export function ExplainerVideoTrigger({
           </div>
         )}
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#820AD1]">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#820AD1] dark:text-[#c084fc]">
             {safeVideoUrl ? 'Vídeo oficial · 16:9' : 'Vídeo rápido · 40s · 9:16'}
           </p>
-          <p className="mt-0.5 font-display text-sm font-bold leading-snug text-[#111111] sm:text-base">
+          <p className="mt-0.5 font-display text-sm font-bold leading-snug text-[#111111] dark:text-white sm:text-base">
             {label}
           </p>
-          <p className="mt-0.5 text-xs leading-snug text-[#6E6E6B]">
+          <p className="mt-0.5 text-xs leading-snug text-[#6E6E6B] dark:text-[#a1a1b2]">
             Radar SP, proposta direta, Coren conferido e zero comissão por plantão.
           </p>
         </div>
       </div>
-      <span className="hidden shrink-0 items-center gap-1 rounded-full bg-[#F5F5F7] px-3 py-1.5 text-xs font-semibold text-[#111111] transition-colors group-hover:bg-[#820AD1] group-hover:text-white sm:inline-flex">
+      <span className="hidden shrink-0 items-center gap-1 rounded-full bg-[#F5F5F7] dark:bg-[#161622] px-3 py-1.5 text-xs font-semibold text-[#111111] dark:text-white transition-colors group-hover:bg-[#820AD1] group-hover:text-white sm:inline-flex">
         Ver agora
       </span>
     </button>
@@ -235,17 +235,17 @@ export function ExplainerVideoModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[28px] bg-white shadow-2xl sm:rounded-[28px]">
-        <div className="flex shrink-0 items-center justify-between gap-2.5 border-b border-[#E6E6EB] px-4 py-3 sm:gap-3 sm:px-5 sm:py-4">
+      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[28px] bg-white dark:bg-[#101018] border-t sm:border border-transparent dark:border-white/[0.1] shadow-2xl sm:rounded-[28px]">
+        <div className="flex shrink-0 items-center justify-between gap-2.5 border-b border-[#E6E6EB] dark:border-white/[0.08] px-4 py-3 sm:gap-3 sm:px-5 sm:py-4">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <BrandLogoMark size="sm" />
             <div className="min-w-0">
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] leading-tight text-[#820AD1] sm:text-[11px]">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] leading-tight text-[#820AD1] dark:text-[#c084fc] sm:text-[11px]">
                 {safeExternalUrl ? 'Apresentação oficial CareLink SP' : 'CareLink SP em 40 segundos'}
               </p>
               <h2
                 id="explainer-video-title"
-                className="font-display text-[15px] font-bold leading-tight text-[#111111] break-words sm:text-lg"
+                className="font-display text-[15px] font-bold leading-tight text-[#111111] dark:text-white break-words sm:text-lg"
               >
                 Como funciona sem comissão por plantão
               </h2>
@@ -255,7 +255,7 @@ export function ExplainerVideoModal({
             type="button"
             onClick={onClose}
             aria-label="Fechar vídeo explicativo"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#E6E6EB] bg-white text-[#111111] transition-colors hover:bg-[#F5F5F7]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#E6E6EB] dark:border-white/[0.1] bg-white dark:bg-[#161622] text-[#111111] dark:text-white transition-colors hover:bg-[#F5F5F7] dark:hover:bg-[#1e1e2c]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -294,10 +294,10 @@ export function ExplainerVideoModal({
                   ].map((item) => (
                     <div
                       key={item.title}
-                      className="rounded-2xl border border-[#E6E6EB] bg-[#F7F7F9] px-2.5 py-2 sm:px-3 sm:py-2.5"
+                      className="rounded-2xl border border-[#E6E6EB] dark:border-white/[0.08] bg-[#F7F7F9] dark:bg-[#161622] px-2.5 py-2 sm:px-3 sm:py-2.5"
                     >
-                      <p className="text-[11.5px] font-bold leading-tight text-[#111111] sm:text-xs">{item.title}</p>
-                      <p className="text-[10.5px] leading-tight text-[#6E6E6B] sm:text-[11px] mt-0.5">{item.sub}</p>
+                      <p className="text-[11.5px] font-bold leading-tight text-[#111111] dark:text-white sm:text-xs">{item.title}</p>
+                      <p className="text-[10.5px] leading-tight text-[#6E6E6B] dark:text-[#a1a1b2] sm:text-[11px] mt-0.5">{item.sub}</p>
                     </div>
                   ))}
                 </div>
@@ -322,7 +322,7 @@ export function ExplainerVideoModal({
                         onClose();
                         onSecondaryCta();
                       }}
-                      className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-[#E6E6EB] bg-white px-3 py-2 text-center text-xs sm:text-sm font-semibold leading-tight text-[#111111] transition-colors hover:bg-[#F5F5F7] sm:flex-1 sm:px-4"
+                      className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-[#E6E6EB] dark:border-white/[0.12] bg-white dark:bg-[#161622] px-3 py-2 text-center text-xs sm:text-sm font-semibold leading-tight text-[#111111] dark:text-white transition-colors hover:bg-[#F5F5F7] dark:hover:bg-[#1e1e2c] sm:flex-1 sm:px-4"
                     >
                       Ver perfis no ar
                     </button>
@@ -448,7 +448,7 @@ export function ExplainerVideoModal({
                 {/* Scene Navigation + CTAs */}
                 <div className="flex flex-col justify-between gap-4">
                   <div className="space-y-2.5">
-                    <p className="text-xs font-semibold text-[#6E6E6B]">
+                    <p className="text-xs font-semibold text-[#6E6E6B] dark:text-[#a1a1b2]">
                       4 cenas (formato vertical 9:16 para Reels, Shorts e WhatsApp)
                     </p>
                     <div className="space-y-2">
@@ -463,19 +463,19 @@ export function ExplainerVideoModal({
                             }}
                             className={`flex min-h-[48px] w-full items-start justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-colors ${
                               active
-                                ? 'border-[#820AD1] bg-[#F7F1FC]'
-                                : 'border-[#E6E6EB] bg-white hover:bg-[#F5F5F7]'
+                                ? 'border-[#820AD1] dark:border-[#c084fc] bg-[#F7F1FC] dark:bg-[#1e152c]'
+                                : 'border-[#E6E6EB] dark:border-white/[0.1] bg-white dark:bg-[#161622] hover:bg-[#F5F5F7] dark:hover:bg-[#1b1b29]'
                             }`}
                           >
                             <div className="min-w-0">
-                              <p className="text-xs font-bold text-[#111111]">
+                              <p className="text-xs font-bold text-[#111111] dark:text-white">
                                 {scene.ordem}. {scene.badge}
                               </p>
-                              <p className="mt-0.5 text-xs leading-snug text-[#6E6E6B]">
+                              <p className="mt-0.5 text-xs leading-snug text-[#6E6E6B] dark:text-[#a1a1b2]">
                                 {scene.narracao}
                               </p>
                             </div>
-                            <span className="shrink-0 font-mono text-[11px] font-semibold text-[#820AD1] tabular-nums">
+                            <span className="shrink-0 font-mono text-[11px] font-semibold text-[#820AD1] dark:text-[#c084fc] tabular-nums">
                               {scene.tempoLabel}
                             </span>
                           </button>
@@ -504,7 +504,7 @@ export function ExplainerVideoModal({
                           onClose();
                           onSecondaryCta();
                         }}
-                        className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-[#E6E6EB] bg-white px-4 text-sm font-semibold text-[#111111] transition-colors hover:bg-[#F5F5F7]"
+                        className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-[#E6E6EB] dark:border-white/[0.12] bg-white dark:bg-[#161622] px-4 text-sm font-semibold text-[#111111] dark:text-white transition-colors hover:bg-[#F5F5F7] dark:hover:bg-[#1e1e2c]"
                       >
                         Ver profissionais no ar
                       </button>

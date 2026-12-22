@@ -180,6 +180,32 @@ export interface WorkerRouterContext {
       conversaId?: string;
       errorCode?: string;
     };
+    loadPublicProfiles?: () => Promise<
+      { ok: true; profiles: ProfessionalProfile[] } | { ok: false; httpStatus: number; code: string }
+    >;
+    loadUserConversations?: (
+      userJwt: string
+    ) => Promise<
+      { ok: true; conversations: Conversation[] } | { ok: false; httpStatus: number; code: string }
+    >;
+    persistChatRpc?: (params: {
+      userJwt?: string;
+      profissionalId: string;
+      conteudoSanitizado: string;
+    }) => Promise<
+      { ok: true; conversaId?: string } | { ok: false; httpStatus: number; code: string }
+    >;
+    checkWebhookEvent?: (params: {
+      provider: string;
+      eventId: string;
+    }) => Promise<
+      { ok: true; exists: boolean; payloadHash?: string } | { ok: false; httpStatus: number; code: string }
+    >;
+    persistWebhookEvent?: (params: {
+      provider: string;
+      eventId: string;
+      payloadHash: string;
+    }) => Promise<{ ok: true } | { ok: false; httpStatus: number; code: string }>;
     dispatchOutboxRow?: Parameters<typeof handleScheduledOutboxTick>[0]['dispatch'];
     resolveSignedEvidenceDownload?: (
       objectPath: string
@@ -209,6 +235,7 @@ export interface WorkerRouterContext {
     persistReviewWithdrawal?: (params: {
       userJwt?: string;
       reviewAuthorId: string;
+      reviewId?: string;
       motivo: string;
       withdrawnAtIso: string;
     }) => Promise<{ ok: true } | { ok: false; httpStatus: number; code: string }>;
@@ -223,6 +250,9 @@ export interface WorkerRouterContext {
       userJwt?: string;
       ticketId: string;
       categoria: string;
+      regiaoLabel?: string;
+      contextoTela?: string;
+      resumo?: string;
       createdAtIso: string;
     }) => Promise<{ ok: true } | { ok: false; httpStatus: number; code: string }>;
     persistProfileUpdate?: (params: {
@@ -239,6 +269,7 @@ export interface WorkerRouterContext {
       cpfHash: string;
       whatsappHash: string;
       categoria: ProfessionalCategory;
+      nomePublico?: string;
       createdAtIso: string;
     }) => Promise<{ ok: true } | { ok: false; httpStatus: number; code: string }>;
     persistReviewSubmit?: (params: {
@@ -466,6 +497,71 @@ export async function dispatchWorkerHttpRequest(
       status: 403,
       body: { code: csrfCheck.code },
     });
+  }
+
+  // Hydrate live public vitrine profiles and scoped user conversations when persistenceMode === 'supabase'
+  const skipsDbHydration =
+    pathname === '/healthz' ||
+    pathname === '/api/cron/outbox' ||
+    pathname.startsWith('/webhooks/') ||
+    pathname.startsWith('/api/webhooks/');
+  if (!skipsDbHydration && ctx.runtime.persistenceMode === 'supabase') {
+    const needsVitrineProfiles =
+      pathname === '/' ||
+      pathname.startsWith('/p/') ||
+      /^\/(cuidador-idosos|tecnico-enfermagem|enfermeiro)\//.test(pathname) ||
+      pathname === '/api/vitrine' ||
+      pathname === '/api/vitrine/buscar';
+    if (ctx.data.profiles.length === 0) {
+      if (ctx.hooks?.loadPublicProfiles) {
+        const loadedProfiles = await ctx.hooks.loadPublicProfiles();
+        if (!loadedProfiles.ok) {
+          emitTelemetry(ctx, request, pathname, loadedProfiles.httpStatus, loadedProfiles.code, startedAtMs);
+          return buildJsonResponse({
+            status: loadedProfiles.httpStatus >= 500 ? loadedProfiles.httpStatus : 503,
+            body: { ok: false, code: loadedProfiles.code },
+            allowOrigin,
+          });
+        }
+        ctx.data.profiles = loadedProfiles.profiles;
+      } else if (needsVitrineProfiles) {
+        return buildPersistenceNotConnectedResponse(ctx, request, pathname, startedAtMs, allowOrigin);
+      }
+    }
+
+    const needsConversationHydration =
+      pathname === '/api/avaliacao/submeter' ||
+      pathname === '/api/chat/proposta-resposta' ||
+      pathname === '/api/chat/confirmar-plantao' ||
+      pathname === '/api/denuncia/submeter' ||
+      pathname === '/api/avaliacao/bilateral' ||
+      pathname === '/api/plantao/diario' ||
+      pathname === '/api/plantao/plano-b' ||
+      pathname === '/api/plantao/familia-link' ||
+      pathname === '/api/plantao/alinhamento' ||
+      pathname === '/api/plantao/roteiro' ||
+      pathname === '/api/plantao/checkin-voluntario' ||
+      pathname === '/api/plantao/cancelar' ||
+      pathname === '/api/pj/dossie-cobertura' ||
+      pathname === '/api/profissional/agenda' ||
+      pathname === '/api/lgpd/privacidade';
+    if (
+      needsConversationHydration &&
+      ctx.data.conversations.length === 0 &&
+      ctx.auth.userJwt &&
+      ctx.hooks?.loadUserConversations
+    ) {
+      const loadedConvs = await ctx.hooks.loadUserConversations(ctx.auth.userJwt);
+      if (!loadedConvs.ok) {
+        emitTelemetry(ctx, request, pathname, loadedConvs.httpStatus, loadedConvs.code, startedAtMs);
+        return buildJsonResponse({
+          status: loadedConvs.httpStatus >= 500 ? loadedConvs.httpStatus : 503,
+          body: { ok: false, code: loadedConvs.code },
+          allowOrigin,
+        });
+      }
+      ctx.data.conversations = loadedConvs.conversations;
+    }
   }
 
   // Public SSR Profile Route: GET /p/:slug
@@ -928,6 +1024,42 @@ ${ssr.metaHtml}
       emitTelemetry(ctx, request, isMeta ? '/webhooks/whatsapp' : '/webhooks/pagamento', 401, 'INVALID_WEBHOOK_TIMESTAMP', startedAtMs);
       return buildJsonResponse({ status: 401, body: { code: 'INVALID_WEBHOOK_TIMESTAMP' }, allowOrigin });
     }
+    if (
+      !isMeta &&
+      isSupabasePersistenceMissingHook(
+        ctx,
+        Boolean(ctx.hooks?.checkWebhookEvent && ctx.hooks?.persistWebhookEvent)
+      )
+    ) {
+      return buildPersistenceNotConnectedResponse(ctx, request, '/webhooks/pagamento', startedAtMs, allowOrigin);
+    }
+
+    const bodyCheck = !isMeta
+      ? verifyContentLengthAndJson<Record<string, unknown>>(rawBody, 65_536)
+      : null;
+    const paymentEventId =
+      bodyCheck && bodyCheck.ok && typeof bodyCheck.data.eventId === 'string' && bodyCheck.data.eventId.trim()
+        ? bodyCheck.data.eventId.trim()
+        : null;
+
+    if (!isMeta && paymentEventId && ctx.hooks?.checkWebhookEvent) {
+      const lookup = await ctx.hooks.checkWebhookEvent({
+        provider: 'payment_gateway',
+        eventId: paymentEventId,
+      });
+      if (!lookup.ok) {
+        emitTelemetry(ctx, request, '/webhooks/pagamento', lookup.httpStatus, lookup.code, startedAtMs);
+        return buildJsonResponse({
+          status: lookup.httpStatus >= 500 ? lookup.httpStatus : 503,
+          body: { ok: false, code: lookup.code },
+          allowOrigin,
+        });
+      }
+      if (lookup.exists) {
+        ctx.data.webhookStore.markProcessed('payment_gateway', paymentEventId, lookup.payloadHash);
+      }
+    }
+
     const webhookTimestampSec = tsHeader ? Number(tsHeader.trim()) : undefined;
     const res = handleWebhookDispatchRouter({
       path: isMeta ? '/webhooks/whatsapp' : '/webhooks/pagamento',
@@ -947,6 +1079,42 @@ ${ssr.metaHtml}
       webhookTimestampSec,
       nowSec: Math.floor(nowMs / 1000),
     });
+
+    if (
+      !isMeta &&
+      paymentEventId &&
+      res.httpStatus === 200 &&
+      res.code !== 'DUPLICATE_EVENT' &&
+      ctx.hooks?.persistWebhookEvent
+    ) {
+      const payloadHash = ctx.data.webhookStore.getPayloadHash?.('payment_gateway', paymentEventId) ?? '';
+      const saved = await ctx.hooks.persistWebhookEvent({
+        provider: 'payment_gateway',
+        eventId: paymentEventId,
+        payloadHash,
+      });
+      if (!saved.ok) {
+        if (saved.httpStatus === 409) {
+          emitTelemetry(ctx, request, '/webhooks/pagamento', 200, 'DUPLICATE_EVENT', startedAtMs);
+          return buildJsonResponse({
+            status: 200,
+            body: {
+              code: 'DUPLICATE_EVENT',
+              paymentResult: { httpStatus: 200, code: 'DUPLICATE_EVENT', queueNfse: false },
+            },
+            headers: res.headers,
+            allowOrigin,
+          });
+        }
+        emitTelemetry(ctx, request, '/webhooks/pagamento', saved.httpStatus, saved.code, startedAtMs);
+        return buildJsonResponse({
+          status: saved.httpStatus >= 500 ? saved.httpStatus : 503,
+          body: { ok: false, code: saved.code },
+          allowOrigin,
+        });
+      }
+    }
+
     emitTelemetry(
       ctx,
       request,
@@ -1100,9 +1268,10 @@ ${ssr.metaHtml}
     if (typeof payload.profissionalId !== 'string' || typeof payload.conteudo !== 'string') {
       return buildJsonResponse({ status: 400, body: { code: 'INVALID_CHAT_PAYLOAD' }, allowOrigin });
     }
-    if (isSupabasePersistenceMissingHook(ctx, Boolean(ctx.hooks?.submitChatRpc))) {
+    if (isSupabasePersistenceMissingHook(ctx, Boolean(ctx.hooks?.persistChatRpc || ctx.hooks?.submitChatRpc))) {
       return buildPersistenceNotConnectedResponse(ctx, request, '/api/chat/enviar', startedAtMs, allowOrigin);
     }
+    let sanitizedTextForRpc = payload.conteudo.trim();
     const res = handleChatSendRequest({
       authenticatedUserId: ctx.auth.authenticatedUserId,
       chatEnabled: ctx.runtime.featureFlags.chatEnabled,
@@ -1112,8 +1281,29 @@ ${ssr.metaHtml}
       nowMs,
       submitToRpc:
         ctx.hooks?.submitChatRpc ??
-        (({ profissionalId }) => ({ ok: true, conversaId: `conv-${profissionalId}` })),
+        (({ profissionalId, conteudoSanitizado }) => {
+          sanitizedTextForRpc = conteudoSanitizado;
+          return { ok: true, conversaId: `conv-${profissionalId}` };
+        }),
     });
+    if (res.httpStatus === 200 && ctx.hooks?.persistChatRpc && !ctx.hooks?.submitChatRpc) {
+      const persisted = await ctx.hooks.persistChatRpc({
+        userJwt: ctx.auth.userJwt ?? undefined,
+        profissionalId: payload.profissionalId,
+        conteudoSanitizado: sanitizedTextForRpc,
+      });
+      if (!persisted.ok) {
+        emitTelemetry(ctx, request, '/api/chat/enviar', persisted.httpStatus, persisted.code, startedAtMs);
+        return buildJsonResponse({
+          status: persisted.httpStatus,
+          body: { ok: false, code: persisted.code },
+          allowOrigin,
+        });
+      }
+      if (persisted.conversaId) {
+        res.conversaId = persisted.conversaId;
+      }
+    }
     emitTelemetry(ctx, request, '/api/chat/enviar', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({ status: res.httpStatus, body: res, allowOrigin });
   }
@@ -1130,7 +1320,7 @@ ${ssr.metaHtml}
     ) {
       return buildJsonResponse({ status: 400, body: { code: 'INVALID_PROPOSAL_PAYLOAD' }, allowOrigin });
     }
-    if (isSupabasePersistenceMissingHook(ctx, Boolean(ctx.hooks?.submitChatRpc))) {
+    if (isSupabasePersistenceMissingHook(ctx, Boolean(ctx.hooks?.persistChatRpc || ctx.hooks?.submitChatRpc))) {
       return buildPersistenceNotConnectedResponse(ctx, request, '/api/chat/proposta', startedAtMs, allowOrigin);
     }
     const refTodayIso = ctx.runtime.nowIso
@@ -1156,6 +1346,24 @@ ${ssr.metaHtml}
         ctx.hooks?.submitChatRpc ??
         (({ profissionalId }) => ({ ok: true, conversaId: `conv-${profissionalId}` })),
     });
+    if (res.httpStatus === 200 && ctx.hooks?.persistChatRpc && !ctx.hooks?.submitChatRpc) {
+      const persisted = await ctx.hooks.persistChatRpc({
+        userJwt: ctx.auth.userJwt ?? undefined,
+        profissionalId: payload.profissionalId,
+        conteudoSanitizado: res.formattedText ?? '',
+      });
+      if (!persisted.ok) {
+        emitTelemetry(ctx, request, '/api/chat/proposta', persisted.httpStatus, persisted.code, startedAtMs);
+        return buildJsonResponse({
+          status: persisted.httpStatus,
+          body: { ok: false, code: persisted.code },
+          allowOrigin,
+        });
+      }
+      if (persisted.conversaId) {
+        res.conversaId = persisted.conversaId;
+      }
+    }
     emitTelemetry(ctx, request, '/api/chat/proposta', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({ status: res.httpStatus, body: res, allowOrigin });
   }
@@ -1336,6 +1544,10 @@ ${ssr.metaHtml}
           cpfHash: res.cpfHash,
           whatsappHash: res.whatsappHash,
           categoria: cat as ProfessionalCategory,
+          nomePublico:
+            typeof payload.nomePublico === 'string'
+              ? payload.nomePublico
+              : ctx.auth.actor.nome,
           createdAtIso: new Date(nowMs).toISOString(),
         });
         if (!persisted.ok) {
@@ -1570,6 +1782,7 @@ ${ssr.metaHtml}
         const persisted = await ctx.hooks.persistReviewWithdrawal({
           userJwt: ctx.auth.userJwt ?? undefined,
           reviewAuthorId: payload.reviewAuthorId,
+          reviewId: typeof payload.reviewId === 'string' ? payload.reviewId : undefined,
           motivo: payload.motivo,
           withdrawnAtIso: new Date(nowMs).toISOString(),
         });
@@ -1613,6 +1826,7 @@ ${ssr.metaHtml}
       plano: payload.plano as keyof typeof OFFICIAL_PLAN_PRICES_CENTAVOS,
       declaredValorCentavos: payload.declaredValorCentavos,
       metodo: payload.metodo,
+      unidadesAtivas: typeof payload.unidadesAtivas === 'number' ? payload.unidadesAtivas : undefined,
       alreadyProcessedIdempotencyKeys: ctx.data.alreadyProcessedIdempotencyKeys,
     });
     if (res.httpStatus === 200 || res.httpStatus === 201) {
@@ -1756,6 +1970,7 @@ ${ssr.metaHtml}
         chaveIdempotencia: payload.chaveIdempotencia,
         tomadorDocRaw: typeof payload.tomadorDocRaw === 'string' ? payload.tomadorDocRaw : undefined,
         competenciaIso: typeof payload.competenciaIso === 'string' ? payload.competenciaIso : undefined,
+        unidadesAtivas: typeof payload.unidadesAtivas === 'number' ? payload.unidadesAtivas : undefined,
       });
       emitTelemetry(ctx, request, '/api/assinatura/ciclo', res.httpStatus, res.code, startedAtMs);
       return buildJsonResponse({
@@ -2077,6 +2292,9 @@ ${ssr.metaHtml}
           userJwt: ctx.auth.userJwt ?? undefined,
           ticketId: res.ticket.id,
           categoria: res.ticket.categoria,
+          regiaoLabel: res.ticket.regiaoLabel,
+          contextoTela: res.ticket.contextoTela,
+          resumo: res.ticket.resumo,
           createdAtIso: new Date(nowMs).toISOString(),
         });
         if (!persisted.ok) {

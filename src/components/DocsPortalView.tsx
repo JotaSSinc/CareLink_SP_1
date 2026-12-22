@@ -620,12 +620,21 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
               </h1>
               <p className="mt-3 max-w-2xl text-sm sm:text-base leading-relaxed text-[#434753] tabular-nums">
                 Dossiê executivo e técnico da Camada 3 (JSSINC × Christian) sob Framework CMF v3.1.0.
-                Todo o conteúdo reflete exclusivamente o estado auditado em disco — com{' '}
+                Todo o conteúdo reflete exclusivamente o estado auditado — com{' '}
                 {unified.combinedPassed}/{unified.combinedTotal} verificações locais verdes (
                 {unified.qaPassed} QA + {unified.cloudOpsPassed} servidor, FAIL=
                 {unified.combinedFailed}), Design Editorial Nível 3, LGPD por desenho (retenção
-                30d/7d/0d), zero segredos em <code>dist/</code> e separação explícita Zero-Bluff do
-                cutover em nuvem (<strong>NÃO EXECUTADO</strong>).
+                30d/7d/0d), zero segredos em <code>dist/</code>,{' '}
+                <strong>Worker Staging ativo</strong> (
+                <a
+                  href="https://carelink-sp-staging.jstracci-inc.workers.dev/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-[#6d0eb5] underline"
+                >
+                  carelink-sp-staging.jstracci-inc.workers.dev
+                </a>
+                ) e separação explícita do go-live final em produção.
               </p>
               <div className="mt-5 flex flex-wrap gap-2.5 print:hidden">
                 <a
@@ -728,7 +737,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                   {
                     kicker: '04 · Gate E5',
                     metric: `${unified.combinedPassed}/${unified.combinedTotal} · 0 segredos`,
-                    desc: 'Build estrito ALLOW_DEMO_RESET=false · Cutover Cloud: NÃO EXECUTADO.',
+                    desc: 'Build estrito ALLOW_DEMO_RESET=false · Staging Worker ativo; produção final D2–D5.',
                   },
                 ].map((item) => (
                   <div
@@ -1949,21 +1958,22 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
 
                 <article className="rounded-2xl border border-amber-300/70 bg-amber-50/70 p-5">
                   <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-amber-900">
-                    Fronteira Zero-Bluff · Itens NÃO EXECUTADOS (Trilha Crítica)
+                    Fronteira Zero-Bluff · Staging Ativo vs. Produção Final (D2–D5)
                   </p>
                   <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-amber-950">
                     <li>
-                      <strong>Banco Remoto:</strong> migrations SQL no Supabase Pro (
-                      <code>sa-east-1</code>) e <code>pgTAP</code> remoto —{' '}
-                      <strong>NÃO EXECUTADO</strong>.
+                      <strong>Staging Worker &amp; Migrations:</strong> Worker staging publicado em{' '}
+                      <code>carelink-sp-staging.jstracci-inc.workers.dev</code> + migrations{' '}
+                      <code>0001–0007</code> em disco.
                     </li>
                     <li>
-                      <strong>Edge &amp; Integrações:</strong> deploy Cloudflare Worker em produção,
-                      webhooks reais Asaas/NFSe e WhatsApp Cloud API — <strong>NÃO EXECUTADO</strong>.
+                      <strong>Produção Definitiva:</strong> domínio oficial (
+                      <code>app.carelinksp.com.br</code>), <code>pgTAP</code> final em produção,
+                      webhooks reais Asaas/NFSe e WhatsApp Cloud API — pendentes de Go-Live.
                     </li>
                     <li>
                       <strong>Operação Comercial:</strong> clientes reais pagantes, validação
-                      jurídica final e Git remoto — <strong>NÃO EXECUTADO</strong>.
+                      jurídica final (D4) e sincronização contínua no Git.
                     </li>
                   </ul>
                 </article>
@@ -2034,15 +2044,15 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                     {unified.combinedFailed})
                   </p>
                 </div>
-                <div className="rounded-2xl border border-amber-300/70 bg-amber-50/70 p-4">
-                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-amber-900">
-                    Cutover em Nuvem
+                <div className="rounded-2xl border border-emerald-300/70 bg-emerald-50/70 p-4">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-emerald-900">
+                    Staging Worker
                   </p>
-                  <p className="mt-1 font-mono text-sm font-extrabold text-amber-950">
-                    NÃO EXECUTADO
+                  <p className="mt-1 font-mono text-sm font-extrabold text-emerald-950">
+                    ATIVO EM STAGING
                   </p>
-                  <p className="mt-0.5 text-[11px] text-amber-900">
-                    Trilha Crítica 100% preservada
+                  <p className="mt-0.5 text-[11px] text-emerald-900">
+                    Produção final (D2–D5) pendente
                   </p>
                 </div>
               </div>

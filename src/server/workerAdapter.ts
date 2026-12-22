@@ -814,18 +814,20 @@ export interface CheckoutCreateRequest {
   plano: keyof typeof OFFICIAL_PLAN_PRICES_CENTAVOS;
   declaredValorCentavos: number;
   metodo: 'pix' | 'cartao';
+  unidadesAtivas?: number;
   alreadyProcessedIdempotencyKeys?: ReadonlySet<string>;
 }
 
 /**
- * R-38: BFF handler contract for POST /api/assinatura/checkout.
+ * R-38: BFF handler contract for POST /api/checkout/criar.
  * Blocks unauthenticated users, kill-switch pauses, weak idempotency keys,
- * replay duplicates and client-side price tampering.
+ * replay duplicates, invalid multi-unit counts, and client-side price tampering.
  */
 export function handleCheckoutCreateRequest(req: CheckoutCreateRequest): {
   httpStatus: number;
   code: string;
   authorizedValorCentavos?: number;
+  unidadesAtivas?: number;
 } {
   if (!req.authenticatedUserId) {
     return { httpStatus: 401, code: 'UNAUTHENTICATED' };
@@ -840,7 +842,16 @@ export function handleCheckoutCreateRequest(req: CheckoutCreateRequest): {
   if (req.alreadyProcessedIdempotencyKeys?.has(key)) {
     return { httpStatus: 409, code: 'DUPLICATE_CHECKOUT_KEY' };
   }
-  const expectedCentavos = OFFICIAL_PLAN_PRICES_CENTAVOS[req.plano];
+  if (req.unidadesAtivas !== undefined) {
+    if (!Number.isInteger(req.unidadesAtivas) || req.unidadesAtivas < 1 || req.unidadesAtivas > 50) {
+      return { httpStatus: 422, code: 'INVALID_UNIT_COUNT' };
+    }
+    if (req.plano === 'pro_mensal_25' && req.unidadesAtivas !== 1) {
+      return { httpStatus: 422, code: 'INVALID_UNIT_COUNT' };
+    }
+  }
+  const unitCount = req.plano === 'pj_mensal_100' ? req.unidadesAtivas ?? 1 : 1;
+  const expectedCentavos = OFFICIAL_PLAN_PRICES_CENTAVOS[req.plano] * unitCount;
   if (req.declaredValorCentavos !== expectedCentavos) {
     return { httpStatus: 422, code: 'PRICE_TAMPERED' };
   }
@@ -848,6 +859,7 @@ export function handleCheckoutCreateRequest(req: CheckoutCreateRequest): {
     httpStatus: 201,
     code: 'CHECKOUT_AUTHORIZED',
     authorizedValorCentavos: expectedCentavos,
+    unidadesAtivas: unitCount,
   };
 }
 
@@ -1929,6 +1941,7 @@ export function handleSubscriptionLifecycleRequest(
         chaveIdempotencia: string;
         tomadorDocRaw?: string;
         competenciaIso?: string;
+        unidadesAtivas?: number;
       }
 ): {
   httpStatus: 200 | 401 | 403 | 409 | 422;
@@ -2019,6 +2032,7 @@ export function handleSubscriptionLifecycleRequest(
     chaveIdempotencia: params.chaveIdempotencia,
     tomadorDocRaw: params.tomadorDocRaw,
     competenciaIso: params.competenciaIso,
+    unidadesAtivas: params.unidadesAtivas,
   });
   if (!nfse.ok) {
     return { httpStatus: 422, code: nfse.code, headers };

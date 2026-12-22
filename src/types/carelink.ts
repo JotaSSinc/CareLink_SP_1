@@ -341,6 +341,7 @@ export interface PaymentTransaction {
   alvoTipo: 'professional' | 'company_pj';
   alvoNome: string;
   valorMensal: number;
+  unidadesAtivas?: number;
   metodo: 'pix' | 'cartao';
   status: 'confirmado' | 'recusado';
   criadoEm: string;
@@ -925,3 +926,63 @@ export interface ProFutureAvailabilitySlot {
   criadoEmIso: string;
 }
 
+export interface ProTrialValueSummary {
+  assinaturaStatus: SubscriptionStatus;
+  trialDiasRestantes: number;
+  carenciaDiasRestantes: number;
+  trialConsumed: boolean;
+  eligibleForFreeTrial: boolean;
+  totalDirectContacts: number;
+  totalConfirmedShifts: number;
+  grossNegotiatedBrl: number;
+  commissionSavedVsBenchmarkBrl: number;
+  monthlyPriceBrl: 25;
+  netGainMultiplier: number;
+  tone: 'purple' | 'emerald' | 'amber' | 'rose';
+  headline: string;
+  subcopy: string;
+  ctaLabel: string;
+}
+
+export interface PjBillingLedgerSummary {
+  pjAssinaturaAtiva: boolean;
+  assinaturaStatus: SubscriptionStatus;
+  activeUnitsCount: number;
+  inactiveUnitsCount: number;
+  unitPriceBrl: 100;
+  monthlyTotalBrl: number;
+  commissionBrl: 0;
+  graceDaysRemaining: number;
+  verifiedPoolCount: number;
+  pjOpenConversations: number;
+  pjConfirmedShifts: number;
+  lastConfirmedRps?: string;
+  lastConfirmedCompetencia?: string;
+  lastConfirmedAmountBrl?: number;
+  tone: 'emerald' | 'amber' | 'rose';
+  headline: string;
+  subcopy: string;
+  ctaLabel: string;
+}
+
+export interface ReferralAttributionDecision {
+  valid: boolean;
+  sanitizedRefCode: string | null;
+  blockedReason?: 'EMPTY_OR_INVALID' | 'SELF_REFERRAL';
+  humanNotice?: string;
+}
+
+export interface PjAgencySavingsSummary {
+  activeUnitsCount: number;
+  monthlyFixedCostBrl: number;
+  confirmedPjShiftsCount: number;
+  confirmedGrossVolumeBrl: number;
+  agencyBenchmarkRatePct: 15;
+  estimatedAgencyFeeOnConfirmedBrl: number;
+  netSavingsConfirmedBrl: number;
+  /** Benchmark break-even: monthly shifts needed (at R$ 280/shift) so 15% agency fee exceeds N x R$ 100 */
+  breakEvenShiftsPerMonth: number;
+  isNetPositiveOnConfirmed: boolean;
+  headline: string;
+  subcopy: string;
+}

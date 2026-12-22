@@ -44,12 +44,15 @@ const loadExplainerVideoModal = () =>
   import('./components/ExplainerVideoModal').then((m) => ({ default: m.ExplainerVideoModal }));
 const loadSupportHelpSheet = () =>
   import('./components/SupportHelpSheet').then((m) => ({ default: m.SupportHelpSheet }));
+const loadAuthSessionModal = () =>
+  import('./components/AuthSessionModal').then((m) => ({ default: m.AuthSessionModal }));
 
 const DirectoryView = lazy(loadDirectoryView);
 const ProfileDrawer = lazy(loadProfileDrawer);
 const CheckoutModal = lazy(loadCheckoutModal);
 const ExplainerVideoModal = lazy(loadExplainerVideoModal);
 const SupportHelpSheet = lazy(loadSupportHelpSheet);
+const AuthSessionModal = lazy(loadAuthSessionModal);
 const PublicSlugProfileView = lazy(() =>
   import('./components/PublicSlugProfileView').then((m) => ({ default: m.PublicSlugProfileView }))
 );
@@ -127,10 +130,10 @@ import {
   purgeExpiredEvidenceAttachments,
   type QuickShiftSlot,
   resolveReviewContestation,
-  sanitizeReferralCode,
   toPublicDirectoryCard,
   toggleFavoriteProfileId,
   validateExplainerVideoUrl,
+  validateReferralAttributionLink,
   verificarIntegridadeEstadoLocal,
 } from './lib/carelinkRules';
 import {
@@ -139,6 +142,7 @@ import {
   buildInAppAlertsFeed,
   clearChatMessageDraft,
   createDefaultPjRosters,
+  createDefaultPjUnits,
   getPublicProfileUrl,
   parseProgrammaticAreaRouteFromLocation,
   parsePublicSlugFromLocation,
@@ -167,6 +171,7 @@ import type {
   ModerationReport,
   OutboxNotification,
   PaymentTransaction,
+  PjOrganizationUnit,
   PjRosterAssignments,
   PjRosterListId,
   PraiseTagId,
@@ -200,6 +205,7 @@ interface PersistedState {
   availabilityAlerts: AvailabilityAlert[];
   referralState: ReferralState;
   pjRosters?: PjRosterAssignments;
+  pjUnits?: PjOrganizationUnit[];
   bilateralReviews?: BilateralReview[];
   futureAvailabilityByPro?: Record<string, ProFutureAvailabilitySlot[]>;
   syntheticMassSeed?: number;
@@ -221,7 +227,8 @@ const SEED_CONSENT_LOGS: ConsentLogEntry[] = [
 function readInboundRefCode(): string | undefined {
   if (typeof window === 'undefined') return undefined;
   const raw = new URLSearchParams(window.location.search).get('ref');
-  return sanitizeReferralCode(raw) ?? undefined;
+  const decision = validateReferralAttributionLink({ rawInboundRef: raw });
+  return decision.valid && decision.sanitizedRefCode ? decision.sanitizedRefCode : undefined;
 }
 
 function migrateLegacySeedAssetUrls(list: ProfessionalProfile[]): ProfessionalProfile[] {
@@ -262,6 +269,10 @@ function loadInitialState(): PersistedState {
           availabilityAlerts: checked.safeAvailabilityAlerts,
           referralState: mergedRef,
           pjRosters: parsed.pjRosters ?? createDefaultPjRosters(checked.safeFavoriteIds),
+          pjUnits:
+            Array.isArray(parsed.pjUnits) && parsed.pjUnits.length > 0
+              ? parsed.pjUnits
+              : createDefaultPjUnits('00000000'),
           bilateralReviews: Array.isArray(parsed.bilateralReviews) ? parsed.bilateralReviews : [],
           futureAvailabilityByPro:
             parsed.futureAvailabilityByPro && typeof parsed.futureAvailabilityByPro === 'object'
@@ -295,6 +306,7 @@ function loadInitialState(): PersistedState {
       inboundRefCode: inboundRef,
     },
     pjRosters: initialMass.pjRosters,
+    pjUnits: createDefaultPjUnits('00000000'),
     bilateralReviews: [],
     futureAvailabilityByPro: {},
     syntheticMassSeed: initialMass.seed,
@@ -591,6 +603,9 @@ export default function App() {
   const [pjRosters, setPjRosters] = useState<PjRosterAssignments>(
     () => initial.pjRosters ?? createDefaultPjRosters(initial.favoriteProfileIds)
   );
+  const [pjUnits, setPjUnits] = useState<PjOrganizationUnit[]>(
+    () => initial.pjUnits ?? createDefaultPjUnits('00000000')
+  );
   const [bilateralReviews, setBilateralReviews] = useState<BilateralReview[]>(
     () => initial.bilateralReviews ?? []
   );
@@ -656,6 +671,23 @@ export default function App() {
       }
     | null
   >(null);
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [authModalInitialRole, setAuthModalInitialRole] = useState<
+    'family_pf' | 'professional' | 'company_pj'
+  >('family_pf');
+  const [deferredAuthAction, setDeferredAuthAction] = useState<
+    | { type: 'start_chat'; profile: PublicProfessionalCard }
+    | {
+        type: 'quick_invite';
+        params: {
+          profile: PublicProfessionalCard;
+          areaId: string;
+          shift: QuickShiftSlot;
+          specialtyId: string;
+        };
+      }
+    | null
+  >(null);
   const [toast, setToast] = useState<{
     message: string;
     actionLabel?: string;
@@ -666,6 +698,17 @@ export default function App() {
   const [hasChosenInSession, setHasChosenInSession] = useState<boolean>(false);
 
   const [actor, setActor] = useState<CurrentActor>(() => {
+    if (carelinkApi.isApiMode() && !carelinkApi.hasBearerToken()) {
+      return {
+        id: 'anon',
+        role: 'family_pf',
+        nome: 'Visitante',
+        pjAssinaturaAtiva: false,
+        pjAssinaturaStatus: 'expirado',
+        linkedProfessionalId: '',
+        sessaoAutenticada: false,
+      };
+    }
     const initialMode = loadEntryMode();
     if (initialMode === 'familia') {
       return {
@@ -714,6 +757,7 @@ export default function App() {
         availabilityAlerts,
         referralState,
         pjRosters,
+        pjUnits,
         bilateralReviews,
         futureAvailabilityByPro,
         syntheticMassSeed,
@@ -735,6 +779,7 @@ export default function App() {
     availabilityAlerts,
     referralState,
     pjRosters,
+    pjUnits,
     bilateralReviews,
     futureAvailabilityByPro,
     syntheticMassSeed,
@@ -820,6 +865,26 @@ export default function App() {
     void loadApiVitrine();
   }, [loadApiVitrine]);
 
+  useEffect(() => {
+    if (!carelinkApi.isApiMode()) return;
+    carelinkApi.setUnauthorizedHandler(() => {
+      carelinkApi.disconnectAuthSession();
+      setActor({
+        id: 'anon',
+        role: 'family_pf',
+        nome: 'Visitante',
+        pjAssinaturaAtiva: false,
+        pjAssinaturaStatus: 'expirado',
+        linkedProfessionalId: '',
+        sessaoAutenticada: false,
+      });
+      setToast({
+        message: 'Sua sessão expirou. Entre novamente para continuar.',
+      });
+    });
+    return () => carelinkApi.setUnauthorizedHandler(null);
+  }, []);
+
   // A8 Public Projection — strictly strips PII before DirectoryView & ProfileDrawer receive data.
   // Fail-closed: in API mode, never fall back silently to synthetic profiles on error.
   const publicDirectoryCards = useMemo<PublicProfessionalCard[]>(
@@ -869,6 +934,23 @@ export default function App() {
   }, [actor.linkedProfessionalId, actor.role, conversations]);
 
   const handleSwitchActor = (role: UserRole, proId?: string) => {
+    if (isApiModeActive && !carelinkApi.hasBearerToken()) {
+      const nextMode: CareLinkEntryMode =
+        role === 'company_pj' ? 'pj' : role === 'professional' ? 'profissional' : 'familia';
+      saveEntryMode(nextMode);
+      setEntryMode(nextMode);
+      setActor((prev) => ({
+        ...prev,
+        id: 'anon',
+        role,
+        nome: 'Visitante',
+        pjAssinaturaAtiva: false,
+        pjAssinaturaStatus: 'expirado',
+        linkedProfessionalId: '',
+        sessaoAutenticada: false,
+      }));
+      return;
+    }
     if (role === 'company_pj') {
       saveEntryMode('pj');
       setEntryMode('pj');
@@ -944,10 +1026,11 @@ export default function App() {
 
   const handleStartChat = (
     profile: PublicProfessionalCard,
-    overrideRole?: 'family_pf' | 'company_pj'
+    overrideRole?: 'family_pf' | 'company_pj',
+    overrideActor?: { id: string; nome: string }
   ) => {
     const authDecision = evaluateDelayedSignupAction({
-      isAuthenticated: Boolean(overrideRole || actor.sessaoAutenticada),
+      isAuthenticated: Boolean(overrideActor || overrideRole || actor.sessaoAutenticada),
       action: 'start_secure_chat',
     });
     if (authDecision.requiresAuth) {
@@ -961,11 +1044,22 @@ export default function App() {
 
     const effectiveRole =
       overrideRole ?? (actor.role === 'professional' ? 'company_pj' : actor.role);
-    const effectiveContratanteId = effectiveRole === 'family_pf' ? 'pf-demo' : 'pj-demo';
+    const effectiveContratanteId =
+      overrideActor?.id ??
+      (isApiModeActive && actor.sessaoAutenticada
+        ? actor.id
+        : effectiveRole === 'family_pf'
+        ? 'pf-demo'
+        : 'pj-demo');
     const effectiveContratanteNome =
-      effectiveRole === 'family_pf' ? 'Família Oliveira (PF)' : 'ILPI Vila Nova (PJ)';
+      overrideActor?.nome ??
+      (isApiModeActive && actor.sessaoAutenticada
+        ? actor.nome
+        : effectiveRole === 'family_pf'
+        ? 'Família Oliveira (PF)'
+        : 'ILPI Vila Nova (PJ)');
 
-    if (!overrideRole && actor.role === 'professional') {
+    if (!overrideRole && !overrideActor && actor.role === 'professional') {
       handleSwitchActor('company_pj');
     }
 
@@ -1034,11 +1128,12 @@ export default function App() {
       shift: QuickShiftSlot;
       specialtyId: string;
     },
-    overrideRole?: 'family_pf' | 'company_pj'
+    overrideRole?: 'family_pf' | 'company_pj',
+    overrideActor?: { id: string; nome: string }
   ) => {
     const { profile, areaId, shift, specialtyId } = params;
     const authDecision = evaluateDelayedSignupAction({
-      isAuthenticated: Boolean(overrideRole || actor.sessaoAutenticada),
+      isAuthenticated: Boolean(overrideActor || overrideRole || actor.sessaoAutenticada),
       action: 'send_shift_proposal',
     });
     if (authDecision.requiresAuth) {
@@ -1062,11 +1157,22 @@ export default function App() {
 
     const effectiveRole =
       overrideRole ?? (actor.role === 'professional' ? 'company_pj' : actor.role);
-    const effectiveContratanteId = effectiveRole === 'family_pf' ? 'pf-demo' : 'pj-demo';
+    const effectiveContratanteId =
+      overrideActor?.id ??
+      (isApiModeActive && actor.sessaoAutenticada
+        ? actor.id
+        : effectiveRole === 'family_pf'
+        ? 'pf-demo'
+        : 'pj-demo');
     const effectiveContratanteNome =
-      effectiveRole === 'family_pf' ? 'Família Oliveira (PF)' : 'ILPI Vila Nova (PJ)';
+      overrideActor?.nome ??
+      (isApiModeActive && actor.sessaoAutenticada
+        ? actor.nome
+        : effectiveRole === 'family_pf'
+        ? 'Família Oliveira (PF)'
+        : 'ILPI Vila Nova (PJ)');
 
-    if (!overrideRole && actor.role === 'professional') {
+    if (!overrideRole && !overrideActor && actor.role === 'professional') {
       handleSwitchActor('company_pj');
     }
 
@@ -1358,7 +1464,22 @@ export default function App() {
   };
 
   const handleTrackReferralShare = () => {
-    const refCode = referralState.inboundRefCode || buildReferralCode('pro', actor.linkedProfessionalId || actor.id);
+    const linkedPro = professionals.find((p) => p.id === actor.linkedProfessionalId);
+    if (referralState.inboundRefCode) {
+      const inboundCheck = validateReferralAttributionLink({
+        rawInboundRef: referralState.inboundRefCode,
+        ownSlugsOrIds: [actor.id, actor.linkedProfessionalId || '', linkedPro?.slug || ''].filter(
+          Boolean
+        ),
+      });
+      if (!inboundCheck.valid && inboundCheck.blockedReason === 'SELF_REFERRAL') {
+        showToast(inboundCheck.humanNotice || 'Autoindicação não contabiliza bônus de rede.');
+        return;
+      }
+    }
+    const refCode =
+      referralState.inboundRefCode ||
+      buildReferralCode('pro', actor.linkedProfessionalId || actor.id);
     const prevReferral = referralState;
     void executeWithOptimisticRollback({
       isApiMode: carelinkApi.isApiMode(),
@@ -2016,10 +2137,12 @@ export default function App() {
         }),
       onFailure: (remote) => showToast(remote.userMessage),
     });
+    const activeUnitsCount = Math.max(1, pjUnits.filter((u) => u.ativa).length);
+    const monthlyTotalBrl = activeUnitsCount * 100;
     appendConsentLog(
       'assinatura_pj_cancelada',
       actor.nome,
-      'Cancelamento em 1 clique da recorrência PJ (R$ 100/mês); acesso preservado até o fim da carência.'
+      `Cancelamento em 1 clique da recorrência PJ (${activeUnitsCount} unidade(s) · R$ ${monthlyTotalBrl}/mês); acesso preservado até o fim da carência.`
     );
     showToast('Recorrência PJ cancelada em 1 clique. Acesso mantido até o fim da carência.');
   };
@@ -2129,15 +2252,17 @@ export default function App() {
   const handleCompleteCheckout = (target: CheckoutTarget, result: CheckoutResult) => {
     const stamp = nowStamp();
     const existingKeys = new Set(transactions.map((t) => t.chaveIdempotencia));
+    const unitCount = target.tipo === 'company_pj' ? target.unidadesAtivas ?? 1 : 1;
     const checkoutCheck = carelinkApi.sandbox.createCheckout({
       checkoutEnabled: featureFlags.checkoutEnabled,
       tipo: target.tipo,
       valorMensal: target.valorMensal,
+      unidadesAtivas: unitCount,
       idempotencyKey: result.chaveIdempotencia,
       existingKeys,
     });
     if (!checkoutCheck.ok) {
-      if (checkoutCheck.code !== 'DUPLICATE_IDEMPOTENCY') {
+      if (checkoutCheck.code !== 'DUPLICATE_IDEMPOTENCY_KEY') {
         showToast(checkoutCheck.userMessage);
       }
       return;
@@ -2156,6 +2281,7 @@ export default function App() {
             tipo: target.tipo,
             tomadorNome: target.nome,
             valorMensal: target.valorMensal,
+            unidadesAtivas: unitCount,
             chaveIdempotencia: result.chaveIdempotencia,
             tomadorDocRaw: target.tomadorDocRaw,
           })
@@ -2179,6 +2305,7 @@ export default function App() {
             alvoTipo: target.tipo,
             alvoNome: target.nome,
             valorMensal: target.valorMensal,
+            unidadesAtivas: target.tipo === 'company_pj' ? unitCount : undefined,
             metodo: result.metodo,
             status: result.status,
             criadoEm: stamp,
@@ -2221,7 +2348,9 @@ export default function App() {
               status: 'pending',
               tentativas: 0,
               criadoEm: stamp,
-              resumoSemConteudo: `Pagamento simulado confirmado via ${result.metodo.toUpperCase()} (R$ ${target.valorMensal}/mês).`,
+              resumoSemConteudo: `Pagamento simulado confirmado via ${result.metodo.toUpperCase()} (R$ ${target.valorMensal}/mês${
+                target.tipo === 'company_pj' && unitCount > 1 ? ` · ${unitCount} unidades` : ''
+              }).`,
             },
             ...prev,
           ]);
@@ -2244,6 +2373,7 @@ export default function App() {
         const checkoutRemote = await carelinkApi.createCheckout({
           plano: target.tipo === 'company_pj' ? 'pj_mensal_100' : 'pro_mensal_25',
           declaredValorCentavos: target.valorMensal * 100,
+          unidadesAtivas: unitCount,
           metodo: result.metodo,
           idempotencyKey: result.chaveIdempotencia,
           alvoNome: target.nome,
@@ -2256,6 +2386,7 @@ export default function App() {
           tipo: target.tipo,
           tomadorNome: target.nome,
           valorMensal: target.valorMensal,
+          unidadesAtivas: unitCount,
           chaveIdempotencia: result.chaveIdempotencia,
           tomadorDocRaw: target.tomadorDocRaw,
         });
@@ -2276,9 +2407,9 @@ export default function App() {
     appendConsentLog(
       'checkout_confirmado',
       target.nome,
-      `Assinatura ativada via ${result.metodo.toUpperCase()} (R$ ${target.valorMensal}/mês)${
-        nfse && nfse.ok ? ` · ${nfse.rpsNumero}` : ''
-      }.`
+      `Assinatura ativada via ${result.metodo.toUpperCase()} (R$ ${target.valorMensal}/mês${
+        target.tipo === 'company_pj' && unitCount > 1 ? ` · ${unitCount} unidades` : ''
+      })${nfse && nfse.ok ? ` · ${nfse.rpsNumero}` : ''}.`
     );
     showToast(`Assinatura ativada via ${result.metodo.toUpperCase()}.`);
   };
@@ -3009,15 +3140,29 @@ export default function App() {
     showToast(`${res.purgedIds.length} anexo(s) descartado(s) pela política LGPD de retenção.`);
   };
 
-  const openCheckoutPj = (pjContext?: { nome?: string; cnpjRaw?: string; areaId?: string }) => {
+  const openCheckoutPj = (pjContext?: {
+    nome?: string;
+    cnpjRaw?: string;
+    areaId?: string;
+    unidadesAtivas?: number;
+  }) => {
     const resolved = pjContext ? { ...pjFiscalContext, ...pjContext } : pjFiscalContext;
     if (pjContext) {
-      setPjFiscalContext(resolved);
+      setPjFiscalContext({
+        nome: resolved?.nome,
+        cnpjRaw: resolved?.cnpjRaw,
+        areaId: resolved?.areaId,
+      });
     }
+    const activeUnitsCount = Math.max(
+      1,
+      pjContext?.unidadesAtivas ?? pjUnits.filter((u) => u.ativa).length
+    );
     setCheckoutTarget({
       tipo: 'company_pj',
       nome: resolved?.nome?.trim() || actor.nome,
-      valorMensal: 100,
+      valorMensal: activeUnitsCount * 100,
+      unidadesAtivas: activeUnitsCount,
       tomadorDocRaw: resolved?.cnpjRaw,
       areaId: resolved?.areaId,
     });
@@ -3682,6 +3827,8 @@ export default function App() {
             <CheckoutModal
               target={checkoutTarget}
               checkoutEnabled={featureFlags.checkoutEnabled}
+              professionals={publicDirectoryCards}
+              conversations={conversations}
               onClose={() => setCheckoutTarget(null)}
               onComplete={handleCompleteCheckout}
             />
@@ -3801,6 +3948,41 @@ export default function App() {
               alerts={inAppAlerts}
               onNavigateTab={(tab) => handleNavClick(tab)}
             />
+            {isApiModeActive && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (actor.sessaoAutenticada) {
+                    carelinkApi.disconnectAuthSession();
+                    setActor({
+                      id: 'anon',
+                      role: 'family_pf',
+                      nome: 'Visitante',
+                      pjAssinaturaAtiva: false,
+                      pjAssinaturaStatus: 'expirado',
+                      linkedProfessionalId: '',
+                      sessaoAutenticada: false,
+                    });
+                    setSelectedProfileId(null);
+                    setActiveTab('explorar');
+                    showToast('Sessão encerrada com segurança.');
+                  } else {
+                    setAuthModalInitialRole(
+                      actor.role === 'company_pj'
+                        ? 'company_pj'
+                        : actor.role === 'professional'
+                        ? 'professional'
+                        : 'family_pf'
+                    );
+                    setAuthModalOpen(true);
+                  }
+                }}
+                onPointerEnter={() => void loadAuthSessionModal()}
+                className="inline-flex min-h-[44px] items-center px-3 sm:px-4 py-2 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-[#0d0d12] dark:text-white text-xs font-semibold hover:border-[#820ad1] dark:hover:border-[#c084fc] active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {actor.sessaoAutenticada ? 'Sair' : 'Entrar'}
+              </button>
+            )}
             <button
               type="button"
               onClick={openUserContextArea}
@@ -3921,6 +4103,8 @@ export default function App() {
               onActivatePjReferralBonus={handleActivatePjReferralBonus}
               actor={actor}
               pjRosters={pjRosters}
+              pjUnits={pjUnits}
+              onPjUnitsChange={setPjUnits}
               conversations={conversations}
               onToggleRosterMember={handleToggleRosterMember}
               onDispatchBatchInvite={handleDispatchBatchInvite}
@@ -3957,6 +4141,17 @@ export default function App() {
               }
               onOpenCheckoutPj={() => openCheckoutPj()}
               onRestoreSession={() => {
+                if (isApiModeActive) {
+                  setAuthModalInitialRole(
+                    actor.role === 'company_pj'
+                      ? 'company_pj'
+                      : actor.role === 'professional'
+                      ? 'professional'
+                      : 'family_pf'
+                  );
+                  setAuthModalOpen(true);
+                  return;
+                }
                 setActor((prev) => ({ ...prev, sessaoAutenticada: true }));
                 showToast('Sessão restaurada.');
               }}
@@ -3974,6 +4169,7 @@ export default function App() {
           {activeTab === 'perfil' && (
             <ProfileOnboardingView
               actor={actor}
+              pjUnits={pjUnits}
               initialAccountKind={profileAccountKind}
               professionals={professionals}
               conversations={conversations}
@@ -4166,6 +4362,7 @@ export default function App() {
             target={checkoutTarget}
             checkoutEnabled={featureFlags.checkoutEnabled}
             professionals={publicDirectoryCards}
+            conversations={conversations}
             onClose={() => setCheckoutTarget(null)}
             onComplete={handleCompleteCheckout}
           />
@@ -4206,6 +4403,12 @@ export default function App() {
                 onClick={() => {
                   const action = pendingAuthAction;
                   setPendingAuthAction(null);
+                  if (isApiModeActive) {
+                    setDeferredAuthAction(action);
+                    setAuthModalInitialRole('family_pf');
+                    setAuthModalOpen(true);
+                    return;
+                  }
                   setActor((prev) => ({
                     ...prev,
                     id: 'pf-demo',
@@ -4231,6 +4434,12 @@ export default function App() {
                 onClick={() => {
                   const action = pendingAuthAction;
                   setPendingAuthAction(null);
+                  if (isApiModeActive) {
+                    setDeferredAuthAction(action);
+                    setAuthModalInitialRole('company_pj');
+                    setAuthModalOpen(true);
+                    return;
+                  }
                   setActor((prev) => ({
                     ...prev,
                     id: 'pj-demo',
@@ -4253,6 +4462,12 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setPendingAuthAction(null);
+                  if (isApiModeActive) {
+                    setDeferredAuthAction(null);
+                    setAuthModalInitialRole('professional');
+                    setAuthModalOpen(true);
+                    return;
+                  }
                   setProfileAccountKind('professional');
                   handleNavClick('perfil');
                 }}
@@ -4271,6 +4486,68 @@ export default function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {authModalOpen && (
+        <Suspense fallback={null}>
+          <AuthSessionModal
+            open={authModalOpen}
+            initialRole={authModalInitialRole}
+            onClose={() => {
+              setAuthModalOpen(false);
+              setDeferredAuthAction(null);
+            }}
+            onAuthenticated={(session) => {
+              carelinkApi.connectAuthSession({
+                accessToken: session.accessToken,
+                onUnauthorized: () => {
+                  carelinkApi.disconnectAuthSession();
+                  setActor({
+                    id: 'anon',
+                    role: 'family_pf',
+                    nome: 'Visitante',
+                    pjAssinaturaAtiva: false,
+                    pjAssinaturaStatus: 'expirado',
+                    linkedProfessionalId: '',
+                    sessaoAutenticada: false,
+                  });
+                  showToast('Sua sessão expirou. Entre novamente para continuar.');
+                },
+              });
+              setActor({
+                id: session.userId,
+                role: session.role,
+                nome: session.displayName,
+                pjAssinaturaAtiva: session.role === 'company_pj',
+                pjAssinaturaStatus: session.role === 'company_pj' ? 'ativo' : 'expirado',
+                linkedProfessionalId: session.role === 'professional' ? session.userId : '',
+                sessaoAutenticada: true,
+              });
+              setAuthModalOpen(false);
+              const pending = deferredAuthAction;
+              setDeferredAuthAction(null);
+              showToast(`Sessão conectada como ${session.displayName}.`);
+              if (session.role === 'professional') {
+                setProfileAccountKind('professional');
+                handleNavClick('perfil');
+                return;
+              }
+              const contractRole: 'family_pf' | 'company_pj' =
+                session.role === 'company_pj' ? 'company_pj' : 'family_pf';
+              if (pending?.type === 'start_chat') {
+                handleStartChat(pending.profile, contractRole, {
+                  id: session.userId,
+                  nome: session.displayName,
+                });
+              } else if (pending?.type === 'quick_invite') {
+                handleQuickShiftInvite(pending.params, contractRole, {
+                  id: session.userId,
+                  nome: session.displayName,
+                });
+              }
+            }}
+          />
+        </Suspense>
       )}
 
       {videoModalOpen && (
