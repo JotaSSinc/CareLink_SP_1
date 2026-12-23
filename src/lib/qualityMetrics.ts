@@ -363,8 +363,8 @@ export function resolveCardVisualFallback(
 // 2. SINGLE SOURCE OF TRUTH — MÉTRICAS UNIFICADAS & 4 GRÁFICOS EXECUTIVOS (ZERO SVG)
 // ============================================================================
 
-export const BASELINE_QA_COUNT = 345;
-export const CLOUDOPS_TOTAL_COUNT = 208;
+export const BASELINE_QA_COUNT = 346;
+export const CLOUDOPS_TOTAL_COUNT = 209;
 
 export function getBaselineVerificationTotals(): {
   qaTotal: number;

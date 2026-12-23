@@ -11104,6 +11104,37 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.equal(dirView.includes('Filtros rápidos de precisão'), true);
       },
     },
+    {
+      name: 'R-154a: P-7 Onboarding speed & clarity — isolated memo RegistrationFlowCard, lazy/debounced draft, progressive disclosure, zero <svg>, zero jargon',
+      fn: () => {
+        const regCard = readFileSync('src/components/onboarding/RegistrationFlowCard.tsx', 'utf8');
+        const onboardingView = readFileSync('src/components/ProfileOnboardingView.tsx', 'utf8');
+
+        assert.equal(regCard.includes('memo(function RegistrationFlowCard'), true);
+        assert.equal(regCard.includes('useState(() => loadSafeOnboardingDraft())'), true);
+        assert.equal(regCard.includes('useDeferredValue('), true);
+        assert.equal(regCard.includes('window.setTimeout'), true);
+        assert.equal(regCard.includes('showSecondaryAreas'), true);
+        assert.equal(regCard.includes('showLgpdDetails'), true);
+        assert.equal(regCard.includes('showPhotoTips'), true);
+        assert.equal(regCard.includes('showLivePreview'), true);
+        assert.equal(onboardingView.includes("pageMode === 'register'"), true);
+        assert.equal(onboardingView.includes('<RegistrationFlowCard'), true);
+        assert.equal(onboardingView.includes('loadSafeOnboardingDraft'), false);
+
+        const jargonRe = /\b(?:REQ-\d+|RN-\d+|CL-17|A4|A8|PEP)\b/;
+        for (const [label, src] of [
+          ['RegistrationFlowCard.tsx', regCard],
+          ['ProfileOnboardingView.tsx', onboardingView],
+        ]) {
+          assert.equal(/<svg[\s>]/i.test(src), false, `Inline <svg> forbidden in ${label}`);
+          const withoutComments = src
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/^\s*\/\/.*$/gm, '');
+          assert.equal(jargonRe.test(withoutComments), false, `Internal jargon leaked in ${label}`);
+        }
+      },
+    },
   ];
 
   let passed = 0;

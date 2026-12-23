@@ -4983,19 +4983,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 208 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 209 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 208 &&
+    CLOUDOPS_TOTAL_COUNT === 209 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 208 &&
+    post225Metrics.combinedPassed === results.length + 209 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
     'Single Source / Coerência Fatia 30–37 & Trilha Crítica',
-    'qualityMetrics reflete exatos 208 testes CloudOps + suíte QA ao vivo sem drift',
+    'qualityMetrics reflete exatos 209 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -7629,17 +7629,17 @@ export function runQaSuite(): QaTestCase[] {
     badgeStrictA8Ok
   );
 
-  // QA-298: Governança J5 — Verificação SSoT Coordenada (345 QA + 208 CloudOps = 553)
+  // QA-298: Governança J5 — Verificação SSoT Coordenada (346 QA + 209 CloudOps = 555)
   const totals298 = getBaselineVerificationTotals();
   const ssoFinalOk =
-    totals298.qaTotal === 345 &&
-    totals298.serverTotal === 208 &&
-    totals298.combinedTotal === 553;
+    totals298.qaTotal === 346 &&
+    totals298.serverTotal === 209 &&
+    totals298.combinedTotal === 555;
   push(
     'QA-298',
     'QA Crítico',
-    'Governança J5 / SSoT Final Sincronizado (553/553)',
-    'qualityMetrics SSoT reflete exatamente 345 QA + 208 CloudOps = 553 testes verdes',
+    'Governança J5 / SSoT Final Sincronizado (555/555)',
+    'qualityMetrics SSoT reflete exatamente 346 QA + 209 CloudOps = 555 testes verdes',
     'true',
     String(ssoFinalOk),
     ssoFinalOk
@@ -9536,7 +9536,35 @@ export function runQaSuite(): QaTestCase[] {
     qa345Pass
   );
 
-  // QA-295: Governança J5 / Zero-Drift SSoT Final (345 QA + 208 CloudOps = 553)
+  // QA-346: Hotfix P-7 Onboarding Enxuto & Rápido — envio diferido pendente, preset RN-09 limpo e LGPD sem vazamento
+  const deferred346 = evaluateProgressiveOnboardingDraft({
+    categoria: 'tecnico',
+    corenNumero: '',
+    evidenceFile: null,
+    deferCredentialUpload: true,
+  });
+  const cuidadorPreset346 = getOnboardingCategoryQuickPreset('cuidador', SPECIALTIES_CATALOG);
+  const cuidadorHasNoCorenSpec346 = cuidadorPreset346.especialidadesIds.every((id) => {
+    const spec = SPECIALTIES_CATALOG.find((s) => s.id === id);
+    return Boolean(spec) && !spec!.exigeCoren;
+  });
+  const qa346Pass =
+    deferred346.ok &&
+    deferred346.deferredVerification &&
+    deferred346.statusVerificacao === 'pendente' &&
+    cuidadorHasNoCorenSpec346 &&
+    LGPD_HEALTH_DATA_NOTICE.fullDeclarationDeadlineDays === 15;
+  push(
+    'QA-346',
+    'Implementador',
+    'P-7 / Onboarding Progressivo Enxuto (RN-09 + LGPD)',
+    'Fluxo enxuto mantém envio diferido com status pendente, preset de cuidador sem Coren e conformidade LGPD 15d',
+    'true',
+    String(qa346Pass),
+    qa346Pass
+  );
+
+  // QA-295: Governança J5 / Zero-Drift SSoT Final (346 QA + 209 CloudOps = 555)
   const baselineTotals295 = getBaselineVerificationTotals();
   const routeBypasses295 =
     isBypassWelcomeRoute('/operacao') &&
@@ -9545,15 +9573,15 @@ export function runQaSuite(): QaTestCase[] {
     isBypassWelcomeRoute('/docs');
   const zeroDriftPass295 =
     BASELINE_QA_COUNT === results.length + 1 &&
-    baselineTotals295.qaTotal === 345 &&
-    baselineTotals295.serverTotal === 208 &&
-    baselineTotals295.combinedTotal === 553 &&
+    baselineTotals295.qaTotal === 346 &&
+    baselineTotals295.serverTotal === 209 &&
+    baselineTotals295.combinedTotal === 555 &&
     routeBypasses295;
   push(
     'QA-295',
     'QA Crítico',
-    'Governança J5 / Zero-Drift SSoT Final (553/553)',
-    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador) permanecem sincronizados em 553',
+    'Governança J5 / Zero-Drift SSoT Final (555/555)',
+    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador) permanecem sincronizados em 555',
     'true',
     String(zeroDriftPass295),
     zeroDriftPass295
