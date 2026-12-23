@@ -1357,6 +1357,76 @@ export function DirectoryView({
           </div>
         </div>
 
+        {/* High-Precision Inline Filter Ribbon (Especialidade · Selo Recomendado · Disponível 24h) */}
+        <div
+          aria-label="Filtros rápidos de precisão"
+          className="flex flex-wrap items-center gap-2 pt-0.5"
+        >
+          <label className="relative inline-flex items-center min-h-[44px] px-3.5 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-xs font-medium text-[#0d0d12] dark:text-white focus-within:border-[#820ad1] dark:focus-within:border-[#c084fc]">
+            <span className="sr-only">Filtrar por especialidade</span>
+            <select
+              value={especialidadeId}
+              onChange={(e) => {
+                triggerFilterShimmer();
+                setEspecialidadeId(e.target.value);
+              }}
+              aria-label="Filtrar por especialidade"
+              className="min-h-[44px] bg-transparent pr-2 text-xs font-semibold text-[#0d0d12] dark:text-white focus:outline-none cursor-pointer [&>option]:bg-white dark:[&>option]:bg-[#12121c] [&>option]:text-[#0d0d12] dark:[&>option]:text-white max-w-[220px]"
+            >
+              <option value="todas">Todas as especialidades</option>
+              {SPECIALTIES_CATALOG.map((spec) => (
+                <option key={spec.id} value={spec.id}>
+                  {spec.label}
+                  {spec.exigeCoren ? ' (Coren-SP)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <button
+            type="button"
+            aria-pressed={apenasSelo}
+            onClick={() => {
+              triggerFilterShimmer();
+              setApenasSelo((prev) => !prev);
+            }}
+            className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
+              apenasSelo
+                ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white border-[#0d0d12] dark:border-[#a855f7]'
+                : 'bg-white dark:bg-[#101018] text-[#3a3a40] dark:text-[#d4d4e0] border-black/[0.08] dark:border-white/[0.1] hover:border-[#820ad1] dark:hover:border-[#c084fc]'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>Selo Recomendado</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={disponivel24h}
+            onClick={() => {
+              triggerFilterShimmer();
+              setDisponivel24h((prev) => !prev);
+            }}
+            className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
+              disponivel24h
+                ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white border-[#0d0d12] dark:border-[#a855f7]'
+                : 'bg-white dark:bg-[#101018] text-[#3a3a40] dark:text-[#d4d4e0] border-black/[0.08] dark:border-white/[0.1] hover:border-[#820ad1] dark:hover:border-[#c084fc]'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5 shrink-0" />
+            <span>Disponível 24h</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowFilterSheet(true)}
+            className="min-h-[44px] px-3.5 rounded-full text-xs font-semibold border border-black/[0.08] dark:border-white/[0.1] bg-white dark:bg-[#101018] text-[#3a3a40] dark:text-[#d4d4e0] hover:border-[#820ad1] dark:hover:border-[#c084fc] inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span>Mais filtros</span>
+          </button>
+        </div>
+
         {/* On-Demand Interactive Map (zero external tile requests in default Lista mode) */}
         {viewMode === 'mapa' && (
           <div className="carelink-panel-enter bg-white dark:bg-[#101018] rounded-[24px] overflow-hidden carelink-surface p-3 sm:p-5">
@@ -1838,23 +1908,27 @@ export function DirectoryView({
                         )}
 
                         {clinicalSkillBadges.length > 0 && (
-                          <div
-                            className="flex flex-wrap items-center gap-1.5 pt-0.5"
+                          <p
+                            className="text-[11px] text-[#434753] dark:text-[#b6b8c9] leading-relaxed pt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1"
                             aria-label="Habilidades confirmadas em avaliações"
                           >
-                            {clinicalSkillBadges.map((badge) => (
-                              <span
-                                key={badge.id}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#f6eefc]/75 dark:bg-[#820ad1]/15 border border-[#d9b8f1]/55 dark:border-[#c084fc]/25 text-[#4e0580] dark:text-[#e9d5ff] text-[10px] font-semibold leading-snug"
-                              >
-                                <Check className="w-2.5 h-2.5 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
-                                <span>{badge.label}</span>
+                            {clinicalSkillBadges.map((badge, idx) => (
+                              <span key={badge.id} className="inline-flex items-center gap-1">
+                                {idx > 0 && (
+                                  <span aria-hidden="true" className="text-black/25 dark:text-white/25 mr-1">
+                                    ·
+                                  </span>
+                                )}
+                                <Check className="w-3 h-3 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
+                                <span className="font-medium text-[#111318] dark:text-[#e5e5ef]">
+                                  {badge.label}
+                                </span>
                                 <span className="font-mono text-[#6807aa] dark:text-[#d8b4fe] tabular-nums">
-                                  {badge.count}
+                                  ({badge.count})
                                 </span>
                               </span>
                             ))}
-                          </div>
+                          </p>
                         )}
                       </div>
                     </div>

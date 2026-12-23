@@ -71,7 +71,7 @@ export function NurseLandingView({
   const [ogImgFailed, setOgImgFailed] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(null);
-  const [showEconomyAccordion, setShowEconomyAccordion] = useState(false);
+  const [showEconomyAccordion, setShowEconomyAccordion] = useState(true);
   const [isHeroCtaVisible, setIsHeroCtaVisible] = useState(true);
   const [isClosingCtaVisible, setIsClosingCtaVisible] = useState(false);
 

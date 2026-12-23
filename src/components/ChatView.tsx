@@ -848,8 +848,37 @@ export function ChatView({
               </>
             )}
             {actor.role === 'family_pf' && (
-              <span className="tabular-nums">
-                {actor.nome} · {Math.max(0, 5 - pfChatsUsed24h)} de 5 novas conversas disponíveis hoje
+              <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 tabular-nums">
+                <span>
+                  {actor.nome} ·{' '}
+                  <strong className="font-semibold text-[#0d0d12] dark:text-white">
+                    {Math.max(0, 5 - pfChatsUsed24h)} de 5
+                  </strong>{' '}
+                  novas conversas disponíveis hoje
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="inline-flex items-center gap-1"
+                  title="Cota diária gratuita anti-spam de 5 novas conversas a cada 24 horas"
+                >
+                  {[0, 1, 2, 3, 4].map((slot) => {
+                    const remaining = Math.max(0, 5 - pfChatsUsed24h);
+                    const available = slot < remaining;
+                    return (
+                      <span
+                        key={slot}
+                        className={`h-1.5 w-3.5 rounded-full transition-colors ${
+                          available
+                            ? 'bg-[#820ad1] dark:bg-[#c084fc]'
+                            : 'bg-black/10 dark:bg-white/15'
+                        }`}
+                      />
+                    );
+                  })}
+                </span>
+                <span className="text-[11px] text-[#5e5e66] dark:text-[#9a9aad]">
+                  · Conversa protegida na plataforma
+                </span>
               </span>
             )}
             {actor.role === 'professional' && linkedPro && (
@@ -858,7 +887,7 @@ export function ChatView({
                 <span className={linkedPro.assinaturaStatus === 'expirado' ? 'text-[#820ad1] dark:text-[#c084fc] font-semibold' : 'text-[#0d0d12] dark:text-white font-medium'}>
                   {linkedPro.assinaturaStatus === 'expirado'
                     ? 'Ative seu plano para responder mensagens'
-                    : 'Mensagens liberadas'}
+                    : 'Mensagens liberadas · Conversa protegida'}
                 </span>
               </>
             )}

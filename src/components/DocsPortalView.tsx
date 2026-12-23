@@ -57,6 +57,7 @@ interface NavMeta {
 
 const APP_ENTRY_URL = '/';
 const CEO_DECK_URL = '/docs/apresentacao-ceo.html';
+const CMF_STUDIO_DECK_URL = '/docs/apresentacao-cmf-studio.html';
 
 const INFRA_COST_BRL = 180;
 
@@ -652,7 +653,16 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                   rel="noopener noreferrer"
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#0d0d12] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#23232d] whitespace-nowrap"
                 >
-                  Apresentação CEO (Slides)
+                  Apresentação CEO (12 Slides)
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+                <a
+                  href={CMF_STUDIO_DECK_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#820ad1]/30 bg-[#f6eefc] px-5 text-sm font-semibold text-[#6807aa] transition-colors hover:bg-[#ecdcf8] whitespace-nowrap"
+                >
+                  Deck CMF Studio · The Fix (10 Slides)
                   <ExternalLink className="h-4 w-4" />
                 </a>
                 <button

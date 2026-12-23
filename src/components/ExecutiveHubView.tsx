@@ -23,6 +23,7 @@ interface ExecutiveHubViewProps {
 }
 
 const STANDALONE_DECK_PATH = '/docs/apresentacao-ceo.html';
+const CMF_STUDIO_THESIS_DECK_PATH = '/docs/apresentacao-cmf-studio.html';
 
 export function ExecutiveHubView({
   onBackToApp,
@@ -206,7 +207,7 @@ export function ExecutiveHubView({
               Acesso direto por módulo
             </h2>
             <span className="text-xs text-[#c2c4d4] font-mono tabular-nums">
-              {onOpenEngineering ? '05' : '04'} módulos disponíveis
+              {onOpenEngineering ? '06' : '05'} módulos disponíveis
             </span>
           </div>
 
@@ -323,7 +324,38 @@ export function ExecutiveHubView({
               </div>
             </a>
 
-            {/* Porta 5: Ambiente de Engenharia, QA & Massa Sintética */}
+            {/* Porta 5: Novo Deck Tese Comercial CMF Studio (10 Slides · The Fix + Fractional AI Officer) */}
+            <a
+              href={CMF_STUDIO_THESIS_DECK_PATH}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="md:col-span-2 group relative overflow-hidden text-left rounded-[26px] obsidian-glass-panel obsidian-glass-panel-hover p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5 active:scale-[0.98] carelink-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c084fc] border-[#c084fc]/30"
+            >
+              <div className="flex items-start gap-4 min-w-0">
+                <span className="w-11 h-11 rounded-2xl bg-[#820ad1] border border-[#d8b4fe]/40 text-white flex items-center justify-center shrink-0">
+                  <Presentation className="w-5 h-5" />
+                </span>
+                <div className="space-y-1 min-w-0">
+                  <p className="text-[11px] font-mono text-[#e9d5ff] tabular-nums">
+                    05 · apresentacao-cmf-studio.html · 10 Slides · Land &amp; Expand
+                  </p>
+                  <h3 className="font-display text-lg sm:text-xl font-bold text-white leading-snug tracking-[-0.03em]">
+                    Deck CMF Studio — Operações Autônomas &amp; Fractional AI Officer
+                  </h3>
+                  <p className="text-sm text-[#c8cad6] leading-relaxed max-w-2xl">
+                    Tese comercial definitiva em 2 fases (The Fix 30 dias 50/50 → MRR nas 4 camadas),
+                    simulador interativo de Unit Economics &amp; ARR, prova viva CareLink SP e
+                    roteiro de Pitch de 60 segundos.
+                  </p>
+                </div>
+              </div>
+              <span className="min-h-[44px] px-4 rounded-full bg-[#820ad1] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0 whitespace-nowrap group-hover:bg-[#9d35ee] transition-colors">
+                <span>Abrir Deck CMF Studio (10 Slides)</span>
+                <ExternalLink className="w-4 h-4 shrink-0" />
+              </span>
+            </a>
+
+            {/* Porta 6: Ambiente de Engenharia, QA & Massa Sintética */}
             {onOpenEngineering && (
               <button
                 type="button"

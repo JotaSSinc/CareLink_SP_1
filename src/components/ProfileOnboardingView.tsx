@@ -1130,12 +1130,15 @@ export function ProfileOnboardingView({
                         : 'Categoria, foto, turnos e credencial'}
                     </h2>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 border border-[#d9b8f1] dark:border-[#c084fc]/35 px-3 py-1 font-mono text-[11px] font-semibold text-[#6807aa] dark:text-[#e9d5ff] tabular-nums">
-                      <Clock className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
+                  <div className="flex items-center gap-2 text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
+                    <span className="inline-flex items-center gap-1 font-mono font-semibold text-[#6807aa] dark:text-[#e9d5ff] tabular-nums">
+                      <Clock className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
                       {headerGamified.estimatedRemainingLabel}
                     </span>
-                    <span className="font-mono text-xs font-semibold text-[#820ad1] dark:text-[#c084fc] hidden sm:inline">
+                    <span aria-hidden="true" className="hidden sm:inline text-black/25 dark:text-white/25">
+                      ·
+                    </span>
+                    <span className="font-mono font-semibold text-[#820ad1] dark:text-[#c084fc] hidden sm:inline">
                       60 dias grátis
                     </span>
                   </div>
@@ -1153,33 +1156,37 @@ export function ProfileOnboardingView({
                 </div>
               </div>
 
-              {/* Transparent Economy Proof Card */}
-              <div className="rounded-2xl border border-[#e6e6eb] dark:border-white/[0.08] bg-[#f7f7f9] dark:bg-[#161622] p-4 space-y-2.5">
+              {/* Transparent Economy Proof Strip — Single-elevation editorial hairlines */}
+              <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.08] bg-[#faf9f7] dark:bg-[#14141f] p-4 sm:p-5 space-y-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <p className="font-display text-sm font-bold text-[#0d0d12] dark:text-white">
                     {PROFESSIONAL_ECONOMY_PROOF.headline}
                   </p>
                   <span className="font-mono text-[11px] font-semibold text-[#820ad1] dark:text-[#c084fc] tabular-nums">
-                    60 dias grátis · 100% seu
+                    R$ 25/mês após 60 dias grátis · R$ 0 comissão
                   </span>
                 </div>
-                <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] leading-relaxed">
-                  {PROFESSIONAL_ECONOMY_PROOF.summary}
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-                  {PROFESSIONAL_ECONOMY_PROOF.comparisonItems.map((item) => (
+                <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-black/[0.07] dark:divide-white/[0.08] pt-2 border-t border-black/[0.07] dark:border-white/[0.08]">
+                  {PROFESSIONAL_ECONOMY_PROOF.comparisonItems.map((item, idx) => (
                     <div
                       key={item.label}
-                      className="rounded-xl bg-white dark:bg-[#101018] border border-black/[0.06] dark:border-white/[0.08] px-3 py-2 space-y-0.5"
+                      className={`${idx === 0 ? 'pb-2.5 sm:pb-0 sm:pr-4' : idx === 1 ? 'py-2.5 sm:py-0 sm:px-4' : 'pt-2.5 sm:pt-0 sm:pl-4'} space-y-0.5`}
                     >
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[#5e5e66] dark:text-[#a1a1b2]">
+                      <p className="text-[11px] font-medium text-[#5e5e66] dark:text-[#a1a1b2]">
                         {item.label}
                       </p>
-                      <p className="text-xs font-bold text-[#0d0d12] dark:text-white tabular-nums">{item.carelink}</p>
-                      <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">vs. {item.agency}</p>
+                      <p className="text-xs sm:text-[13px] font-bold text-[#0d0d12] dark:text-white tabular-nums">
+                        {item.carelink}
+                      </p>
+                      <p className="text-[11px] text-[#5e5e66] dark:text-[#9a9aad]">
+                        Agência tradicional: {item.agency}
+                      </p>
                     </div>
                   ))}
                 </div>
+                <p className="text-[11px] text-[#5e5e66] dark:text-[#9a9aad] pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
+                  1 período gratuito por CPF/WhatsApp · Cancelamento em 1 clique sem fidelidade · 5 dias de carência em caso de falha de pagamento.
+                </p>
               </div>
 
               {createdSlug && (() => {

@@ -33,7 +33,12 @@ export default defineConfig(() => {
           const docsDistDir = path.resolve(distDir, 'docs');
           if (fs.existsSync(distDir) && fs.existsSync(docsSrcDir)) {
             fs.mkdirSync(docsDistDir, {recursive: true});
-            for (const fileName of ['apresentacao-ceo.html', 'index.html', '.nojekyll']) {
+            for (const fileName of [
+              'apresentacao-ceo.html',
+              'apresentacao-cmf-studio.html',
+              'index.html',
+              '.nojekyll',
+            ]) {
               const srcFile = path.resolve(docsSrcDir, fileName);
               if (fs.existsSync(srcFile)) {
                 fs.copyFileSync(srcFile, path.resolve(docsDistDir, fileName));

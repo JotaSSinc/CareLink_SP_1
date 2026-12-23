@@ -11048,6 +11048,62 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         }
       },
     },
+    {
+      name: 'R-153a: Standalone 10-slide CMF Studio deck (The Fix + Fractional AI Officer) is complete, zero-SVG, zero-secrets, and preserves apresentacao-ceo.html',
+      fn: () => {
+        const cmfDeck = readFileSync('docs/apresentacao-cmf-studio.html', 'utf8');
+        const ceoDeck = readFileSync('docs/apresentacao-ceo.html', 'utf8');
+
+        for (let s = 1; s <= 10; s += 1) {
+          assert.equal(
+            cmfDeck.includes(`data-slide="${s}"`),
+            true,
+            `Missing slide ${s} in apresentacao-cmf-studio.html`
+          );
+        }
+        assert.equal(cmfDeck.includes('The Fix Package'), true);
+        assert.equal(cmfDeck.includes('Fractional AI Officer'), true);
+        assert.equal(cmfDeck.includes('data-layer="vendas"'), true);
+        assert.equal(cmfDeck.includes('data-layer="operacoes"'), true);
+        assert.equal(cmfDeck.includes('data-layer="suporte"'), true);
+        assert.equal(cmfDeck.includes('data-layer="financeiro"'), true);
+        assert.equal(cmfDeck.includes('simFixQuarter'), true);
+        assert.equal(cmfDeck.includes('simMrrTicket'), true);
+        assert.equal(cmfDeck.includes('pitchModal'), true);
+        assert.equal(cmfDeck.includes('carelink-sp-staging.jstracci-inc.workers.dev'), true);
+        assert.equal(/<svg[\s>]|mermaid/i.test(cmfDeck), false, 'Deck must not contain SVG or Mermaid');
+        assert.equal(
+          /SERVICE_ROLE|PAYMENT_GATEWAY_SECRET_KEY|WHATSAPP_CLOUD_API_TOKEN|eyJhbGci/i.test(cmfDeck),
+          false,
+          'Deck must not expose server secrets'
+        );
+        // Existing 12-slide CEO deck preserved intact
+        assert.equal(ceoDeck.includes('CareLink SP'), true);
+        assert.equal(ceoDeck.length > 20_000, true);
+      },
+    },
+    {
+      name: 'R-153b: Portals & Vite build wire apresentacao-cmf-studio.html alongside apresentacao-ceo.html and Layer 1/2 surgical UX keeps calculator open by default',
+      fn: () => {
+        const viteCfg = readFileSync('vite.config.ts', 'utf8');
+        const execHub = readFileSync('src/components/ExecutiveHubView.tsx', 'utf8');
+        const docsPortal = readFileSync('src/components/DocsPortalView.tsx', 'utf8');
+        const docsIndex = readFileSync('docs/index.html', 'utf8');
+        const nurseLanding = readFileSync('src/components/NurseLandingView.tsx', 'utf8');
+        const econCalc = readFileSync('src/components/EconomyCalculatorCard.tsx', 'utf8');
+        const dirView = readFileSync('src/components/DirectoryView.tsx', 'utf8');
+
+        assert.equal(viteCfg.includes("'apresentacao-cmf-studio.html'"), true);
+        assert.equal(viteCfg.includes("'apresentacao-ceo.html'"), true);
+        assert.equal(execHub.includes('/docs/apresentacao-cmf-studio.html'), true);
+        assert.equal(execHub.includes('/docs/apresentacao-ceo.html'), true);
+        assert.equal(docsPortal.includes('/docs/apresentacao-cmf-studio.html'), true);
+        assert.equal(docsIndex.includes('./apresentacao-cmf-studio.html'), true);
+        assert.equal(nurseLanding.includes('useState(true)'), true);
+        assert.equal(econCalc.includes('const agencyPresets = [20, 25, 30]'), true);
+        assert.equal(dirView.includes('Filtros rápidos de precisão'), true);
+      },
+    },
   ];
 
   let passed = 0;

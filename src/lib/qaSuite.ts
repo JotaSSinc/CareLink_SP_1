@@ -4983,19 +4983,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 206 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 208 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 206 &&
+    CLOUDOPS_TOTAL_COUNT === 208 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 206 &&
+    post225Metrics.combinedPassed === results.length + 208 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
     'Single Source / Coerência Fatia 30–37 & Trilha Crítica',
-    'qualityMetrics reflete exatos 206 testes CloudOps + suíte QA ao vivo sem drift',
+    'qualityMetrics reflete exatos 208 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -7629,17 +7629,17 @@ export function runQaSuite(): QaTestCase[] {
     badgeStrictA8Ok
   );
 
-  // QA-298: Governança J5 — Verificação SSoT Coordenada (343 QA + 206 CloudOps = 549)
+  // QA-298: Governança J5 — Verificação SSoT Coordenada (345 QA + 208 CloudOps = 553)
   const totals298 = getBaselineVerificationTotals();
   const ssoFinalOk =
-    totals298.qaTotal === 343 &&
-    totals298.serverTotal === 206 &&
-    totals298.combinedTotal === 549;
+    totals298.qaTotal === 345 &&
+    totals298.serverTotal === 208 &&
+    totals298.combinedTotal === 553;
   push(
     'QA-298',
     'QA Crítico',
-    'Governança J5 / SSoT Final Sincronizado (549/549)',
-    'qualityMetrics SSoT reflete exatamente 343 QA + 206 CloudOps = 549 testes verdes',
+    'Governança J5 / SSoT Final Sincronizado (553/553)',
+    'qualityMetrics SSoT reflete exatamente 345 QA + 208 CloudOps = 553 testes verdes',
     'true',
     String(ssoFinalOk),
     ssoFinalOk
@@ -9447,7 +9447,96 @@ export function runQaSuite(): QaTestCase[] {
     qa343Pass
   );
 
-  // QA-295: Governança J5 / Zero-Drift SSoT Final (343 QA + 206 CloudOps = 549)
+  // QA-344: Calculadora de Economia Anual (/sou-enfermeiro) — presets 20%/25%/30% escalam economia mantendo R$ 250 no Ano 1
+  const econ20 = calculateAnnualEconomy({
+    plantoesMes: 12,
+    valorMedioPlantaoBrl: 280,
+    taxaIntermediacaoPct: 20,
+  });
+  const econ25 = calculateAnnualEconomy({
+    plantoesMes: 12,
+    valorMedioPlantaoBrl: 280,
+    taxaIntermediacaoPct: 25,
+  });
+  const econ30 = calculateAnnualEconomy({
+    plantoesMes: 12,
+    valorMedioPlantaoBrl: 280,
+    taxaIntermediacaoPct: 30,
+  });
+  const qa344Pass =
+    econ20.custoCareLinkAno1Brl === 250 &&
+    econ25.custoCareLinkAno1Brl === 250 &&
+    econ30.custoCareLinkAno1Brl === 250 &&
+    econ20.economiaAnualAno1Brl > 0 &&
+    econ25.economiaAnualAno1Brl > econ20.economiaAnualAno1Brl &&
+    econ30.economiaAnualAno1Brl > econ25.economiaAnualAno1Brl;
+  push(
+    'QA-344',
+    'Implementador',
+    'Landing Profissional / Presets Economia 20%-25%-30%',
+    'calculateAnnualEconomy escala economia anual nos presets 20%/25%/30% mantendo custo fixo de R$ 250 no Ano 1 (60d grátis)',
+    'true',
+    String(qa344Pass),
+    qa344Pass
+  );
+
+  // QA-345: Guardrail integrado Camadas 1–2 — projeção A8 sem PII, filtro inline Selo Recomendado (CL-17), RN-09 e cota PF 5/24h
+  const cards345 = SEED_PROFESSIONALS.map(toPublicDirectoryCard);
+  const rawA8Json345 = JSON.stringify(cards345);
+  const a8Clean345 =
+    !rawA8Json345.includes('cpfHash') &&
+    !rawA8Json345.includes('whatsapp') &&
+    !rawA8Json345.includes('corenNumero') &&
+    !rawA8Json345.includes('anexos');
+  const corenSpec345 = SPECIALTIES_CATALOG.find((s) => s.exigeCoren);
+  const rn09Clean345 =
+    Boolean(corenSpec345) &&
+    !isSpecialtyAllowedForCategory(corenSpec345!, 'cuidador') &&
+    isSpecialtyAllowedForCategory(corenSpec345!, 'enfermeiro');
+  const seloFiltered345 = filterDirectoryProfessionals({
+    professionals: cards345,
+    areasCatalog: AREAS_CATALOG,
+    specialtiesCatalog: SPECIALTIES_CATALOG,
+    apenasSelo: true,
+    disponivel24h: false,
+    busca: '',
+    zona: 'todas',
+    areaId: 'todas',
+    cluster: 'todos',
+    categoria: 'todas',
+    especialidadeId: 'todas',
+    turno: 'todos',
+    modalidade: 'todos',
+    apenasFavoritos: false,
+    favoriteIds: [],
+  });
+  const cl17Strict345 =
+    seloFiltered345.length > 0 &&
+    seloFiltered345.every((c) => {
+      const m = computeMetrics(c);
+      return c.statusVerificacao === 'verificado' && m.totalAvaliacoes >= 3 && m.notaMedia >= 4.7 && m.seloRecomendacao;
+    });
+  const pfQuotaBanner345 = resolveHumanSubscriptionBanner({
+    role: 'family_pf',
+    pfChatsUsed24h: 5,
+  });
+  const qa345Pass =
+    a8Clean345 &&
+    rn09Clean345 &&
+    cl17Strict345 &&
+    pfQuotaBanner345.id === 'pf_cota_atingida' &&
+    pfQuotaBanner345.remainingCount === 0;
+  push(
+    'QA-345',
+    'Validador Segurança & LGPD',
+    'Camadas 1–2 / Blindagem A8 + RN-09 + CL-17 + Cota 5/24h',
+    'Filtros rápidos da Vitrine respeitam projeção pública A8 sem PII, RN-09, limiar CL-17 (>=3 aval. e >=470 bps) e aviso de cota PF 5/24h',
+    'true',
+    String(qa345Pass),
+    qa345Pass
+  );
+
+  // QA-295: Governança J5 / Zero-Drift SSoT Final (345 QA + 208 CloudOps = 553)
   const baselineTotals295 = getBaselineVerificationTotals();
   const routeBypasses295 =
     isBypassWelcomeRoute('/operacao') &&
@@ -9456,15 +9545,15 @@ export function runQaSuite(): QaTestCase[] {
     isBypassWelcomeRoute('/docs');
   const zeroDriftPass295 =
     BASELINE_QA_COUNT === results.length + 1 &&
-    baselineTotals295.qaTotal === 343 &&
-    baselineTotals295.serverTotal === 206 &&
-    baselineTotals295.combinedTotal === 549 &&
+    baselineTotals295.qaTotal === 345 &&
+    baselineTotals295.serverTotal === 208 &&
+    baselineTotals295.combinedTotal === 553 &&
     routeBypasses295;
   push(
     'QA-295',
     'QA Crítico',
-    'Governança J5 / Zero-Drift SSoT Final (549/549)',
-    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador) permanecem sincronizados em 549',
+    'Governança J5 / Zero-Drift SSoT Final (553/553)',
+    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador) permanecem sincronizados em 553',
     'true',
     String(zeroDriftPass295),
     zeroDriftPass295
