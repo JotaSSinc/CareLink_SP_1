@@ -288,6 +288,95 @@ export interface SupabaseRestStore {
     areaId: string;
     criadoEmIso: string;
   }): Promise<{ ok: true; id: string } | SupabaseStoreFailure>;
+  fetchOwnerOrAdminProfilesScoped(params: {
+    userJwt: string;
+    isAdmin: boolean;
+    userId: string;
+  }): Promise<{ ok: true; profiles: ProfessionalProfile[] } | SupabaseStoreFailure>;
+  bootstrapUserSessionScoped(params: {
+    userJwt: string;
+  }): Promise<{ ok: true; bootstrap: Record<string, unknown> } | SupabaseStoreFailure>;
+  checkEvidenceDownloadEligibilityServerSide(params: {
+    objectPath: string;
+  }): Promise<
+    | {
+        ok: true;
+        found: boolean;
+        ownerUserId: string;
+        anonimizadoLgpd: boolean;
+      }
+    | SupabaseStoreFailure
+  >;
+  confirmPaymentWebhookServerSide(params: {
+    idempotencyKey: string;
+    provedor: string;
+    referencia: string;
+    valorCentavos: number;
+    status: 'confirmado' | 'recusado' | 'estornado' | 'chargeback';
+    motivoEstorno?: string;
+  }): Promise<{ ok: true; result: Record<string, unknown> } | SupabaseStoreFailure>;
+  claimOutboxBatchServerSide(limit?: number): Promise<
+    { ok: true; rows: unknown[] } | SupabaseStoreFailure
+  >;
+  listExpiredEvidenceForPurgeServerSide(daysRetention?: number): Promise<
+    | {
+        ok: true;
+        items: Array<{ pessoaId: string; objectPath: string; anonimizadoEm: string | null }>;
+      }
+    | SupabaseStoreFailure
+  >;
+  runTrialExpiringCronServerSide(): Promise<{ ok: true; inserted: number } | SupabaseStoreFailure>;
+  purgeExpiredOutboxServerSide(daysRetention?: number): Promise<
+    { ok: true; deleted: number } | SupabaseStoreFailure
+  >;
+  fetchRecipientPhoneServerSide(pessoaId: string): Promise<
+    { ok: true; whatsappE164: string | null } | SupabaseStoreFailure
+  >;
+  persistConversationEventScoped(params: {
+    userJwt: string;
+    id: string;
+    conversaId: string;
+    tipo: 'proposta_criada' | 'proposta_resposta' | 'plantao_confirmado' | 'convite_video';
+    payload: Record<string, unknown>;
+  }): Promise<{ ok: true } | SupabaseStoreFailure>;
+  createFastHandoffScoped(params: {
+    userJwt: string;
+    conversaId: string;
+    tokenHashSha256: string;
+    turno: string;
+    bairroReferencia: string;
+    itens: unknown[];
+    observacoesOperacionais: string;
+    expiraEmIso: string;
+  }): Promise<{ ok: true } | SupabaseStoreFailure>;
+  revokeFastHandoffScoped(params: {
+    userJwt: string;
+    tokenHashSha256: string;
+    revogadoEmIso: string;
+  }): Promise<{ ok: true } | SupabaseStoreFailure>;
+  getFastHandoffByTokenHashServerSide(params: {
+    tokenHashSha256: string;
+  }): Promise<{ ok: true; row: Record<string, unknown> | null } | SupabaseStoreFailure>;
+  createPeerEndorsementScoped(params: {
+    userJwt: string;
+    targetProId: string;
+    habilidade: string;
+    depoimentoCurto: string;
+  }): Promise<{ ok: true } | SupabaseStoreFailure>;
+  recordEmergencyCascadeScoped(params: {
+    userJwt: string;
+    areaId: string;
+    turno: string;
+    exigeCoren: boolean;
+    candidatosContatados: number;
+  }): Promise<{ ok: true } | SupabaseStoreFailure>;
+  listProAvailabilitySlotsScoped(params: {
+    userJwt: string;
+    profissionalId: string;
+  }): Promise<{ ok: true; rows: Record<string, unknown>[] } | SupabaseStoreFailure>;
+  listBillingDisputesScoped(params: {
+    userJwt: string;
+  }): Promise<{ ok: true; rows: Record<string, unknown>[] } | SupabaseStoreFailure>;
 }
 
 const SAFE_SQL_IDENT_RE = /^[a-z][a-z0-9_]{1,62}$/;
@@ -431,6 +520,17 @@ export function mapVitrineRowsToProfiles(
         ? Math.max(1, Math.round(row.tempo_resposta_min))
         : 15;
     const corenVerificado = row.coren_verificado === true;
+    const disponibilidadeTexto =
+      typeof row.disponibilidade_texto === 'string' && row.disponibilidade_texto.trim()
+        ? row.disponibilidade_texto.trim().slice(0, 180)
+        : 'Disponibilidade a combinar';
+    const disponivelProximas24h = row.disponivel_proximas_24h === true;
+    const rawTurnos = Array.isArray(row.turnos_ativos)
+      ? row.turnos_ativos.filter(
+          (item): item is 'diurno' | 'noturno' | 'fim_de_semana' =>
+            item === 'diurno' || item === 'noturno' || item === 'fim_de_semana'
+        )
+      : [];
 
     byId.set(id, {
       id,
@@ -449,7 +549,9 @@ export function mapVitrineRowsToProfiles(
       publicado: true,
       anonimizadoLgpd: false,
       suspensoPreventivo: false,
-      disponibilidadeTexto: 'Disponibilidade a combinar',
+      disponibilidadeTexto,
+      disponivelProximas24h,
+      turnosAtivos: rawTurnos.length > 0 ? rawTurnos : undefined,
       tempoRespostaMin,
       avaliacoes: reviewsByPro.get(id) ?? [],
     });
@@ -514,24 +616,33 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
       if (!anonKey) {
         return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
       }
-      const limit = Math.min(100, Math.max(1, Math.floor(params?.limit ?? 24)));
-      const res = await fetchFn(
-        `${baseUrl}/rest/v1/vitrine_profissionais?select=*&limit=${limit}`,
-        {
-          method: 'GET',
-          headers: {
-            apikey: anonKey,
-            Authorization: `Bearer ${anonKey}`,
-            'Accept-Profile': 'api',
-            Accept: 'application/json',
-          },
+      const targetTotal = Math.min(500, Math.max(1, Math.floor(params?.limit ?? 200)));
+      const pageSize = Math.min(100, targetTotal);
+      const collected: unknown[] = [];
+
+      for (let offset = 0; offset < targetTotal; offset += pageSize) {
+        const res = await fetchFn(
+          `${baseUrl}/rest/v1/vitrine_profissionais?select=*&limit=${pageSize}&offset=${offset}`,
+          {
+            method: 'GET',
+            headers: {
+              apikey: anonKey,
+              Authorization: `Bearer ${anonKey}`,
+              'Accept-Profile': 'api',
+              Accept: 'application/json',
+            },
+          }
+        );
+        if (!res.ok) {
+          return { ok: false, httpStatus: res.status, code: 'SUPABASE_VITRINE_FAILED' };
         }
-      );
-      if (!res.ok) {
-        return { ok: false, httpStatus: res.status, code: 'SUPABASE_VITRINE_FAILED' };
+        const chunk = (await res.json()) as unknown;
+        if (!Array.isArray(chunk) || chunk.length === 0) break;
+        collected.push(...chunk);
+        if (chunk.length < pageSize) break;
       }
-      const rows = (await res.json()) as unknown;
-      return { ok: true, rows: Array.isArray(rows) ? rows : [] };
+
+      return { ok: true, rows: collected.slice(0, targetTotal) };
     },
 
     async fetchPublicReviews(params) {
@@ -584,29 +695,89 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
       }
       const rawConvs = (await convRes.json()) as unknown;
       const convList = Array.isArray(rawConvs) ? rawConvs : [];
-      const msgRes = await fetchFn(
-        `${baseUrl}/rest/v1/mensagens_conversa?select=id,conversa_id,remetente_id,conteudo,enviada_em&order=enviada_em.asc&limit=200`,
-        {
-          method: 'GET',
-          headers: {
-            apikey: anonKey,
-            Authorization: `Bearer ${jwt}`,
-            'Accept-Profile': 'api',
-            Accept: 'application/json',
-          },
-        }
-      );
-      const rawMsgs = msgRes.ok ? ((await msgRes.json()) as unknown) : [];
-      const msgList = Array.isArray(rawMsgs) ? rawMsgs : [];
-      const msgsByConv = new Map<string, Conversation['mensagens']>();
+      const convIds: string[] = [];
       const convMetaById = new Map<string, { profissionalId: string; contratanteId: string }>();
       for (const rawC of convList) {
         if (!rawC || typeof rawC !== 'object') continue;
         const c = rawC as Record<string, unknown>;
         if (typeof c.id === 'string' && typeof c.profissional_id === 'string' && typeof c.contratante_id === 'string') {
           convMetaById.set(c.id, { profissionalId: c.profissional_id, contratanteId: c.contratante_id });
+          if (/^[0-9a-f-]{8,64}$/i.test(c.id)) {
+            convIds.push(c.id);
+          }
         }
       }
+
+      const inFilter = convIds.length > 0 ? `&conversa_id=in.(${convIds.slice(0, 50).join(',')})` : '';
+      const msgList: unknown[] = [];
+      const reviewedConvIds = new Set<string>();
+      const confirmedByConvId = new Map<string, boolean>();
+
+      if (convIds.length > 0) {
+        const [msgRes, revRes, evRes] = await Promise.all([
+          fetchFn(
+            `${baseUrl}/rest/v1/mensagens_conversa?select=id,conversa_id,remetente_id,conteudo,enviada_em${inFilter}&order=enviada_em.asc&limit=400`,
+            {
+              method: 'GET',
+              headers: {
+                apikey: anonKey,
+                Authorization: `Bearer ${jwt}`,
+                'Accept-Profile': 'api',
+                Accept: 'application/json',
+              },
+            }
+          ),
+          fetchFn(
+            `${baseUrl}/rest/v1/relato_avaliacao?select=conversa_id${inFilter}&retirado_em=is.null&limit=100`,
+            {
+              method: 'GET',
+              headers: {
+                apikey: anonKey,
+                Authorization: `Bearer ${jwt}`,
+                'Accept-Profile': 'public',
+                Accept: 'application/json',
+              },
+            }
+          ),
+          fetchFn(
+            `${baseUrl}/rest/v1/conversa_eventos?select=conversa_id,tipo,payload${inFilter}&order=criado_em.asc&limit=200`,
+            {
+              method: 'GET',
+              headers: {
+                apikey: anonKey,
+                Authorization: `Bearer ${jwt}`,
+                'Accept-Profile': 'app',
+                Accept: 'application/json',
+              },
+            }
+          ),
+        ]);
+
+        const rawMsgs = msgRes.ok ? ((await msgRes.json()) as unknown) : [];
+        if (Array.isArray(rawMsgs)) {
+          msgList.push(...rawMsgs);
+        }
+        const rawRevs = revRes.ok ? ((await revRes.json()) as unknown) : [];
+        if (Array.isArray(rawRevs)) {
+          for (const rv of rawRevs) {
+            if (rv && typeof rv === 'object' && typeof (rv as { conversa_id?: unknown }).conversa_id === 'string') {
+              reviewedConvIds.add((rv as { conversa_id: string }).conversa_id);
+            }
+          }
+        }
+        const rawEvs = evRes.ok ? ((await evRes.json()) as unknown) : [];
+        if (Array.isArray(rawEvs)) {
+          for (const ev of rawEvs) {
+            if (!ev || typeof ev !== 'object') continue;
+            const eObj = ev as { conversa_id?: unknown; tipo?: unknown };
+            if (typeof eObj.conversa_id === 'string' && eObj.tipo === 'plantao_confirmado') {
+              confirmedByConvId.set(eObj.conversa_id, true);
+            }
+          }
+        }
+      }
+
+      const msgsByConv = new Map<string, Conversation['mensagens']>();
       for (const rawM of msgList) {
         if (!rawM || typeof rawM !== 'object') continue;
         const m = rawM as Record<string, unknown>;
@@ -641,6 +812,7 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
         const criadaEmIso = typeof c.criada_em === 'string' ? c.criada_em : new Date(nowMs).toISOString();
         const createdMs = Date.parse(criadaEmIso);
         const criadaNasUltimas24h = Number.isFinite(createdMs) && nowMs - createdMs <= 86_400_000;
+        const plantaoConfirmado = confirmedByConvId.get(id) ?? false;
         conversations.push({
           id,
           profissionalId,
@@ -650,7 +822,8 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
           criadaEmIso,
           criadaNasUltimas24h,
           mensagens: msgsByConv.get(id) ?? [],
-          avaliacaoFeita: false,
+          avaliacaoFeita: reviewedConvIds.has(id),
+          ...(plantaoConfirmado ? { plantaoConfirmado } : {}),
         });
       }
       return { ok: true, conversations };
@@ -1523,6 +1696,607 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
         return { ok: false, httpStatus: res.status, code: 'PRO_AVAILABILITY_PERSIST_FAILED' };
       }
       return { ok: true, id: params.id };
+    },
+    async fetchOwnerOrAdminProfilesScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const query = params.isAdmin
+        ? 'select=pessoa_id,slug,categoria,especialidades,bio,publicado,suspenso_preventivo,pausa_ate,nota_media,total_avaliacoes,selo_recomendacao,tempo_resposta_min,disponibilidade_texto,disponivel_proximas_24h,turnos_ativos&limit=100'
+        : `select=pessoa_id,slug,categoria,especialidades,bio,publicado,suspenso_preventivo,pausa_ate,nota_media,total_avaliacoes,selo_recomendacao,tempo_resposta_min,disponibilidade_texto,disponivel_proximas_24h,turnos_ativos&pessoa_id=eq.${encodeURIComponent(params.userId.trim())}&limit=1`;
+
+      const [pfRes, credRes] = await Promise.all([
+        fetchFn(`${baseUrl}/rest/v1/perfil_profissional?${query}`, {
+          method: 'GET',
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${jwt}`,
+            'Accept-Profile': 'public',
+            Accept: 'application/json',
+          },
+        }),
+        fetchFn(
+          `${baseUrl}/rest/v1/credencial?select=pessoa_id,status_verificacao${params.isAdmin ? '&limit=100' : `&pessoa_id=eq.${encodeURIComponent(params.userId.trim())}&limit=1`}`,
+          {
+            method: 'GET',
+            headers: {
+              apikey: anonKey,
+              Authorization: `Bearer ${jwt}`,
+              'Accept-Profile': 'public',
+              Accept: 'application/json',
+            },
+          }
+        ),
+      ]);
+
+      if (!pfRes.ok) {
+        return { ok: false, httpStatus: pfRes.status, code: 'OWNER_PROFILES_FETCH_FAILED' };
+      }
+      const rawPf = (await pfRes.json()) as unknown;
+      const pfList = Array.isArray(rawPf) ? rawPf : [];
+      const credStatusByPessoa = new Map<string, 'verificado' | 'pendente' | 'rejeitado'>();
+      if (credRes.ok) {
+        const rawCred = (await credRes.json()) as unknown;
+        if (Array.isArray(rawCred)) {
+          for (const rc of rawCred) {
+            if (!rc || typeof rc !== 'object') continue;
+            const cr = rc as Record<string, unknown>;
+            const pid = typeof cr.pessoa_id === 'string' ? cr.pessoa_id : '';
+            const st = typeof cr.status_verificacao === 'string' ? cr.status_verificacao : '';
+            if (!pid) continue;
+            credStatusByPessoa.set(
+              pid,
+              st === 'verified' || st === 'not_applicable'
+                ? 'verificado'
+                : st === 'rejected'
+                ? 'rejeitado'
+                : 'pendente'
+            );
+          }
+        }
+      }
+
+      const profiles: ProfessionalProfile[] = [];
+      for (const rawP of pfList) {
+        if (!rawP || typeof rawP !== 'object') continue;
+        const r = rawP as Record<string, unknown>;
+        const id = typeof r.pessoa_id === 'string' ? r.pessoa_id : '';
+        const slug = typeof r.slug === 'string' ? r.slug : '';
+        if (!id || !slug) continue;
+        const rawCat = typeof r.categoria === 'string' ? r.categoria : '';
+        const categoria: ProfessionalCategory = (VALID_PRO_CATEGORIES as readonly string[]).includes(rawCat)
+          ? (rawCat as ProfessionalCategory)
+          : 'cuidador';
+        const especialidadesIds = Array.isArray(r.especialidades)
+          ? r.especialidades.filter((x): x is string => typeof x === 'string')
+          : [];
+        const rawTurnos = Array.isArray(r.turnos_ativos)
+          ? r.turnos_ativos.filter(
+              (x): x is 'diurno' | 'noturno' | 'fim_de_semana' =>
+                x === 'diurno' || x === 'noturno' || x === 'fim_de_semana'
+            )
+          : [];
+
+        profiles.push({
+          id,
+          slug,
+          nomeCompleto: 'Profissional CareLink',
+          nomePublico: 'Profissional CareLink',
+          iniciais: 'CP',
+          categoria,
+          areaPrincipalId: 'sp-zs-moema',
+          areasSecundariasIds: [],
+          especialidadesIds,
+          bio: typeof r.bio === 'string' ? r.bio : '',
+          statusVerificacao: credStatusByPessoa.get(id) ?? 'pendente',
+          assinaturaStatus: 'ativo',
+          publicado: r.publicado === true,
+          anonimizadoLgpd: false,
+          suspensoPreventivo: r.suspenso_preventivo === true,
+          pausaAteIso: typeof r.pausa_ate === 'string' ? r.pausa_ate : undefined,
+          disponibilidadeTexto:
+            typeof r.disponibilidade_texto === 'string' && r.disponibilidade_texto.trim()
+              ? r.disponibilidade_texto
+              : 'Disponibilidade a combinar',
+          disponivelProximas24h: r.disponivel_proximas_24h === true,
+          turnosAtivos: rawTurnos.length > 0 ? rawTurnos : undefined,
+          tempoRespostaMin:
+            typeof r.tempo_resposta_min === 'number' && Number.isFinite(r.tempo_resposta_min)
+              ? r.tempo_resposta_min
+              : 15,
+          avaliacoes: [],
+        });
+      }
+      return { ok: true, profiles };
+    },
+    async bootstrapUserSessionScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/rpc/bootstrap_sessao_usuario`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'api',
+          'Accept-Profile': 'api',
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: '{}',
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'SESSION_BOOTSTRAP_FAILED' };
+      }
+      const data = (await res.json()) as Record<string, unknown>;
+      return { ok: true, bootstrap: data && typeof data === 'object' ? data : {} };
+    },
+    async checkEvidenceDownloadEligibilityServerSide(params) {
+      if (!serviceRoleKey) {
+        return { ok: false, httpStatus: 503, code: 'SERVICE_ROLE_KEY_REQUIRED' };
+      }
+      const pathCheck = sanitizeEvidenceObjectPath(params.objectPath);
+      if (!pathCheck.ok) {
+        return {
+          ok: false,
+          httpStatus: 422,
+          code: 'INVALID_OBJECT_PATH',
+          reason: pathCheck.reason,
+        };
+      }
+      const safePath = pathCheck.safePath;
+      const ownerPrefix = safePath.split('/')[0]?.trim() ?? '';
+      if (!/^[0-9a-f-]{8,64}$/i.test(ownerPrefix)) {
+        return { ok: true, found: false, ownerUserId: '', anonimizadoLgpd: false };
+      }
+
+      const [credRes, pessoaRes] = await Promise.all([
+        fetchFn(
+          `${baseUrl}/rest/v1/credencial?pessoa_id=eq.${encodeURIComponent(ownerPrefix)}&select=pessoa_id,evidencia_object_path&limit=1`,
+          {
+            method: 'GET',
+            headers: {
+              apikey: serviceRoleKey,
+              Authorization: `Bearer ${serviceRoleKey}`,
+              'Accept-Profile': 'public',
+              Accept: 'application/json',
+            },
+          }
+        ),
+        fetchFn(
+          `${baseUrl}/rest/v1/pessoa?id=eq.${encodeURIComponent(ownerPrefix)}&select=id,anonimizado_em&limit=1`,
+          {
+            method: 'GET',
+            headers: {
+              apikey: serviceRoleKey,
+              Authorization: `Bearer ${serviceRoleKey}`,
+              'Accept-Profile': 'public',
+              Accept: 'application/json',
+            },
+          }
+        ),
+      ]);
+
+      if (!credRes.ok || !pessoaRes.ok) {
+        return {
+          ok: false,
+          httpStatus: !credRes.ok ? credRes.status : pessoaRes.status,
+          code: 'EVIDENCE_ELIGIBILITY_LOOKUP_FAILED',
+        };
+      }
+      const creds = (await credRes.json()) as Array<{ pessoa_id?: string; evidencia_object_path?: string | null }>;
+      const pessoas = (await pessoaRes.json()) as Array<{ id?: string; anonimizado_em?: string | null }>;
+      const cred = creds[0];
+      const pessoa = pessoas[0];
+      if (!cred || !pessoa || !cred.evidencia_object_path) {
+        return { ok: true, found: false, ownerUserId: ownerPrefix, anonimizadoLgpd: Boolean(pessoa?.anonimizado_em) };
+      }
+      const matchesPath = cred.evidencia_object_path.trim().toLowerCase() === safePath;
+      if (!matchesPath) {
+        return { ok: true, found: false, ownerUserId: ownerPrefix, anonimizadoLgpd: Boolean(pessoa.anonimizado_em) };
+      }
+      return {
+        ok: true,
+        found: true,
+        ownerUserId: String(cred.pessoa_id || ownerPrefix),
+        anonimizadoLgpd: Boolean(pessoa.anonimizado_em),
+      };
+    },
+    async confirmPaymentWebhookServerSide(params) {
+      if (!serviceRoleKey) {
+        return { ok: false, httpStatus: 503, code: 'SERVICE_ROLE_KEY_REQUIRED' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/rpc/confirmar_pagamento_webhook`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Profile': 'api',
+          'Accept-Profile': 'api',
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          p_idempotency_key: params.idempotencyKey,
+          p_provedor: params.provedor,
+          p_referencia: params.referencia,
+          p_valor_centavos: params.valorCentavos,
+          p_status: params.status,
+          p_motivo_estorno: params.motivoEstorno ?? null,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'PAYMENT_WEBHOOK_DB_APPLY_FAILED' };
+      }
+      const result = (await res.json()) as Record<string, unknown>;
+      return { ok: true, result: result && typeof result === 'object' ? result : {} };
+    },
+    async claimOutboxBatchServerSide(limit = 25) {
+      if (!serviceRoleKey) {
+        return { ok: false, httpStatus: 503, code: 'SERVICE_ROLE_KEY_REQUIRED' };
+      }
+      const bounded = Math.min(100, Math.max(1, Math.floor(limit)));
+      const res = await fetchFn(`${baseUrl}/rest/v1/rpc/reclamar_saida_lote`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Profile': 'app',
+          'Accept-Profile': 'app',
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ p_limit: bounded }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'OUTBOX_CLAIM_FAILED' };
+      }
+      const rows = (await res.json()) as unknown;
+      return { ok: true, rows: Array.isArray(rows) ? rows : [] };
+    },
+    async listExpiredEvidenceForPurgeServerSide(daysRetention = 90) {
+      if (!serviceRoleKey) {
+        return { ok: false, httpStatus: 503, code: 'SERVICE_ROLE_KEY_REQUIRED' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/rpc/listar_evidencias_expurgo_lgpd`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Profile': 'api',
+          'Accept-Profile': 'api',
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ p_dias: Math.max(30, Math.floor(daysRetention)) }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'LIST_EXPIRED_EVIDENCE_FAILED' };
+      }
+      const rows = (await res.json()) as Array<{
+        pessoa_id?: string;
+        evidencia_object_path?: string;
+        anonimizado_em?: string | null;
+      }>;
+      const items = (Array.isArray(rows) ? rows : [])
+        .filter((r) => typeof r.pessoa_id === 'string' && typeof r.evidencia_object_path === 'string')
+        .map((r) => ({
+          pessoaId: String(r.pessoa_id),
+          objectPath: String(r.evidencia_object_path),
+          anonimizadoEm: typeof r.anonimizado_em === 'string' ? r.anonimizado_em : null,
+        }));
+      return { ok: true, items };
+    },
+    async runTrialExpiringCronServerSide() {
+      if (!serviceRoleKey) {
+        return { ok: false, httpStatus: 503, code: 'SERVICE_ROLE_KEY_REQUIRED' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/rpc/processar_trial_expirado_cron`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Profile': 'api',
+          'Accept-Profile': 'api',
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: '{}',
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'TRIAL_CRON_FAILED' };
+      }
+      const inserted = (await res.json()) as unknown;
+      return { ok: true, inserted: typeof inserted === 'number' ? inserted : 0 };
+    },
+    async purgeExpiredOutboxServerSide(daysRetention = 90) {
+      if (!serviceRoleKey) {
+        return { ok: false, httpStatus: 503, code: 'SERVICE_ROLE_KEY_REQUIRED' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/rpc/purgar_outbox_expirado`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Profile': 'api',
+          'Accept-Profile': 'api',
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ p_dias_retencao: Math.max(30, Math.floor(daysRetention)) }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'OUTBOX_PURGE_FAILED' };
+      }
+      const deleted = (await res.json()) as unknown;
+      return { ok: true, deleted: typeof deleted === 'number' ? deleted : 0 };
+    },
+    async fetchRecipientPhoneServerSide(pessoaId) {
+      if (!serviceRoleKey) {
+        return { ok: false, httpStatus: 503, code: 'SERVICE_ROLE_KEY_REQUIRED' };
+      }
+      const cleanId = pessoaId.trim();
+      if (!/^[0-9a-f-]{8,64}$/i.test(cleanId)) {
+        return { ok: true, whatsappE164: null };
+      }
+      const res = await fetchFn(
+        `${baseUrl}/rest/v1/contato_privado?pessoa_id=eq.${encodeURIComponent(cleanId)}&select=whatsapp_e164&limit=1`,
+        {
+          method: 'GET',
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+            'Accept-Profile': 'public',
+            Accept: 'application/json',
+          },
+        }
+      );
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'RECIPIENT_PHONE_LOOKUP_FAILED' };
+      }
+      const rows = (await res.json()) as Array<{ whatsapp_e164?: string | null }>;
+      return {
+        ok: true,
+        whatsappE164:
+          rows[0] && typeof rows[0].whatsapp_e164 === 'string' && rows[0].whatsapp_e164.trim()
+            ? rows[0].whatsapp_e164.trim()
+            : null,
+      };
+    },
+    async persistConversationEventScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/conversa_eventos`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          id: params.id.trim().slice(0, 100),
+          conversa_id: params.conversaId.trim(),
+          tipo: params.tipo,
+          payload: params.payload,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'CONVERSATION_EVENT_PERSIST_FAILED' };
+      }
+      return { ok: true };
+    },
+    async createFastHandoffScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/passagens_turno`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          conversa_id: params.conversaId.trim().slice(0, 80),
+          token_hash_sha256: params.tokenHashSha256.trim().toLowerCase().slice(0, 64),
+          turno: params.turno.trim().slice(0, 40) || 'diurno',
+          bairro_referencia: params.bairroReferencia.trim().slice(0, 80) || 'São Paulo',
+          itens: params.itens,
+          observacoes_operacionais: params.observacoesOperacionais.trim().slice(0, 400),
+          expira_em: params.expiraEmIso,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'FAST_HANDOFF_PERSIST_FAILED' };
+      }
+      return { ok: true };
+    },
+    async revokeFastHandoffScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const safeHash = params.tokenHashSha256.trim().toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(safeHash)) {
+        return { ok: false, httpStatus: 422, code: 'INVALID_TOKEN_HASH' };
+      }
+      const res = await fetchFn(
+        `${baseUrl}/rest/v1/passagens_turno?token_hash_sha256=eq.${encodeURIComponent(safeHash)}`,
+        {
+          method: 'PATCH',
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${jwt}`,
+            'Content-Profile': 'app',
+            'Content-Type': 'application/json',
+            Prefer: 'return=minimal',
+          },
+          body: JSON.stringify({ revogado_em: params.revogadoEmIso }),
+        }
+      );
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'FAST_HANDOFF_REVOKE_FAILED' };
+      }
+      return { ok: true };
+    },
+    async getFastHandoffByTokenHashServerSide(params) {
+      if (!serviceRoleKey) {
+        return { ok: false, httpStatus: 503, code: 'SERVICE_ROLE_KEY_REQUIRED' };
+      }
+      const safeHash = params.tokenHashSha256.trim().toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(safeHash)) {
+        return { ok: false, httpStatus: 422, code: 'INVALID_TOKEN_HASH' };
+      }
+      const res = await fetchFn(
+        `${baseUrl}/rest/v1/passagens_turno?token_hash_sha256=eq.${encodeURIComponent(safeHash)}&limit=1`,
+        {
+          method: 'GET',
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+            'Accept-Profile': 'app',
+            Accept: 'application/json',
+          },
+        }
+      );
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'FAST_HANDOFF_LOOKUP_FAILED' };
+      }
+      const rows = (await res.json()) as Record<string, unknown>[];
+      return { ok: true, row: rows[0] ?? null };
+    },
+    async createPeerEndorsementScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/endossos_pares`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          target_pro_id: params.targetProId.trim(),
+          habilidade: params.habilidade.trim().slice(0, 80),
+          depoimento_curto: params.depoimentoCurto.trim().slice(0, 240),
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'PEER_ENDORSEMENT_PERSIST_FAILED' };
+      }
+      return { ok: true };
+    },
+    async recordEmergencyCascadeScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(`${baseUrl}/rest/v1/emergencias_escala`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${jwt}`,
+          'Content-Profile': 'app',
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          area_id: params.areaId.trim().slice(0, 60),
+          turno: params.turno.trim().slice(0, 30),
+          exige_coren: Boolean(params.exigeCoren),
+          candidatos_contatados: Math.max(0, Math.floor(params.candidatosContatados)),
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'EMERGENCY_CASCADE_PERSIST_FAILED' };
+      }
+      return { ok: true };
+    },
+    async listProAvailabilitySlotsScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(
+        `${baseUrl}/rest/v1/profissional_disponibilidade_futura?profissional_id=eq.${encodeURIComponent(params.profissionalId.trim())}&order=data_iso.asc&limit=60`,
+        {
+          method: 'GET',
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${jwt}`,
+            'Accept-Profile': 'app',
+            Accept: 'application/json',
+          },
+        }
+      );
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'PRO_AVAILABILITY_LIST_FAILED' };
+      }
+      const rows = (await res.json()) as Record<string, unknown>[];
+      return { ok: true, rows: Array.isArray(rows) ? rows : [] };
+    },
+    async listBillingDisputesScoped(params) {
+      const jwt = params.userJwt.trim();
+      if (!jwt) {
+        return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED_FOR_RLS' };
+      }
+      if (!anonKey) {
+        return { ok: false, httpStatus: 503, code: 'SUPABASE_ANON_KEY_MISSING' };
+      }
+      const res = await fetchFn(
+        `${baseUrl}/rest/v1/assinatura_disputas?select=*&order=criado_em.desc&limit=50`,
+        {
+          method: 'GET',
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${jwt}`,
+            'Accept-Profile': 'app',
+            Accept: 'application/json',
+          },
+        }
+      );
+      if (!res.ok) {
+        return { ok: false, httpStatus: res.status, code: 'BILLING_DISPUTES_LIST_FAILED' };
+      }
+      const rows = (await res.json()) as Record<string, unknown>[];
+      return { ok: true, rows: Array.isArray(rows) ? rows : [] };
     },
   };
 }

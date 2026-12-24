@@ -887,34 +887,61 @@ interface JwtPayloadShape {
   app_role?: unknown;
 }
 
+const JWKS_CACHE_TTL_MS = 300_000;
+const JWKS_CACHE_MAX_ENTRIES = 16;
+const jwksMemoryCache = new Map<string, { fetchedAtMs: number; keys: JsonWebKey[] }>();
+
+export function clearJwksCache(): void {
+  jwksMemoryCache.clear();
+}
+
 async function resolveRs256Jwk(params: {
   kid?: string;
   jwks?: { keys: JsonWebKey[] };
   authIssuerUrl?: string;
   fetchImpl?: typeof fetch;
+  nowMs?: number;
 }): Promise<JsonWebKey | null> {
   let keys: JsonWebKey[] = params.jwks?.keys ?? [];
+  const nowMs = params.nowMs ?? Date.now();
 
   if (keys.length === 0 && params.authIssuerUrl) {
     const issuerClean = params.authIssuerUrl.trim().replace(/\/+$/, '');
     const safeIssuer = assertSafeOutboundHttpsUrl(issuerClean);
     if (!safeIssuer.ok) return null;
-    try {
-      const jwksUrl = issuerClean.endsWith('/.well-known/jwks.json')
-        ? issuerClean
-        : `${issuerClean}/.well-known/jwks.json`;
-      const fetchFn = params.fetchImpl ?? fetch;
-      const res = await fetchFn(jwksUrl, {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-      });
-      if (!res.ok) return null;
-      const doc = (await res.json()) as { keys?: unknown };
-      if (Array.isArray(doc.keys)) {
-        keys = doc.keys as JsonWebKey[];
+    const jwksUrl = issuerClean.endsWith('/.well-known/jwks.json')
+      ? issuerClean
+      : `${issuerClean}/.well-known/jwks.json`;
+
+    const cached = jwksMemoryCache.get(jwksUrl);
+    if (cached && nowMs - cached.fetchedAtMs < JWKS_CACHE_TTL_MS) {
+      const cachedRsa = cached.keys.filter((k) => k && typeof k === 'object' && k.kty === 'RSA');
+      if (!params.kid || cachedRsa.some((k) => (k as JsonWebKey & { kid?: string }).kid === params.kid)) {
+        keys = cached.keys;
       }
-    } catch {
-      return null;
+    }
+
+    if (keys.length === 0) {
+      try {
+        const fetchFn = params.fetchImpl ?? fetch;
+        const res = await fetchFn(jwksUrl, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+        });
+        if (!res.ok) return null;
+        const doc = (await res.json()) as { keys?: unknown };
+        if (Array.isArray(doc.keys)) {
+          keys = doc.keys as JsonWebKey[];
+          while (jwksMemoryCache.size >= JWKS_CACHE_MAX_ENTRIES && !jwksMemoryCache.has(jwksUrl)) {
+            const oldestKey = jwksMemoryCache.keys().next().value;
+            if (oldestKey === undefined) break;
+            jwksMemoryCache.delete(oldestKey);
+          }
+          jwksMemoryCache.set(jwksUrl, { fetchedAtMs: nowMs, keys });
+        }
+      } catch {
+        return null;
+      }
     }
   }
 
@@ -928,6 +955,87 @@ async function resolveRs256Jwk(params: {
     return null;
   }
   return rsaKeys[0] ?? null;
+}
+
+export interface LiveTurnstileVerifyInput {
+  token: string | undefined;
+  secretKey: string | undefined;
+  expectedHostname: string | string[];
+  expectedAction?: string;
+  remoteIp?: string;
+  nodeEnv?: string;
+  allowSandboxBypass?: boolean;
+  nowMs?: number;
+  fetchImpl?: typeof fetch;
+}
+
+export type LiveTurnstileVerifyResult =
+  | { ok: true; bypassedSandbox: boolean }
+  | { ok: false; httpStatus: 400 | 403 | 502 | 503; code: string };
+
+/**
+ * Live Cloudflare Turnstile siteverify adapter with controlled sandbox bypass
+ * only when TURNSTILE_SECRET_KEY is unset outside strict production mode.
+ */
+export async function verifyTurnstileChallengeLive(
+  input: LiveTurnstileVerifyInput
+): Promise<LiveTurnstileVerifyResult> {
+  const secret = input.secretKey?.trim() ?? '';
+  const isProd = (input.nodeEnv ?? '').trim().toLowerCase() === 'production';
+
+  if (!secret) {
+    if (!isProd || input.allowSandboxBypass === true) {
+      return { ok: true, bypassedSandbox: true };
+    }
+    return { ok: false, httpStatus: 503, code: 'TURNSTILE_SECRET_MISSING' };
+  }
+
+  const cleanToken = input.token?.trim() ?? '';
+  if (cleanToken.length < 10 || cleanToken.length > 4096) {
+    return { ok: false, httpStatus: 400, code: 'TURNSTILE_TOKEN_REQUIRED' };
+  }
+
+  const fetchFn = input.fetchImpl ?? fetch;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 4500) : null;
+  try {
+    const form = new URLSearchParams();
+    form.set('secret', secret);
+    form.set('response', cleanToken);
+    if (input.remoteIp?.trim()) {
+      form.set('remoteip', input.remoteIp.trim());
+    }
+    const resp = await fetchFn('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+      },
+      body: form.toString(),
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    if (!resp.ok) {
+      return { ok: false, httpStatus: 502, code: 'TURNSTILE_UPSTREAM_ERROR' };
+    }
+    const payload = (await resp.json().catch(() => ({ success: false }))) as TurnstileVerificationInput['siteverifyResponse'];
+    const checked = verifyTurnstileToken({
+      token: cleanToken,
+      siteverifyResponse: payload,
+      expectedHostname: input.expectedHostname,
+      expectedAction: input.expectedAction,
+      nowMs: input.nowMs,
+    });
+    if (!checked.ok) {
+      return { ok: false, httpStatus: 403, code: checked.reason };
+    }
+    return { ok: true, bypassedSandbox: false };
+  } catch {
+    return { ok: false, httpStatus: 502, code: 'TURNSTILE_VERIFY_TIMEOUT' };
+  } finally {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+  }
 }
 
 /**

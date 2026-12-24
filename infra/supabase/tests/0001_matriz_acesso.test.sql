@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(45);
+select plan(50);
 
 -- 1. Existência dos esquemas isolados, catálogo e funções essenciais
 select has_schema('api', 'Schema api deve existir');
@@ -255,5 +255,20 @@ reset role;
 select has_index('app', 'auditoria_operacao', 'idx_auditoria_operacao_acao_tempo', 'Índice de cota/auditoria 24h deve existir em app.auditoria_operacao');
 select has_index('public', 'credencial', 'idx_credencial_status_pendente', 'Índice parcial de fila de credenciais pendentes deve existir em public.credencial');
 
+-- 12. Hardening Cutoff (0008)
+select has_table('app', 'conversa_eventos', 'Tabela app.conversa_eventos deve existir');
+select has_function('api', 'atualizar_ciclo_assinatura', array['text','integer'], 'RPC ciclo assinatura deve existir em api');
+select has_function('api', 'bootstrap_sessao_usuario', '{}'::text[], 'RPC bootstrap sessão deve existir em api');
+select has_function('api', 'confirmar_pagamento_webhook', array['uuid','text','text','text','integer','text','text'], 'RPC service_role webhook billing deve existir em api');
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+select throws_ok(
+  $$select api.confirmar_pagamento_webhook(null, 'idem-hack-123456', 'asaas', 'ref-hack', 2500, 'confirmado', null)$$,
+  null,
+  'Usuário autenticado não pode executar confirmar_pagamento_webhook (somente service_role)'
+);
+
+reset role;
 select * from finish();
 rollback;

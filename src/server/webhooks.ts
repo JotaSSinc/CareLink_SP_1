@@ -817,3 +817,332 @@ export function evaluateCircuitBreakerTransition(params: {
     nextState: { status: 'closed', consecutiveFailures: nextFailures, openedAtMs: null },
   };
 }
+
+export interface PaymentGatewayCheckoutInput {
+  apiKey?: string;
+  env?: 'sandbox' | 'production';
+  customerRef: string;
+  customerName: string;
+  plano: 'pro_mensal_25' | 'pj_mensal_100';
+  valorCentavos: number;
+  metodo: 'pix' | 'cartao';
+  idempotencyKey: string;
+  dueDateIso?: string;
+  fetchImpl?: typeof fetch;
+  circuitState?: CircuitBreakerState;
+  nowMs?: number;
+}
+
+export type PaymentGatewayCheckoutResult =
+  | {
+      ok: true;
+      mode: 'asaas_live' | 'sandbox_simulated';
+      externalRef: string;
+      checkoutUrl: string;
+      pixCopiaECola?: string;
+      nextCircuitState?: CircuitBreakerState;
+    }
+  | {
+      ok: false;
+      httpStatus: 502 | 503;
+      code: 'GATEWAY_CIRCUIT_OPEN' | 'GATEWAY_HTTP_ERROR' | 'GATEWAY_TIMEOUT';
+      reason: string;
+      nextCircuitState?: CircuitBreakerState;
+    };
+
+/**
+ * Real Asaas v3 HTTP Payment Gateway adapter for PIX & Card billing.
+ * Uses Edge-native `fetch` with HTTPS allowlist, circuit breaker, and deterministic
+ * sandbox checkout simulation when PAYMENT_GATEWAY_SECRET_KEY is not configured.
+ */
+export async function createPaymentGatewayCheckoutAdapter(
+  input: PaymentGatewayCheckoutInput
+): Promise<PaymentGatewayCheckoutResult> {
+  const apiKey = input.apiKey?.trim() ?? '';
+  const nowMs = input.nowMs ?? Date.now();
+  const safeValor = Math.max(100, Math.round(input.valorCentavos));
+  const cleanIdem = input.idempotencyKey.trim();
+
+  if (!apiKey) {
+    const simId = `sim_${cleanIdem.slice(0, 24)}`;
+    return {
+      ok: true,
+      mode: 'sandbox_simulated',
+      externalRef: simId,
+      checkoutUrl: `https://sandbox.carelinksp.com.br/checkout/${encodeURIComponent(simId)}`,
+      ...(input.metodo === 'pix'
+        ? { pixCopiaECola: `00020126580014BR.GOV.BCB.PIX0136carelink-sandbox-${simId.slice(0, 12)}` }
+        : {}),
+    };
+  }
+
+  let circuit = input.circuitState ?? { status: 'closed', consecutiveFailures: 0, openedAtMs: null };
+  const check = evaluateCircuitBreakerTransition({ state: circuit, outcome: 'check', nowMs });
+  circuit = check.nextState;
+  if (!check.allowRequest) {
+    return {
+      ok: false,
+      httpStatus: 503,
+      code: 'GATEWAY_CIRCUIT_OPEN',
+      reason: 'Gateway de pagamento em proteção temporária. Tente novamente em instantes.',
+      nextCircuitState: circuit,
+    };
+  }
+
+  const baseHost = input.env === 'production' ? 'https://api.asaas.com' : 'https://api-sandbox.asaas.com';
+  const fetchFn = input.fetchImpl ?? fetch;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 7000) : null;
+
+  try {
+    const dueDate =
+      input.dueDateIso && /^\d{4}-\d{2}-\d{2}$/.test(input.dueDateIso)
+        ? input.dueDateIso
+        : new Date(nowMs + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+    const payload = {
+      customer: input.customerRef.trim().slice(0, 64),
+      billingType: input.metodo === 'pix' ? 'PIX' : 'CREDIT_CARD',
+      value: Number((safeValor / 100).toFixed(2)),
+      dueDate,
+      description:
+        input.plano === 'pj_mensal_100'
+          ? 'CareLink SP · Assinatura Institucional PJ'
+          : 'CareLink SP · Assinatura Profissional',
+      externalReference: cleanIdem,
+    };
+
+    const res = await fetchFn(`${baseHost}/v3/payments`, {
+      method: 'POST',
+      headers: {
+        access_token: apiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'Idempotency-Key': cleanIdem,
+      },
+      body: JSON.stringify(payload),
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+
+    if (!res.ok) {
+      const failState = evaluateCircuitBreakerTransition({ state: circuit, outcome: 'failure', nowMs });
+      return {
+        ok: false,
+        httpStatus: res.status >= 500 || res.status === 429 ? 503 : 502,
+        code: 'GATEWAY_HTTP_ERROR',
+        reason: `Falha ao criar cobrança no gateway (HTTP ${res.status}).`,
+        nextCircuitState: failState.nextState,
+      };
+    }
+
+    const body = (await res.json().catch(() => ({}))) as {
+      id?: string;
+      invoiceUrl?: string;
+      bankSlipUrl?: string;
+      pixTransaction?: { payload?: string };
+    };
+    const okState = evaluateCircuitBreakerTransition({ state: circuit, outcome: 'success', nowMs });
+    const extId = typeof body.id === 'string' && body.id.trim() ? body.id.trim() : `asaas_${cleanIdem}`;
+    const invoiceUrl =
+      typeof body.invoiceUrl === 'string' && body.invoiceUrl.startsWith('https://')
+        ? body.invoiceUrl
+        : `${baseHost}/i/${encodeURIComponent(extId)}`;
+
+    return {
+      ok: true,
+      mode: 'asaas_live',
+      externalRef: extId,
+      checkoutUrl: invoiceUrl,
+      ...(body.pixTransaction?.payload ? { pixCopiaECola: body.pixTransaction.payload } : {}),
+      nextCircuitState: okState.nextState,
+    };
+  } catch {
+    const failState = evaluateCircuitBreakerTransition({ state: circuit, outcome: 'failure', nowMs });
+    return {
+      ok: false,
+      httpStatus: 503,
+      code: 'GATEWAY_TIMEOUT',
+      reason: 'Tempo esgotado ao comunicar com o gateway de pagamento.',
+      nextCircuitState: failState.nextState,
+    };
+  } finally {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+/**
+ * Normalizes both CareLink canonical webhook envelopes and Asaas v3 webhook payloads.
+ */
+export function normalizePaymentWebhookEnvelope(rawPayload: unknown): PaymentWebhookPayload | null {
+  if (!rawPayload || typeof rawPayload !== 'object') return null;
+  const obj = rawPayload as Record<string, unknown>;
+
+  if (
+    typeof obj.eventId === 'string' &&
+    typeof obj.idempotencyKey === 'string' &&
+    (obj.status === 'confirmado' || obj.status === 'recusado' || obj.status === 'estornado')
+  ) {
+    return {
+      eventId: obj.eventId.trim(),
+      idempotencyKey: obj.idempotencyKey.trim(),
+      status: obj.status,
+      valorMensalCentavos:
+        typeof obj.valorMensalCentavos === 'number' && Number.isFinite(obj.valorMensalCentavos)
+          ? Math.round(obj.valorMensalCentavos)
+          : 2500,
+      metodo: obj.metodo === 'cartao' ? 'cartao' : 'pix',
+      ...(typeof obj.motivoEstorno === 'string' ? { motivoEstorno: obj.motivoEstorno } : {}),
+    };
+  }
+
+  const eventName = typeof obj.event === 'string' ? obj.event.trim().toUpperCase() : '';
+  const payment = obj.payment && typeof obj.payment === 'object' ? (obj.payment as Record<string, unknown>) : null;
+  if (!eventName || !payment) return null;
+
+  const paymentId = typeof payment.id === 'string' ? payment.id.trim() : '';
+  const extRef = typeof payment.externalReference === 'string' ? payment.externalReference.trim() : '';
+  if (!paymentId && !extRef) return null;
+
+  let status: PaymentWebhookPayload['status'] | null = null;
+  if (eventName === 'PAYMENT_CONFIRMED' || eventName === 'PAYMENT_RECEIVED') {
+    status = 'confirmado';
+  } else if (eventName === 'PAYMENT_OVERDUE' || eventName === 'PAYMENT_DELETED') {
+    status = 'recusado';
+  } else if (
+    eventName === 'PAYMENT_REFUNDED' ||
+    eventName === 'PAYMENT_CHARGEBACK_REQUESTED' ||
+    eventName === 'PAYMENT_CHARGEBACK_DISPUTE'
+  ) {
+    status = 'estornado';
+  }
+  if (!status) return null;
+
+  const valueNum = typeof payment.value === 'number' && Number.isFinite(payment.value) ? payment.value : 25;
+  const billingType = typeof payment.billingType === 'string' ? payment.billingType.toUpperCase() : 'PIX';
+  return {
+    eventId: `${eventName}:${paymentId || extRef}`,
+    idempotencyKey: extRef || paymentId,
+    status,
+    valorMensalCentavos: Math.max(100, Math.round(valueNum * 100)),
+    metodo: billingType === 'CREDIT_CARD' ? 'cartao' : 'pix',
+    ...(status === 'estornado' ? { motivoEstorno: `asaas_${eventName.toLowerCase()}` } : {}),
+  };
+}
+
+export interface WhatsAppCloudDispatchInput {
+  apiToken?: string;
+  phoneNumberId?: string;
+  graphApiVersion?: string;
+  nodeEnv?: string;
+  fetchImpl?: typeof fetch;
+  row: OutboxRow & {
+    tipo?: string;
+    destinatarioE164?: string;
+    templateParams?: string[];
+  };
+}
+
+/**
+ * Real Meta WhatsApp Cloud API (`graph.facebook.com/v21.0`) outbox dispatcher.
+ * Sends LGPD-minimized template notifications (zero clinical content or raw CPF/Coren)
+ * and safely simulates sandbox dispatch when Meta credentials are unset in non-production.
+ */
+export async function createWhatsAppCloudDispatcher(
+  input: WhatsAppCloudDispatchInput
+): Promise<DispatchResponse & { externalMessageId?: string }> {
+  const token = input.apiToken?.trim() ?? '';
+  const phoneNumberId = input.phoneNumberId?.trim() ?? '';
+  const isProd = (input.nodeEnv ?? '').trim().toLowerCase() === 'production';
+
+  if (!token || !phoneNumberId) {
+    if (!isProd) {
+      return { ok: true, httpStatus: 200, externalMessageId: `wamid.sandbox.${input.row.id}` };
+    }
+    return {
+      ok: false,
+      httpStatus: 503,
+      errorText: 'WHATSAPP_CREDENTIALS_MISSING',
+    };
+  }
+
+  const toE164 = (input.row.destinatarioE164 ?? '').replace(/[^\d+]/g, '');
+  if (!/^\+?[1-9]\d{9,14}$/.test(toE164)) {
+    return {
+      ok: false,
+      httpStatus: 422,
+      errorText: 'INVALID_RECIPIENT_E164',
+    };
+  }
+
+  const version = (input.graphApiVersion ?? 'v21.0').replace(/[^a-zA-Z0-9.]/g, '') || 'v21.0';
+  const endpoint = `https://graph.facebook.com/${version}/${encodeURIComponent(phoneNumberId)}/messages`;
+  const templateName =
+    input.row.tipo === 'trial_expiring'
+      ? 'carelink_trial_aviso'
+      : input.row.tipo === 'coren_status'
+      ? 'carelink_verificacao_status'
+      : input.row.tipo === 'nfse_emit'
+      ? 'carelink_recibo_disponivel'
+      : 'carelink_nova_mensagem';
+
+  const safeParams = (input.row.templateParams ?? ['CareLink SP']).slice(0, 3).map((p) => ({
+    type: 'text',
+    text: p.replace(/[\r\n\0]+/g, ' ').trim().slice(0, 80) || 'CareLink SP',
+  }));
+
+  const fetchFn = input.fetchImpl ?? fetch;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
+
+  try {
+    const resp = await fetchFn(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: toE164.replace(/^\+/, ''),
+        type: 'template',
+        template: {
+          name: templateName,
+          language: { code: 'pt_BR' },
+          components: [{ type: 'body', parameters: safeParams }],
+        },
+      }),
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+
+    if (!resp.ok) {
+      return {
+        ok: false,
+        httpStatus: resp.status,
+        errorText: `META_HTTP_${resp.status}`,
+      };
+    }
+
+    const body = (await resp.json().catch(() => ({}))) as {
+      messages?: Array<{ id?: string }>;
+    };
+    const wamid = body.messages?.[0]?.id;
+    return {
+      ok: true,
+      httpStatus: resp.status,
+      ...(typeof wamid === 'string' && wamid ? { externalMessageId: wamid } : {}),
+    };
+  } catch {
+    return {
+      ok: false,
+      httpStatus: 504,
+      errorText: 'META_NETWORK_TIMEOUT',
+    };
+  } finally {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+  }
+}

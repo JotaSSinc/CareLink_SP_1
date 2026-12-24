@@ -34,6 +34,8 @@ ALLOWED_ORIGINS = "https://app.carelinksp.com.br,https://carelinksp.com.br"
 FEATURE_WHATSAPP_ENABLED = "true"
 FEATURE_CHAT_ENABLED = "true"
 FEATURE_CHECKOUT_ENABLED = "true"
+PAYMENT_GATEWAY_ENV = "production"
+TURNSTILE_SITE_KEY = ""
 
 [triggers]
 crons = ["*/5 * * * *"]
@@ -48,3 +50,5 @@ ALLOWED_ORIGINS = "https://staging.carelinksp.com.br"
 FEATURE_WHATSAPP_ENABLED = "true"
 FEATURE_CHAT_ENABLED = "true"
 FEATURE_CHECKOUT_ENABLED = "true"
+PAYMENT_GATEWAY_ENV = "sandbox"
+TURNSTILE_SITE_KEY = ""

@@ -78,7 +78,22 @@ where schemaname in ('public', 'app')
     'mensagem',
     'saida',
     'evento_provedor',
-    'auditoria_operacao'
+    'auditoria_operacao',
+    'suporte_tickets',
+    'avaliacoes_bilaterais',
+    'diario_plantao',
+    'creditos_indicacao',
+    'lgpd_consentimentos',
+    'familia_links',
+    'plantao_alinhamentos',
+    'plantao_roteiros',
+    'assinatura_disputas',
+    'pj_unidades',
+    'plantao_checkins_voluntarios',
+    'plantao_cancelamentos_auditados',
+    'profissional_disponibilidade_futura',
+    'webhook_events',
+    'conversa_eventos'
   )
   and btrim(coalesce(qual, '')) = 'true';
 
@@ -125,7 +140,10 @@ where n.nspname = 'api'
   and p.proname in (
     'processar_trial_expirado_cron',
     'reconciliar_entrega_outbox',
-    'purgar_outbox_expirado'
+    'purgar_outbox_expirado',
+    'registrar_resultado_saida',
+    'confirmar_pagamento_webhook',
+    'listar_evidencias_expurgo_lgpd'
   )
   and has_function_privilege(r.grantee, p.oid, 'EXECUTE');
 
