@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   ci-gate:
-    name: CI Gate (Typecheck, Static, SQL Security, QA 338/338, Cloud Ops 203/203, Build)
+    name: CI Gate (Typecheck, Static, SQL Security, QA 368/368, Cloud Ops 230/230, Build)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,7 +58,7 @@ jobs:
 
       - name: SQL SECURITY DEFINER search_path audit & Wrangler routing check
         run: |
-          npx tsx -e "import { readFileSync } from 'node:fs'; const files = ['infra/supabase/migrations/0002_carelink_edicao3_unified.sql','infra/supabase/migrations/0003_fatias_35_36_37.sql','infra/supabase/migrations/0004_ondas_3_10_consent_planob_onda10.sql','infra/supabase/migrations/0005_disputas_multiunidade_pj.sql','infra/supabase/migrations/0006_f2b_checkins_cancelamentos.sql','infra/supabase/migrations/0007_u1_u2_compromisso_agenda_e_hardening_permissoes.sql']; let total = 0; for (const f of files) { const sql = readFileSync(f, 'utf8'); const matches = [...sql.matchAll(/security\s+definer\s+([^\n]+)/gi)]; total += matches.length; for (const m of matches) { if (!/set\s+search_path\s*=\s*''/i.test(m[1])) { console.error('Missing search_path in', f, m[0]); process.exit(1); } } if (/create\s+(?:or\s+replace\s+)?function\s+public\.[\s\S]{0,200}?security\s+definer/i.test(sql)) { console.error('SECURITY DEFINER forbidden in public schema in', f); process.exit(1); } } if (total === 0) process.exit(1); const wrangler = readFileSync('wrangler.toml', 'utf8'); if (!wrangler.includes('/familia/*') || !wrangler.includes('/passagem/*')) { console.error('wrangler.toml missing private token routes'); process.exit(1); } console.log('SQL_SEC_DEFINER_OK=' + total);"
+          npx tsx -e "import { readFileSync } from 'node:fs'; const files = ['infra/supabase/migrations/0002_carelink_edicao3_unified.sql','infra/supabase/migrations/0003_fatias_35_36_37.sql','infra/supabase/migrations/0004_ondas_3_10_consent_planob_onda10.sql','infra/supabase/migrations/0005_disputas_multiunidade_pj.sql','infra/supabase/migrations/0006_f2b_checkins_cancelamentos.sql','infra/supabase/migrations/0007_u1_u2_compromisso_agenda_e_hardening_permissoes.sql','infra/supabase/migrations/0008_cutoff_hardening_e_rpcs.sql']; let total = 0; for (const f of files) { const sql = readFileSync(f, 'utf8'); const matches = [...sql.matchAll(/security\s+definer\s+([^\n]+)/gi)]; total += matches.length; for (const m of matches) { if (!/set\s+search_path\s*=\s*''/i.test(m[1])) { console.error('Missing search_path in', f, m[0]); process.exit(1); } } if (/create\s+(?:or\s+replace\s+)?function\s+public\.[\s\S]{0,200}?security\s+definer/i.test(sql)) { console.error('SECURITY DEFINER forbidden in public schema in', f); process.exit(1); } } if (total === 0) process.exit(1); const wrangler = readFileSync('wrangler.toml', 'utf8'); if (!wrangler.includes('/familia/*') || !wrangler.includes('/passagem/*')) { console.error('wrangler.toml missing private token routes'); process.exit(1); } console.log('SQL_SEC_DEFINER_OK=' + total);"
 
       - name: Shell guards syntax (CMF 3.1.0)
         run: |
@@ -75,17 +75,17 @@ jobs:
           grep -q 'trg_termo_aceite_append_only' infra/supabase/checks/tabela_aberta.sql
           grep -q 'PRIVILEGIO_SERVICE_ROLE_EXPOSTO_AUTHENTICATED' infra/supabase/checks/tabela_aberta.sql
 
-      - name: Domain QA suite (minimum 338/338)
+      - name: Domain QA suite (minimum 368/368)
         run: |
-          npx tsx -e "import { runQaSuite } from './src/lib/qaSuite.ts'; const r = runQaSuite(); const failed = r.filter(x => !x.passou); console.log('QA_TOTAL=' + r.length + ' PASS=' + (r.length - failed.length) + ' FAIL=' + failed.length); if (r.length < 338 || failed.length > 0) process.exit(1);"
+          npx tsx -e "import { runQaSuite } from './src/lib/qaSuite.ts'; const r = runQaSuite(); const failed = r.filter(x => !x.passou); console.log('QA_TOTAL=' + r.length + ' PASS=' + (r.length - failed.length) + ' FAIL=' + failed.length); if (r.length < 368 || failed.length > 0) process.exit(1);"
 
-      - name: Cloud Ops security & Edição 3 adapter suite (minimum 203/203)
+      - name: Cloud Ops security & Edição 3 adapter suite (minimum 230/230)
         run: |
           OUT=$(npx tsx src/server/cloudOps.test.ts)
           echo "$OUT"
           TOTAL=$(echo "$OUT" | sed -n 's/.*CLOUDOPS_TOTAL=\([0-9]*\).*/\1/p' | tail -n1)
           FAIL=$(echo "$OUT" | sed -n 's/.*FAIL=\([0-9]*\).*/\1/p' | tail -n1)
-          if [ -z "$TOTAL" ] || [ "$TOTAL" -lt 203 ] || [ -z "$FAIL" ] || [ "$FAIL" -gt 0 ]; then
+          if [ -z "$TOTAL" ] || [ "$TOTAL" -lt 230 ] || [ -z "$FAIL" ] || [ "$FAIL" -gt 0 ]; then
             echo "CLOUDOPS_GATE_FAILED TOTAL=$TOTAL FAIL=$FAIL"
             exit 1
           fi
@@ -127,6 +127,7 @@ jobs:
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0005_disputas_multiunidade_pj.sql
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0006_f2b_checkins_cancelamentos.sql
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0007_u1_u2_compromisso_agenda_e_hardening_permissoes.sql
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0008_cutoff_hardening_e_rpcs.sql
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f infra/supabase/seed/0001_catalogos_edicao3.sql
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f infra/supabase/checks/tabela_aberta.sql
 
@@ -180,6 +181,7 @@ jobs:
           psql "$PROD_DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0005_disputas_multiunidade_pj.sql
           psql "$PROD_DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0006_f2b_checkins_cancelamentos.sql
           psql "$PROD_DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0007_u1_u2_compromisso_agenda_e_hardening_permissoes.sql
+          psql "$PROD_DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/supabase/migrations/0008_cutoff_hardening_e_rpcs.sql
           psql "$PROD_DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/supabase/seed/0001_catalogos_edicao3.sql
           psql "$PROD_DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/supabase/checks/tabela_aberta.sql
 

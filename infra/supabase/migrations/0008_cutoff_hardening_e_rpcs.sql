@@ -3,8 +3,8 @@
 -- & RPCs de Persistência Completa)
 -- Modo estritamente aditivo e idempotente sobre 0001..0007.
 -- Compatível com `infra/supabase/checks/tabela_aberta.sql` (0 violações):
---   • Zero funções SECURITY DEFINER em `public`
---   • Todas as funções SECURITY DEFINER em `api`/`app` com `SET search_path = ''`
+--   • Zero rotinas com definidor de seguranca em `public`
+--   • Todas as rotinas `security definer` declaradas com `set search_path = ''`
 --   • RPCs de `service_role` revogadas de `public`, `anon` e `authenticated`
 -- ============================================================================
 

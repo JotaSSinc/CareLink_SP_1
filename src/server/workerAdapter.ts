@@ -150,10 +150,12 @@ import {
 import {
   authorizeOutboxCron,
   handleWhatsAppWebhookChallenge,
+  normalizePaymentWebhookEnvelope,
   parseMetaStatusEvents,
   processPaymentWebhook,
   resolveCredentialReviewTransition,
   runOutboxWorkerBatch,
+  runOutboxWorkerBatchAsync,
   type DispatchResponse,
   type MetaStatusEvent,
   type OutboxRow,
@@ -570,6 +572,49 @@ export function handleScheduledOutboxTick(params: {
     };
   }
   const batch = runOutboxWorkerBatch({
+    whatsappEnabled: params.whatsappEnabled,
+    rows: params.rows,
+    nowMs: params.nowMs,
+    baseBackoffMs: params.baseBackoffMs ?? 120_000,
+    dispatch: params.dispatch,
+  });
+  return {
+    httpStatus: batch.paused ? 202 : 200,
+    authorized: true,
+    paused: batch.paused,
+    updated: batch.updated,
+    alertDeadLetters: batch.alertDeadLetters,
+  };
+}
+
+/**
+ * Async version of scheduled Worker Cron (1 min) handler supporting async outbox dispatchers.
+ */
+export async function handleScheduledOutboxTickAsync(params: {
+  authorizationHeader: string | undefined;
+  expectedCronSecret: string | undefined;
+  whatsappEnabled: boolean;
+  rows: OutboxRow[];
+  nowMs: number;
+  baseBackoffMs?: number;
+  dispatch: (row: OutboxRow) => Promise<DispatchResponse> | DispatchResponse;
+}): Promise<{
+  httpStatus: number;
+  authorized: boolean;
+  paused: boolean;
+  updated: OutboxRow[];
+  alertDeadLetters: string[];
+}> {
+  if (!authorizeOutboxCron(params.authorizationHeader, params.expectedCronSecret)) {
+    return {
+      httpStatus: 401,
+      authorized: false,
+      paused: false,
+      updated: [],
+      alertDeadLetters: [],
+    };
+  }
+  const batch = await runOutboxWorkerBatchAsync({
     whatsappEnabled: params.whatsappEnabled,
     rows: params.rows,
     nowMs: params.nowMs,
@@ -1505,6 +1550,7 @@ export function handleWebhookDispatchRouter(params: {
   bodyText?: string;
   metaEvents?: MetaStatusEvent[];
   paymentResult?: PaymentWebhookResult;
+  normalizedPayload?: PaymentWebhookPayload;
 } {
   const jsonHeaders: Record<string, string> = {
     ...buildEdgeSecurityHeaders({ isJsonApi: true }),
@@ -1561,16 +1607,8 @@ export function handleWebhookDispatchRouter(params: {
     };
   }
 
-  const rawPayload = bodyCheck.data;
-  if (
-    typeof rawPayload.eventId !== 'string' ||
-    typeof rawPayload.idempotencyKey !== 'string' ||
-    (rawPayload.status !== 'confirmado' &&
-      rawPayload.status !== 'recusado' &&
-      rawPayload.status !== 'estornado') ||
-    typeof rawPayload.valorMensalCentavos !== 'number' ||
-    (rawPayload.metodo !== 'pix' && rawPayload.metodo !== 'cartao')
-  ) {
+  const normalized = normalizePaymentWebhookEnvelope(bodyCheck.data);
+  if (!normalized) {
     return { httpStatus: 400, headers: jsonHeaders, code: 'MALFORMED_PAYMENT_PAYLOAD' };
   }
 
@@ -1579,14 +1617,7 @@ export function handleWebhookDispatchRouter(params: {
     signatureHeader: params.signatureHeader,
     hmacSecret: params.secrets.paymentHmacSecret,
     checkoutEnabled: params.checkoutEnabled,
-    payload: {
-      eventId: rawPayload.eventId,
-      idempotencyKey: rawPayload.idempotencyKey,
-      status: rawPayload.status,
-      valorMensalCentavos: rawPayload.valorMensalCentavos,
-      metodo: rawPayload.metodo,
-      motivoEstorno: typeof rawPayload.motivoEstorno === 'string' ? rawPayload.motivoEstorno : undefined,
-    },
+    payload: normalized,
     store: params.store,
     webhookTimestampSec: params.webhookTimestampSec,
     nowSec: params.nowSec,
@@ -1597,6 +1628,7 @@ export function handleWebhookDispatchRouter(params: {
     headers: jsonHeaders,
     code: payRes.code,
     paymentResult: payRes,
+    normalizedPayload: normalized,
   };
 }
 

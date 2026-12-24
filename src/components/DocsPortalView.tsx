@@ -578,7 +578,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
           <div className="hidden rounded-2xl border border-[#e2e2ea] bg-white p-4 text-xs text-[#5e5e66] lg:block">
             <p className="font-display font-bold text-[#0d0d12]">Baseline verificada</p>
             <p className="mt-1 leading-relaxed tabular-nums">
-              11/11 requisitos · {unified.combinedPassed}/{unified.combinedTotal} testes ({unified.qaPassed} QA + {unified.cloudOpsPassed} CloudOps, FAIL={unified.combinedFailed}) · 56 endpoints Edge (45 rotas cliente) · U1/U2 (Compromisso 30d/ban, reputação privada c/ paywall R$ 25/mês, mapa demanda 24h, bairros livres, agenda futura & lembretes), F2-B/F3-A/F3-B/F3-C, Fatia F2-A, Multi-Unidade PJ, CDC 7d, PWA zero-dep, Hub /ceo e /p/:slug.
+              11/11 requisitos · {unified.combinedPassed}/{unified.combinedTotal} testes ({unified.qaPassed} QA + {unified.cloudOpsPassed} CloudOps, FAIL={unified.combinedFailed}) · 57 endpoints Edge (46 rotas cliente) · U1/U2 (Compromisso 30d/ban, reputação privada c/ paywall R$ 25/mês, mapa demanda 24h, bairros livres, agenda futura & lembretes), F2-B/F3-A/F3-B/F3-C, Fatia F2-A, Multi-Unidade PJ, CDC 7d, PWA zero-dep, Hub /ceo e /p/:slug.
             </p>
           </div>
         </aside>
@@ -1126,7 +1126,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                 e bucket privado <code>evidencias</code>.
               </li>
               <li>
-                <strong>56 endpoints Edge modelados (45 client-callable):</strong>{' '}
+                <strong>57 endpoints Edge modelados (46 client-callable):</strong>{' '}
                 <code>/healthz</code>, SSR (<code>/</code>, <code>/p/:slug</code> e páginas por
                 categoria/bairro), <code>/api/vitrine</code>, <code>/api/avaliacao/familia-privada</code>,{' '}
                 <code>/api/profissional/agenda</code>, <code>/api/plantao/alinhamento</code>,{' '}
@@ -1864,7 +1864,7 @@ export function DocsPortalView({ onBack }: DocsPortalViewProps) {
                           Fatias verticais propostas e executadas em horas vs. sprints de 2 semanas.
                         </td>
                         <td className="px-4 py-3 tabular-nums">
-                          56 endpoints Edge (45 cliente), 3 camadas isoladas e massa sintética 44/80.
+                          57 endpoints Edge (46 cliente), 3 camadas isoladas e massa sintética 44/80.
                         </td>
                       </tr>
                       <tr className="border-b border-[#e2e2ea]">

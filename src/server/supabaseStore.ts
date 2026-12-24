@@ -1797,7 +1797,6 @@ export function createSupabaseRestStore(config: SupabaseStoreConfig): SupabaseRe
           publicado: r.publicado === true,
           anonimizadoLgpd: false,
           suspensoPreventivo: r.suspenso_preventivo === true,
-          pausaAteIso: typeof r.pausa_ate === 'string' ? r.pausa_ate : undefined,
           disponibilidadeTexto:
             typeof r.disponibilidade_texto === 'string' && r.disponibilidade_texto.trim()
               ? r.disponibilidade_texto

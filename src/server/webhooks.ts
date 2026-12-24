@@ -183,6 +183,66 @@ export function runOutboxWorkerBatch(params: {
 }
 
 /**
+ * Async version of runOutboxWorkerBatch supporting async dispatchers (e.g. real Meta WhatsApp Cloud API fetch).
+ */
+export async function runOutboxWorkerBatchAsync(params: {
+  whatsappEnabled: boolean;
+  rows: OutboxRow[];
+  nowMs: number;
+  baseBackoffMs: number;
+  dispatch: (row: OutboxRow) => Promise<DispatchResponse> | DispatchResponse;
+}): Promise<{ paused: boolean; updated: OutboxRow[]; alertDeadLetters: string[] }> {
+  if (!params.whatsappEnabled) {
+    return { paused: true, updated: params.rows, alertDeadLetters: [] };
+  }
+
+  const alertDeadLetters: string[] = [];
+  const updated: OutboxRow[] = [];
+
+  for (const row of params.rows) {
+    const res = await Promise.resolve(params.dispatch(row));
+    if (res.ok) {
+      updated.push({
+        ...row,
+        status: 'sent',
+        tentativas: row.tentativas + 1,
+        ultimoErro: undefined,
+      });
+      continue;
+    }
+
+    const nextAttempts = row.tentativas + 1;
+    const isTransient = res.httpStatus === 429 || res.httpStatus >= 500;
+    const { deadLetter, delayMs } = computeOutboxBackoffMs(
+      nextAttempts,
+      params.baseBackoffMs,
+      isTransient ? row.maxTentativas : 1,
+      0.15
+    );
+
+    if (deadLetter) {
+      alertDeadLetters.push(row.id);
+      updated.push({
+        ...row,
+        status: 'failed',
+        tentativas: nextAttempts,
+        ultimoErro: res.errorText || `HTTP ${res.httpStatus}`,
+      });
+    } else {
+      updated.push({
+        ...row,
+        status: 'pending',
+        tentativas: nextAttempts,
+        nextRetryAtMs: params.nowMs + delayMs,
+        ultimoErro: res.errorText || `HTTP ${res.httpStatus}`,
+      });
+    }
+  }
+
+  return { paused: false, updated, alertDeadLetters };
+}
+
+/**
  * R-21: Controlled Outbox DLQ requeue transition enforcing a hard manual-requeue ceiling
  * and mandatory delay before worker claim.
  */

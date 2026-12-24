@@ -778,6 +778,33 @@ export default function App() {
     };
   });
 
+  // Hydrate user session from Edge/Supabase bootstrap if bearer token is present in API mode
+  useEffect(() => {
+    if (!carelinkApi.isApiMode() || !carelinkApi.hasBearerToken()) return;
+    let cancelled = false;
+    void carelinkApi.getSessionBootstrap().then((res) => {
+      if (cancelled || !res.ok || !res.data?.bootstrap) return;
+      const b = res.data.bootstrap as Record<string, unknown>;
+      const account = b.conta as Record<string, unknown> | undefined;
+      const sub = b.assinatura as Record<string, unknown> | undefined;
+      const profile = b.perfil as Record<string, unknown> | undefined;
+      setActor((prev) => ({
+        ...prev,
+        nome:
+          typeof profile?.nome_exibicao === 'string' && profile.nome_exibicao
+            ? profile.nome_exibicao
+            : prev.nome,
+        pjAssinaturaAtiva: sub?.status === 'active' || sub?.status === 'trialing',
+        pjAssinaturaStatus: (sub?.status as CurrentActor['pjAssinaturaStatus']) || prev.pjAssinaturaStatus,
+        sessaoAutenticada: true,
+        ...(account?.role ? { role: account.role as CurrentActor['role'] } : {}),
+      }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     try {
       const payload: PersistedState = {
@@ -3975,6 +4002,23 @@ export default function App() {
                 setAuthModalOpen(false);
                 setHasChosenInSession(true);
                 showToast(`Sessão conectada como ${session.displayName}.`);
+                if (carelinkApi.isApiMode()) {
+                  void carelinkApi.getSessionBootstrap().then((res) => {
+                    if (!res.ok || !res.data?.bootstrap) return;
+                    const b = res.data.bootstrap as Record<string, unknown>;
+                    const sub = b.assinatura as Record<string, unknown> | undefined;
+                    const profile = b.perfil as Record<string, unknown> | undefined;
+                    setActor((prev) => ({
+                      ...prev,
+                      nome:
+                        typeof profile?.nome_exibicao === 'string' && profile.nome_exibicao
+                          ? profile.nome_exibicao
+                          : prev.nome,
+                      pjAssinaturaAtiva: sub?.status === 'active' || sub?.status === 'trialing',
+                      pjAssinaturaStatus: (sub?.status as CurrentActor['pjAssinaturaStatus']) || prev.pjAssinaturaStatus,
+                    }));
+                  });
+                }
               }}
             />
           </Suspense>
@@ -5103,6 +5147,23 @@ export default function App() {
               const pending = deferredAuthAction;
               setDeferredAuthAction(null);
               showToast(`Sessão conectada como ${session.displayName}.`);
+              if (carelinkApi.isApiMode()) {
+                void carelinkApi.getSessionBootstrap().then((res) => {
+                  if (!res.ok || !res.data?.bootstrap) return;
+                  const b = res.data.bootstrap as Record<string, unknown>;
+                  const sub = b.assinatura as Record<string, unknown> | undefined;
+                  const profile = b.perfil as Record<string, unknown> | undefined;
+                  setActor((prev) => ({
+                    ...prev,
+                    nome:
+                      typeof profile?.nome_exibicao === 'string' && profile.nome_exibicao
+                        ? profile.nome_exibicao
+                        : prev.nome,
+                    pjAssinaturaAtiva: sub?.status === 'active' || sub?.status === 'trialing',
+                    pjAssinaturaStatus: (sub?.status as CurrentActor['pjAssinaturaStatus']) || prev.pjAssinaturaStatus,
+                  }));
+                });
+              }
               if (session.role === 'professional') {
                 setProfileAccountKind('professional');
                 handleNavClick('perfil');

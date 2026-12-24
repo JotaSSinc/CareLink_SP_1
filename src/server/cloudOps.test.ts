@@ -59,6 +59,8 @@ import {
   applyPaymentRefundChargeback,
   authorizeOutboxCron,
   buildNfseEmitPayload,
+  createPaymentGatewayCheckoutAdapter,
+  createWhatsAppCloudDispatcher,
   deduplicateProviderEventBatch,
   evaluateCircuitBreakerTransition,
   handleWhatsAppWebhookChallenge,
@@ -110,6 +112,7 @@ import {
   handleReferralRegisterRequest,
   handleReviewReplyOrContestRequest,
   handleScheduledOutboxTick,
+  handleScheduledOutboxTickAsync,
   handleShiftDiaryCreateRequest,
   handleSubmitReviewRequest,
   handleSubscriptionLifecycleRequest,
@@ -6095,7 +6098,8 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         const mapMatch = routerSrc.match(/const ROUTE_ALLOWED_METHODS[\s\S]*?\n\};/);
         assert.ok(mapMatch, 'ROUTE_ALLOWED_METHODS must exist');
         const keys = [...mapMatch[0].matchAll(/'(\/[^']+)'\s*:/g)].map((m) => m[1]);
-        assert.equal(keys.length, 49);
+        assert.equal(keys.length, 50);
+        assert.ok(keys.includes('/api/sessao/bootstrap'));
         assert.ok(keys.includes('/api/suporte/ticket'));
         assert.ok(keys.includes('/api/avaliacao/bilateral'));
         assert.ok(keys.includes('/api/avaliacao/familia-privada'));
@@ -8659,11 +8663,12 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
       },
     },
     {
-      name: 'R-147i: carelinkApi exposes exact 45 client-callable API routes including F2-B & U1/U2',
+      name: 'R-147i: carelinkApi exposes exact 46 client-callable API routes including F2-B & U1/U2 & sessao/bootstrap',
       fn: () => {
         const apiSrc = readFileSync('src/lib/carelinkApi.ts', 'utf8');
         const matches = apiSrc.match(/^\s*\|\s*(?:'\/api\/|`\/api\/)/gm) || [];
-        assert.equal(matches.length, 45);
+        assert.equal(matches.length, 46);
+        assert.ok(apiSrc.includes("'/api/sessao/bootstrap'"));
         assert.ok(apiSrc.includes("'/api/plantao/checkin-voluntario'"));
         assert.ok(apiSrc.includes("'/api/plantao/cancelar'"));
         assert.ok(apiSrc.includes("'/api/pj/dossie-cobertura'"));
@@ -11906,6 +11911,251 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
             .replace(/^\s*\/\/.*$/gm, '');
           assert.equal(jargonRe.test(withoutComments), false, `Internal jargon leaked in ${file}`);
         }
+      },
+    },
+    {
+      name: 'R-164: Integração dos adaptadores reais Asaas v3 e Meta WhatsApp Cloud com fallback sandbox seguro e circuit breaker',
+      fn: async () => {
+        // 1. Asaas adapter in sandbox mode (when apiKey is missing)
+        const simCheckout = await createPaymentGatewayCheckoutAdapter({
+          customerRef: 'usr_sandbox_123',
+          customerName: 'Dra. Roberta Enfermagem',
+          plano: 'pro_mensal_25',
+          valorCentavos: 2500,
+          metodo: 'pix',
+          idempotencyKey: 'chk_test_sim_001',
+        });
+        assert.equal(simCheckout.ok, true);
+        if (simCheckout.ok) {
+          assert.equal(simCheckout.mode, 'sandbox_simulated');
+          assert.equal(simCheckout.checkoutUrl.startsWith('https://sandbox.carelinksp.com.br/checkout/'), true);
+          assert.equal(typeof simCheckout.pixCopiaECola === 'string' && simCheckout.pixCopiaECola.includes('carelink-sandbox'), true);
+        }
+
+        // 2. Asaas adapter in live mode with mocked fetch
+        let capturedFetchUrl = '';
+        let capturedHeaders: Record<string, string> = {};
+        let capturedBody: Record<string, unknown> = {};
+        const mockFetch: typeof fetch = async (input, init) => {
+          capturedFetchUrl = String(input);
+          capturedHeaders = (init?.headers as Record<string, string>) || {};
+          capturedBody = JSON.parse(String(init?.body || '{}'));
+          return new Response(
+            JSON.stringify({
+              id: 'pay_asaas_live_999',
+              invoiceUrl: 'https://api.asaas.com/i/pay_asaas_live_999',
+              pixTransaction: { payload: '00020126580014BR.GOV.BCB.PIX...LIVE' },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        };
+
+        const liveCheckout = await createPaymentGatewayCheckoutAdapter({
+          apiKey: 'sec_test_asaas_key_prod_12345',
+          env: 'production',
+          customerRef: 'usr_real_999',
+          customerName: 'Clínica Morumbi PJ',
+          plano: 'pj_mensal_100',
+          valorCentavos: 10000,
+          metodo: 'pix',
+          idempotencyKey: 'chk_test_live_002',
+          fetchImpl: mockFetch,
+        });
+        assert.equal(liveCheckout.ok, true);
+        if (liveCheckout.ok) {
+          assert.equal(liveCheckout.mode, 'asaas_live');
+          assert.equal(liveCheckout.externalRef, 'pay_asaas_live_999');
+          assert.equal(liveCheckout.checkoutUrl, 'https://api.asaas.com/i/pay_asaas_live_999');
+          assert.equal(liveCheckout.pixCopiaECola, '00020126580014BR.GOV.BCB.PIX...LIVE');
+        }
+        assert.equal(capturedFetchUrl, 'https://api.asaas.com/v3/payments');
+        assert.equal(capturedHeaders.access_token, 'sec_test_asaas_key_prod_12345');
+        assert.equal(capturedBody.billingType, 'PIX');
+        assert.equal(capturedBody.value, 100);
+
+        // 3. Meta WhatsApp Cloud adapter in sandbox mode
+        const simWhatsApp = await createWhatsAppCloudDispatcher({
+          nodeEnv: 'development',
+          row: {
+            id: 'out_sim_001',
+            status: 'pending',
+            tentativas: 0,
+            maxTentativas: 3,
+            nextRetryAtMs: Date.now(),
+            tipo: 'trial_expiring',
+            destinatarioE164: '+5511999990001',
+            templateParams: ['Mariana Enfermagem', 'D-7'],
+          },
+        });
+        assert.equal(simWhatsApp.ok, true);
+        assert.equal(simWhatsApp.httpStatus, 200);
+        assert.equal(simWhatsApp.externalMessageId?.startsWith('wamid.sandbox'), true);
+
+        // 4. Meta WhatsApp Cloud adapter in live mode with mocked fetch
+        let capturedWaUrl = '';
+        let capturedWaBody: Record<string, unknown> = {};
+        const mockWaFetch: typeof fetch = async (input, init) => {
+          capturedWaUrl = String(input);
+          capturedWaBody = JSON.parse(String(init?.body || '{}'));
+          return new Response(
+            JSON.stringify({
+              messages: [{ id: 'wamid.HBgLM...real' }],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        };
+
+        const liveWhatsApp = await createWhatsAppCloudDispatcher({
+          apiToken: 'meta_graph_api_token_12345',
+          phoneNumberId: '10987654321',
+          graphApiVersion: 'v21.0',
+          nodeEnv: 'production',
+          fetchImpl: mockWaFetch,
+          row: {
+            id: 'out_real_002',
+            status: 'pending',
+            tentativas: 0,
+            maxTentativas: 3,
+            nextRetryAtMs: Date.now(),
+            tipo: 'trial_expiring',
+            destinatarioE164: '+5511988880002',
+            templateParams: ['Juliana C.', 'D-1'],
+          },
+        });
+        assert.equal(liveWhatsApp.ok, true);
+        assert.equal(liveWhatsApp.httpStatus, 200);
+        assert.equal(liveWhatsApp.externalMessageId, 'wamid.HBgLM...real');
+        assert.equal(capturedWaUrl, 'https://graph.facebook.com/v21.0/10987654321/messages');
+        assert.equal(capturedWaBody.messaging_product, 'whatsapp');
+        assert.equal(capturedWaBody.to, '5511988880002');
+      },
+    },
+    {
+      name: 'R-165: Execução assíncrona do Outbox com handleScheduledOutboxTickAsync e confirmação em cascata de webhook Asaas',
+      fn: async () => {
+        // 1. handleScheduledOutboxTickAsync with async dispatcher
+        const rows: OutboxRow[] = [
+          {
+            id: 'out_async_1',
+            status: 'pending',
+            tentativas: 0,
+            maxTentativas: 3,
+            nextRetryAtMs: 1000,
+          },
+          {
+            id: 'out_async_2',
+            status: 'pending',
+            tentativas: 2,
+            maxTentativas: 3,
+            nextRetryAtMs: 1000,
+          },
+        ];
+
+        const tickRes = await handleScheduledOutboxTickAsync({
+          authorizationHeader: 'Bearer cron_secret_abc123',
+          expectedCronSecret: 'cron_secret_abc123',
+          whatsappEnabled: true,
+          rows,
+          nowMs: 2000,
+          dispatch: async (row) => {
+            if (row.id === 'out_async_1') {
+              return { ok: true, httpStatus: 200 };
+            }
+            return { ok: false, httpStatus: 500, errorText: 'META_HTTP_500' };
+          },
+        });
+
+        assert.equal(tickRes.authorized, true);
+        assert.equal(tickRes.httpStatus, 200);
+        assert.equal(tickRes.updated.length, 2);
+        assert.equal(tickRes.updated[0].status, 'sent');
+        assert.equal(tickRes.updated[1].status, 'failed');
+        assert.equal(tickRes.alertDeadLetters.includes('out_async_2'), true);
+
+        // 2. dispatchWorkerHttpRequest handling POST /api/checkout/criar with gateway simulation
+        const fakeEnv: CareLinkWorkerEnv = {
+          NODE_ENV: 'test',
+          ALLOW_DEMO_RESET: 'true',
+          PAYMENT_WEBHOOK_HMAC_SECRET: 'test_secret',
+        };
+        const checkoutReq = new Request('https://carelink.invalid/api/checkout/criar', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Idempotency-Key': 'chk_idem_cloudops_001',
+          },
+          body: JSON.stringify({
+            plano: 'pro_mensal_25',
+            declaredValorCentavos: 2500,
+            metodo: 'pix',
+            idempotencyKey: 'chk_idem_cloudops_001',
+          }),
+        });
+        const { context: chkContext } = buildWorkerRouterContext({
+          env: fakeEnv,
+          nowMs: Date.now(),
+          auth: {
+            authenticatedUserId: 'usr_pro_001',
+            email: 'pro@carelink.test',
+            role: 'professional',
+            isAdmin: false,
+            userJwt: 'jwt_test_123',
+            actor: {
+              id: 'usr_pro_001',
+              role: 'professional',
+              nome: 'Pro Cuidadora',
+              pjAssinaturaAtiva: false,
+              linkedProfessionalId: 'usr_pro_001',
+              sessaoAutenticada: true,
+            },
+          },
+        });
+        const { dispatchWorkerHttpRequest } = await import('./workerRouter');
+        const checkoutRes = await dispatchWorkerHttpRequest(checkoutReq, chkContext);
+        assert.equal(checkoutRes.status, 201);
+        const checkoutJson = (await checkoutRes.json()) as Record<string, unknown>;
+        assert.equal(checkoutJson.code, 'CHECKOUT_AUTHORIZED');
+        assert.equal(typeof checkoutJson.gateway === 'object', true);
+
+        // 3. dispatchWorkerHttpRequest handling POST /webhooks/pagamento with Asaas normalized format
+        let confirmedHookCalled = false;
+        const asaasBody = JSON.stringify({
+          event: 'PAYMENT_RECEIVED',
+          payment: {
+            id: 'pay_asaas_ev_777',
+            externalReference: 'chk_idem_cloudops_001',
+            value: 25,
+            billingType: 'PIX',
+          },
+        });
+        const hmacSig = createHmac('sha256', 'test_secret').update(asaasBody).digest('hex');
+        const webhookReq = new Request('https://carelink.invalid/webhooks/pagamento', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Signature-Hmac': hmacSig,
+            'X-Webhook-Timestamp': `${Math.floor(Date.now() / 1000)}`,
+          },
+          body: asaasBody,
+        });
+
+        const { context } = buildWorkerRouterContext({
+          env: fakeEnv,
+          nowMs: Date.now(),
+          auth: await resolveWorkerAuthContext(webhookReq, fakeEnv),
+        });
+        context.hooks = {
+          ...context.hooks,
+          confirmPaymentWebhook: async (params) => {
+            if (params.referencia === 'PAYMENT_RECEIVED:pay_asaas_ev_777' && params.status === 'confirmado') {
+              confirmedHookCalled = true;
+            }
+            return { ok: true };
+          },
+        };
+        const webhookRes = await dispatchWorkerHttpRequest(webhookReq, context);
+        assert.equal(webhookRes.status, 200);
+        assert.equal(confirmedHookCalled, true);
       },
     },
   ];

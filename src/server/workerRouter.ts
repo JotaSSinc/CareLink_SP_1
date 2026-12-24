@@ -19,6 +19,7 @@ import type {
   ProfessionalCategory,
   ProfessionalProfile,
   ReferralState,
+  ShiftCancellationActor,
   ShiftCancellationAuditRecord,
   ShiftProposalWindow,
   ShiftStampType,
@@ -28,14 +29,20 @@ import type {
 } from '../types/carelink';
 import {
   buildAuditTelemetryEnvelope,
+  evaluateSlidingWindowRateLimit,
   generateCspNonce,
   isAllowedCorsOrigin,
   sanitizeSafeHrefUrl,
   validateCsrfOriginGuard,
   validateSignedDownloadUrl,
   verifyContentLengthAndJson,
+  verifyTurnstileChallengeLive,
 } from './security';
-import type { OutboxRow, WebhookEventStore } from './webhooks';
+import {
+  createPaymentGatewayCheckoutAdapter,
+  type OutboxRow,
+  type WebhookEventStore,
+} from './webhooks';
 import {
   buildEdgeSecurityHeaders,
   handleAdminContingencyRequest,
@@ -83,7 +90,7 @@ import {
   handlePublicProfileSsrRequest,
   handleReferralRegisterRequest,
   handleReviewReplyOrContestRequest,
-  handleScheduledOutboxTick,
+  handleScheduledOutboxTickAsync,
   handleShiftCancellationAuditRequest,
   handleShiftDiaryCreateRequest,
   handleSubmitReviewRequest,
@@ -102,11 +109,17 @@ export interface WorkerRouterEnv {
   allowedOriginsCsv?: string;
   cursorSecret: string;
   paymentHmacSecret?: string;
+  paymentGatewaySecretKey?: string;
   whatsappAppSecret?: string;
   whatsappVerifyToken?: string;
+  whatsappCloudApiToken?: string;
+  whatsappPhoneNumberId?: string;
+  whatsappGraphApiVersion?: string;
   outboxCronSecret?: string;
   lgpdHashSalt?: string;
   allowedStorageHosts?: string[];
+  turnstileSecretKey?: string;
+  isProduction?: boolean;
 }
 
 export interface WorkerRouterRuntimeState {
@@ -206,7 +219,15 @@ export interface WorkerRouterContext {
       eventId: string;
       payloadHash: string;
     }) => Promise<{ ok: true } | { ok: false; httpStatus: number; code: string }>;
-    dispatchOutboxRow?: Parameters<typeof handleScheduledOutboxTick>[0]['dispatch'];
+    confirmPaymentWebhook?: (params: {
+      idempotencyKey: string;
+      provedor: string;
+      referencia: string;
+      valorCentavos: number;
+      status: 'confirmado' | 'recusado' | 'estornado' | 'chargeback';
+      motivoEstorno?: string;
+    }) => Promise<{ ok: true; result?: Record<string, unknown> } | { ok: false; httpStatus: number; code: string }>;
+    dispatchOutboxRow?: (row: OutboxRow) => Promise<{ ok: boolean; httpStatus: number; errorText?: string }> | { ok: boolean; httpStatus: number; errorText?: string };
     resolveSignedEvidenceDownload?: (
       objectPath: string
     ) => Promise<SignedEvidenceDownloadMetadata | null> | SignedEvidenceDownloadMetadata | null;
@@ -279,6 +300,135 @@ export interface WorkerRouterContext {
       elogio: string;
       createdAtIso: string;
     }) => Promise<{ ok: true } | { ok: false; httpStatus: number; code: string }>;
+    loadUserSessionBootstrap?: (
+      userJwt: string
+    ) => Promise<
+      { ok: true; bootstrap: Record<string, unknown> } | { ok: false; httpStatus: number; code: string }
+    >;
+    persistBilateralReview?: (params: {
+      userJwt?: string;
+      conversaId: string;
+      clareza: number;
+      pontualidade: number;
+      segurancaAmbiente: number;
+      tags?: string[];
+      comentario?: string;
+    }) => Promise<{ ok: true; reviewId?: string } | { ok: false; httpStatus: number; code: string }>;
+    persistShiftDiary?: (params: {
+      userJwt?: string;
+      conversaId: string;
+      tipo: 'checkin' | 'resumo';
+      itemIds: string[];
+      observacaoCurta?: string;
+    }) => Promise<{ ok: true; entryId?: string } | { ok: false; httpStatus: number; code: string }>;
+    persistFamilyShareLink?: (params: {
+      userJwt?: string;
+      conversaId: string;
+      rotulo: string;
+      expiraEmHoras: number;
+      permitirRoteiro: boolean;
+      permitirDiario: boolean;
+    }) => Promise<{ ok: true; rawToken?: string; link?: FamilyShareLink } | { ok: false; httpStatus: number; code: string }>;
+    revokeFamilyShareLink?: (params: {
+      userJwt?: string;
+      linkId: string;
+    }) => Promise<{ ok: true } | { ok: false; httpStatus: number; code: string }>;
+    persistPreShiftAlignment?: (params: {
+      userJwt?: string;
+      conversaId: string;
+      papelContratanteConfirmou: boolean;
+      papelProfissionalConfirmou: boolean;
+      respostasJson: Record<string, boolean>;
+    }) => Promise<{ ok: true } | { ok: false; httpStatus: number; code: string }>;
+    persistOperationalRoutine?: (params: {
+      userJwt?: string;
+      conversaId: string;
+      steps: ReadonlyArray<{
+        id: string;
+        label: string;
+        horarioPrevisto: string;
+        concluido: boolean;
+        concluidoEmIso: string | null;
+        notaOperacional?: string;
+      }>;
+      atualizadoEmIso: string;
+    }) => Promise<{ ok: true } | { ok: false; httpStatus: number; code: string }>;
+    persistVoluntaryShiftStamp?: (params: {
+      userJwt?: string;
+      id: string;
+      conversaId: string;
+      tipo: 'checkin_voluntario' | 'checkout_voluntario';
+      carimboUtcIso: string;
+      observacaoCurta?: string;
+      confirmadoPelaOutraParte: boolean;
+      confirmadoEmUtcIso: string | null;
+    }) => Promise<{ ok: true; id?: string } | { ok: false; httpStatus: number; code: string }>;
+    persistShiftCancellationAudit?: (params: {
+      userJwt?: string;
+      id: string;
+      conversaId: string;
+      profissionalId: string;
+      canceladoPor: ShiftCancellationActor;
+      antecedenciaHoras: number;
+      tardioMenor12h: boolean;
+      tardioMenor6h?: boolean;
+      isNoShow?: boolean;
+      justificativaValida?: boolean;
+      motivoCurto: string;
+      registradoEmUtcIso: string;
+    }) => Promise<{ ok: true; id?: string } | { ok: false; httpStatus: number; code: string }>;
+    persistPjUnit?: (params: {
+      userJwt?: string;
+      cnpjRaiz: string;
+      nomeUnidade: string;
+      areaId: string;
+    }) => Promise<{ ok: true; unitId?: string } | { ok: false; httpStatus: number; code: string }>;
+    listPjUnits?: (params: {
+      userJwt?: string;
+    }) => Promise<{ ok: true; units: PjOrganizationUnit[] } | { ok: false; httpStatus: number; code: string }>;
+    persistBillingDispute?: (params: {
+      userJwt?: string;
+      transactionId: string;
+      motivo: BillingDisputeReason;
+      descricao: string;
+      valorContestadoBrl: number;
+    }) => Promise<{ ok: true; disputeId?: string } | { ok: false; httpStatus: number; code: string }>;
+    persistFastHandoff?: (params: {
+      userJwt?: string;
+      conversaId: string;
+      tokenHashSha256: string;
+      turno: string;
+      bairroReferencia: string;
+      itens: unknown[];
+      observacoesOperacionais: string;
+      expiraEmIso: string;
+    }) => Promise<{ ok: true } | { ok: false; httpStatus: number; code: string }>;
+    persistPeerEndorsement?: (params: {
+      userJwt?: string;
+      targetProId: string;
+      habilidade: string;
+      depoimentoCurto: string;
+    }) => Promise<{ ok: true } | { ok: false; httpStatus: number; code: string }>;
+    persistProAvailabilitySlot?: (params: {
+      userJwt?: string;
+      id: string;
+      profissionalId: string;
+      dataIso: string;
+      turno: 'diurno' | 'noturno' | '24h';
+      inicioHorario: string;
+      fimHorario: string;
+      areaId: string;
+      criadoEmIso: string;
+    }) => Promise<{ ok: true; id?: string } | { ok: false; httpStatus: number; code: string }>;
+    persistEmergencyCascade?: (params: {
+      userJwt?: string;
+      areaId: string;
+      turno: string;
+      dataIso: string;
+      motivo?: string;
+      exigeCoren?: boolean;
+      candidatosContatados?: number;
+    }) => Promise<{ ok: true; cascadeId?: string } | { ok: false; httpStatus: number; code: string }>;
     onTelemetry?: (envelope: ReturnType<typeof buildAuditTelemetryEnvelope>) => void;
   };
 }
@@ -456,7 +606,10 @@ const ROUTE_ALLOWED_METHODS: Record<string, readonly string[]> = {
   '/api/plantao/checkin-voluntario': ['POST'],
   '/api/plantao/cancelar': ['POST'],
   '/api/pj/dossie-cobertura': ['GET'],
+  '/api/sessao/bootstrap': ['GET'],
 };
+
+const edgeSlidingWindowRateLimitState = new Map<string, number[]>();
 
 /**
  * Web-Standard Edge HTTP Dispatcher for CareLink SP Cloudflare Worker.
@@ -497,6 +650,43 @@ export async function dispatchWorkerHttpRequest(
       status: 403,
       body: { code: csrfCheck.code },
     });
+  }
+
+  // Sliding-Window Rate Limit on API endpoints (ignoring internal cron and webhooks)
+  const isApiRoute =
+    pathname.startsWith('/api/') &&
+    !pathname.startsWith('/api/cron/') &&
+    !pathname.startsWith('/api/webhooks/');
+  if (isApiRoute) {
+    const clientIp =
+      request.headers.get('CF-Connecting-IP') ??
+      request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ??
+      'unknown_client';
+    const rateLimitKey = ctx.auth.authenticatedUserId
+      ? `user:${ctx.auth.authenticatedUserId}`
+      : `ip:${clientIp}:${pathname}`;
+    const rateResult = evaluateSlidingWindowRateLimit({
+      state: edgeSlidingWindowRateLimitState,
+      key: rateLimitKey,
+      nowMs,
+      windowMs: 60_000,
+      maxRequests: 120,
+    });
+    if (!rateResult.allowed) {
+      emitTelemetry(ctx, request, pathname, 429, 'EDGE_RATE_LIMIT_EXCEEDED', startedAtMs);
+      return buildJsonResponse({
+        status: 429,
+        body: {
+          ok: false,
+          code: 'RATE_LIMIT_EXCEEDED',
+          error: 'Muitas requisições simultâneas. Aguarde alguns instantes.',
+        },
+        headers: {
+          'Retry-After': String(rateResult.retryAfterSeconds),
+        },
+        allowOrigin,
+      });
+    }
   }
 
   // Hydrate live public vitrine profiles and scoped user conversations when persistenceMode === 'supabase'
@@ -821,6 +1011,42 @@ ${ssr.metaHtml}
     });
   }
 
+  // GET /api/sessao/bootstrap (Hidratação unificada de sessão autenticada)
+  if (pathname === '/api/sessao/bootstrap') {
+    if (!ctx.auth.authenticatedUserId) {
+      emitTelemetry(ctx, request, '/api/sessao/bootstrap', 401, 'UNAUTHENTICATED', startedAtMs);
+      return buildJsonResponse({ status: 401, body: { ok: false, code: 'UNAUTHENTICATED' }, allowOrigin });
+    }
+    if (ctx.hooks?.loadUserSessionBootstrap && ctx.auth.userJwt) {
+      const boot = await ctx.hooks.loadUserSessionBootstrap(ctx.auth.userJwt);
+      if (!boot.ok) {
+        emitTelemetry(ctx, request, '/api/sessao/bootstrap', boot.httpStatus, boot.code, startedAtMs);
+        return buildJsonResponse({ status: boot.httpStatus >= 500 ? boot.httpStatus : 503, body: boot, allowOrigin });
+      }
+      emitTelemetry(ctx, request, '/api/sessao/bootstrap', 200, 'BOOTSTRAP_OK', startedAtMs);
+      return buildJsonResponse({ status: 200, body: { ok: true, code: 'BOOTSTRAP_OK', bootstrap: boot.bootstrap }, allowOrigin });
+    }
+    const myProfile = ctx.data.profiles.find((p) => p.id === ctx.auth.actor.linkedProfessionalId || p.id === ctx.auth.authenticatedUserId) ?? null;
+    const myConvs = ctx.data.conversations.filter((c) => c.contratanteId === ctx.auth.authenticatedUserId || c.profissionalId === ctx.auth.authenticatedUserId || c.profissionalId === ctx.auth.actor.linkedProfessionalId);
+    const myUnits = ctx.data.pjUnits ?? [];
+    emitTelemetry(ctx, request, '/api/sessao/bootstrap', 200, 'BOOTSTRAP_SANDBOX_OK', startedAtMs);
+    return buildJsonResponse({
+      status: 200,
+      body: {
+        ok: true,
+        code: 'BOOTSTRAP_SANDBOX_OK',
+        bootstrap: {
+          actor: ctx.auth.actor,
+          profile: myProfile,
+          conversations: myConvs,
+          pjUnits: myUnits,
+          loadedAtIso: ctx.runtime.nowIso,
+        },
+      },
+      allowOrigin,
+    });
+  }
+
   // GET /api/vitrine | /api/vitrine/buscar
   if (pathname === '/api/vitrine' || pathname === '/api/vitrine/buscar') {
     const cursorToken = url.searchParams.get('cursor') ?? undefined;
@@ -1115,6 +1341,23 @@ ${ssr.metaHtml}
       }
     }
 
+    if (
+      !isMeta &&
+      res.httpStatus === 200 &&
+      res.code !== 'DUPLICATE_EVENT' &&
+      res.normalizedPayload &&
+      ctx.hooks?.confirmPaymentWebhook
+    ) {
+      await ctx.hooks.confirmPaymentWebhook({
+        idempotencyKey: res.normalizedPayload.idempotencyKey,
+        provedor: 'payment_gateway',
+        referencia: res.normalizedPayload.eventId,
+        valorCentavos: res.normalizedPayload.valorMensalCentavos,
+        status: res.normalizedPayload.status,
+        motivoEstorno: res.normalizedPayload.motivoEstorno,
+      });
+    }
+
     emitTelemetry(
       ctx,
       request,
@@ -1137,7 +1380,7 @@ ${ssr.metaHtml}
 
   // POST /api/cron/outbox (constant-time bearer secret check)
   if (pathname === '/api/cron/outbox') {
-    const res = handleScheduledOutboxTick({
+    const res = await handleScheduledOutboxTickAsync({
       authorizationHeader: request.headers.get('Authorization') ?? undefined,
       expectedCronSecret: ctx.env.outboxCronSecret,
       whatsappEnabled: ctx.runtime.featureFlags.whatsappEnabled,
@@ -1165,6 +1408,7 @@ ${ssr.metaHtml}
         paused: res.paused,
         processedCount: res.updated.length,
         alertDeadLetters: res.alertDeadLetters,
+        updated: res.updated,
       },
       allowOrigin,
     });
@@ -1189,6 +1433,12 @@ ${ssr.metaHtml}
 
   // GET /api/pj/unidades (Gestão Multi-Unidade PJ — sem body JSON)
   if (pathname === '/api/pj/unidades' && method === 'GET') {
+    if (ctx.hooks?.listPjUnits && ctx.auth.userJwt) {
+      const dbUnits = await ctx.hooks.listPjUnits({ userJwt: ctx.auth.userJwt });
+      if (dbUnits.ok) {
+        ctx.data.pjUnits = dbUnits.units;
+      }
+    }
     const res = handlePjUnitsGetRequest({
       authenticatedUserId: ctx.auth.authenticatedUserId,
       actor: ctx.auth.actor,
@@ -1262,6 +1512,46 @@ ${ssr.metaHtml}
     });
   }
   const payload = parsed.data;
+
+  // Turnstile challenge verification on sensitive mutations
+  const SENSITIVE_MUTATION_ROUTES = new Set([
+    '/api/onboarding/concluir',
+    '/api/chat/enviar',
+    '/api/suporte/ticket',
+    '/api/denuncia/submeter',
+    '/api/indicacao/registrar',
+  ]);
+  if (SENSITIVE_MUTATION_ROUTES.has(pathname)) {
+    const rawTurnstileToken =
+      request.headers.get('CF-Turnstile-Response') ??
+      request.headers.get('X-Turnstile-Token') ??
+      (typeof payload.turnstileToken === 'string'
+        ? payload.turnstileToken
+        : typeof payload.token === 'string'
+        ? payload.token
+        : undefined);
+    if (rawTurnstileToken || (ctx.env.turnstileSecretKey && ctx.env.isProduction)) {
+      const turnstileCheck = await verifyTurnstileChallengeLive({
+        token: rawTurnstileToken ?? '',
+        secretKey: ctx.env.turnstileSecretKey,
+        nodeEnv: ctx.env.isProduction ? 'production' : 'development',
+        expectedHostname: url.hostname,
+        allowSandboxBypass: !ctx.env.isProduction,
+      });
+      if (!turnstileCheck.ok) {
+        emitTelemetry(ctx, request, pathname, 403, turnstileCheck.code, startedAtMs);
+        return buildJsonResponse({
+          status: 403,
+          body: {
+            ok: false,
+            code: turnstileCheck.code,
+            error: 'Validação de segurança Turnstile não confirmada.',
+          },
+          allowOrigin,
+        });
+      }
+    }
+  }
 
   // POST /api/chat/enviar
   if (pathname === '/api/chat/enviar') {
@@ -1864,8 +2154,22 @@ ${ssr.metaHtml}
         }
       }
     }
+    let gateway: unknown = undefined;
+    if (res.httpStatus === 200 || res.httpStatus === 201) {
+      gateway = await createPaymentGatewayCheckoutAdapter({
+        apiKey: ctx.env.paymentGatewaySecretKey,
+        env: ctx.env.isProduction ? 'production' : 'sandbox',
+        customerRef: ctx.auth.authenticatedUserId || 'anon',
+        customerName: ctx.auth.actor.nome || 'Cliente CareLink',
+        plano: payload.plano as 'pro_mensal_25' | 'pj_mensal_100',
+        valorCentavos: res.authorizedValorCentavos ?? (payload.plano === 'pj_mensal_100' ? 10000 : 2500),
+        metodo: payload.metodo,
+        idempotencyKey: idempotencyKey || `chk-${nowMs}`,
+        nowMs,
+      });
+    }
     emitTelemetry(ctx, request, '/api/checkout/criar', res.httpStatus, res.code, startedAtMs);
-    return buildJsonResponse({ status: res.httpStatus, body: res, allowOrigin });
+    return buildJsonResponse({ status: res.httpStatus, body: { ...res, ...(gateway ? { gateway } : {}) }, allowOrigin });
   }
 
   // POST /api/assinatura/ciclo
@@ -2349,6 +2653,28 @@ ${ssr.metaHtml}
     if (res.httpStatus === 200 && res.review) {
       if (!ctx.data.bilateralReviews) ctx.data.bilateralReviews = [];
       ctx.data.bilateralReviews.push(res.review);
+      if (ctx.hooks?.persistBilateralReview && typeof payload.conversaId === 'string') {
+        const saved = await ctx.hooks.persistBilateralReview({
+          userJwt: ctx.auth.userJwt ?? undefined,
+          conversaId: payload.conversaId,
+          clareza: typeof payload.clareza === 'number' ? payload.clareza : 0,
+          pontualidade: typeof payload.pontualidade === 'number' ? payload.pontualidade : 0,
+          segurancaAmbiente:
+            typeof payload.segurancaAmbiente === 'number' ? payload.segurancaAmbiente : 0,
+          tags: Array.isArray(payload.tags)
+            ? payload.tags.filter((t): t is string => typeof t === 'string')
+            : undefined,
+          comentario: typeof payload.comentario === 'string' ? payload.comentario : undefined,
+        });
+        if (!saved.ok) {
+          emitTelemetry(ctx, request, '/api/avaliacao/bilateral', saved.httpStatus, saved.code, startedAtMs);
+          return buildJsonResponse({
+            status: saved.httpStatus >= 500 ? saved.httpStatus : 503,
+            body: { ok: false, code: saved.code },
+            allowOrigin,
+          });
+        }
+      }
     }
     emitTelemetry(ctx, request, '/api/avaliacao/bilateral', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({
@@ -2378,6 +2704,26 @@ ${ssr.metaHtml}
         typeof payload.observacaoCurta === 'string' ? payload.observacaoCurta : undefined,
       nowIso: ctx.runtime.nowIso,
     });
+    if (res.httpStatus === 200 && res.entry && ctx.hooks?.persistShiftDiary && typeof payload.conversaId === 'string') {
+      const saved = await ctx.hooks.persistShiftDiary({
+        userJwt: ctx.auth.userJwt ?? undefined,
+        conversaId: payload.conversaId,
+        tipo,
+        itemIds: Array.isArray(payload.itemIds)
+          ? payload.itemIds.filter((i): i is string => typeof i === 'string')
+          : [],
+        observacaoCurta:
+          typeof payload.observacaoCurta === 'string' ? payload.observacaoCurta : undefined,
+      });
+      if (!saved.ok) {
+        emitTelemetry(ctx, request, '/api/plantao/diario', saved.httpStatus, saved.code, startedAtMs);
+        return buildJsonResponse({
+          status: saved.httpStatus >= 500 ? saved.httpStatus : 503,
+          body: { ok: false, code: saved.code },
+          allowOrigin,
+        });
+      }
+    }
     emitTelemetry(ctx, request, '/api/plantao/diario', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({
       status: res.httpStatus,
@@ -2518,6 +2864,17 @@ ${ssr.metaHtml}
       profiles: ctx.data.profiles,
       areas: ctx.data.areas,
     });
+    if (res.httpStatus === 200 && res.cascade && ctx.hooks?.persistEmergencyCascade) {
+      await ctx.hooks.persistEmergencyCascade({
+        userJwt: ctx.auth.userJwt ?? undefined,
+        areaId: typeof payload.areaId === 'string' ? payload.areaId : 'sp-centro',
+        turno: typeof payload.turno === 'string' ? payload.turno : 'diurno',
+        dataIso: new Date(nowMs).toISOString(),
+        motivo: typeof payload.motivo === 'string' ? payload.motivo : undefined,
+        exigeCoren: Boolean(payload.exigeCoren),
+        candidatosContatados: res.cascade.totalCandidatos ?? res.cascade.allCandidates?.length ?? 1,
+      });
+    }
     emitTelemetry(ctx, request, '/api/emergencia/cascata', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({
       status: res.httpStatus,
@@ -2585,6 +2942,26 @@ ${ssr.metaHtml}
         ctx.data.fastHandoffCards = [];
       }
       ctx.data.fastHandoffCards.push(res.card);
+      if (ctx.hooks?.persistFastHandoff) {
+        const saved = await ctx.hooks.persistFastHandoff({
+          userJwt: ctx.auth.userJwt ?? undefined,
+          conversaId: res.card.conversaId,
+          tokenHashSha256: res.card.tokenAcessoHash,
+          turno: res.card.turno,
+          bairroReferencia: res.card.bairroReferencia,
+          itens: res.card.itens,
+          observacoesOperacionais: res.card.observacoesOperacionais,
+          expiraEmIso: res.card.expiraEmIso,
+        });
+        if (!saved.ok) {
+          emitTelemetry(ctx, request, '/api/plantao/passagem', saved.httpStatus, saved.code, startedAtMs);
+          return buildJsonResponse({
+            status: saved.httpStatus >= 500 ? saved.httpStatus : 503,
+            body: { ok: false, code: saved.code },
+            allowOrigin,
+          });
+        }
+      }
     }
     emitTelemetry(ctx, request, '/api/plantao/passagem', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({
@@ -2646,6 +3023,14 @@ ${ssr.metaHtml}
         ctx.data.peerEndorsements = [];
       }
       ctx.data.peerEndorsements.push(res.endorsement);
+      if (ctx.hooks?.persistPeerEndorsement) {
+        await ctx.hooks.persistPeerEndorsement({
+          userJwt: ctx.auth.userJwt ?? undefined,
+          targetProId: res.endorsement.targetProId,
+          habilidade: res.endorsement.habilidade,
+          depoimentoCurto: res.endorsement.depoimentoCurto,
+        });
+      }
     }
     emitTelemetry(ctx, request, '/api/perfil/endosso', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({
@@ -2702,6 +3087,23 @@ ${ssr.metaHtml}
     if (res.httpStatus === 200 && res.dispute) {
       if (!ctx.data.billingDisputes) ctx.data.billingDisputes = [];
       ctx.data.billingDisputes.push(res.dispute);
+      if (ctx.hooks?.persistBillingDispute) {
+        const saved = await ctx.hooks.persistBillingDispute({
+          userJwt: ctx.auth.userJwt ?? undefined,
+          transactionId: typeof payload.transactionId === 'string' ? payload.transactionId : '',
+          motivo,
+          descricao: typeof payload.descricao === 'string' ? payload.descricao : '',
+          valorContestadoBrl: typeof payload.valorMensalBrl === 'number' ? payload.valorMensalBrl : 0,
+        });
+        if (!saved.ok) {
+          emitTelemetry(ctx, request, '/api/assinatura/disputa', saved.httpStatus, saved.code, startedAtMs);
+          return buildJsonResponse({
+            status: saved.httpStatus >= 500 ? saved.httpStatus : 503,
+            body: { ok: false, code: saved.code },
+            allowOrigin,
+          });
+        }
+      }
     }
     emitTelemetry(ctx, request, '/api/assinatura/disputa', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({
@@ -2777,6 +3179,22 @@ ${ssr.metaHtml}
     if (res.httpStatus === 200 && res.unit) {
       if (!ctx.data.pjUnits) ctx.data.pjUnits = [];
       ctx.data.pjUnits.push(res.unit);
+      if (ctx.hooks?.persistPjUnit) {
+        const saved = await ctx.hooks.persistPjUnit({
+          userJwt: ctx.auth.userJwt ?? undefined,
+          cnpjRaiz: typeof payload.cnpjRaiz === 'string' ? payload.cnpjRaiz : '',
+          nomeUnidade: typeof payload.nomeUnidade === 'string' ? payload.nomeUnidade : '',
+          areaId: typeof payload.areaId === 'string' ? payload.areaId : '',
+        });
+        if (!saved.ok) {
+          emitTelemetry(ctx, request, '/api/pj/unidades', saved.httpStatus, saved.code, startedAtMs);
+          return buildJsonResponse({
+            status: saved.httpStatus >= 500 ? saved.httpStatus : 503,
+            body: { ok: false, code: saved.code },
+            allowOrigin,
+          });
+        }
+      }
     }
     emitTelemetry(ctx, request, '/api/pj/unidades', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({
@@ -2834,6 +3252,16 @@ ${ssr.metaHtml}
         links: ctx.data.familyShareLinks,
         nowIso: ctx.runtime.nowIso,
       });
+      if (res.httpStatus === 200 && ctx.hooks?.revokeFamilyShareLink && typeof payload.shareId === 'string') {
+        const revoked = await ctx.hooks.revokeFamilyShareLink({
+          userJwt: ctx.auth.userJwt ?? undefined,
+          linkId: payload.shareId,
+        });
+        if (!revoked.ok) {
+          emitTelemetry(ctx, request, '/api/plantao/familia-link', revoked.httpStatus, revoked.code, startedAtMs);
+          return buildJsonResponse({ status: revoked.httpStatus >= 500 ? revoked.httpStatus : 503, body: { ok: false, code: revoked.code }, allowOrigin });
+        }
+      }
       emitTelemetry(ctx, request, '/api/plantao/familia-link', res.httpStatus, res.code, startedAtMs);
       return buildJsonResponse({
         status: res.httpStatus,
@@ -2871,6 +3299,20 @@ ${ssr.metaHtml}
     });
     if (res.httpStatus === 201 && res.link) {
       ctx.data.familyShareLinks.push(res.link);
+      if (ctx.hooks?.persistFamilyShareLink) {
+        const saved = await ctx.hooks.persistFamilyShareLink({
+          userJwt: ctx.auth.userJwt ?? undefined,
+          conversaId,
+          rotulo: typeof payload.titulo === 'string' ? payload.titulo : 'Acompanhamento familiar',
+          expiraEmHoras: typeof payload.ttlHoras === 'number' ? payload.ttlHoras : 24,
+          permitirRoteiro: Boolean(payload.roteiroEtapas),
+          permitirDiario: Boolean(payload.diarioEntradas),
+        });
+        if (!saved.ok) {
+          emitTelemetry(ctx, request, '/api/plantao/familia-link', saved.httpStatus, saved.code, startedAtMs);
+          return buildJsonResponse({ status: saved.httpStatus >= 500 ? saved.httpStatus : 503, body: { ok: false, code: saved.code }, allowOrigin });
+        }
+      }
     }
     emitTelemetry(ctx, request, '/api/plantao/familia-link', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({
@@ -2914,8 +3356,25 @@ ${ssr.metaHtml}
       },
       nowIso: ctx.runtime.nowIso,
     });
-    if (res.httpStatus === 200 && res.checklist && payload.action !== 'confirm') {
-      ctx.data.preShiftAlignments.push(res.checklist);
+    if (res.httpStatus === 200 && res.checklist) {
+      if (payload.action !== 'confirm') {
+        ctx.data.preShiftAlignments.push(res.checklist);
+      }
+      if (ctx.hooks?.persistPreShiftAlignment) {
+        const saved = await ctx.hooks.persistPreShiftAlignment({
+          userJwt: ctx.auth.userJwt ?? undefined,
+          conversaId,
+          papelContratanteConfirmou: true,
+          papelProfissionalConfirmou: false,
+          respostasJson: Object.fromEntries(
+            (Array.isArray(payload.questionIds) ? payload.questionIds : []).map((q) => [String(q), true])
+          ),
+        });
+        if (!saved.ok) {
+          emitTelemetry(ctx, request, '/api/plantao/alinhamento', saved.httpStatus, saved.code, startedAtMs);
+          return buildJsonResponse({ status: saved.httpStatus >= 500 ? saved.httpStatus : 503, body: { ok: false, code: saved.code }, allowOrigin });
+        }
+      }
     }
     emitTelemetry(ctx, request, '/api/plantao/alinhamento', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({
@@ -2991,6 +3450,18 @@ ${ssr.metaHtml}
           }
         }
       }
+      if (ctx.hooks?.persistOperationalRoutine) {
+        const saved = await ctx.hooks.persistOperationalRoutine({
+          userJwt: ctx.auth.userJwt ?? undefined,
+          conversaId,
+          steps: res.plan.steps,
+          atualizadoEmIso: res.plan.atualizadoEmIso,
+        });
+        if (!saved.ok) {
+          emitTelemetry(ctx, request, '/api/plantao/roteiro', saved.httpStatus, saved.code, startedAtMs);
+          return buildJsonResponse({ status: saved.httpStatus >= 500 ? saved.httpStatus : 503, body: { ok: false, code: saved.code }, allowOrigin });
+        }
+      }
     }
     emitTelemetry(ctx, request, '/api/plantao/roteiro', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({
@@ -3030,6 +3501,22 @@ ${ssr.metaHtml}
       const idx = ctx.data.voluntaryShiftStamps.findIndex((s) => s.id === savedStamp.id);
       if (idx >= 0) ctx.data.voluntaryShiftStamps[idx] = savedStamp;
       else ctx.data.voluntaryShiftStamps.push(savedStamp);
+      if (ctx.hooks?.persistVoluntaryShiftStamp && payload.action !== 'confirmar') {
+        const saved = await ctx.hooks.persistVoluntaryShiftStamp({
+          userJwt: ctx.auth.userJwt ?? undefined,
+          id: res.stamp.id,
+          conversaId: res.stamp.conversaId,
+          tipo: res.stamp.tipo,
+          carimboUtcIso: res.stamp.carimboUtcIso,
+          observacaoCurta: res.stamp.observacaoCurta,
+          confirmadoPelaOutraParte: res.stamp.confirmadoPelaOutraParte,
+          confirmadoEmUtcIso: res.stamp.confirmadoEmUtcIso,
+        });
+        if (!saved.ok) {
+          emitTelemetry(ctx, request, '/api/plantao/checkin-voluntario', saved.httpStatus, saved.code, startedAtMs);
+          return buildJsonResponse({ status: saved.httpStatus >= 500 ? saved.httpStatus : 503, body: { ok: false, code: saved.code }, allowOrigin });
+        }
+      }
     }
     emitTelemetry(ctx, request, '/api/plantao/checkin-voluntario', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({
@@ -3065,6 +3552,26 @@ ${ssr.metaHtml}
     });
     if (res.httpStatus === 200 && res.record) {
       ctx.data.cancellationAudits.push(res.record);
+      if (ctx.hooks?.persistShiftCancellationAudit) {
+        const saved = await ctx.hooks.persistShiftCancellationAudit({
+          userJwt: ctx.auth.userJwt ?? undefined,
+          id: res.record.id,
+          conversaId: res.record.conversaId,
+          profissionalId: conv?.profissionalId ?? proProfile?.id ?? '',
+          canceladoPor: res.record.canceladoPor,
+          antecedenciaHoras: res.record.antecedenciaHoras,
+          tardioMenor12h: res.record.tardioMenor12h,
+          tardioMenor6h: res.record.tardioMenor6h,
+          isNoShow: res.record.isNoShow,
+          justificativaValida: res.record.justificativaValida,
+          motivoCurto: res.record.motivoCurto,
+          registradoEmUtcIso: res.record.registradoEmUtcIso,
+        });
+        if (!saved.ok) {
+          emitTelemetry(ctx, request, '/api/plantao/cancelar', saved.httpStatus, saved.code, startedAtMs);
+          return buildJsonResponse({ status: saved.httpStatus >= 500 ? saved.httpStatus : 503, body: { ok: false, code: saved.code }, allowOrigin });
+        }
+      }
     }
     if (res.httpStatus === 200 && res.updatedProfile && proIdx >= 0) {
       ctx.data.profiles[proIdx] = res.updatedProfile;
@@ -3110,6 +3617,23 @@ ${ssr.metaHtml}
     });
     if (res.httpStatus === 200 && res.slot && ownerKey) {
       ctx.data.availabilitySlotsByPro[ownerKey] = [...existingSlots, res.slot];
+      if (ctx.hooks?.persistProAvailabilitySlot) {
+        const saved = await ctx.hooks.persistProAvailabilitySlot({
+          userJwt: ctx.auth.userJwt ?? undefined,
+          id: res.slot.id,
+          profissionalId: ownerKey,
+          dataIso: res.slot.dataIso,
+          turno: res.slot.turno,
+          inicioHorario: res.slot.inicioHorario,
+          fimHorario: res.slot.fimHorario,
+          areaId: res.slot.areaId,
+          criadoEmIso: res.slot.criadoEmIso,
+        });
+        if (!saved.ok) {
+          emitTelemetry(ctx, request, '/api/profissional/agenda', saved.httpStatus, saved.code, startedAtMs);
+          return buildJsonResponse({ status: saved.httpStatus >= 500 ? saved.httpStatus : 503, body: { ok: false, code: saved.code }, allowOrigin });
+        }
+      }
     }
     emitTelemetry(ctx, request, '/api/profissional/agenda', res.httpStatus, res.code, startedAtMs);
     return buildJsonResponse({

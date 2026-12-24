@@ -146,7 +146,8 @@ export type CareLinkApiRoute =
   | '/api/plantao/roteiro'
   | '/api/plantao/checkin-voluntario'
   | '/api/plantao/cancelar'
-  | '/api/pj/dossie-cobertura';
+  | '/api/pj/dossie-cobertura'
+  | '/api/sessao/bootstrap';
 
 export interface CareLinkApiRequestSpec {
   route: CareLinkApiRoute;
@@ -3158,8 +3159,32 @@ export function createCareLinkApiClient(config?: CareLinkApiClientConfig) {
         method: 'GET',
       });
     },
+
+    async getSessionBootstrap(): Promise<CareLinkApiResult<Record<string, unknown>>> {
+      if (mode === 'sandbox') {
+        return {
+          ok: true,
+          mode: 'sandbox',
+          status: 200,
+          code: 'SESSION_BOOTSTRAP_OK',
+          data: {
+            auth: {
+              authenticated: Boolean(inMemoryBearerToken),
+              actorRole: 'family_pf',
+            },
+            serverTimeIso: new Date().toISOString(),
+          },
+        };
+      }
+      return requestJson<Record<string, unknown>>({
+        route: '/api/sessao/bootstrap',
+        method: 'GET',
+      });
+    },
   };
 }
+
+export type CareLinkApiClient = ReturnType<typeof createCareLinkApiClient>;
 
 export const carelinkApi = createCareLinkApiClient();
 

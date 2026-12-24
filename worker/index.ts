@@ -17,12 +17,16 @@ import {
   type PersistenceMode,
   type SupabaseRestStore,
 } from '../src/server/supabaseStore';
-import type { OutboxRow, WebhookEventStore } from '../src/server/webhooks';
+import {
+  createWhatsAppCloudDispatcher,
+  type OutboxRow,
+  type WebhookEventStore,
+} from '../src/server/webhooks';
 import {
   dispatchWorkerHttpRequest,
   type WorkerRouterContext,
 } from '../src/server/workerRouter';
-import type { CurrentActor, FeatureFlags } from '../src/types/carelink';
+import type { CurrentActor, FeatureFlags, PjOrganizationUnit } from '../src/types/carelink';
 
 interface AssetFetcher {
   fetch(request: Request): Promise<Response>;
@@ -50,14 +54,21 @@ export interface CareLinkWorkerEnv {
   SUPABASE_JWT_SECRET?: string;
   JWT_SECRET?: string;
   CURSOR_SECRET?: string;
+  PAYMENT_GATEWAY_SECRET_KEY?: string;
   PAYMENT_WEBHOOK_HMAC_SECRET?: string;
   WHATSAPP_APP_SECRET?: string;
   WHATSAPP_WEBHOOK_VERIFY_TOKEN?: string;
+  WHATSAPP_CLOUD_API_TOKEN?: string;
+  WHATSAPP_PHONE_NUMBER_ID?: string;
+  WHATSAPP_GRAPH_API_VERSION?: string;
   OUTBOX_CRON_SECRET?: string;
   LGPD_HASH_SALT?: string;
   FEATURE_WHATSAPP_ENABLED?: string;
   FEATURE_CHAT_ENABLED?: string;
   FEATURE_CHECKOUT_ENABLED?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  CF_TURNSTILE_SECRET_KEY?: string;
+  IS_PRODUCTION?: string;
 }
 
 export interface ResolvedWorkerAuth {
@@ -281,11 +292,17 @@ export function buildWorkerRouterContext(params: {
         env.JWT_SECRET?.trim() ||
         '',
       paymentHmacSecret: env.PAYMENT_WEBHOOK_HMAC_SECRET,
+      paymentGatewaySecretKey: env.PAYMENT_GATEWAY_SECRET_KEY?.trim(),
       whatsappAppSecret: env.WHATSAPP_APP_SECRET,
       whatsappVerifyToken: env.WHATSAPP_WEBHOOK_VERIFY_TOKEN,
+      whatsappCloudApiToken: env.WHATSAPP_CLOUD_API_TOKEN?.trim(),
+      whatsappPhoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID?.trim(),
+      whatsappGraphApiVersion: env.WHATSAPP_GRAPH_API_VERSION?.trim(),
       outboxCronSecret: env.OUTBOX_CRON_SECRET,
       lgpdHashSalt: env.LGPD_HASH_SALT,
       allowedStorageHosts: extractAllowedStorageHosts(env.SUPABASE_URL),
+      turnstileSecretKey: env.TURNSTILE_SECRET_KEY?.trim() || env.CF_TURNSTILE_SECRET_KEY?.trim(),
+      isProduction: env.NODE_ENV === 'production' || parseBooleanFlag(env.IS_PRODUCTION, false),
     },
     runtime: {
       dbOk: dbConfigured,
@@ -549,6 +566,217 @@ export function buildWorkerRouterContext(params: {
               expiresAtSec: created.expiresAtSec,
             };
           },
+          loadUserSessionBootstrap: async (userJwt: string) => {
+            return supabaseStore.bootstrapUserSessionScoped({ userJwt });
+          },
+          persistBilateralReview: async (params) => {
+            if (!params.userJwt) return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED' };
+            const res = await supabaseStore.submitBilateralReviewScoped({
+              userJwt: params.userJwt,
+              conversaId: params.conversaId,
+              proId: auth.authenticatedUserId ?? '',
+              contratanteId: auth.authenticatedUserId ?? '',
+              clareza: params.clareza,
+              pontualidade: params.pontualidade,
+              segurancaAmbiente: params.segurancaAmbiente,
+              tags: params.tags ?? [],
+              comentario: params.comentario ?? '',
+              janelaExpiraEmIso: new Date(nowMs + 86400000 * 7).toISOString(),
+            });
+            return res.ok ? { ok: true } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          persistShiftDiary: async (params) => {
+            if (!params.userJwt) return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED' };
+            const res = await supabaseStore.createShiftDiaryEntryScoped({
+              userJwt: params.userJwt,
+              conversaId: params.conversaId,
+              tipo: params.tipo,
+              resumoEstruturado: params.observacaoCurta || 'Registro de diário de plantão',
+              itensVerificados: params.itemIds,
+            });
+            return res.ok ? { ok: true } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          persistFamilyShareLink: async (params) => {
+            if (!params.userJwt) return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED' };
+            const id = `fml-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            const res = await supabaseStore.createFamilyShareLinkScoped({
+              userJwt: params.userJwt,
+              id,
+              conversaId: params.conversaId,
+              tokenHashSha256: `hash_${id}`,
+              titulo: params.rotulo,
+              ttlHoras: params.expiraEmHoras,
+              expiraEmIso: new Date(nowMs + params.expiraEmHoras * 3600 * 1000).toISOString(),
+            });
+            return res.ok ? { ok: true } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          revokeFamilyShareLink: async (params) => {
+            if (!params.userJwt) return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED' };
+            const res = await supabaseStore.revokeFamilyShareLinkScoped({
+              userJwt: params.userJwt,
+              id: params.linkId,
+              revogadoEmIso: new Date(nowMs).toISOString(),
+            });
+            return res.ok ? { ok: true } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          persistPreShiftAlignment: async (params) => {
+            if (!params.userJwt) return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED' };
+            const questionIds = Object.keys(params.respostasJson);
+            const res = await supabaseStore.upsertPreShiftAlignmentScoped({
+              userJwt: params.userJwt,
+              id: `aln-${params.conversaId}`.slice(0, 80),
+              conversaId: params.conversaId,
+              questionIds,
+              confirmadoPeloProfissional: params.papelProfissionalConfirmou,
+              confirmadoEmIso: new Date(nowMs).toISOString(),
+            });
+            return res.ok ? { ok: true } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          persistOperationalRoutine: async (params) => {
+            if (!params.userJwt) return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED' };
+            const res = await supabaseStore.upsertOperationalRoutineScoped({
+              userJwt: params.userJwt,
+              conversaId: params.conversaId,
+              steps: params.steps,
+              atualizadoEmIso: params.atualizadoEmIso,
+            });
+            return res.ok ? { ok: true } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          persistVoluntaryShiftStamp: async (params) => {
+            if (!params.userJwt) return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED' };
+            const res = await supabaseStore.recordVoluntaryShiftStampScoped({
+              userJwt: params.userJwt,
+              id: params.id,
+              conversaId: params.conversaId,
+              tipo: params.tipo,
+              carimboUtcIso: params.carimboUtcIso,
+              observacaoCurta: params.observacaoCurta,
+              confirmadoPelaOutraParte: params.confirmadoPelaOutraParte,
+              confirmadoEmUtcIso: params.confirmadoEmUtcIso,
+            });
+            return res.ok ? { ok: true, id: res.id } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          persistShiftCancellationAudit: async (params) => {
+            if (!params.userJwt) return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED' };
+            const res = await supabaseStore.recordShiftCancellationAuditScoped({
+              userJwt: params.userJwt,
+              id: params.id,
+              conversaId: params.conversaId,
+              profissionalId: params.profissionalId,
+              canceladoPor: params.canceladoPor,
+              antecedenciaHoras: params.antecedenciaHoras,
+              tardioMenor12h: params.tardioMenor12h,
+              tardioMenor6h: params.tardioMenor6h,
+              isNoShow: params.isNoShow,
+              justificativaValida: params.justificativaValida,
+              motivoCurto: params.motivoCurto,
+              registradoEmUtcIso: params.registradoEmUtcIso,
+            });
+            return res.ok ? { ok: true, id: res.id } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          persistPjUnit: async (params) => {
+            if (!params.userJwt) return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED' };
+            const res = await supabaseStore.createPjUnitScoped({
+              userJwt: params.userJwt,
+              cnpjRaiz: params.cnpjRaiz,
+              nomeUnidade: params.nomeUnidade,
+              areaId: params.areaId,
+            });
+            return res.ok ? { ok: true, unitId: res.id } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          listPjUnits: async (params) => {
+            if (!params.userJwt) return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED' };
+            const res = await supabaseStore.listPjUnitsScoped({ userJwt: params.userJwt });
+            if (!res.ok) return { ok: false, httpStatus: res.httpStatus, code: res.code };
+            const units: PjOrganizationUnit[] = res.rows.map((r) => ({
+              id: String(r.id ?? ''),
+              cnpjRaiz: String(r.cnpj_raiz ?? ''),
+              nomeUnidade: String(r.nome_unidade ?? r.nome_fantasia ?? 'Unidade Operacional'),
+              areaId: String(r.area_id ?? 'centro'),
+              mensalidadeBrl: 100,
+              ativa: Boolean(r.ativa ?? r.ativo ?? true),
+              membros: [],
+              criadoEmIso: String(r.created_at ?? r.criado_em_iso ?? new Date(nowMs).toISOString()),
+            }));
+            return { ok: true, units };
+          },
+          persistBillingDispute: async (params) => {
+            if (!params.userJwt) return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED' };
+            const protocolo = `DSP-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+            const res = await supabaseStore.createBillingDisputeScoped({
+              userJwt: params.userJwt,
+              protocolo,
+              transactionId: params.transactionId,
+              motivo: params.motivo,
+              descricao: params.descricao,
+              valorContestadoBrl: params.valorContestadoBrl,
+              elegivelEstornoAutomatico: false,
+            });
+            return res.ok ? { ok: true, disputeId: res.id } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          persistFastHandoff: async (params) => {
+            if (!params.userJwt) return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED' };
+            const res = await supabaseStore.createFastHandoffScoped({
+              userJwt: params.userJwt,
+              conversaId: params.conversaId,
+              tokenHashSha256: params.tokenHashSha256,
+              turno: params.turno,
+              bairroReferencia: params.bairroReferencia,
+              itens: params.itens,
+              observacoesOperacionais: params.observacoesOperacionais,
+              expiraEmIso: params.expiraEmIso,
+            });
+            return res.ok ? { ok: true } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          persistProAvailabilitySlot: async (params) => {
+            if (!params.userJwt) return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED' };
+            const res = await supabaseStore.recordProAvailabilitySlotScoped({
+              userJwt: params.userJwt,
+              id: params.id,
+              profissionalId: params.profissionalId,
+              dataIso: params.dataIso,
+              turno: params.turno,
+              inicioHorario: params.inicioHorario,
+              fimHorario: params.fimHorario,
+              areaId: params.areaId,
+              criadoEmIso: params.criadoEmIso,
+            });
+            return res.ok ? { ok: true, id: res.id } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          confirmPaymentWebhook: async (params) => {
+            return supabaseStore.confirmPaymentWebhookServerSide(params);
+          },
+          persistPeerEndorsement: async (params) => {
+            if (!params.userJwt) return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED' };
+            const res = await supabaseStore.createPeerEndorsementScoped({
+              userJwt: params.userJwt,
+              targetProId: params.targetProId,
+              habilidade: params.habilidade,
+              depoimentoCurto: params.depoimentoCurto,
+            });
+            return res.ok ? { ok: true } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          persistEmergencyCascade: async (params) => {
+            if (!params.userJwt) return { ok: false, httpStatus: 401, code: 'USER_JWT_REQUIRED' };
+            const res = await supabaseStore.recordEmergencyCascadeScoped({
+              userJwt: params.userJwt,
+              areaId: params.areaId,
+              turno: params.turno,
+              exigeCoren: Boolean(params.exigeCoren),
+              candidatosContatados: typeof params.candidatosContatados === 'number' ? params.candidatosContatados : 1,
+            });
+            return res.ok ? { ok: true } : { ok: false, httpStatus: res.httpStatus, code: res.code };
+          },
+          dispatchOutboxRow: async (row) => {
+            return createWhatsAppCloudDispatcher({
+              apiToken: env.WHATSAPP_CLOUD_API_TOKEN,
+              phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID,
+              graphApiVersion: env.WHATSAPP_GRAPH_API_VERSION,
+              nodeEnv: env.NODE_ENV,
+              fetchImpl,
+              row,
+            });
+          },
         }
       : undefined,
   };
@@ -664,6 +892,27 @@ export default {
     ctx.waitUntil(
       (async () => {
         if (supabaseStore) {
+          try {
+            await supabaseStore.runTrialExpiringCronServerSide();
+          } catch {
+            // non-blocking progression
+          }
+          try {
+            const expEv = await supabaseStore.listExpiredEvidenceForPurgeServerSide(30);
+            if (expEv.ok && expEv.items.length > 0) {
+              const paths = expEv.items.map((i) => i.objectPath).filter(Boolean);
+              if (paths.length > 0) {
+                await supabaseStore.purgeExpiredEvidenceServerSide(paths);
+              }
+            }
+          } catch {
+            // non-blocking lgpd purge
+          }
+          try {
+            await supabaseStore.purgeExpiredOutboxServerSide(90);
+          } catch {
+            // non-blocking outbox purge
+          }
           const outboxFetch = await supabaseStore.fetchPendingOutboxServerSide(50);
           if (outboxFetch.ok) {
             const rows: OutboxRow[] = [];
@@ -695,7 +944,28 @@ export default {
           },
           body: '{}',
         });
-        await dispatchWorkerHttpRequest(cronRequest, routerContext);
+        const cronRes = await dispatchWorkerHttpRequest(cronRequest, routerContext);
+        if (supabaseStore && cronRes.ok) {
+          try {
+            const body = (await cronRes.json().catch(() => ({}))) as {
+              updated?: Array<{ id: string; status: string; ultimoErro?: string }>;
+            };
+            if (Array.isArray(body.updated)) {
+              for (const row of body.updated) {
+                if (typeof row.id === 'string') {
+                  await supabaseStore.markOutboxResultServerSide({
+                    saidaId: row.id,
+                    delivered: row.status === 'sent',
+                    httpStatus: row.status === 'sent' ? 200 : row.status === 'failed' ? 500 : 429,
+                    errorText: row.ultimoErro,
+                  });
+                }
+              }
+            }
+          } catch {
+            // non-blocking outbox sync
+          }
+        }
       })()
     );
   },
