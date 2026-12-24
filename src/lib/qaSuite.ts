@@ -272,6 +272,19 @@ import {
   saveEntryMode,
   shouldShowWelcomeGate,
 } from './qualityMetrics';
+import {
+  applyWeeklySchedulePreset,
+  buildEncounterWallet,
+  buildVideoIntroProposal,
+  createDefaultWeeklySchedule,
+  deriveWeeklyScheduleFromCard,
+  doesWeeklyScheduleMatchQuery,
+  findNearbyAlternativesForSlot,
+  formatWeeklyScheduleSummary,
+  generateEncounterCode,
+  resolveIsoDateToWeeklyDayKey,
+  validateCustomTimeRange,
+} from './weeklyScheduleEngine';
 import type {
   BilateralReview,
   Conversation,
@@ -4983,19 +4996,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 209 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 216 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 209 &&
+    CLOUDOPS_TOTAL_COUNT === 216 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 209 &&
+    post225Metrics.combinedPassed === results.length + 216 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
     'Single Source / Coerência Fatia 30–37 & Trilha Crítica',
-    'qualityMetrics reflete exatos 209 testes CloudOps + suíte QA ao vivo sem drift',
+    'qualityMetrics reflete exatos 216 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -7629,17 +7642,17 @@ export function runQaSuite(): QaTestCase[] {
     badgeStrictA8Ok
   );
 
-  // QA-298: Governança J5 — Verificação SSoT Coordenada (346 QA + 209 CloudOps = 555)
+  // QA-298: Governança J5 — Verificação SSoT Coordenada (354 QA + 216 CloudOps = 570)
   const totals298 = getBaselineVerificationTotals();
   const ssoFinalOk =
-    totals298.qaTotal === 346 &&
-    totals298.serverTotal === 209 &&
-    totals298.combinedTotal === 555;
+    totals298.qaTotal === 354 &&
+    totals298.serverTotal === 216 &&
+    totals298.combinedTotal === 570;
   push(
     'QA-298',
     'QA Crítico',
-    'Governança J5 / SSoT Final Sincronizado (555/555)',
-    'qualityMetrics SSoT reflete exatamente 346 QA + 209 CloudOps = 555 testes verdes',
+    'Governança J5 / SSoT Final Sincronizado (570/570)',
+    'qualityMetrics SSoT reflete exatamente 354 QA + 216 CloudOps = 570 testes verdes',
     'true',
     String(ssoFinalOk),
     ssoFinalOk
@@ -9564,7 +9577,242 @@ export function runQaSuite(): QaTestCase[] {
     qa346Pass
   );
 
-  // QA-295: Governança J5 / Zero-Drift SSoT Final (346 QA + 209 CloudOps = 555)
+  // QA-347: Motor de Escala Semanal — validateCustomTimeRange valida turno diurno, virada de meia-noite e rejeita intervalo < 15min
+  const dayRange347 = validateCustomTimeRange('07:00', '19:00');
+  const nightCross347 = validateCustomTimeRange('19:00', '07:00');
+  const equalRange347 = validateCustomTimeRange('08:00', '08:00');
+  const shortRange347 = validateCustomTimeRange('10:00', '10:10');
+  const qa347Pass =
+    dayRange347.valid === true &&
+    dayRange347.crossesMidnight === false &&
+    dayRange347.durationMinutes === 720 &&
+    nightCross347.valid === true &&
+    nightCross347.crossesMidnight === true &&
+    nightCross347.durationMinutes === 720 &&
+    !equalRange347.valid &&
+    !shortRange347.valid;
+  push(
+    'QA-347',
+    'Implementador',
+    'Escala Semanal / Validação de Horário Livre & Virada 19h–7h',
+    'validateCustomTimeRange aceita turno 7h–19h e 19h–7h (720 min) e bloqueia intervalo igual ou menor que 15 min',
+    'true',
+    String(qa347Pass),
+    qa347Pass
+  );
+
+  // QA-348: Presets Semanais — seg_sex, fim_semana e resumo legível em português cotidiano
+  const baseSched348 = createDefaultWeeklySchedule();
+  const weekdaySched348 = applyWeeklySchedulePreset(baseSched348, 'seg_sex', 'dia');
+  const weekendSched348 = applyWeeklySchedulePreset(baseSched348, 'fim_semana', 'noite');
+  const summaryWeekday348 = formatWeeklyScheduleSummary(weekdaySched348);
+  const summaryWeekend348 = formatWeeklyScheduleSummary(weekendSched348);
+  const qa348Pass =
+    weekdaySched348.seg.ativo === true &&
+    weekdaySched348.sab.ativo === false &&
+    weekendSched348.sab.ativo === true &&
+    weekendSched348.seg.ativo === false &&
+    summaryWeekday348.includes('Segunda a sexta') &&
+    summaryWeekend348.includes('Noite');
+  push(
+    'QA-348',
+    'Implementador',
+    'Escala Semanal / Presets 1-Toque & Resumo Cotidiano',
+    'applyWeeklySchedulePreset e formatWeeklyScheduleSummary configuram seg-sex / fim de semana em português claro',
+    'true',
+    String(qa348Pass),
+    qa348Pass
+  );
+
+  // QA-349: Filtro por Data + Turno + Bloqueio de Conflito em Plantão Aceito
+  const proCard349: PublicProfessionalCard = {
+    ...toPublicDirectoryCard(SEED_PROFESSIONALS[0]),
+    id: 'pro-349',
+    escalaSemanal: weekdaySched348,
+  };
+  const monFree349 = doesWeeklyScheduleMatchQuery({
+    pro: proCard349,
+    dataIso: '2026-12-21', // Monday
+    slotMode: 'dia',
+    conversations: [],
+  });
+  const sunBlocked349 = doesWeeklyScheduleMatchQuery({
+    pro: proCard349,
+    dataIso: '2026-12-20', // Sunday
+    slotMode: 'dia',
+    conversations: [],
+  });
+  const bookedConv349: Conversation = {
+    ...conv341,
+    id: 'conv-349',
+    profissionalId: 'pro-349',
+    acordoStatus: 'confirmado',
+    mensagens: [
+      {
+        ...conv341.mensagens[0],
+        propostaStatus: 'aceita',
+        propostaPlantao: {
+          ...conv341.mensagens[0].propostaPlantao!,
+          dataIso: '2026-12-21',
+        },
+      },
+    ],
+  };
+  const monBooked349 = doesWeeklyScheduleMatchQuery({
+    pro: proCard349,
+    dataIso: '2026-12-21',
+    slotMode: 'dia',
+    conversations: [bookedConv349],
+  });
+  const qa349Pass =
+    monFree349.matches === true &&
+    !sunBlocked349.matches &&
+    !monBooked349.matches &&
+    monBooked349.alreadyBookedOnDate === true;
+  push(
+    'QA-349',
+    'Implementador',
+    'Busca Guiada / Filtro Agenda Semanal & Conflito de Data',
+    'doesWeeklyScheduleMatchQuery libera dia livre, bloqueia dia inativo e bloqueia data com plantão já confirmado',
+    'true',
+    String(qa349Pass),
+    qa349Pass
+  );
+
+  // QA-350: Cobertura Inteligente em Bairros Vizinhos respeita RN-09
+  const allCards350 = SEED_PROFESSIONALS.map(toPublicDirectoryCard);
+  const corenSpec350 = SPECIALTIES_CATALOG.find((s) => s.exigeCoren)?.id ?? 'curativos';
+  const nearby350 = findNearbyAlternativesForSlot({
+    professionals: allCards350,
+    areasCatalog: AREAS_CATALOG,
+    selectedAreaId: 'sp-zs-moema',
+    selectedSpecialtyId: corenSpec350,
+    slotMode: 'dia',
+    conversations: [],
+  });
+  const qa350Pass =
+    nearby350.length > 0 &&
+    nearby350.every(
+      (item) =>
+        item.profile.categoria !== 'cuidador' &&
+        item.profile.areaPrincipalId !== 'sp-zs-moema' &&
+        item.plainFitReason.length > 10
+    );
+  push(
+    'QA-350',
+    'Validador Segurança & LGPD',
+    'Cobertura Inteligente / Bairros Vizinhos & RN-09',
+    'findNearbyAlternativesForSlot sugere bairros próximos compatíveis sem quebrar a restrição clínica de cuidador',
+    'true',
+    String(qa350Pass),
+    qa350Pass
+  );
+
+  // QA-351: Carteira do Encontro — Código Mútuo Determinístico (CL-XXXX) zero PII
+  const codeA351 = generateEncounterCode({
+    conversaId: 'conv-349',
+    profissionalId: 'pro-349',
+    dataIso: '2026-12-21',
+  });
+  const codeB351 = generateEncounterCode({
+    conversaId: 'conv-349',
+    profissionalId: 'pro-349',
+    dataIso: '2026-12-21',
+  });
+  const wallet351 = buildEncounterWallet({
+    conversation: bookedConv349,
+    pro: proCard349,
+    areasCatalog: AREAS_CATALOG,
+  });
+  const qa351Pass =
+    /^CL-\d{4}$/.test(codeA351) &&
+    codeA351 === codeB351 &&
+    wallet351 !== null &&
+    wallet351.codigoEncontro === codeA351 &&
+    wallet351.confirmadoMutuamente === true &&
+    !JSON.stringify(wallet351).includes('cpf');
+  push(
+    'QA-351',
+    'Validador Segurança & LGPD',
+    'Carteira do Encontro / Código Mútuo CL-XXXX Zero PII',
+    'generateEncounterCode e buildEncounterWallet produzem o mesmo código CL-XXXX determinístico sem PII',
+    'true',
+    String(qa351Pass),
+    qa351Pass
+  );
+
+  // QA-352: Proposta de Vídeo Rápido de 15 min — R$ 0 e cálculo correto na virada da meia-noite
+  const videoDay352 = buildVideoIntroProposal({
+    areaId: 'sp-zs-moema',
+    areaNome: 'Moema',
+    dataIso: '2026-12-21',
+    horarioInicio: '14:00',
+  });
+  const videoMidnight352 = buildVideoIntroProposal({
+    areaId: 'sp-zs-moema',
+    areaNome: 'Moema',
+    dataIso: '2026-12-21',
+    horarioInicio: '23:50',
+  });
+  const qa352Pass =
+    videoDay352.tipoSolicitacao === 'video_conhecimento' &&
+    videoDay352.valorReferenciaBrl === 0 &&
+    videoDay352.horarioFim === '14:15' &&
+    videoMidnight352.horarioFim === '00:05';
+  push(
+    'QA-352',
+    'Implementador',
+    'Chat / Convite de Vídeo Rápido (15 min · R$ 0)',
+    'buildVideoIntroProposal gera convite de 15 minutos com valor R$ 0 e virada 23:50->00:05 correta',
+    'true',
+    String(qa352Pass),
+    qa352Pass
+  );
+
+  // QA-353: Derivação automática de escala semanal e resolução de data ISO para dia da semana
+  const nightCard353: PublicProfessionalCard = {
+    ...toPublicDirectoryCard(SEED_PROFESSIONALS[0]),
+    escalaSemanal: undefined,
+    turnosAtivos: ['noturno'],
+  };
+  const derivedNight353 = deriveWeeklyScheduleFromCard(nightCard353);
+  const mondayKey353 = resolveIsoDateToWeeklyDayKey('2026-12-21');
+  const sundayKey353 = resolveIsoDateToWeeklyDayKey('2026-12-20');
+  const qa353Pass =
+    derivedNight353.seg.modo === 'noite' &&
+    derivedNight353.seg.inicio === '19:00' &&
+    derivedNight353.seg.fim === '07:00' &&
+    mondayKey353 === 'seg' &&
+    sundayKey353 === 'dom';
+  push(
+    'QA-353',
+    'Arquiteto & Decompositor',
+    'Agenda / Fallback turnosAtivos & Mapeamento ISO Dia',
+    'deriveWeeklyScheduleFromCard infere turno noturno 19h–7h e resolveIsoDateToWeeklyDayKey mapeia Seg/Dom',
+    'true',
+    String(qa353Pass),
+    qa353Pass
+  );
+
+  // QA-354: Higiene de URL Pública & Origem Canônica sem vazamento temporário
+  const publicSlugUrl354 = getPublicProfileUrl('mariana-c-enf-moema', {
+    origin: getRuntimePublicOrigin(),
+  }).url;
+  const qa354Pass =
+    publicSlugUrl354.startsWith('https://') &&
+    !publicSlugUrl354.includes('ais-pre') &&
+    publicSlugUrl354.includes('/p/mariana-c-enf-moema');
+  push(
+    'QA-354',
+    'Validador Segurança & LGPD',
+    'Metadados / URL Pública Canônica sem Vazamento Temporário',
+    'getPublicProfileUrl produz URL canônica HTTPS sem URL temporária de preview',
+    'true',
+    String(qa354Pass),
+    qa354Pass
+  );
+
+  // QA-295: Governança J5 / Zero-Drift SSoT Final (354 QA + 216 CloudOps = 570)
   const baselineTotals295 = getBaselineVerificationTotals();
   const routeBypasses295 =
     isBypassWelcomeRoute('/operacao') &&
@@ -9573,15 +9821,15 @@ export function runQaSuite(): QaTestCase[] {
     isBypassWelcomeRoute('/docs');
   const zeroDriftPass295 =
     BASELINE_QA_COUNT === results.length + 1 &&
-    baselineTotals295.qaTotal === 346 &&
-    baselineTotals295.serverTotal === 209 &&
-    baselineTotals295.combinedTotal === 555 &&
+    baselineTotals295.qaTotal === 354 &&
+    baselineTotals295.serverTotal === 216 &&
+    baselineTotals295.combinedTotal === 570 &&
     routeBypasses295;
   push(
     'QA-295',
     'QA Crítico',
-    'Governança J5 / Zero-Drift SSoT Final (555/555)',
-    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador) permanecem sincronizados em 555',
+    'Governança J5 / Zero-Drift SSoT Final (570/570)',
+    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador) permanecem sincronizados em 570',
     'true',
     String(zeroDriftPass295),
     zeroDriftPass295

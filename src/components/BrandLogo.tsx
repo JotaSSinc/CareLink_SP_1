@@ -69,16 +69,16 @@ export function BrandWordmark({
       <span className="min-w-0 flex flex-col leading-none">
         <span
           className={`font-display ${TEXT_SIZE_CLASSES[size]} font-extrabold tracking-[-0.03em] whitespace-nowrap ${
-            dark ? 'text-white' : 'text-[#111318] dark:text-[#f5f5f8]'
+            dark ? 'text-white' : 'text-[#2f2640] dark:text-[#f1eff6]'
           }`}
         >
           CareLink{' '}
-          <span className={dark ? 'text-[#d8b4fe]' : 'text-[#6d0eb5] dark:text-[#c084fc]'}>SP</span>
+          <span className={dark ? 'text-[#ded0f6]' : 'text-[#785daa] dark:text-[#c8b1ec]'}>SP</span>
         </span>
         {subtitle && (
           <span
             className={`text-[11px] font-medium leading-tight break-words mt-0.5 ${
-              dark ? 'text-white/70' : 'text-[#5e5e66] dark:text-[#a1a1b2]'
+              dark ? 'text-white/70' : 'text-[#645b76] dark:text-[#bab3cb]'
             }`}
           >
             {subtitle}

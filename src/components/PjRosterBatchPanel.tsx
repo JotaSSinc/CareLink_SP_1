@@ -360,21 +360,66 @@ export function PjRosterBatchPanel({
     setShowBatchDrawer(false);
   };
 
+  const available24hCount = useMemo(
+    () =>
+      professionals.filter(
+        (p) => p.publicado && !p.anonimizadoLgpd && !p.suspensoPreventivo && p.disponivelProximas24h
+      ).length,
+    [professionals]
+  );
+
+  const openEmergencyQuickCoverage = () => {
+    if (!actor.pjAssinaturaAtiva && onOpenCheckoutPj) {
+      onOpenCheckoutPj();
+      return;
+    }
+    setEmergencyOpenedAtIso((prev) => prev ?? new Date().toISOString());
+    setEmergencyTickNowMs(Date.now());
+    setShowEmergencyModal(true);
+    if (!emergencyResult) {
+      void handleRunEmergencyCascade();
+    }
+  };
+
   return (
     <section
       aria-label="Operação de Escalas Rápidas para Clínicas e ILPIs"
-      className="bg-white dark:bg-[#101018] rounded-[28px] border border-black/[0.06] dark:border-white/[0.08] shadow-[0_8px_30px_rgba(13,13,18,0.04)] dark:shadow-[0_14px_38px_rgba(0,0,0,0.45)] p-4 sm:p-6 space-y-5"
+      className="bg-[#fbfaff] dark:bg-[#1e1927] rounded-[28px] border border-[#e7e2f1] dark:border-[#393346] shadow-[0_8px_30px_rgba(47,38,64,0.05)] dark:shadow-[0_14px_38px_rgba(0,0,0,0.45)] p-4 sm:p-6 space-y-5"
     >
+      {/* Urgent Quick-Coverage Banner: Faltou alguém hoje */}
+      <div className="rounded-2xl bg-gradient-to-r from-[#f3edfd] via-[#fbfaff] to-amber-50/70 dark:from-[#2b233a] dark:via-[#231c30] dark:to-amber-950/30 border border-[#d6c6f5] dark:border-[#4c3f66] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-0.5 min-w-0">
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#785daa] dark:text-[#c8b1ec]">
+            <Zap className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+            <span>Abertura urgente de escala</span>
+          </p>
+          <p className="font-display text-sm sm:text-base font-bold text-[#2f2640] dark:text-[#f1eff6]">
+            Faltou alguém hoje? Chame cobertura imediata em 1 toque
+          </p>
+          <p className="text-xs text-[#5c5172] dark:text-[#bab3cb]">
+            <strong className="font-mono tabular-nums text-[#2f2640] dark:text-[#f1eff6]">{available24hCount}</strong> profissional(is) livres nas próximas 24h na sua região, priorizando seus favoritos e quem responde rápido.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openEmergencyQuickCoverage}
+          className="min-h-[44px] px-4 py-2.5 rounded-full bg-[#785daa] hover:bg-[#664c96] dark:bg-[#c8b1ec] dark:hover:bg-[#ded0f6] text-white dark:text-[#120f18] text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
+        >
+          <Zap className="w-3.5 h-3.5" />
+          <span>Faltou alguém hoje</span>
+        </button>
+      </div>
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1">
-          <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] dark:text-[#c084fc]">
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#785daa] dark:text-[#c8b1ec]">
             <Building2 className="w-3.5 h-3.5" />
-            <span>Central de Escala · Clínicas e ILPIs</span>
+            <span>Equipes e escalas · Clínicas e casas de repouso</span>
           </p>
-          <h2 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] dark:text-white tracking-tight">
+          <h2 className="font-display text-lg sm:text-xl font-bold text-[#2f2640] dark:text-[#f1eff6] tracking-tight">
             Listas de Escala Rápida e Convite em Lote
           </h2>
-          <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
+          <p className="text-xs text-[#5c5172] dark:text-[#bab3cb]">
             Organize seus favoritos por tipo de cobertura e dispare propostas estruturadas de uma vez — com R$ 0 de comissão.
           </p>
         </div>
@@ -389,25 +434,14 @@ export function PjRosterBatchPanel({
               }
               setShowDossierModal(true);
             }}
-            className="min-h-[44px] px-4 py-2 rounded-full border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#161622] text-xs font-semibold text-[#0d0d12] dark:text-white hover:border-[#820ad1]/40 dark:hover:border-[#c084fc]/50 inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-4 py-2 rounded-full border border-[#e7e2f1] dark:border-[#393346] bg-white dark:bg-[#272133] text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa]/50 dark:hover:border-[#c8b1ec]/50 inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <FileText className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
+            <FileText className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
             <span>Dossiê PJ</span>
           </button>
           <button
             type="button"
-            onClick={() => {
-              if (!actor.pjAssinaturaAtiva && onOpenCheckoutPj) {
-                onOpenCheckoutPj();
-                return;
-              }
-              setEmergencyOpenedAtIso((prev) => prev ?? new Date().toISOString());
-              setEmergencyTickNowMs(Date.now());
-              setShowEmergencyModal(true);
-              if (!emergencyResult) {
-                void handleRunEmergencyCascade();
-              }
-            }}
+            onClick={openEmergencyQuickCoverage}
             className="min-h-[44px] px-4 py-2 rounded-full border border-amber-500/30 bg-amber-500/10 text-xs font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-500/20 active:scale-[0.98] carelink-spring inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Zap className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
@@ -416,7 +450,7 @@ export function PjRosterBatchPanel({
           <button
             type="button"
             onClick={() => setShowManageMembers((v) => !v)}
-            className="min-h-[44px] px-4 py-2 rounded-full border border-black/[0.08] dark:border-white/[0.1] bg-[#f7f7f9] dark:bg-[#161622] text-xs font-semibold text-[#0d0d12] dark:text-white hover:border-[#820ad1]/40 dark:hover:border-[#c084fc]/50 hover:text-[#6807aa] dark:hover:text-[#e9d5ff] inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-4 py-2 rounded-full border border-[#e7e2f1] dark:border-[#393346] bg-white dark:bg-[#272133] text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa]/50 dark:hover:border-[#c8b1ec]/50 hover:text-[#5e448e] dark:hover:text-[#ded0f6] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>{showManageMembers ? 'Fechar seleção' : 'Montar lista'}</span>
@@ -431,7 +465,7 @@ export function PjRosterBatchPanel({
               setDispatchFeedback(null);
               setShowBatchDrawer(true);
             }}
-            className="min-h-[44px] px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-5 py-2 rounded-full bg-[#785daa] hover:bg-[#664c96] dark:bg-[#c8b1ec] dark:hover:bg-[#ded0f6] text-white dark:text-[#120f18] text-xs font-semibold active:scale-[0.98] carelink-spring inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Send className="w-3.5 h-3.5" />
             <span>
@@ -461,25 +495,25 @@ export function PjRosterBatchPanel({
               onClick={() => selectList(preset.id)}
               className={`min-h-[60px] text-left rounded-2xl border p-3.5 transition-all cursor-pointer ${
                 active
-                  ? 'border-[#820ad1] dark:border-[#c084fc] bg-[#f6eefc]/75 dark:bg-[#820ad1]/20 shadow-[0_6px_18px_rgba(130,10,209,0.10)]'
-                  : 'border-black/[0.06] dark:border-white/[0.08] bg-[#f7f7f9] dark:bg-[#161622] hover:border-black/15 dark:hover:border-white/20'
+                  ? 'border-[#785daa] dark:border-[#c8b1ec] bg-[#f3edfd]/75 dark:bg-[#785daa]/20 shadow-[0_6px_18px_rgba(120,93,170,0.10)]'
+                  : 'border-black/[0.06] dark:border-white/[0.08] bg-[#f3edfd] dark:bg-[#272133] hover:border-black/15 dark:hover:border-white/20'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-display text-sm font-bold text-[#0d0d12] dark:text-white">
+                <span className="font-display text-sm font-bold text-[#2f2640] dark:text-white">
                   {preset.label}
                 </span>
                 <span
                   className={`font-mono text-xs font-bold tabular-nums px-2 py-0.5 rounded-full ${
                     active
-                      ? 'bg-[#820ad1] text-white'
-                      : 'bg-white dark:bg-[#101018] text-[#3a3a40] dark:text-[#d4d4e0] border border-black/[0.06] dark:border-white/[0.1]'
+                      ? 'bg-[#785daa] text-white'
+                      : 'bg-white dark:bg-[#1e1927] text-[#2f2640] dark:text-[#ded0f6] border border-black/[0.06] dark:border-white/[0.1]'
                   }`}
                 >
                   {count}
                 </span>
               </div>
-              <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] mt-1 leading-snug">
+              <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb] mt-1 leading-snug">
                 {preset.descricaoCurta}
               </p>
             </button>
@@ -488,21 +522,21 @@ export function PjRosterBatchPanel({
       </div>
 
       {/* Active list members chips */}
-      <div className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.05] dark:border-white/[0.08] p-3.5 space-y-2.5">
+      <div className="rounded-2xl bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.05] dark:border-white/[0.08] p-3.5 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-[#0d0d12] dark:text-white inline-flex items-center gap-1.5">
-            <ClipboardList className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
+          <span className="font-semibold text-[#2f2640] dark:text-white inline-flex items-center gap-1.5">
+            <ClipboardList className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
             <span>
               Lista selecionada: <strong>{activePreset.label}</strong>
             </span>
           </span>
-          <span className="font-mono text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] tabular-nums">
+          <span className="font-mono text-[11px] text-[#645b76] dark:text-[#bab3cb] tabular-nums">
             {favoriteIds.length} favorito(s) salvos na clínica
           </span>
         </div>
 
         {activeMembers.length === 0 ? (
-          <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
+          <p className="text-xs text-[#645b76] dark:text-[#bab3cb]">
             Nenhum profissional adicionado ainda. Clique em <strong>Montar lista</strong> para incluir seus favoritos ou profissionais da vitrine.
           </p>
         ) : (
@@ -510,17 +544,17 @@ export function PjRosterBatchPanel({
             {activeMembers.map((pro) => (
               <span
                 key={pro.id}
-                className="inline-flex items-center gap-2 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] pl-3 pr-1.5 py-1 text-xs text-[#0d0d12] dark:text-white"
+                className="inline-flex items-center gap-2 rounded-full bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] pl-3 pr-1.5 py-1 text-xs text-[#2f2640] dark:text-white"
               >
                 <span className="font-semibold">{pro.nomePublico}</span>
-                <span className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2]">
+                <span className="text-[10px] text-[#645b76] dark:text-[#bab3cb]">
                   {CATEGORY_LABELS[pro.categoria]}
                 </span>
                 <button
                   type="button"
                   onClick={() => onToggleRosterMember(activeListId, pro.id)}
                   aria-label={`Remover ${pro.nomePublico} da lista ${activePreset.label}`}
-                  className="relative w-7 h-7 rounded-full inline-flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer after:content-[''] after:absolute after:-inset-2"
+                  className="relative w-7 h-7 rounded-full inline-flex items-center justify-center text-[#645b76] dark:text-[#bab3cb] hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer after:content-[''] after:absolute after:-inset-2"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -532,10 +566,10 @@ export function PjRosterBatchPanel({
         {showManageMembers && (
           <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[11px] font-semibold text-[#3a3a40] dark:text-[#d4d4e0]">
+              <p className="text-[11px] font-semibold text-[#2f2640] dark:text-[#ded0f6]">
                 Triagem e seleção rápida para “{activePreset.label}”:
               </p>
-              <span className="font-mono text-[11px] text-[#5e5e66] dark:text-[#9a9aad] tabular-nums">
+              <span className="font-mono text-[11px] text-[#645b76] dark:text-[#bab3cb] tabular-nums">
                 {candidatePool.length} resultado{candidatePool.length === 1 ? '' : 's'}
               </span>
             </div>
@@ -545,7 +579,7 @@ export function PjRosterBatchPanel({
                 aria-label="Filtrar candidatos por região"
                 value={triageZona}
                 onChange={(e) => setTriageZona(e.target.value as 'todas' | MacroZoneId)}
-                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-xs font-medium text-[#0d0d12] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] text-xs font-medium text-[#2f2640] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#785daa]"
               >
                 <option value="todas">Todas as regiões</option>
                 {MACRO_ZONES.map((z) => (
@@ -563,7 +597,7 @@ export function PjRosterBatchPanel({
                     e.target.value as 'todos' | 'diurno' | 'noturno' | 'fim_de_semana'
                   )
                 }
-                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-xs font-medium text-[#0d0d12] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] text-xs font-medium text-[#2f2640] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#785daa]"
               >
                 <option value="todos">Todos os turnos</option>
                 <option value="diurno">Diurno</option>
@@ -577,8 +611,8 @@ export function PjRosterBatchPanel({
                 onClick={() => setTriageVerifiedOnly((v) => !v)}
                 className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border cursor-pointer ${
                   triageVerifiedOnly
-                    ? 'bg-[#820ad1] border-[#820ad1] text-white'
-                    : 'bg-white dark:bg-[#101018] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0]'
+                    ? 'bg-[#785daa] border-[#785daa] text-white'
+                    : 'bg-white dark:bg-[#1e1927] border-black/[0.08] dark:border-white/[0.1] text-[#2f2640] dark:text-[#ded0f6]'
                 }`}
               >
                 Somente verificados
@@ -590,8 +624,8 @@ export function PjRosterBatchPanel({
                 onClick={() => setTriageHighlightOnly((v) => !v)}
                 className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border cursor-pointer ${
                   triageHighlightOnly
-                    ? 'bg-[#0d0d12] dark:bg-[#820ad1] border-[#0d0d12] dark:border-[#a855f7] text-white'
-                    : 'bg-white dark:bg-[#101018] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0]'
+                    ? 'bg-[#2f2640] dark:bg-[#785daa] border-[#2f2640] dark:border-[#785daa] text-white'
+                    : 'bg-white dark:bg-[#1e1927] border-black/[0.08] dark:border-white/[0.1] text-[#2f2640] dark:text-[#ded0f6]'
                 }`}
               >
                 Somente Destaque
@@ -599,7 +633,7 @@ export function PjRosterBatchPanel({
             </div>
 
             {candidatePool.length === 0 ? (
-              <div className="rounded-xl bg-white dark:bg-[#101018] border border-black/[0.06] dark:border-white/[0.08] p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
+              <div className="rounded-xl bg-white dark:bg-[#1e1927] border border-black/[0.06] dark:border-white/[0.08] p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#645b76] dark:text-[#bab3cb]">
                 <span>Nenhum profissional encontrado com esta combinação de triagem.</span>
                 <button
                   type="button"
@@ -609,7 +643,7 @@ export function PjRosterBatchPanel({
                     setTriageVerifiedOnly(false);
                     setTriageHighlightOnly(false);
                   }}
-                  className="min-h-[44px] px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#6807aa] dark:text-[#e9d5ff] font-semibold cursor-pointer"
+                  className="min-h-[44px] px-3 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6] font-semibold cursor-pointer"
                 >
                   Limpar triagem
                 </button>
@@ -627,8 +661,8 @@ export function PjRosterBatchPanel({
                       onClick={() => onToggleRosterMember(activeListId, pro.id)}
                       className={`min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left text-xs transition-colors cursor-pointer ${
                         inList
-                          ? 'border-[#820ad1] dark:border-[#c084fc] bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff]'
-                          : 'border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#101018] text-[#0d0d12] dark:text-white hover:border-black/15 dark:hover:border-white/20'
+                          ? 'border-[#785daa] dark:border-[#c8b1ec] bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6]'
+                          : 'border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1e1927] text-[#2f2640] dark:text-white hover:border-black/15 dark:hover:border-white/20'
                       }`}
                     >
                       <span className="min-w-0 break-words leading-snug">
@@ -671,12 +705,12 @@ export function PjRosterBatchPanel({
       {/* Mini Status Dashboard of PJ Responses */}
       <div className="pt-1 border-t border-black/[0.05] dark:border-white/[0.08] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-bold text-[#0d0d12] dark:text-white inline-flex items-center gap-1.5">
-            <Users className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
+          <span className="text-xs font-bold text-[#2f2640] dark:text-white inline-flex items-center gap-1.5">
+            <Users className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
             <span>Status das respostas da clínica</span>
           </span>
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums">
-            <span className="px-2.5 py-0.5 rounded-full bg-[#f7f7f9] dark:bg-[#161622] text-[#3a3a40] dark:text-[#d4d4e0]">
+            <span className="px-2.5 py-0.5 rounded-full bg-[#f3edfd] dark:bg-[#272133] text-[#2f2640] dark:text-[#ded0f6]">
               Enviados: <strong>{responseSummary.totalDispatched}</strong>
             </span>
             <span className="px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200">
@@ -686,7 +720,7 @@ export function PjRosterBatchPanel({
               Aceitos: <strong>{responseSummary.aceitos}</strong>
             </span>
             {responseSummary.contrapropostas > 0 && (
-              <span className="px-2.5 py-0.5 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#6807aa] dark:text-[#e9d5ff]">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6]">
                 Contrapropostas: <strong>{responseSummary.contrapropostas}</strong>
               </span>
             )}
@@ -698,14 +732,14 @@ export function PjRosterBatchPanel({
           const funnel = computePjBatchFunnelMetrics(conversations);
           if (funnel.notified === 0) return null;
           return (
-            <div className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.05] dark:border-white/[0.08] p-3 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#3a3a40] dark:text-[#d4d4e0]">
-                <span className="font-semibold text-[#0d0d12] dark:text-white">
+            <div className="rounded-2xl bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.05] dark:border-white/[0.08] p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#2f2640] dark:text-[#ded0f6]">
+                <span className="font-semibold text-[#2f2640] dark:text-white">
                   Andamento dos convites enviados
                 </span>
-                <span className="font-mono tabular-nums text-[#5e5e66] dark:text-[#a1a1b2]">
-                  Notificados <strong className="text-[#0d0d12] dark:text-white">{funnel.notified}</strong> → Visualizados{' '}
-                  <strong className="text-[#6807aa] dark:text-[#d8b4fe]">{funnel.viewed}</strong> → Respostas{' '}
+                <span className="font-mono tabular-nums text-[#645b76] dark:text-[#bab3cb]">
+                  Notificados <strong className="text-[#2f2640] dark:text-white">{funnel.notified}</strong> → Visualizados{' '}
+                  <strong className="text-[#64498f] dark:text-[#ded0f6]">{funnel.viewed}</strong> → Respostas{' '}
                   <strong className="text-emerald-700 dark:text-emerald-400">{funnel.responded}</strong>
                 </span>
               </div>
@@ -715,7 +749,7 @@ export function PjRosterBatchPanel({
                   style={{ width: `${funnel.pctViewed}%` }}
                 />
                 <div
-                  className="absolute inset-y-0 left-0 rounded-full bg-[#820ad1] transition-all duration-300"
+                  className="absolute inset-y-0 left-0 rounded-full bg-[#785daa] transition-all duration-300"
                   style={{ width: `${funnel.pctResponded}%` }}
                 />
                 <div
@@ -736,19 +770,19 @@ export function PjRosterBatchPanel({
                   : item.status === 'recusada'
                   ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/50'
                   : item.status === 'contraproposta'
-                  ? 'bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#6807aa] dark:text-[#e9d5ff] border-[#d9b8f1] dark:border-[#c084fc]/35'
+                  ? 'bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6] border-[#d6c6f5] dark:border-[#c8b1ec]/35'
                   : 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-800/50';
               return (
                 <button
                   key={item.conversationId}
                   type="button"
                   onClick={() => onOpenConversation?.(item.conversationId)}
-                  className="min-h-[44px] shrink-0 rounded-xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f7f7f9] dark:bg-[#161622] hover:border-[#820ad1]/40 dark:hover:border-[#c084fc]/40 px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer"
+                  className="min-h-[44px] shrink-0 rounded-xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f3edfd] dark:bg-[#272133] hover:border-[#785daa]/40 dark:hover:border-[#c8b1ec]/40 px-3 py-2 text-left flex items-center gap-2.5 cursor-pointer"
                 >
-                  <MessageSquare className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
+                  <MessageSquare className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
                   <div className="text-[11px] leading-tight">
-                    <p className="font-semibold text-[#0d0d12] dark:text-white">{item.profissionalNome}</p>
-                    <p className="text-[#5e5e66] dark:text-[#a1a1b2]">
+                    <p className="font-semibold text-[#2f2640] dark:text-white">{item.profissionalNome}</p>
+                    <p className="text-[#645b76] dark:text-[#bab3cb]">
                       {item.areaNome} · R$ {item.valorBrl}
                     </p>
                   </div>
@@ -768,10 +802,10 @@ export function PjRosterBatchPanel({
       <div className="pt-2 border-t border-black/[0.05] dark:border-white/[0.08] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-xs font-bold text-[#0d0d12] dark:text-white">
+            <p className="text-xs font-bold text-[#2f2640] dark:text-white">
               Grade semanal de cobertura (Seg–Dom)
             </p>
-            <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
+            <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">
               Toque em uma lacuna para abrir o convite em lote já preenchido com o dia e turno.
             </p>
           </div>
@@ -796,7 +830,7 @@ export function PjRosterBatchPanel({
               );
               return (
                 <div key={day} className="space-y-1.5">
-                  <p className="text-center font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-[#5e5e66] dark:text-[#a1a1b2]">
+                  <p className="text-center font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-[#645b76] dark:text-[#bab3cb]">
                     {day}
                     {diurnoCell ? ` · ${diurnoCell.dateIso.slice(8, 10)}` : ''}
                   </p>
@@ -822,8 +856,8 @@ export function PjRosterBatchPanel({
                           covered
                             ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/50 text-emerald-950 dark:text-emerald-200'
                             : pending
-                            ? 'bg-[#f6eefc] dark:bg-[#820ad1]/20 border-[#d9b8f1] dark:border-[#c084fc]/35 text-[#4e0580] dark:text-[#e9d5ff]'
-                            : 'bg-[#f7f7f9] dark:bg-[#161622] border-dashed border-black/15 dark:border-white/15 text-[#3a3a40] dark:text-[#d4d4e0] hover:border-[#820ad1]/50 dark:hover:border-[#c084fc]/50 hover:bg-[#f6eefc]/40 dark:hover:bg-[#820ad1]/15'
+                            ? 'bg-[#f3edfd] dark:bg-[#785daa]/20 border-[#d6c6f5] dark:border-[#c8b1ec]/35 text-[#64498f] dark:text-[#ded0f6]'
+                            : 'bg-[#f3edfd] dark:bg-[#272133] border-dashed border-black/15 dark:border-white/15 text-[#2f2640] dark:text-[#ded0f6] hover:border-[#785daa]/50 dark:hover:border-[#c8b1ec]/50 hover:bg-[#f3edfd]/40 dark:hover:bg-[#785daa]/15'
                         }`}
                       >
                         <p className="text-[10px] font-semibold leading-none">
@@ -853,19 +887,19 @@ export function PjRosterBatchPanel({
           aria-modal="true"
           aria-label="Disparar convite estruturado em lote"
           onClick={() => setShowBatchDrawer(false)}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0d0d12]/60 backdrop-blur-sm p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2f2640]/60 backdrop-blur-sm p-0 sm:p-4"
         >
           <form
             onSubmit={handleConfirmBatch}
             onClick={(e) => e.stopPropagation()}
-            className="carelink-sheet-enter w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-6 pb-safe shadow-2xl space-y-4"
+            className="carelink-sheet-enter w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-6 pb-safe shadow-2xl space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] dark:text-[#c084fc]">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#785daa] dark:text-[#c8b1ec]">
                   Escala em lote · {activePreset.label}
                 </p>
-                <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white">
+                <h3 className="font-display text-lg font-bold text-[#2f2640] dark:text-white">
                   Disparar convite estruturado
                 </h3>
               </div>
@@ -873,19 +907,19 @@ export function PjRosterBatchPanel({
                 type="button"
                 onClick={() => setShowBatchDrawer(false)}
                 aria-label="Fechar convite em lote"
-                className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f7f7f9] dark:hover:bg-white/[0.08] cursor-pointer"
+                className="w-11 h-11 rounded-full flex items-center justify-center text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd] dark:hover:bg-white/[0.08] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
+              <label className="space-y-1 text-[11px] font-semibold text-[#645b76] dark:text-[#bab3cb]">
                 <span>Bairro / Unidade</span>
                 <select
                   value={areaId}
                   onChange={(e) => setAreaId(e.target.value)}
-                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] dark:text-white bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#2f2640] dark:text-white bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
                 >
                   {AREAS_CATALOG.map((area) => (
                     <option key={area.id} value={area.id}>
@@ -895,12 +929,12 @@ export function PjRosterBatchPanel({
                 </select>
               </label>
 
-              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
+              <label className="space-y-1 text-[11px] font-semibold text-[#645b76] dark:text-[#bab3cb]">
                 <span>Turno</span>
                 <select
                   value={janela}
                   onChange={(e) => setJanela(e.target.value as ShiftProposalWindow)}
-                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] dark:text-white bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#2f2640] dark:text-white bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
                 >
                   {SHIFT_PROPOSAL_WINDOWS.map((win) => (
                     <option key={win.id} value={win.id}>
@@ -910,17 +944,17 @@ export function PjRosterBatchPanel({
                 </select>
               </label>
 
-              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
+              <label className="space-y-1 text-[11px] font-semibold text-[#645b76] dark:text-[#bab3cb]">
                 <span>Data do plantão</span>
                 <input
                   type="date"
                   value={dataIso}
                   onChange={(e) => setDataIso(e.target.value)}
-                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] dark:text-white bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#2f2640] dark:text-white bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
                 />
               </label>
 
-              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
+              <label className="space-y-1 text-[11px] font-semibold text-[#645b76] dark:text-[#bab3cb]">
                 <span>Valor de referência direto (R$)</span>
                 <input
                   type="number"
@@ -929,12 +963,12 @@ export function PjRosterBatchPanel({
                   step={10}
                   value={valorBrl}
                   onChange={(e) => setValorBrl(e.target.value)}
-                  className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums text-[#0d0d12] dark:text-white bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums text-[#2f2640] dark:text-white bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
                 />
               </label>
             </div>
 
-            <label className="block space-y-1 text-[11px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
+            <label className="block space-y-1 text-[11px] font-semibold text-[#645b76] dark:text-[#bab3cb]">
               <span>Foco clínico ou procedimento (opcional)</span>
               <select
                 value={selectedSpecId}
@@ -946,7 +980,7 @@ export function PjRosterBatchPanel({
                     setExigeCoren(true);
                   }
                 }}
-                className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] dark:text-white bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                className="w-full min-h-[44px] px-3 py-2 text-xs text-[#2f2640] dark:text-white bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
               >
                 <option value="">Escala geral da ala</option>
                 {SPECIALTIES_CATALOG.map((spec) => (
@@ -959,15 +993,15 @@ export function PjRosterBatchPanel({
               </select>
             </label>
 
-            <label className="flex items-start gap-3 rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] p-3.5 cursor-pointer">
+            <label className="flex items-start gap-3 rounded-2xl bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.08] p-3.5 cursor-pointer">
               <input
                 type="checkbox"
                 checked={effectiveExigeCoren}
                 disabled={Boolean(selectedSpecialty?.exigeCoren)}
                 onChange={(e) => setExigeCoren(e.target.checked)}
-                className="mt-0.5 w-4 h-4 accent-[#820ad1]"
+                className="mt-0.5 w-4 h-4 accent-[#785daa]"
               />
-              <span className="text-xs text-[#0d0d12] dark:text-white leading-snug">
+              <span className="text-xs text-[#2f2640] dark:text-white leading-snug">
                 <strong>Esta cobertura exige Coren-SP ativo</strong>{' '}
                 {selectedSpecialty?.exigeCoren
                   ? `(${selectedSpecialty.label} é privativo de enfermagem). Cuidadores da lista são filtrados automaticamente para segurança clínica.`
@@ -975,7 +1009,7 @@ export function PjRosterBatchPanel({
               </span>
             </label>
 
-            <label className="block space-y-1 text-[11px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
+            <label className="block space-y-1 text-[11px] font-semibold text-[#645b76] dark:text-[#bab3cb]">
               <span>Observações da ala (sem telefone, Pix ou dados de paciente)</span>
               <input
                 type="text"
@@ -983,7 +1017,7 @@ export function PjRosterBatchPanel({
                 value={observacoes}
                 onChange={(e) => setObservacoes(e.target.value)}
                 placeholder="Ex.: ala geriátrica, passagem de plantão às 19h..."
-                className="w-full min-h-[44px] px-3.5 py-2 text-xs text-[#0d0d12] dark:text-white bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                className="w-full min-h-[44px] px-3.5 py-2 text-xs text-[#2f2640] dark:text-white bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
               />
             </label>
 
@@ -1015,14 +1049,14 @@ export function PjRosterBatchPanel({
               <button
                 type="button"
                 onClick={() => setShowBatchDrawer(false)}
-                className="min-h-[44px] flex-1 rounded-full border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#161622] px-4 text-sm font-semibold text-[#0d0d12] dark:text-white hover:bg-[#f7f7f9] dark:hover:bg-white/[0.08] cursor-pointer"
+                className="min-h-[44px] flex-1 rounded-full border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#272133] px-4 text-sm font-semibold text-[#2f2640] dark:text-white hover:bg-[#f3edfd] dark:hover:bg-white/[0.08] cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={!previewPlan.ok}
-                className="min-h-[44px] flex-1 rounded-full bg-[#820ad1] px-5 text-sm font-semibold text-white hover:bg-[#6807aa] disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.98] carelink-spring cursor-pointer"
+                className="min-h-[44px] flex-1 rounded-full bg-[#785daa] px-5 text-sm font-semibold text-white hover:bg-[#64498f] disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.98] carelink-spring cursor-pointer"
               >
                 Enviar em lote
               </button>
@@ -1038,12 +1072,12 @@ export function PjRosterBatchPanel({
           aria-modal="true"
           aria-label="Cascata emergencial contra furo de escala"
           onClick={() => setShowEmergencyModal(false)}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0d0d12]/60 backdrop-blur-sm p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2f2640]/60 backdrop-blur-sm p-0 sm:p-4"
         >
           <div
             ref={emergencyTrapRef}
             onClick={(e) => e.stopPropagation()}
-            className="carelink-sheet-enter w-full sm:max-w-2xl max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-6 pb-safe shadow-2xl space-y-4"
+            className="carelink-sheet-enter w-full sm:max-w-2xl max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-6 pb-safe shadow-2xl space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -1051,10 +1085,10 @@ export function PjRosterBatchPanel({
                   <Zap className="w-3.5 h-3.5" />
                   <span>Cobertura Imediata · Furo de Escala</span>
                 </p>
-                <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white">
+                <h3 className="font-display text-lg font-bold text-[#2f2640] dark:text-white">
                   Cascata Emergencial de Cobertura
                 </h3>
-                <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] mt-0.5">
+                <p className="text-xs text-[#645b76] dark:text-[#bab3cb] mt-0.5">
                   Mobilização hierarquizada: 1º Favoritos do Polo → 2º Resposta Rápida (≤ 15 min) → 3º Polos Vizinhos.
                 </p>
               </div>
@@ -1062,37 +1096,37 @@ export function PjRosterBatchPanel({
                 type="button"
                 onClick={() => setShowEmergencyModal(false)}
                 aria-label="Fechar cascata emergencial"
-                className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f7f7f9] dark:hover:bg-white/[0.06] cursor-pointer"
+                className="w-11 h-11 rounded-full flex items-center justify-center text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd] dark:hover:bg-white/[0.06] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {gapTimer && (
-              <div className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] p-3.5 space-y-2">
+              <div className="rounded-2xl bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.08] p-3.5 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0d0d12] dark:text-white">
-                    <Clock className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc]" />
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2f2640] dark:text-white">
+                    <Clock className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec]" />
                     <span>Tempo decorrido:</span>
-                    <strong className="font-mono tabular-nums text-[#6807aa] dark:text-[#e9d5ff]">
+                    <strong className="font-mono tabular-nums text-[#64498f] dark:text-[#ded0f6]">
                       {gapTimer.decorridoFormatado}
                     </strong>
                   </span>
-                  <div className="flex items-center gap-3 text-[11px] font-mono tabular-nums text-[#5e5e66] dark:text-[#a1a1b2]">
+                  <div className="flex items-center gap-3 text-[11px] font-mono tabular-nums text-[#645b76] dark:text-[#bab3cb]">
                     <span>Mobilizados: <strong>{gapTimer.totalMobilizados}</strong></span>
                     <span>Aguardando: <strong>{gapTimer.aguardandoResposta}</strong></span>
                     <span>Respostas: <strong>{gapTimer.respostasRecebidas}</strong></span>
                   </div>
                 </div>
-                <p className="text-[11px] text-[#5e5e66] dark:text-[#9a9aad]">
+                <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">
                   {gapTimer.avisoTransparencia}
                 </p>
               </div>
             )}
 
             {/* Filtros da cascata */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3 rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.05] dark:border-white/[0.08]">
-              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66] dark:text-[#9a9aad]">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3 rounded-2xl bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.05] dark:border-white/[0.08]">
+              <label className="space-y-1 text-[11px] font-semibold text-[#645b76] dark:text-[#bab3cb]">
                 <span>Região / Polo</span>
                 <select
                   value={emergencyPoloId}
@@ -1100,7 +1134,7 @@ export function PjRosterBatchPanel({
                     setEmergencyPoloId(e.target.value);
                     void handleRunEmergencyCascade({ poloId: e.target.value });
                   }}
-                  className="w-full min-h-[44px] px-3 py-1.5 text-xs bg-white dark:bg-[#101018] text-[#0d0d12] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3 py-1.5 text-xs bg-white dark:bg-[#1e1927] text-[#2f2640] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
                 >
                   {AREAS_CATALOG.slice(0, 16).map((a) => (
                     <option key={a.id} value={a.id}>
@@ -1110,7 +1144,7 @@ export function PjRosterBatchPanel({
                 </select>
               </label>
 
-              <label className="space-y-1 text-[11px] font-semibold text-[#5e5e66] dark:text-[#9a9aad]">
+              <label className="space-y-1 text-[11px] font-semibold text-[#645b76] dark:text-[#bab3cb]">
                 <span>Turno</span>
                 <select
                   value={emergencyTurno}
@@ -1119,7 +1153,7 @@ export function PjRosterBatchPanel({
                     setEmergencyTurno(t);
                     void handleRunEmergencyCascade({ turno: t });
                   }}
-                  className="w-full min-h-[44px] px-3 py-1.5 text-xs bg-white dark:bg-[#101018] text-[#0d0d12] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3 py-1.5 text-xs bg-white dark:bg-[#1e1927] text-[#2f2640] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
                 >
                   <option value="diurno">Diurno</option>
                   <option value="noturno">Noturno</option>
@@ -1128,7 +1162,7 @@ export function PjRosterBatchPanel({
               </label>
 
               <div className="flex flex-col justify-end">
-                <label className="min-h-[44px] flex items-center gap-2 px-3 py-2 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] cursor-pointer">
+                <label className="min-h-[44px] flex items-center gap-2 px-3 py-2 rounded-xl bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={emergencyExigeCoren}
@@ -1136,9 +1170,9 @@ export function PjRosterBatchPanel({
                       setEmergencyExigeCoren(e.target.checked);
                       void handleRunEmergencyCascade({ exigeCoren: e.target.checked });
                     }}
-                    className="w-4 h-4 accent-[#820ad1]"
+                    className="w-4 h-4 accent-[#785daa]"
                   />
-                  <span className="text-[11px] font-semibold text-[#0d0d12] dark:text-white leading-tight">
+                  <span className="text-[11px] font-semibold text-[#2f2640] dark:text-white leading-tight">
                     Exige Coren-SP
                   </span>
                 </label>
@@ -1156,13 +1190,13 @@ export function PjRosterBatchPanel({
 
             {/* Exibição dos resultados */}
             {emergencyLoading ? (
-              <div className="p-8 text-center text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
+              <div className="p-8 text-center text-xs text-[#645b76] dark:text-[#bab3cb]">
                 Mobilizando rede e calculando tempos de resposta...
               </div>
             ) : emergencyResult ? (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-mono text-[#5e5e66] dark:text-[#9a9aad] tabular-nums">
+                  <span className="font-mono text-[#645b76] dark:text-[#bab3cb] tabular-nums">
                     Total mobilizado: <strong>{emergencyResult.totalCandidatos}</strong> profissional(is) · Tempo médio:{' '}
                     <strong>{emergencyResult.tempoMedioRespostaMin} min</strong>
                   </span>
@@ -1174,12 +1208,12 @@ export function PjRosterBatchPanel({
                     <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-900 dark:text-amber-300 text-[11px] font-bold uppercase tracking-wide">
                       1º Escalão · Favoritos da Clínica
                     </span>
-                    <span className="text-xs text-[#5e5e66] dark:text-[#9a9aad]">
+                    <span className="text-xs text-[#645b76] dark:text-[#bab3cb]">
                       ({emergencyResult.tier1FavoritosPolo.length})
                     </span>
                   </div>
                   {emergencyResult.tier1FavoritosPolo.length === 0 ? (
-                    <p className="text-xs text-[#73737c] dark:text-[#78788a] italic pl-2">
+                    <p className="text-xs text-[#645b76] dark:text-[#78788a] italic pl-2">
                       Nenhum favorito ativo nesta região/turno. Avançando para o 2º escalão.
                     </p>
                   ) : (
@@ -1190,10 +1224,10 @@ export function PjRosterBatchPanel({
                           className="p-3 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-300/60 dark:border-amber-700/40 flex items-center justify-between gap-2 text-xs"
                         >
                           <div className="min-w-0">
-                            <p className="font-bold text-[#0d0d12] dark:text-white truncate">
+                            <p className="font-bold text-[#2f2640] dark:text-white truncate">
                               {pro.nomePublico}
                             </p>
-                            <p className="text-[11px] text-[#5e5e66] dark:text-[#9a9aad]">
+                            <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">
                               {CATEGORY_LABELS[pro.categoria]} · {pro.areaPrincipalId.replace(/_/g, ' ')}
                             </p>
                             <span className="inline-block mt-0.5 text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
@@ -1219,15 +1253,15 @@ export function PjRosterBatchPanel({
                 {/* Tier 2: Resposta Rápida no Polo */}
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#820ad1]/15 text-[#6807aa] dark:text-[#c084fc] text-[11px] font-bold uppercase tracking-wide">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#785daa]/15 text-[#64498f] dark:text-[#c8b1ec] text-[11px] font-bold uppercase tracking-wide">
                       2º Escalão · Resposta Rápida (≤ 15 min)
                     </span>
-                    <span className="text-xs text-[#5e5e66] dark:text-[#9a9aad]">
+                    <span className="text-xs text-[#645b76] dark:text-[#bab3cb]">
                       ({emergencyResult.tier2RespostaRapidaPolo.length})
                     </span>
                   </div>
                   {emergencyResult.tier2RespostaRapidaPolo.length === 0 ? (
-                    <p className="text-xs text-[#73737c] dark:text-[#78788a] italic pl-2">
+                    <p className="text-xs text-[#645b76] dark:text-[#78788a] italic pl-2">
                       Nenhum profissional com resposta rápida livre nesta ala.
                     </p>
                   ) : (
@@ -1235,16 +1269,16 @@ export function PjRosterBatchPanel({
                       {emergencyResult.tier2RespostaRapidaPolo.map((pro) => (
                         <div
                           key={pro.id}
-                          className="p-3 rounded-2xl bg-white dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 text-xs"
+                          className="p-3 rounded-2xl bg-white dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 text-xs"
                         >
                           <div className="min-w-0">
-                            <p className="font-bold text-[#0d0d12] dark:text-white truncate">
+                            <p className="font-bold text-[#2f2640] dark:text-white truncate">
                               {pro.nomePublico}
                             </p>
-                            <p className="text-[11px] text-[#5e5e66] dark:text-[#9a9aad]">
+                            <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">
                               {CATEGORY_LABELS[pro.categoria]} · {pro.areaPrincipalId.replace(/_/g, ' ')}
                             </p>
-                            <span className="inline-block mt-0.5 text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#6807aa] dark:text-[#e9d5ff]">
+                            <span className="inline-block mt-0.5 text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6]">
                               Resposta rápida ≤ 15 min
                             </span>
                           </div>
@@ -1254,7 +1288,7 @@ export function PjRosterBatchPanel({
                               onToggleRosterMember(activeListId, pro.id);
                               setShowEmergencyModal(false);
                             }}
-                            className="min-h-[44px] px-3 rounded-full bg-[#820ad1] text-white font-semibold hover:bg-[#6807aa] text-xs shrink-0 cursor-pointer"
+                            className="min-h-[44px] px-3 rounded-full bg-[#785daa] text-white font-semibold hover:bg-[#64498f] text-xs shrink-0 cursor-pointer"
                           >
                             + Selecionar
                           </button>
@@ -1267,15 +1301,15 @@ export function PjRosterBatchPanel({
                 {/* Tier 3: Polos Vizinhos */}
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full bg-black/[0.06] dark:bg-white/[0.08] text-[#3a3a40] dark:text-[#d4d4e0] text-[11px] font-bold uppercase tracking-wide">
+                    <span className="px-2.5 py-0.5 rounded-full bg-black/[0.06] dark:bg-white/[0.08] text-[#2f2640] dark:text-[#ded0f6] text-[11px] font-bold uppercase tracking-wide">
                       3º Escalão · Polos Vizinhos
                     </span>
-                    <span className="text-xs text-[#5e5e66] dark:text-[#9a9aad]">
+                    <span className="text-xs text-[#645b76] dark:text-[#bab3cb]">
                       ({emergencyResult.tier3PolosVizinhos.length})
                     </span>
                   </div>
                   {emergencyResult.tier3PolosVizinhos.length === 0 ? (
-                    <p className="text-xs text-[#73737c] dark:text-[#78788a] italic pl-2">
+                    <p className="text-xs text-[#645b76] dark:text-[#78788a] italic pl-2">
                       Sem candidatos adicionais nos polos adjacentes.
                     </p>
                   ) : (
@@ -1283,13 +1317,13 @@ export function PjRosterBatchPanel({
                       {emergencyResult.tier3PolosVizinhos.map((pro) => (
                         <div
                           key={pro.id}
-                          className="p-3 rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 text-xs"
+                          className="p-3 rounded-2xl bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 text-xs"
                         >
                           <div className="min-w-0">
-                            <p className="font-bold text-[#0d0d12] dark:text-white truncate">
+                            <p className="font-bold text-[#2f2640] dark:text-white truncate">
                               {pro.nomePublico}
                             </p>
-                            <p className="text-[11px] text-[#5e5e66] dark:text-[#9a9aad]">
+                            <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">
                               {CATEGORY_LABELS[pro.categoria]} · {pro.areaPrincipalId.replace(/_/g, ' ')}
                             </p>
                           </div>
@@ -1299,7 +1333,7 @@ export function PjRosterBatchPanel({
                               onToggleRosterMember(activeListId, pro.id);
                               setShowEmergencyModal(false);
                             }}
-                            className="min-h-[44px] px-3 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-[#0d0d12] dark:text-white font-semibold hover:border-[#820ad1] text-xs shrink-0 cursor-pointer"
+                            className="min-h-[44px] px-3 rounded-full bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] text-[#2f2640] dark:text-white font-semibold hover:border-[#785daa] text-xs shrink-0 cursor-pointer"
                           >
                             + Selecionar
                           </button>
@@ -1315,7 +1349,7 @@ export function PjRosterBatchPanel({
               <button
                 type="button"
                 onClick={() => setShowEmergencyModal(false)}
-                className="min-h-[44px] px-5 rounded-full border border-black/[0.08] dark:border-white/[0.1] bg-white dark:bg-[#161622] text-xs font-semibold text-[#0d0d12] dark:text-white cursor-pointer"
+                className="min-h-[44px] px-5 rounded-full border border-black/[0.08] dark:border-white/[0.1] bg-white dark:bg-[#272133] text-xs font-semibold text-[#2f2640] dark:text-white cursor-pointer"
               >
                 Fechar
               </button>
@@ -1328,12 +1362,12 @@ export function PjRosterBatchPanel({
       <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-xs font-bold text-[#0d0d12] dark:text-white inline-flex items-center gap-1.5">
-              <Building2 className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
+            <p className="text-xs font-bold text-[#2f2640] dark:text-white inline-flex items-center gap-1.5">
+              <Building2 className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
               <span>Unidades &amp; Equipe ({pjUnits.length})</span>
             </p>
-            <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
-              Total consolidado: <strong className="font-mono tabular-nums text-[#0d0d12] dark:text-white">R$ {pjUnits.filter((u) => u.ativa).length * 100}/mês</strong> · R$ 0 comissão
+            <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">
+              Total consolidado: <strong className="font-mono tabular-nums text-[#2f2640] dark:text-white">R$ {pjUnits.filter((u) => u.ativa).length * 100}/mês</strong> · R$ 0 comissão
             </p>
           </div>
           <button
@@ -1343,14 +1377,14 @@ export function PjRosterBatchPanel({
               setShowUnitsPanel((v) => !v);
               setUnitFeedback(null);
             }}
-            className="min-h-[44px] px-4 rounded-full border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#161622] text-xs font-semibold text-[#0d0d12] dark:text-white hover:border-[#820ad1] cursor-pointer"
+            className="min-h-[44px] px-4 rounded-full border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#272133] text-xs font-semibold text-[#2f2640] dark:text-white hover:border-[#785daa] cursor-pointer"
           >
             {showUnitsPanel ? 'Ocultar unidades' : 'Gerenciar unidades'}
           </button>
         </div>
 
         {showUnitsPanel && (
-          <div className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] p-4 space-y-3">
+          <div className="rounded-2xl bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.08] p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {pjUnits.map((unit) => {
                 const isSelected = activeUnitId === unit.id;
@@ -1364,14 +1398,14 @@ export function PjRosterBatchPanel({
                     onClick={() => setActiveUnitId(unit.id)}
                     className={`min-h-[44px] text-left rounded-xl border p-3 transition-colors cursor-pointer ${
                       isSelected
-                        ? 'border-[#820ad1] bg-[#f6eefc]/70 dark:bg-[#820ad1]/20'
-                        : 'border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#101018]'
+                        ? 'border-[#785daa] bg-[#f3edfd]/70 dark:bg-[#785daa]/20'
+                        : 'border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1e1927]'
                     }`}
                   >
-                    <p className="text-xs font-bold text-[#0d0d12] dark:text-white truncate">
+                    <p className="text-xs font-bold text-[#2f2640] dark:text-white truncate">
                       {unit.nomeUnidade}
                     </p>
-                    <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] mt-0.5">
+                    <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb] mt-0.5">
                       {areaLabel} · R$ {unit.mensalidadeBrl}/mês · {unit.membros.length}{' '}
                       {unit.membros.length === 1 ? 'gestor' : 'gestores'}
                     </p>
@@ -1409,7 +1443,7 @@ export function PjRosterBatchPanel({
               }}
               className="pt-2 border-t border-black/[0.06] dark:border-white/[0.08] space-y-2.5"
             >
-              <p className="text-[11px] font-semibold text-[#0d0d12] dark:text-white">
+              <p className="text-[11px] font-semibold text-[#2f2640] dark:text-white">
                 Adicionar nova unidade ao CNPJ
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1418,13 +1452,13 @@ export function PjRosterBatchPanel({
                   value={newUnitName}
                   onChange={(e) => setNewUnitName(e.target.value)}
                   placeholder="Nome (ex.: Unidade Jardins)"
-                  className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#0d0d12] dark:text-white"
+                  className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#1e1927] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#2f2640] dark:text-white"
                 />
                 <select
                   value={newUnitAreaId}
                   onChange={(e) => setNewUnitAreaId(e.target.value)}
                   aria-label="Região da nova unidade"
-                  className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#0d0d12] dark:text-white"
+                  className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#1e1927] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#2f2640] dark:text-white"
                 >
                   {AREAS_CATALOG.map((area) => (
                     <option key={area.id} value={area.id}>
@@ -1437,13 +1471,13 @@ export function PjRosterBatchPanel({
                   value={newUnitManager}
                   onChange={(e) => setNewUnitManager(e.target.value)}
                   placeholder="Responsável (opcional)"
-                  className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#0d0d12] dark:text-white"
+                  className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#1e1927] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#2f2640] dark:text-white"
                 />
                 <select
                   value={newUnitRole}
                   onChange={(e) => setNewUnitRole(e.target.value as PjUnitRole)}
                   aria-label="Papel do responsável"
-                  className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#0d0d12] dark:text-white"
+                  className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#1e1927] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#2f2640] dark:text-white"
                 >
                   {(Object.keys(PJ_UNIT_ROLE_LABELS) as PjUnitRole[]).map((roleKey) => (
                     <option key={roleKey} value={roleKey}>
@@ -1453,13 +1487,13 @@ export function PjRosterBatchPanel({
                 </select>
               </div>
               {unitFeedback && (
-                <p role="status" aria-live="polite" className="text-[11px] font-medium text-[#6807aa] dark:text-[#d8b4fe]">
+                <p role="status" aria-live="polite" className="text-[11px] font-medium text-[#64498f] dark:text-[#ded0f6]">
                   {unitFeedback}
                 </p>
               )}
               <button
                 type="submit"
-                className="min-h-[44px] px-4 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-4 rounded-full bg-[#785daa] text-white text-xs font-semibold hover:bg-[#64498f] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Cadastrar unidade</span>
@@ -1476,22 +1510,22 @@ export function PjRosterBatchPanel({
           aria-modal="true"
           aria-label="Dossiê Operacional de Cobertura PJ"
           onClick={() => setShowDossierModal(false)}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0d0d12]/60 backdrop-blur-sm p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2f2640]/60 backdrop-blur-sm p-0 sm:p-4"
         >
           <div
             ref={dossierTrapRef}
             onClick={(e) => e.stopPropagation()}
-            className="carelink-dossier-print carelink-sheet-enter w-full sm:max-w-3xl max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-6 pb-safe shadow-2xl space-y-4"
+            className="carelink-dossier-print carelink-sheet-enter w-full sm:max-w-3xl max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-6 pb-safe shadow-2xl space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#820ad1] dark:text-[#c084fc]">
+                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#785daa] dark:text-[#c8b1ec]">
                   Relatório Institucional · Apoio à Conferência
                 </p>
-                <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white">
+                <h3 className="font-display text-lg font-bold text-[#2f2640] dark:text-white">
                   Dossiê Operacional de Cobertura PJ
                 </h3>
-                <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
+                <p className="text-xs text-[#645b76] dark:text-[#bab3cb]">
                   {pjDossier.organizacaoNome} · {pjDossier.periodoLabel} · {pjDossier.totalConfirmadosMutuamente}/{pjDossier.totalPlantoes} confirmado(s)
                 </p>
               </div>
@@ -1499,7 +1533,7 @@ export function PjRosterBatchPanel({
                 type="button"
                 onClick={() => setShowDossierModal(false)}
                 aria-label="Fechar dossiê operacional"
-                className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f7f7f9] dark:hover:bg-white/[0.06] cursor-pointer print:hidden"
+                className="w-11 h-11 rounded-full flex items-center justify-center text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd] dark:hover:bg-white/[0.06] cursor-pointer print:hidden"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1509,7 +1543,7 @@ export function PjRosterBatchPanel({
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="min-h-[44px] px-4 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-4 rounded-full bg-[#785daa] text-white text-xs font-semibold hover:bg-[#64498f] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>Imprimir / Salvar PDF</span>
@@ -1517,16 +1551,16 @@ export function PjRosterBatchPanel({
               <button
                 type="button"
                 onClick={handleDownloadDossierCsv}
-                className="min-h-[44px] px-4 rounded-full border border-black/[0.1] dark:border-white/[0.15] bg-[#f7f7f9] dark:bg-[#161622] text-xs font-semibold text-[#0d0d12] dark:text-white hover:bg-[#efeff4] dark:hover:bg-[#1e1e2e] inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-4 rounded-full border border-black/[0.1] dark:border-white/[0.15] bg-[#f3edfd] dark:bg-[#272133] text-xs font-semibold text-[#2f2640] dark:text-white hover:bg-[#efeff4] dark:hover:bg-[#1e1e2e] inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
+                <Download className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
                 <span>Baixar CSV seguro</span>
               </button>
             </div>
 
             <div className="overflow-x-auto rounded-2xl border border-black/[0.07] dark:border-white/[0.09]">
               <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-[#f7f7f9] dark:bg-[#161622] text-[10px] font-bold uppercase tracking-wider text-[#5e5e66] dark:text-[#9a9aad]">
+                <thead className="bg-[#f3edfd] dark:bg-[#272133] text-[10px] font-bold uppercase tracking-wider text-[#645b76] dark:text-[#bab3cb]">
                   <tr>
                     <th className="px-3 py-2.5">Data / Turno</th>
                     <th className="px-3 py-2.5">Profissional</th>
@@ -1537,19 +1571,19 @@ export function PjRosterBatchPanel({
                 <tbody className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
                   {pjDossier.linhas.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="px-3 py-6 text-center text-[#5e5e66] dark:text-[#a1a1b2]">
+                      <td colSpan={4} className="px-3 py-6 text-center text-[#645b76] dark:text-[#bab3cb]">
                         Nenhum plantão PJ registrado neste período ainda. Envie um convite em lote para iniciar o histórico.
                       </td>
                     </tr>
                   ) : (
                     pjDossier.linhas.map((row, idx) => (
-                      <tr key={`${row.profissionalNomePublico}-${idx}`} className="text-[#0d0d12] dark:text-white">
+                      <tr key={`${row.profissionalNomePublico}-${idx}`} className="text-[#2f2640] dark:text-white">
                         <td className="px-3 py-2.5 font-mono tabular-nums whitespace-nowrap">
                           {row.dataPlantao} · {row.turno}
                         </td>
                         <td className="px-3 py-2.5">
                           <span className="font-semibold">{row.profissionalNomePublico}</span>
-                          <span className="block text-[10px] text-[#5e5e66] dark:text-[#9a9aad]">
+                          <span className="block text-[10px] text-[#645b76] dark:text-[#bab3cb]">
                             {row.categoriaLabel} · {row.areaNome}
                           </span>
                         </td>

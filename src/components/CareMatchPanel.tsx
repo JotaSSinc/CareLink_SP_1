@@ -74,15 +74,15 @@ export function CareMatchPanel({
   return (
     <section
       aria-label="CareMatch e Pedido Rápido de Plantão"
-      className="rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.06] dark:border-white/[0.08] carelink-surface carelink-hero-aura p-5 sm:p-6 space-y-4"
+      className="rounded-[28px] bg-white dark:bg-[#1e1927] border border-black/[0.06] dark:border-white/[0.08] carelink-surface carelink-hero-aura p-5 sm:p-6 space-y-4"
     >
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#820ad1] dark:text-[#c084fc]">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec]">
             <Sparkles className="w-4 h-4 shrink-0" />
             <span>CareMatch · Escolha assistida por região, turno e segurança clínica</span>
           </div>
-          <h3 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] dark:text-white tracking-[-0.02em]">
+          <h3 className="font-display text-lg sm:text-xl font-bold text-[#2f2640] dark:text-white tracking-[-0.02em]">
             Encontre o plantão ideal em 1 toque
           </h3>
         </div>
@@ -92,7 +92,7 @@ export function CareMatchPanel({
             <button
               type="button"
               onClick={onResetBriefing}
-              className="min-h-[44px] px-3.5 rounded-full text-xs font-semibold text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white hover:bg-[#f7f7f9] dark:hover:bg-[#161622] cursor-pointer"
+              className="min-h-[44px] px-3.5 rounded-full text-xs font-semibold text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white hover:bg-[#f3edfd] dark:hover:bg-[#272133] cursor-pointer"
             >
               Limpar briefing
             </button>
@@ -100,7 +100,7 @@ export function CareMatchPanel({
           <button
             type="button"
             onClick={onOpenQuickShiftSheet}
-            className="min-h-[44px] px-4 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="min-h-[44px] px-4 rounded-full bg-[#785daa] text-white text-xs font-semibold hover:bg-[#64498f] active:scale-[0.98] carelink-spring inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span>Convite em 3 toques</span>
@@ -122,10 +122,10 @@ export function CareMatchPanel({
               type="button"
               aria-pressed={isSelected}
               onClick={() => onSelectPreset(preset)}
-              className={`text-left rounded-2xl px-4 py-3 border min-h-[64px] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] ${
+              className={`text-left rounded-2xl px-4 py-3 border min-h-[64px] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] ${
                 isSelected
-                  ? 'bg-[#0d0d12] dark:bg-[#820ad1] border-[#0d0d12] dark:border-[#a855f7] text-white shadow-[0_8px_22px_rgba(13,13,18,0.16)]'
-                  : 'bg-[#f7f7f9] dark:bg-[#161622] border-black/[0.06] dark:border-white/[0.08] text-[#0d0d12] dark:text-white hover:border-[#820ad1]/40 hover:bg-white dark:hover:bg-[#1b1b29]'
+                  ? 'bg-[#2f2640] dark:bg-[#785daa] border-[#2f2640] dark:border-[#785daa] text-white shadow-[0_8px_22px_rgba(13,13,18,0.16)]'
+                  : 'bg-[#f3edfd] dark:bg-[#272133] border-black/[0.06] dark:border-white/[0.08] text-[#2f2640] dark:text-white hover:border-[#785daa]/40 hover:bg-white dark:hover:bg-[#1b1b29]'
               }`}
             >
               <p className="font-display text-xs sm:text-sm font-bold leading-snug">
@@ -133,7 +133,7 @@ export function CareMatchPanel({
               </p>
               <p
                 className={`text-[11px] mt-0.5 leading-snug ${
-                  isSelected ? 'text-white/75' : 'text-[#5e5e66] dark:text-[#a1a1b2]'
+                  isSelected ? 'text-white/75' : 'text-[#645b76] dark:text-[#bab3cb]'
                 }`}
               >
                 {preset.subtitle}
@@ -158,7 +158,7 @@ export function CareMatchPanel({
               onUpdateBriefing({ ...briefing, textoLivre: e.target.value }, null)
             }
             placeholder="Ex.: cirurgia plástica em Moema, curativo ou banho assistido..."
-            className="w-full min-h-[44px] px-4 py-2 text-xs sm:text-sm bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-full text-[#0d0d12] dark:text-white placeholder:text-[#73737c] dark:placeholder:text-[#868698] focus:outline-none focus:ring-2 focus:ring-[#820ad1] focus:bg-white dark:focus:bg-[#1c1c2a]"
+            className="w-full min-h-[44px] px-4 py-2 text-xs sm:text-sm bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.08] dark:border-white/[0.1] rounded-full text-[#2f2640] dark:text-white placeholder:text-[#645b76] dark:placeholder:text-[#868698] focus:outline-none focus:ring-2 focus:ring-[#785daa] focus:bg-white dark:focus:bg-[#272133]"
           />
         </div>
 
@@ -179,7 +179,7 @@ export function CareMatchPanel({
                 activePresetId
               )
             }
-            className="w-full min-h-[44px] px-3.5 py-2 text-xs font-medium bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-full text-[#0d0d12] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+            className="w-full min-h-[44px] px-3.5 py-2 text-xs font-medium bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.08] dark:border-white/[0.1] rounded-full text-[#2f2640] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#785daa]"
           >
             <option value="todas">Polo: Toda SP e Grande ABC</option>
             {RADAR_10_POLES.map((pole) => (
@@ -202,8 +202,8 @@ export function CareMatchPanel({
             }
             className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
               matchResult.exigeCorenEfetivo
-                ? 'bg-[#820ad1] border-[#820ad1] text-white'
-                : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0] hover:border-[#820ad1]/40'
+                ? 'bg-[#785daa] border-[#785daa] text-white'
+                : 'bg-white dark:bg-[#272133] border-black/[0.08] dark:border-white/[0.1] text-[#2f2640] dark:text-[#ded0f6] hover:border-[#785daa]/40'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
@@ -226,7 +226,7 @@ export function CareMatchPanel({
             className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border carelink-spring cursor-pointer whitespace-nowrap ${
               matchResult.effectiveUrgency === 'urgente_24h'
                 ? 'bg-emerald-700 border-emerald-700 text-white'
-                : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0] hover:border-emerald-600/40'
+                : 'bg-white dark:bg-[#272133] border-black/[0.08] dark:border-white/[0.1] text-[#2f2640] dark:text-[#ded0f6] hover:border-emerald-600/40'
             }`}
           >
             Urgência hoje (próx. 6h) · ≤ 15 min
@@ -252,8 +252,8 @@ export function CareMatchPanel({
                 }
                 className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 carelink-spring cursor-pointer border ${
                   active
-                    ? 'bg-[#820ad1] border-[#820ad1] text-white'
-                    : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0] hover:border-[#820ad1]/40'
+                    ? 'bg-[#785daa] border-[#785daa] text-white'
+                    : 'bg-white dark:bg-[#272133] border-black/[0.08] dark:border-white/[0.1] text-[#2f2640] dark:text-[#ded0f6] hover:border-[#785daa]/40'
                 }`}
               >
                 {mod.label}
@@ -270,15 +270,15 @@ export function CareMatchPanel({
                 onClick={() => handleToggleSpecialty(chip.id)}
                 className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 carelink-spring cursor-pointer border inline-flex items-center gap-1.5 ${
                   active
-                    ? 'bg-[#0d0d12] dark:bg-[#820ad1] border-[#0d0d12] dark:border-[#a855f7] text-white'
-                    : 'bg-[#f7f7f9] dark:bg-[#161622] border-black/[0.06] dark:border-white/[0.08] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-white dark:hover:bg-[#1b1b29] hover:border-[#820ad1]/40'
+                    ? 'bg-[#2f2640] dark:bg-[#785daa] border-[#2f2640] dark:border-[#785daa] text-white'
+                    : 'bg-[#f3edfd] dark:bg-[#272133] border-black/[0.06] dark:border-white/[0.08] text-[#2f2640] dark:text-[#ded0f6] hover:bg-white dark:hover:bg-[#1b1b29] hover:border-[#785daa]/40'
                 }`}
               >
                 <span>{chip.shortLabel}</span>
                 {chip.exigeCoren && (
                   <span
                     className={`text-[10px] font-mono ${
-                      active ? 'text-[#e3c6fa]' : 'text-[#820ad1] dark:text-[#c084fc]'
+                      active ? 'text-[#e3c6fa]' : 'text-[#785daa] dark:text-[#c8b1ec]'
                     }`}
                   >
                     Coren
@@ -304,8 +304,8 @@ export function CareMatchPanel({
                   }
                   className={`min-h-[44px] px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 carelink-spring cursor-pointer border ${
                     active
-                      ? 'bg-[#0d0d12] dark:bg-[#820ad1] border-[#0d0d12] dark:border-[#a855f7] text-white'
-                      : 'bg-[#f7f7f9] dark:bg-[#161622] border-transparent dark:border-white/[0.08] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-[#ececf2] dark:hover:bg-[#1b1b29]'
+                      ? 'bg-[#2f2640] dark:bg-[#785daa] border-[#2f2640] dark:border-[#785daa] text-white'
+                      : 'bg-[#f3edfd] dark:bg-[#272133] border-transparent dark:border-white/[0.08] text-[#2f2640] dark:text-[#ded0f6] hover:bg-[#ececf2] dark:hover:bg-[#1b1b29]'
                   }`}
                 >
                   {opt.label}
@@ -314,8 +314,8 @@ export function CareMatchPanel({
             })}
           </div>
 
-          <p className="text-xs font-mono tabular-nums text-[#5e5e66] dark:text-[#a1a1b2]">
-            <strong className="text-[#0d0d12] dark:text-white">{matchResult.elegiveis.length}</strong> compatíveis ·{' '}
+          <p className="text-xs font-mono tabular-nums text-[#645b76] dark:text-[#bab3cb]">
+            <strong className="text-[#2f2640] dark:text-white">{matchResult.elegiveis.length}</strong> compatíveis ·{' '}
             {activePoleLabel}
           </p>
         </div>
@@ -324,7 +324,7 @@ export function CareMatchPanel({
       {/* Editable Active Specialty / Parsed Chips */}
       {(matchResult.effectiveSpecialtiesIds.length > 0 || matchResult.detectedChips.length > 0) && (
         <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-black/[0.05] dark:border-white/[0.08]">
-          <span className="text-[11px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2] mr-1">
+          <span className="text-[11px] font-semibold text-[#645b76] dark:text-[#bab3cb] mr-1">
             Critérios ativos:
           </span>
           {matchResult.effectiveSpecialtiesIds.map((specId) => {
@@ -335,7 +335,7 @@ export function CareMatchPanel({
                 key={specId}
                 type="button"
                 onClick={() => handleToggleSpecialty(specId)}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 border border-[#d9b8f1] dark:border-[#c084fc]/35 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/30 cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 border border-[#d6c6f5] dark:border-[#c8b1ec]/35 text-[#64498f] dark:text-[#ded0f6] text-xs font-semibold hover:bg-[#e4d9fb] dark:hover:bg-[#785daa]/30 cursor-pointer"
               >
                 <span>{label}</span>
                 <X className="w-3.5 h-3.5" />
@@ -347,7 +347,7 @@ export function CareMatchPanel({
             .map((chip) => (
               <span
                 key={chip.id}
-                className="inline-flex items-center px-2.5 py-1 rounded-md bg-[#f7f7f9] dark:bg-[#161622] text-[#3a3a40] dark:text-[#d4d4e0] text-[11px] font-medium"
+                className="inline-flex items-center px-2.5 py-1 rounded-md bg-[#f3edfd] dark:bg-[#272133] text-[#2f2640] dark:text-[#ded0f6] text-[11px] font-medium"
               >
                 {chip.label}
               </span>
@@ -360,12 +360,12 @@ export function CareMatchPanel({
         <div
           role="status"
           aria-live="polite"
-          className="rounded-2xl bg-[#f6eefc]/85 dark:bg-[#1e152c] border border-[#d9b8f1] dark:border-[#c084fc]/35 px-4 py-3 flex items-start gap-2.5 text-xs text-[#350458] dark:text-[#e9d5ff]"
+          className="rounded-2xl bg-[#f3edfd]/85 dark:bg-[#272133] border border-[#d6c6f5] dark:border-[#c8b1ec]/35 px-4 py-3 flex items-start gap-2.5 text-xs text-[#2f2640] dark:text-[#ded0f6]"
         >
-          <ShieldCheck className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0 mt-0.5" />
+          <ShieldCheck className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0 mt-0.5" />
           <div className="space-y-0.5">
             <p className="font-semibold">{matchResult.avisoSegurancaClinica}</p>
-            <p className="text-[#4e0580]/85 dark:text-[#d9b8f1] tabular-nums">
+            <p className="text-[#64498f]/85 dark:text-[#d6c6f5] tabular-nums">
               {matchResult.bloqueadosPorSegurancaRN09}{' '}
               {matchResult.bloqueadosPorSegurancaRN09 === 1
                 ? 'perfil sem registro Coren-SP foi ocultado'

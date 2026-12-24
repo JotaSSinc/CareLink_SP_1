@@ -271,18 +271,18 @@ export function ShiftProtocolSheet({
       aria-modal="true"
       aria-label="Protocolo de Acordo de Plantão e Plano B"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0d0d12]/55 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2f2640]/55 backdrop-blur-sm p-0 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="carelink-sheet-enter w-full sm:max-w-2xl max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-6 pb-safe shadow-[0_24px_60px_rgba(13,13,18,0.28)] space-y-4 sm:space-y-5"
+        className="carelink-sheet-enter w-full sm:max-w-2xl max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-6 pb-safe shadow-[0_24px_60px_rgba(13,13,18,0.28)] space-y-4 sm:space-y-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] dark:text-[#c084fc]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#785daa] dark:text-[#c8b1ec]">
               Organização direta · sem comissão
             </p>
-            <h3 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] dark:text-white">
+            <h3 className="font-display text-lg sm:text-xl font-bold text-[#2f2640] dark:text-white">
               Protocolo de Plantão &amp; Contingência
             </h3>
           </div>
@@ -290,22 +290,22 @@ export function ShiftProtocolSheet({
             type="button"
             onClick={onClose}
             aria-label="Fechar protocolo"
-            className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f7f7f9] dark:hover:bg-white/10 cursor-pointer shrink-0"
+            className="w-11 h-11 rounded-full flex items-center justify-center text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd] dark:hover:bg-white/10 cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Mode Switcher */}
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08]">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.08]">
           <button
             type="button"
             aria-pressed={tab === 'acordo'}
             onClick={() => setTab('acordo')}
             className={`min-h-[44px] px-2.5 sm:px-3 rounded-full text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 carelink-spring cursor-pointer ${
               tab === 'acordo'
-                ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white'
-                : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                ? 'bg-[#2f2640] dark:bg-[#785daa] text-white'
+                : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
             }`}
           >
             <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
@@ -317,8 +317,8 @@ export function ShiftProtocolSheet({
             onClick={() => setTab('alinhamento')}
             className={`min-h-[44px] px-2.5 sm:px-3 rounded-full text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 carelink-spring cursor-pointer ${
               tab === 'alinhamento'
-                ? 'bg-[#820ad1] text-white'
-                : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                ? 'bg-[#785daa] text-white'
+                : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
             }`}
           >
             <Check className="w-3.5 h-3.5 shrink-0" />
@@ -330,8 +330,8 @@ export function ShiftProtocolSheet({
             onClick={() => setTab('plano_b')}
             className={`min-h-[44px] px-2.5 sm:px-3 rounded-full text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 carelink-spring cursor-pointer ${
               tab === 'plano_b'
-                ? 'bg-[#820ad1] text-white'
-                : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                ? 'bg-[#785daa] text-white'
+                : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
             }`}
           >
             <Users className="w-3.5 h-3.5 shrink-0" />
@@ -341,8 +341,8 @@ export function ShiftProtocolSheet({
 
         {tab === 'alinhamento' ? (
           <div className="space-y-4">
-            <div className="rounded-2xl bg-[#f6eefc]/85 dark:bg-[#820ad1]/15 border border-[#d9b8f1] dark:border-[#c084fc]/30 px-4 py-3 flex items-start gap-2.5 text-xs text-[#350458] dark:text-[#e9d5ff]">
-              <ShieldCheck className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0 mt-0.5" />
+            <div className="rounded-2xl bg-[#f3edfd]/85 dark:bg-[#785daa]/15 border border-[#d6c6f5] dark:border-[#c8b1ec]/30 px-4 py-3 flex items-start gap-2.5 text-xs text-[#2f2640] dark:text-[#ded0f6]">
+              <ShieldCheck className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0 mt-0.5" />
               <p className="leading-relaxed">
                 <strong>Alinhamento rápido pré-plantão:</strong> selecione até {MAX_PRE_SHIFT_ALIGNMENT_QUESTIONS} pontos objetivos antes de confirmar. Não solicitamos antecedentes criminais nem dados clínicos de prontuário.
               </p>
@@ -353,7 +353,7 @@ export function ShiftProtocolSheet({
                 className={`rounded-2xl border p-4 space-y-2.5 ${
                   savedAlignment.confirmadoPeloProfissional
                     ? 'bg-emerald-50/90 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-800/40'
-                    : 'bg-[#f7f7f9] dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.1]'
+                    : 'bg-[#f3edfd] dark:bg-[#272133] border-black/[0.08] dark:border-white/[0.1]'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -361,7 +361,7 @@ export function ShiftProtocolSheet({
                     className={`text-xs font-bold inline-flex items-center gap-1.5 ${
                       savedAlignment.confirmadoPeloProfissional
                         ? 'text-emerald-900 dark:text-emerald-200'
-                        : 'text-[#0d0d12] dark:text-white'
+                        : 'text-[#2f2640] dark:text-white'
                     }`}
                   >
                     <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
@@ -369,11 +369,11 @@ export function ShiftProtocolSheet({
                       ? `Confirmado em ${savedAlignment.confirmadoEmIso ? savedAlignment.confirmadoEmIso.slice(11, 16) : 'agora'}`
                       : 'Aguardando confirmação do profissional'}
                   </span>
-                  <span className="font-mono text-[11px] font-semibold tabular-nums text-[#5e5e66] dark:text-[#a1a1b2]">
+                  <span className="font-mono text-[11px] font-semibold tabular-nums text-[#645b76] dark:text-[#bab3cb]">
                     {savedAlignment.questionIds.length}/{MAX_PRE_SHIFT_ALIGNMENT_QUESTIONS} itens
                   </span>
                 </div>
-                <ul className="space-y-1 text-xs text-[#3a3a40] dark:text-[#d4d4df]">
+                <ul className="space-y-1 text-xs text-[#2f2640] dark:text-[#ded0f6]">
                   {savedAlignment.questionIds.map((id) => {
                     const q = PRE_SHIFT_ALIGNMENT_QUESTIONS.find((item) => item.id === id);
                     if (!q) return null;
@@ -386,7 +386,7 @@ export function ShiftProtocolSheet({
                   })}
                 </ul>
                 {savedAlignment.observacaoCurta && (
-                  <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] pt-1 border-t border-black/[0.06] dark:border-white/[0.08]">
+                  <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb] pt-1 border-t border-black/[0.06] dark:border-white/[0.08]">
                     Obs.: {savedAlignment.observacaoCurta}
                   </p>
                 )}
@@ -428,10 +428,10 @@ export function ShiftProtocolSheet({
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-[#0d0d12] dark:text-white">
+                <span className="font-semibold text-[#2f2640] dark:text-white">
                   Perguntas objetivas ({CATEGORY_LABELS[activePro.categoria]})
                 </span>
-                <span className="font-mono text-[11px] font-bold tabular-nums text-[#6807aa] dark:text-[#c084fc]">
+                <span className="font-mono text-[11px] font-bold tabular-nums text-[#64498f] dark:text-[#c8b1ec]">
                   {alignmentQuestionIds.length}/{MAX_PRE_SHIFT_ALIGNMENT_QUESTIONS} selecionadas
                 </span>
               </div>
@@ -467,10 +467,10 @@ export function ShiftProtocolSheet({
                       }}
                       className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-left text-xs flex items-center justify-between gap-2.5 carelink-spring cursor-pointer ${
                         blockedForCuidador
-                          ? 'bg-[#f7f7f9] dark:bg-[#161622] border-black/[0.05] dark:border-white/[0.06] text-slate-400 dark:text-slate-500 line-through'
+                          ? 'bg-[#f3edfd] dark:bg-[#272133] border-black/[0.05] dark:border-white/[0.06] text-slate-400 dark:text-slate-500 line-through'
                           : selected
-                          ? 'bg-[#f6eefc] dark:bg-[#820ad1]/20 border-[#820ad1] dark:border-[#c084fc] text-[#350458] dark:text-[#f3e8ff] font-semibold'
-                          : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4df] hover:bg-[#f7f7f9] dark:hover:bg-white/[0.06]'
+                          ? 'bg-[#f3edfd] dark:bg-[#785daa]/20 border-[#785daa] dark:border-[#c8b1ec] text-[#2f2640] dark:text-[#f3e8ff] font-semibold'
+                          : 'bg-white dark:bg-[#272133] border-black/[0.08] dark:border-white/[0.1] text-[#2f2640] dark:text-[#ded0f6] hover:bg-[#f3edfd] dark:hover:bg-white/[0.06]'
                       }`}
                     >
                       <span>{q.label}</span>
@@ -479,7 +479,7 @@ export function ShiftProtocolSheet({
                           {blockedForCuidador ? 'Coren' : 'Enf.'}
                         </span>
                       ) : selected ? (
-                        <Check className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
+                        <Check className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
                       ) : null}
                     </button>
                   );
@@ -487,7 +487,7 @@ export function ShiftProtocolSheet({
               </div>
             </div>
 
-            <label className="block space-y-1 text-xs font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
+            <label className="block space-y-1 text-xs font-semibold text-[#645b76] dark:text-[#bab3cb]">
               <span>Observação operacional curta (opcional, sem prontuário/CPF)</span>
               <input
                 type="text"
@@ -498,7 +498,7 @@ export function ShiftProtocolSheet({
                   setAlignmentError(null);
                 }}
                 placeholder="Ex.: acesso pela portaria lateral, estacionamento no local..."
-                className="w-full min-h-[44px] px-3.5 py-2 text-xs text-[#0d0d12] dark:text-white bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                className="w-full min-h-[44px] px-3.5 py-2 text-xs text-[#2f2640] dark:text-white bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
               />
             </label>
 
@@ -553,7 +553,7 @@ export function ShiftProtocolSheet({
                   setAlignmentSaving(false);
                 }
               }}
-              className="w-full min-h-[44px] px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-bold hover:bg-[#6807aa] active:scale-[0.98] disabled:opacity-50 carelink-spring inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full min-h-[44px] px-5 py-2 rounded-full bg-[#785daa] text-white text-xs font-bold hover:bg-[#64498f] active:scale-[0.98] disabled:opacity-50 carelink-spring inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <ClipboardCheck className="w-4 h-4" />
               <span>{alignmentSaving ? 'Enviando...' : 'Enviar alinhamento no chat'}</span>
@@ -562,8 +562,8 @@ export function ShiftProtocolSheet({
         ) : tab === 'acordo' ? (
           <div className="space-y-4">
             {/* Mandatory LGPD Minimization Notice */}
-            <div className="rounded-2xl bg-[#f6eefc]/85 dark:bg-[#820ad1]/15 border border-[#d9b8f1] dark:border-[#c084fc]/30 px-4 py-3 flex items-start gap-2.5 text-xs text-[#350458] dark:text-[#e9d5ff]">
-              <ShieldCheck className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0 mt-0.5" />
+            <div className="rounded-2xl bg-[#f3edfd]/85 dark:bg-[#785daa]/15 border border-[#d6c6f5] dark:border-[#c8b1ec]/30 px-4 py-3 flex items-start gap-2.5 text-xs text-[#2f2640] dark:text-[#ded0f6]">
+              <ShieldCheck className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <p className="leading-relaxed font-medium">{LGPD_MINIMIZATION_NOTICE}</p>
                 <p className="text-[11px] opacity-90">{SAFE_HIRING_POLICY_EDUCATION.summary}</p>
@@ -572,7 +572,7 @@ export function ShiftProtocolSheet({
 
             {/* Local Protocol Status Selector */}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-[#5e5e66]">Status do protocolo local:</span>
+              <span className="font-semibold text-[#645b76]">Status do protocolo local:</span>
               <div className="flex items-center gap-1.5">
                 {(['rascunho', 'enviado', 'confirmado'] as ShiftAgreementStatus[]).map((st) => (
                   <button
@@ -583,8 +583,8 @@ export function ShiftProtocolSheet({
                       agreementStatus === st
                         ? st === 'confirmado'
                           ? 'bg-emerald-700 text-white'
-                          : 'bg-[#0d0d12] text-white'
-                        : 'bg-[#f7f7f9] text-[#5e5e66] hover:bg-[#ececf2]'
+                          : 'bg-[#2f2640] text-white'
+                        : 'bg-[#f3edfd] text-[#645b76] hover:bg-[#ececf2]'
                     }`}
                   >
                     {st}
@@ -594,12 +594,12 @@ export function ShiftProtocolSheet({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="space-y-1 text-xs font-semibold text-[#5e5e66]">
+              <label className="space-y-1 text-xs font-semibold text-[#645b76]">
                 <span>Modelo</span>
                 <select
                   value={modelo}
                   onChange={(e) => setModelo(e.target.value as ShiftAgreementModel)}
-                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#2f2640] bg-[#f3edfd] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
                 >
                   {(Object.keys(SHIFT_AGREEMENT_MODEL_LABELS) as ShiftAgreementModel[]).map((m) => (
                     <option key={m} value={m}>
@@ -609,7 +609,7 @@ export function ShiftProtocolSheet({
                 </select>
               </label>
 
-              <label className="space-y-1 text-xs font-semibold text-[#5e5e66]">
+              <label className="space-y-1 text-xs font-semibold text-[#645b76]">
                 <span>Turno / horário</span>
                 <input
                   type="text"
@@ -617,11 +617,11 @@ export function ShiftProtocolSheet({
                   value={turnoHorario}
                   onChange={(e) => setTurnoHorario(e.target.value)}
                   placeholder="Ex.: 07h às 19h"
-                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#2f2640] bg-[#f3edfd] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
                 />
               </label>
 
-              <label className="space-y-1 text-xs font-semibold text-[#5e5e66]">
+              <label className="space-y-1 text-xs font-semibold text-[#645b76]">
                 <span>Bairro / referência (sem endereço completo)</span>
                 <input
                   type="text"
@@ -629,12 +629,12 @@ export function ShiftProtocolSheet({
                   value={bairroReferencia}
                   onChange={(e) => setBairroReferencia(e.target.value)}
                   placeholder="Ex.: Próximo ao Metrô Moema"
-                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                  className="w-full min-h-[44px] px-3 py-2 text-xs text-[#2f2640] bg-[#f3edfd] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
                 />
               </label>
 
               <div className="grid grid-cols-2 gap-2">
-                <label className="space-y-1 text-xs font-semibold text-[#5e5e66]">
+                <label className="space-y-1 text-xs font-semibold text-[#645b76]">
                   <span>Valor direto (R$)</span>
                   <input
                     type="number"
@@ -643,11 +643,11 @@ export function ShiftProtocolSheet({
                     step={10}
                     value={valorAcordadoBrl}
                     onChange={(e) => setValorAcordadoBrl(e.target.value)}
-                    className="w-full min-h-[44px] px-3 py-2 text-xs font-mono tabular-nums text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                    className="w-full min-h-[44px] px-3 py-2 text-xs font-mono tabular-nums text-[#2f2640] bg-[#f3edfd] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
                   />
                 </label>
 
-                <label className="space-y-1 text-xs font-semibold text-[#5e5e66]">
+                <label className="space-y-1 text-xs font-semibold text-[#645b76]">
                   <span>Aviso prévio (h)</span>
                   <input
                     type="number"
@@ -655,19 +655,19 @@ export function ShiftProtocolSheet({
                     max={168}
                     value={avisoPrevioHoras}
                     onChange={(e) => setAvisoPrevioHoras(e.target.value)}
-                    className="w-full min-h-[44px] px-3 py-2 text-xs font-mono tabular-nums text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                    className="w-full min-h-[44px] px-3 py-2 text-xs font-mono tabular-nums text-[#2f2640] bg-[#f3edfd] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
                   />
                 </label>
               </div>
             </div>
 
             {/* Educational weekly frequency guardrail (LC 150/2015 for Family PF) */}
-            <div className="rounded-2xl border border-black/[0.06] bg-[#f7f7f9] p-3.5 space-y-2.5">
+            <div className="rounded-2xl border border-black/[0.06] bg-[#f3edfd] p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#0d0d12]">
+                <span className="text-xs font-semibold text-[#2f2640]">
                   Frequência semanal com este profissional
                 </span>
-                <span className="font-mono text-xs font-bold tabular-nums text-[#6807aa]">
+                <span className="font-mono text-xs font-bold tabular-nums text-[#64498f]">
                   {diasPorSemana} dia{diasPorSemana === 1 ? '' : 's'}/semana
                 </span>
               </div>
@@ -684,8 +684,8 @@ export function ShiftProtocolSheet({
                         active
                           ? day > 2 && actor.role === 'family_pf'
                             ? 'bg-amber-600 text-white border-amber-600'
-                            : 'bg-[#820ad1] text-white border-[#820ad1]'
-                          : 'bg-white dark:bg-[#161622] text-[#3a3a40] dark:text-[#d4d4e0] border-black/[0.08] dark:border-white/[0.1] hover:border-[#820ad1]/40'
+                            : 'bg-[#785daa] text-white border-[#785daa]'
+                          : 'bg-white dark:bg-[#272133] text-[#2f2640] dark:text-[#ded0f6] border-black/[0.08] dark:border-white/[0.1] hover:border-[#785daa]/40'
                       }`}
                     >
                       {day}d
@@ -717,7 +717,7 @@ export function ShiftProtocolSheet({
 
             {/* Scope Checklist validated against clinical safety */}
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-[#0d0d12]">
+              <p className="text-xs font-semibold text-[#2f2640]">
                 Escopo de atividades ({CATEGORY_LABELS[activePro.categoria]})
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -732,10 +732,10 @@ export function ShiftProtocolSheet({
                       onClick={() => toggleActivity(act.id)}
                       className={`min-h-[44px] px-3 py-2 rounded-xl border text-left text-xs flex items-center justify-between gap-2 carelink-spring cursor-pointer ${
                         blockedForCuidador
-                          ? 'bg-[#f7f7f9] dark:bg-[#12121a] border-black/[0.05] dark:border-white/[0.06] text-slate-400 dark:text-[#6f6f82] line-through'
+                          ? 'bg-[#f3edfd] dark:bg-[#12121a] border-black/[0.05] dark:border-white/[0.06] text-slate-400 dark:text-[#6f6f82] line-through'
                           : selected
-                          ? 'bg-[#f6eefc] dark:bg-[#820ad1]/20 border-[#820ad1] dark:border-[#c084fc] text-[#350458] dark:text-[#e9d5ff] font-semibold'
-                          : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-[#f7f7f9] dark:hover:bg-[#1b1b29]'
+                          ? 'bg-[#f3edfd] dark:bg-[#785daa]/20 border-[#785daa] dark:border-[#c8b1ec] text-[#2f2640] dark:text-[#ded0f6] font-semibold'
+                          : 'bg-white dark:bg-[#272133] border-black/[0.08] dark:border-white/[0.1] text-[#2f2640] dark:text-[#ded0f6] hover:bg-[#f3edfd] dark:hover:bg-[#1b1b29]'
                       }`}
                     >
                       <span>{act.label}</span>
@@ -750,7 +750,7 @@ export function ShiftProtocolSheet({
               </div>
             </div>
 
-            <label className="block space-y-1 text-xs font-semibold text-[#5e5e66]">
+            <label className="block space-y-1 text-xs font-semibold text-[#645b76]">
               <span>Observações curtas (sem CPF, telefone ou diagnóstico)</span>
               <input
                 type="text"
@@ -758,7 +758,7 @@ export function ShiftProtocolSheet({
                 value={observacoesCurtas}
                 onChange={(e) => setObservacoesCurtas(e.target.value)}
                 placeholder="Ex.: passagem de plantão às 07h, alimentação no local..."
-                className="w-full min-h-[44px] px-3.5 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                className="w-full min-h-[44px] px-3.5 py-2 text-xs text-[#2f2640] bg-[#f3edfd] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
               />
             </label>
 
@@ -785,7 +785,7 @@ export function ShiftProtocolSheet({
               <button
                 type="button"
                 onClick={handleCopySummary}
-                className="min-h-[44px] flex-1 px-4 py-2 rounded-full bg-[#f7f7f9] border border-black/[0.08] text-xs font-semibold text-[#0d0d12] hover:bg-[#ececf2] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] flex-1 px-4 py-2 rounded-full bg-[#f3edfd] border border-black/[0.08] text-xs font-semibold text-[#2f2640] hover:bg-[#ececf2] inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 {copiedSummary ? (
                   <>
@@ -803,7 +803,7 @@ export function ShiftProtocolSheet({
                 type="button"
                 disabled={livePiiCheck.hasSensitiveAlert}
                 onClick={handleSendToChat}
-                className="min-h-[44px] flex-1 px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-bold hover:bg-[#6807aa] active:scale-[0.98] disabled:opacity-50 carelink-spring inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] flex-1 px-5 py-2 rounded-full bg-[#785daa] text-white text-xs font-bold hover:bg-[#64498f] active:scale-[0.98] disabled:opacity-50 carelink-spring inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <ClipboardCheck className="w-4 h-4" />
                 <span>Registrar acordo no chat</span>
@@ -819,10 +819,10 @@ export function ShiftProtocolSheet({
                     <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-700">
                       Acordo confirmado · Passagem de plantão
                     </p>
-                    <h4 className="font-display text-sm font-bold text-[#0d0d12]">
+                    <h4 className="font-display text-sm font-bold text-[#2f2640]">
                       Checklist simples de rotina do turno
                     </h4>
-                    <p className="text-[11px] text-[#5e5e66] leading-relaxed">
+                    <p className="text-[11px] text-[#645b76] leading-relaxed">
                       Alinhe apenas o foco de cuidado e orientações gerais — não informe diagnóstico, prontuário, CPF ou telefone.
                     </p>
                   </div>
@@ -852,10 +852,10 @@ export function ShiftProtocolSheet({
                           }}
                           className={`min-h-[44px] px-3 py-2 rounded-xl border text-left text-xs flex items-center justify-between gap-2 cursor-pointer ${
                             blocked
-                              ? 'bg-[#f7f7f9] dark:bg-[#12121a] border-black/[0.05] dark:border-white/[0.06] text-slate-400 dark:text-[#6f6f82] line-through'
+                              ? 'bg-[#f3edfd] dark:bg-[#12121a] border-black/[0.05] dark:border-white/[0.06] text-slate-400 dark:text-[#6f6f82] line-through'
                               : checked
                               ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-300 dark:border-emerald-700/60 text-emerald-950 dark:text-emerald-100 font-semibold'
-                              : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-[#f7f7f9] dark:hover:bg-[#1b1b29]'
+                              : 'bg-white dark:bg-[#272133] border-black/[0.08] dark:border-white/[0.1] text-[#2f2640] dark:text-[#ded0f6] hover:bg-[#f3edfd] dark:hover:bg-[#1b1b29]'
                           }`}
                         >
                           <span>{item.label}</span>
@@ -867,7 +867,7 @@ export function ShiftProtocolSheet({
                     })}
                   </div>
 
-                  <label className="block space-y-1 text-xs font-semibold text-[#5e5e66]">
+                  <label className="block space-y-1 text-xs font-semibold text-[#645b76]">
                     <span>Orientações gerais da passagem (sem dados pessoais do paciente)</span>
                     <input
                       type="text"
@@ -878,7 +878,7 @@ export function ShiftProtocolSheet({
                         setHandoffError(null);
                       }}
                       placeholder="Ex.: preferência por água morna pela manhã, campainha ao lado..."
-                      className="w-full min-h-[44px] px-3.5 py-2 text-xs text-[#0d0d12] bg-[#f7f7f9] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                      className="w-full min-h-[44px] px-3.5 py-2 text-xs text-[#2f2640] bg-[#f3edfd] border border-black/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
                     />
                   </label>
 
@@ -935,10 +935,10 @@ export function ShiftProtocolSheet({
               className={`rounded-2xl px-4 py-3 border text-xs flex items-start gap-2.5 ${
                 planBResult.quotaBlocked
                   ? 'bg-red-50 border-red-200 text-red-900'
-                  : 'bg-[#f6eefc]/85 border-[#d9b8f1] text-[#350458]'
+                  : 'bg-[#f3edfd]/85 border-[#d6c6f5] text-[#2f2640]'
               }`}
             >
-              <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-[#820ad1]" />
+              <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-[#785daa]" />
               <div className="space-y-0.5">
                 <p className="font-semibold">{planBResult.quotaMessage}</p>
                 {planBResult.avisoSegurancaClinica && (
@@ -948,7 +948,7 @@ export function ShiftProtocolSheet({
             </div>
 
             {planBResult.backups.length === 0 ? (
-              <div className="rounded-2xl border border-black/[0.06] bg-[#f7f7f9] p-5 text-center text-xs text-[#5e5e66]">
+              <div className="rounded-2xl border border-black/[0.06] bg-[#f3edfd] p-5 text-center text-xs text-[#645b76]">
                 Não há outros profissionais compatíveis livres fora das conversas já iniciadas para este perfil.
               </div>
             ) : (
@@ -956,23 +956,23 @@ export function ShiftProtocolSheet({
                 {planBResult.backups.map((candidate) => (
                   <div
                     key={candidate.profile.id}
-                    className="rounded-2xl border border-black/[0.08] bg-[#f7f7f9] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="rounded-2xl border border-black/[0.08] bg-[#f3edfd] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-display text-sm font-bold text-[#0d0d12]">
+                        <span className="font-display text-sm font-bold text-[#2f2640]">
                           {candidate.profile.nomePublico}
                         </span>
-                        <span className="font-mono text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-md bg-[#f6eefc] text-[#6807aa]">
+                        <span className="font-mono text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-md bg-[#f3edfd] text-[#64498f]">
                           {candidate.score}% compatível
                         </span>
                         {favoriteIds.includes(candidate.profile.id) && (
-                          <span className="text-[11px] font-semibold text-[#820ad1]">
+                          <span className="text-[11px] font-semibold text-[#785daa]">
                             ★ Favorito
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-[#5e5e66]">
+                      <p className="text-xs text-[#645b76]">
                         {CATEGORY_LABELS[candidate.profile.categoria]} · {candidate.primaryPoleLabel} ·{' '}
                         {candidate.proximityLabel} · ~{candidate.profile.tempoRespostaMin} min
                       </p>
@@ -996,7 +996,7 @@ export function ShiftProtocolSheet({
                           });
                           onClose();
                         }}
-                        className="min-h-[44px] px-4 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed carelink-spring inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                        className="min-h-[44px] px-4 py-2 rounded-full bg-[#785daa] text-white text-xs font-semibold hover:bg-[#64498f] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed carelink-spring inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <MessageSquare className="w-3.5 h-3.5" />
                         <span>Acionar Plano B</span>

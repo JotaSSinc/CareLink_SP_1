@@ -61,6 +61,9 @@ export interface StructuredShiftProposal {
   perfilAla?: string;
   observacoes?: string;
   propostaOrigemId?: string;
+  tipoSolicitacao?: 'plantao' | 'video_conhecimento';
+  horarioInicio?: string;
+  horarioFim?: string;
 }
 
 export interface AreaOption {
@@ -120,6 +123,7 @@ export interface ProfessionalProfile {
   disponibilidadeTexto: string;
   disponivelProximas24h?: boolean;
   turnosAtivos?: WeeklyShiftKey[];
+  escalaSemanal?: WeeklyScheduleMap;
   tempoRespostaMin: number;
   verificadoEmIso?: string;
   taxaConclusaoPlantoesPct?: number;
@@ -986,3 +990,30 @@ export interface PjAgencySavingsSummary {
   headline: string;
   subcopy: string;
 }
+
+export type WeeklyDayKey = 'seg' | 'ter' | 'qua' | 'qui' | 'sex' | 'sab' | 'dom';
+
+export type WeeklySlotMode = 'dia' | 'noite' | 'personalizado';
+
+export interface WeeklyDaySchedule {
+  ativo: boolean;
+  modo: WeeklySlotMode;
+  inicio: string;
+  fim: string;
+}
+
+export type WeeklyScheduleMap = Record<WeeklyDayKey, WeeklyDaySchedule>;
+
+export interface EncounterWalletSummary {
+  codigoEncontro: string;
+  conversaId: string;
+  profissionalNomePublico: string;
+  categoriaLabel: string;
+  areaNome: string;
+  dataIso: string;
+  horarioLabel: string;
+  valorCombinadoBrl: number;
+  tipoSolicitacao: 'plantao' | 'video_conhecimento';
+  confirmadoMutuamente: boolean;
+}
+

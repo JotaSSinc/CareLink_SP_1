@@ -34,11 +34,11 @@ export function PersonaMomentPanel({
   return (
     <section
       aria-label="Painel Meu Momento"
-      className="rounded-[24px] bg-white dark:bg-[#101018] border border-black/[0.07] dark:border-white/[0.1] shadow-[0_8px_28px_rgba(13,13,18,0.04)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.35)] p-4 sm:p-5 space-y-4 transition-colors duration-200"
+      className="rounded-[24px] bg-white dark:bg-[#1e1927] border border-black/[0.07] dark:border-white/[0.1] shadow-[0_8px_28px_rgba(13,13,18,0.04)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.35)] p-4 sm:p-5 space-y-4 transition-colors duration-200"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0 space-y-1">
-          <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#820ad1] dark:text-[#c084fc]">
+          <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#785daa] dark:text-[#c8b1ec]">
             {data.persona === 'profissional' ? (
               <Award className="w-3.5 h-3.5" />
             ) : data.persona === 'pj' ? (
@@ -54,10 +54,10 @@ export function PersonaMomentPanel({
                 : 'Meu Momento · Família'}
             </span>
           </p>
-          <h2 className="font-display text-lg sm:text-xl font-bold text-[#0d0d12] dark:text-white tracking-tight text-balance">
+          <h2 className="font-display text-lg sm:text-xl font-bold text-[#2f2640] dark:text-white tracking-tight text-balance">
             {data.titulo}
           </h2>
-          <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] leading-relaxed">
+          <p className="text-xs text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
             {data.subtitulo}
           </p>
         </div>
@@ -67,9 +67,9 @@ export function PersonaMomentPanel({
             <button
               type="button"
               onClick={() => onRehire(data.recontratarProfissionalId!)}
-              className="min-h-[44px] px-4 rounded-full border border-black/[0.1] dark:border-white/[0.14] bg-[#f7f7f9] dark:bg-[#161622] text-xs font-semibold text-[#0d0d12] dark:text-white hover:bg-[#efeff4] dark:hover:bg-[#1f1f30] inline-flex items-center gap-1.5 carelink-spring cursor-pointer"
+              className="min-h-[44px] px-4 rounded-full border border-black/[0.1] dark:border-white/[0.14] bg-[#f3edfd] dark:bg-[#272133] text-xs font-semibold text-[#2f2640] dark:text-white hover:bg-[#efeff4] dark:hover:bg-[#1f1f30] inline-flex items-center gap-1.5 carelink-spring cursor-pointer"
             >
-              <RefreshCw className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
+              <RefreshCw className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
               <span>Agendar novamente</span>
             </button>
           )}
@@ -77,16 +77,16 @@ export function PersonaMomentPanel({
             <button
               type="button"
               onClick={() => onAction('dossie_pj')}
-              className="min-h-[44px] px-4 rounded-full border border-black/[0.1] dark:border-white/[0.14] bg-[#f7f7f9] dark:bg-[#161622] text-xs font-semibold text-[#0d0d12] dark:text-white hover:bg-[#efeff4] dark:hover:bg-[#1f1f30] inline-flex items-center gap-1.5 carelink-spring cursor-pointer"
+              className="min-h-[44px] px-4 rounded-full border border-black/[0.1] dark:border-white/[0.14] bg-[#f3edfd] dark:bg-[#272133] text-xs font-semibold text-[#2f2640] dark:text-white hover:bg-[#efeff4] dark:hover:bg-[#1f1f30] inline-flex items-center gap-1.5 carelink-spring cursor-pointer"
             >
-              <FileText className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
+              <FileText className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
               <span>Dossiê PJ</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => onAction(data.proximoPassoAcao)}
-            className="min-h-[44px] px-5 rounded-full bg-[#820ad1] hover:bg-[#6807aa] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_6px_18px_rgba(130,10,209,0.22)] active:scale-[0.98] carelink-spring cursor-pointer"
+            className="min-h-[44px] px-5 rounded-full bg-[#785daa] hover:bg-[#64498f] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_6px_18px_rgba(120,93,170,0.22)] active:scale-[0.98] carelink-spring cursor-pointer"
           >
             {data.proximoPassoAcao === 'cascata_pj' && <Zap className="w-3.5 h-3.5" />}
             <span>{data.proximoPassoLabel}</span>
@@ -100,12 +100,12 @@ export function PersonaMomentPanel({
         {data.metrics.map((m) => (
           <div
             key={m.label}
-            className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.05] dark:border-white/[0.07] px-3 py-2.5"
+            className="rounded-2xl bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.05] dark:border-white/[0.07] px-3 py-2.5"
           >
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#5e5e66] dark:text-[#9a9aad] truncate">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#645b76] dark:text-[#bab3cb] truncate">
               {m.label}
             </p>
-            <p className="font-mono text-sm sm:text-base font-bold text-[#0d0d12] dark:text-white tabular-nums mt-0.5">
+            <p className="font-mono text-sm sm:text-base font-bold text-[#2f2640] dark:text-white tabular-nums mt-0.5">
               {m.value}
             </p>
           </div>
@@ -116,11 +116,11 @@ export function PersonaMomentPanel({
       {data.persona === 'profissional' && milestones.length > 0 && (
         <div className="space-y-3 pt-1 border-t border-black/[0.06] dark:border-white/[0.08]">
           <div className="flex items-center justify-between gap-2 text-[11px]">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#0d0d12] dark:text-white">
-              <Sparkles className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#2f2640] dark:text-white">
+              <Sparkles className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
               <span>Progresso real da sua reputação</span>
             </span>
-            <span className="font-mono font-bold tabular-nums text-[#6807aa] dark:text-[#d8b4fe]">
+            <span className="font-mono font-bold tabular-nums text-[#64498f] dark:text-[#ded0f6]">
               {conqueredCount}/6 ({progressPct}%)
             </span>
           </div>
@@ -133,7 +133,7 @@ export function PersonaMomentPanel({
             aria-label="Progresso dos 6 marcos reais de prestígio"
           >
             <div
-              className="h-full rounded-full bg-[#820ad1] dark:bg-[#c084fc] transition-all duration-300"
+              className="h-full rounded-full bg-[#785daa] dark:bg-[#c8b1ec] transition-all duration-300"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -144,7 +144,7 @@ export function PersonaMomentPanel({
                 className={`rounded-2xl border p-3 flex items-start gap-2.5 ${
                   m.conquistado
                     ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200/80 dark:border-emerald-800/40'
-                    : 'bg-[#f7f7f9] dark:bg-[#161622] border-black/[0.05] dark:border-white/[0.07]'
+                    : 'bg-[#f3edfd] dark:bg-[#272133] border-black/[0.05] dark:border-white/[0.07]'
                 }`}
               >
                 <CheckCircle2
@@ -155,17 +155,17 @@ export function PersonaMomentPanel({
                   }`}
                 />
                 <div className="min-w-0 space-y-0.5">
-                  <p className="text-xs font-bold text-[#0d0d12] dark:text-white leading-snug">
+                  <p className="text-xs font-bold text-[#2f2640] dark:text-white leading-snug">
                     {m.titulo}
                   </p>
-                  <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] font-mono tabular-nums">
+                  <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb] font-mono tabular-nums">
                     {m.valorAtualLabel} · meta {m.metaLabel}
                   </p>
                 </div>
               </div>
             ))}
           </div>
-          <p className="text-[10px] text-[#73737c] dark:text-[#868699]">
+          <p className="text-[10px] text-[#645b76] dark:text-[#868699]">
             * Economia estimada comparando R$ 0 de comissão no CareLink SP com taxa média de referência de 15% sobre plantões confirmados.
           </p>
         </div>

@@ -47,6 +47,7 @@ import {
 } from '../lib/carelinkRules';
 import { carelinkApi } from '../lib/carelinkApi';
 import type {
+  AvailabilityAlert,
   BillingDisputeReason,
   BillingDisputeRequest,
   Conversation,
@@ -56,6 +57,7 @@ import type {
   ProactiveEngagementAlert,
   ProFutureAvailabilitySlot,
   ProfessionalProfile,
+  PublicProfessionalCard,
   ReferralState,
   ShiftConflictResult,
 } from '../types/carelink';
@@ -69,16 +71,25 @@ import {
   resolveHumanSubscriptionBanner,
 } from '../lib/cycleAndOpsEngine';
 import { AccountStatusBanner } from './AccountStatusBanner';
+import { ContaFamiliaView } from './ContaFamiliaView';
 import { EconomyCalculatorCard } from './EconomyCalculatorCard';
+import { MinhaSemanaView } from './MinhaSemanaView';
 import { ShiftPassportModal } from './ShiftPassportModal';
 import { RegistrationFlowCard } from './onboarding/RegistrationFlowCard';
 
 interface ProfileOnboardingViewProps {
   actor: CurrentActor;
   initialAccountKind?: 'professional' | 'company_pj';
+  initialPageMode?: 'register' | 'account';
   professionals: ProfessionalProfile[];
   conversations: Conversation[];
   transactions: PaymentTransaction[];
+  favoriteIds?: string[];
+  availabilityAlerts?: AvailabilityAlert[];
+  onToggleFavorite?: (profileId: string) => void;
+  onRemoveAvailabilityAlert?: (alertId: string) => void;
+  onOpenConversation?: (conversationId: string) => void;
+  onStartChat?: (pro: PublicProfessionalCard) => void;
   onCreateProfile: (newPro: ProfessionalProfile) => void;
   onSafeUpdateProfile: (updated: ProfessionalProfile) => void;
   onResubmitEvidence: (
@@ -126,9 +137,16 @@ interface ProfileOnboardingViewProps {
 export function ProfileOnboardingView({
   actor,
   initialAccountKind,
+  initialPageMode,
   professionals,
   conversations,
   transactions,
+  favoriteIds = [],
+  availabilityAlerts = [],
+  onToggleFavorite,
+  onRemoveAvailabilityAlert,
+  onOpenConversation,
+  onStartChat,
   onCreateProfile,
   onSafeUpdateProfile,
   onResubmitEvidence,
@@ -155,7 +173,9 @@ export function ProfileOnboardingView({
   futureAvailabilitySlots = [],
   onSaveFutureAvailabilitySlot,
 }: ProfileOnboardingViewProps) {
-  const [pageMode, setPageMode] = useState<'register' | 'account'>('register');
+  const [pageMode, setPageMode] = useState<'register' | 'account'>(
+    initialPageMode ?? (actor.role === 'family_pf' ? 'account' : 'register')
+  );
   const [accountKind, setAccountKind] = useState<'professional' | 'company_pj'>(
     initialAccountKind ?? (actor.role === 'company_pj' ? 'company_pj' : 'professional')
   );
@@ -177,6 +197,25 @@ export function ProfileOnboardingView({
       setAccountKind(initialAccountKind);
     }
   }, [initialAccountKind]);
+
+  useEffect(() => {
+    if (initialPageMode) {
+      setPageMode(initialPageMode);
+    }
+  }, [initialPageMode]);
+
+  const publicPros = useMemo(
+    () =>
+      professionals
+        .filter((p) => p.publicado && !p.anonimizadoLgpd && !p.suspensoPreventivo)
+        .map((p) => toPublicDirectoryCard(p)),
+    [professionals]
+  );
+
+  const favoritePros = useMemo(
+    () => publicPros.filter((p) => favoriteIds.includes(p.id)),
+    [publicPros, favoriteIds]
+  );
 
   const myManagedPro = useMemo(
     () =>
@@ -380,28 +419,36 @@ export function ProfileOnboardingView({
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-black/[0.06] dark:border-white/[0.08] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#ebe6f3] dark:border-[#393346] pb-5">
         <div className="space-y-1 max-w-xl">
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0d0d12] dark:text-white leading-[1.15] tracking-[-0.03em] text-balance">
-            {pageMode === 'register' ? 'Criar conta' : 'Minha conta'}
-          </h1>
-          <p className="text-sm text-[#5e5e66] dark:text-[#a1a1b2]">
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#2f2640] dark:text-[#f1eff6] leading-[1.15] tracking-[-0.03em] text-balance">
             {pageMode === 'register'
-              ? 'Cadastro simples em 2 passos, com seus dados protegidos.'
-              : 'Gerencie seu perfil, assinatura, agenda e privacidade.'}
+              ? 'Criar conta'
+              : actor.role === 'family_pf'
+              ? 'Minha conta'
+              : accountKind === 'company_pj'
+              ? 'Equipes e conta'
+              : 'Minha semana e ficha'}
+          </h1>
+          <p className="text-sm text-[#645b76] dark:text-[#bab3cb]">
+            {pageMode === 'register'
+              ? 'Cadastro em 4 passos rápidos, com seus dados privados protegidos.'
+              : actor.role === 'family_pf'
+              ? 'Pessoas guardadas, alertas de vaga aberta, combinados e privacidade.'
+              : 'Veja seus combinados da semana, ajuste dias livres e cuide da sua ficha.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="flex items-center gap-1 bg-white dark:bg-[#101018] border border-black/[0.06] dark:border-white/[0.09] p-1 rounded-full">
+          <div className="flex items-center gap-1 bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] p-1 rounded-full">
             <button
               type="button"
               aria-pressed={pageMode === 'register'}
               onClick={() => setPageMode('register')}
               className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-xs font-semibold carelink-spring whitespace-nowrap cursor-pointer ${
                 pageMode === 'register'
-                  ? 'bg-[#0d0d12] dark:bg-white text-white dark:text-[#0d0d12]'
-                  : 'text-[#3a3a40] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                  ? 'bg-[#2f2640] dark:bg-[#c8b1ec] text-white dark:text-[#120f18]'
+                  : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-[#f1eff6]'
               }`}
             >
               Novo cadastro
@@ -412,23 +459,23 @@ export function ProfileOnboardingView({
               onClick={() => setPageMode('account')}
               className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-xs font-semibold carelink-spring whitespace-nowrap cursor-pointer ${
                 pageMode === 'account'
-                  ? 'bg-[#0d0d12] dark:bg-white text-white dark:text-[#0d0d12]'
-                  : 'text-[#3a3a40] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                  ? 'bg-[#2f2640] dark:bg-[#c8b1ec] text-white dark:text-[#120f18]'
+                  : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-[#f1eff6]'
               }`}
             >
-              Minha conta
+              {actor.role === 'professional' ? 'Minha semana' : 'Minha conta'}
             </button>
           </div>
 
-          <div className="flex items-center gap-1 bg-white dark:bg-[#101018] border border-black/[0.06] dark:border-white/[0.09] p-1 rounded-full">
+          <div className="flex items-center gap-1 bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] p-1 rounded-full">
             <button
               type="button"
               aria-pressed={accountKind === 'professional'}
               onClick={() => setAccountKind('professional')}
               className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-xs font-semibold carelink-spring whitespace-nowrap cursor-pointer ${
                 accountKind === 'professional'
-                  ? 'bg-[#820ad1] text-white'
-                  : 'text-[#3a3a40] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                  ? 'bg-[#785daa] text-white'
+                  : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-[#f1eff6]'
               }`}
             >
               Profissional
@@ -439,8 +486,8 @@ export function ProfileOnboardingView({
               onClick={() => setAccountKind('company_pj')}
               className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-xs font-semibold carelink-spring whitespace-nowrap cursor-pointer ${
                 accountKind === 'company_pj'
-                  ? 'bg-[#820ad1] text-white'
-                  : 'text-[#3a3a40] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                  ? 'bg-[#785daa] text-white'
+                  : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-[#f1eff6]'
               }`}
             >
               Empresa PJ
@@ -465,8 +512,34 @@ export function ProfileOnboardingView({
         />
       ) : (
         <div className="mx-auto w-full max-w-4xl space-y-8">
-        {/* Managed Profile Controls: Contexto Profissional ou Empresa PJ */}
-        <aside className="min-w-0 bg-white dark:bg-[#101018] rounded-[28px] p-5 sm:p-7 space-y-6 carelink-surface">
+        {actor.role === 'family_pf' && accountKind === 'professional' ? (
+          <ContaFamiliaView
+            favoritePros={favoritePros}
+            availabilityAlerts={availabilityAlerts}
+            conversations={conversations}
+            professionals={publicPros}
+            pfChatsUsed24h={pfChatsUsed24h}
+            healthChatConsentAcceptedAtIso={healthChatConsentAcceptedAtIso}
+            onStartChat={onStartChat}
+            onToggleFavorite={onToggleFavorite}
+            onRemoveAvailabilityAlert={onRemoveAvailabilityAlert}
+            onOpenConversation={onOpenConversation}
+            onRevokeHealthConsent={onRevokeHealthConsent ? () => onRevokeHealthConsent() : undefined}
+          />
+        ) : (
+          <>
+          {accountKind === 'professional' && myManagedPro && !myManagedPro.anonimizadoLgpd && (
+            <MinhaSemanaView
+              pro={myManagedPro}
+              conversations={conversations}
+              onSafeUpdateProfile={onSafeUpdateProfile}
+              onQuickUpdateAvailability={onQuickUpdateAvailability}
+              onOpenConversation={onOpenConversation}
+              onOpenCheckoutPro={onOpenCheckoutPro}
+            />
+          )}
+          {/* Managed Profile Controls: Contexto Profissional ou Empresa PJ */}
+          <aside className="min-w-0 bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] rounded-[28px] p-5 sm:p-7 space-y-6 carelink-surface">
           {accountKind === 'company_pj' ? (() => {
             const refState = referralState ?? createDefaultReferralState();
             const pjBenefits = evaluatePjReferralBenefits(refState);
@@ -488,14 +561,14 @@ export function ProfileOnboardingView({
                     <>
                       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-black/[0.05] pb-4">
                         <div className="min-w-0 space-y-1">
-                          <h2 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white">
+                          <h2 className="font-display text-lg font-bold text-[#2f2640] dark:text-white">
                             Gestão Institucional PJ
                           </h2>
-                          <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] leading-relaxed">
+                          <p className="text-xs text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
                             Operação contínua de escalas para clínicas, ILPIs e home care com comissão zero.
                           </p>
                         </div>
-                        <span className="font-mono text-xs font-bold text-[#6807aa] dark:text-[#d8b4fe] tabular-nums shrink-0">
+                        <span className="font-mono text-xs font-bold text-[#64498f] dark:text-[#ded0f6] tabular-nums shrink-0">
                           {formatBRL(pjLedger.monthlyTotalBrl)}/mês · {pjLedger.activeUnitsCount}{' '}
                           {pjLedger.activeUnitsCount === 1 ? 'unidade' : 'unidades'}
                         </span>
@@ -522,21 +595,21 @@ export function ProfileOnboardingView({
                         }
                       />
 
-                      <div className="grid grid-cols-3 gap-2 rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f7f7f9] dark:bg-[#161622] p-3">
+                      <div className="grid grid-cols-3 gap-2 rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f3edfd] dark:bg-[#272133] p-3">
                         <div>
-                          <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2]">Rede verificada</p>
-                          <p className="font-mono text-sm font-bold text-[#0d0d12] dark:text-white tabular-nums">
+                          <p className="text-[10px] text-[#645b76] dark:text-[#bab3cb]">Rede verificada</p>
+                          <p className="font-mono text-sm font-bold text-[#2f2640] dark:text-white tabular-nums">
                             {pjLedger.verifiedPoolCount}
                           </p>
                         </div>
                         <div>
-                          <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2]">Coberturas PJ</p>
-                          <p className="font-mono text-sm font-bold text-[#820ad1] dark:text-[#c084fc] tabular-nums">
+                          <p className="text-[10px] text-[#645b76] dark:text-[#bab3cb]">Coberturas PJ</p>
+                          <p className="font-mono text-sm font-bold text-[#785daa] dark:text-[#c8b1ec] tabular-nums">
                             {pjLedger.pjConfirmedShifts}
                           </p>
                         </div>
                         <div>
-                          <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2]">Comissão</p>
+                          <p className="text-[10px] text-[#645b76] dark:text-[#bab3cb]">Comissão</p>
                           <p className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                             R$ 0
                           </p>
@@ -544,11 +617,11 @@ export function ProfileOnboardingView({
                       </div>
 
                       {pjSummary?.maskedDoc && (
-                        <div className="rounded-2xl border border-[#d9b8f1] dark:border-[#c084fc]/35 bg-[#f6eefc]/70 dark:bg-[#820ad1]/15 p-3.5 text-xs text-[#350458] dark:text-[#e9d5ff] space-y-1">
+                        <div className="rounded-2xl border border-[#d6c6f5] dark:border-[#c8b1ec]/35 bg-[#f3edfd]/70 dark:bg-[#785daa]/15 p-3.5 text-xs text-[#2f2640] dark:text-[#ded0f6] space-y-1">
                           <p className="font-semibold">CNPJ validado no cadastro</p>
                           <p className="font-mono font-bold tabular-nums break-all">{pjSummary.maskedDoc}</p>
                           {pjSummary.razaoSocial && (
-                            <p className="text-[11px] text-[#4e0580] dark:text-[#d8b4fe] break-words">{pjSummary.razaoSocial}</p>
+                            <p className="text-[11px] text-[#64498f] dark:text-[#ded0f6] break-words">{pjSummary.razaoSocial}</p>
                           )}
                         </div>
                       )}
@@ -575,26 +648,26 @@ export function ProfileOnboardingView({
                         );
                       })()}
 
-                      <div className="rounded-2xl border border-[#E6E6EB] dark:border-white/[0.08] bg-[#F7F7F9] dark:bg-[#161622] p-4 space-y-3">
+                      <div className="rounded-2xl border border-[#ebe6f3] dark:border-white/[0.08] bg-[#f3edfd] dark:bg-[#272133] p-4 space-y-3">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-bold text-[#0d0d12] dark:text-white">Recursos inclusos na assinatura PJ</p>
+                          <p className="text-xs font-bold text-[#2f2640] dark:text-white">Recursos inclusos na assinatura PJ</p>
                           <span className="text-[11px] font-semibold text-[#15803d] dark:text-emerald-400">R$ 0 comissão</span>
                         </div>
-                        <ul className="space-y-2 text-xs text-[#3a3a40] dark:text-[#d4d4e0]">
+                        <ul className="space-y-2 text-xs text-[#2f2640] dark:text-[#ded0f6]">
                           <li className="flex items-start gap-2">
-                            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#820AD1] dark:text-[#c084fc]" />
+                            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#785daa] dark:text-[#c8b1ec]" />
                             <span>
                               <strong>Listas de Escala Rápida:</strong> organize equipes por turno (Noturno, Urgência 24h e Pós-Operatório).
                             </span>
                           </li>
                           <li className="flex items-start gap-2">
-                            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#820AD1] dark:text-[#c084fc]" />
+                            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#785daa] dark:text-[#c8b1ec]" />
                             <span>
                               <strong>Disparo em Lote + Plano B:</strong> envie convites estruturados para múltiplos compatíveis e acione reservas em falta.
                             </span>
                           </li>
                           <li className="flex items-start gap-2">
-                            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#820AD1] dark:text-[#c084fc]" />
+                            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#785daa] dark:text-[#c8b1ec]" />
                             <span>
                               <strong>Faturamento multiunidade:</strong> {pjLedger.activeUnitsCount} unidade(s) ativa(s) ·{' '}
                               <span className="font-mono tabular-nums">{formatBRL(pjLedger.monthlyTotalBrl)}/mês</span> com recibo NFSe LC 116 01.05.
@@ -609,7 +682,7 @@ export function ProfileOnboardingView({
                               unidadesAtivas: pjLedger.activeUnitsCount,
                             })
                           }
-                          className="w-full min-h-[44px] rounded-full bg-[#820AD1] px-4 text-xs font-semibold text-white hover:bg-[#6807AA] transition-colors cursor-pointer"
+                          className="w-full min-h-[44px] rounded-full bg-[#785daa] px-4 text-xs font-semibold text-white hover:bg-[#64498f] transition-colors cursor-pointer"
                         >
                           {pjLedger.ctaLabel}
                         </button>
@@ -620,19 +693,19 @@ export function ProfileOnboardingView({
 
                 {shownTransactions.length > 0 && (
                   <div className="pt-3 border-t border-black/[0.05] dark:border-white/[0.08] space-y-2">
-                    <p className="text-xs font-semibold text-[#0d0d12] dark:text-white">Últimos lançamentos e recibos</p>
+                    <p className="text-xs font-semibold text-[#2f2640] dark:text-white">Últimos lançamentos e recibos</p>
                     <div className="space-y-1.5 max-h-56 overflow-y-auto carelink-slim-scroll">
                       {buildBillingReceiptSummary(shownTransactions).map((tx) => (
                         <div
                           key={tx.id}
-                          className="text-[11px] bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-3 py-2 space-y-1"
+                          className="text-[11px] bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-3 py-2 space-y-1"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="text-[#3a3a40] dark:text-white break-words leading-snug">
+                              <p className="text-[#2f2640] dark:text-white break-words leading-snug">
                                 {tx.metodoLabel} · {tx.planoLabel}
                               </p>
-                              <p className="text-[10px] font-mono text-[#5e5e66] dark:text-[#a1a1b2]">
+                              <p className="text-[10px] font-mono text-[#645b76] dark:text-[#bab3cb]">
                                 {tx.rpsNumero ? `${tx.rpsNumero} · ${tx.competencia} · ` : ''}
                                 {tx.servicoLabel}
                               </p>
@@ -654,7 +727,7 @@ export function ProfileOnboardingView({
                                 setCopiedReceiptId(tx.id);
                                 window.setTimeout(() => setCopiedReceiptId((cur) => (cur === tx.id ? null : cur)), 1800);
                               }}
-                              className="min-h-[36px] inline-flex items-center gap-1 text-[11px] font-semibold text-[#820ad1] dark:text-[#c084fc] hover:underline cursor-pointer"
+                              className="min-h-[36px] inline-flex items-center gap-1 text-[11px] font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer"
                             >
                               <Copy className="w-3 h-3" />
                               {copiedReceiptId === tx.id ? 'Comprovante copiado' : 'Copiar recibo RPS'}
@@ -666,22 +739,22 @@ export function ProfileOnboardingView({
                   </div>
                 )}
 
-                <div className="rounded-2xl border border-[#E6E6EB] dark:border-white/[0.08] bg-white dark:bg-[#161622] p-3.5 space-y-2">
-                  <p className="text-xs font-bold text-[#111111] dark:text-white">Indicação Institucional (ILPI / Clínica)</p>
-                  <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">{pjBenefits.label}</p>
+                <div className="rounded-2xl border border-[#ebe6f3] dark:border-white/[0.08] bg-white dark:bg-[#272133] p-3.5 space-y-2">
+                  <p className="text-xs font-bold text-[#2f2640] dark:text-white">Indicação Institucional (ILPI / Clínica)</p>
+                  <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">{pjBenefits.label}</p>
                   {onActivatePjReferralBonus && !pjBenefits.fastReply15Unlocked && (
                     <button
                       type="button"
                       onClick={onActivatePjReferralBonus}
-                      className="min-h-[44px] rounded-full bg-[#0d0d12] dark:bg-[#820ad1] px-4 text-xs font-semibold text-white hover:bg-[#23232e] dark:hover:bg-[#6807aa] cursor-pointer"
+                      className="min-h-[44px] rounded-full bg-[#2f2640] dark:bg-[#785daa] px-4 text-xs font-semibold text-white hover:bg-[#23232e] dark:hover:bg-[#64498f] cursor-pointer"
                     >
                       Indicar outra clínica
                     </button>
                   )}
                 </div>
 
-                <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f7f7f9] dark:bg-[#161622] p-3.5 text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] flex items-start gap-2">
-                  <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#820AD1] dark:text-[#c084fc]" />
+                <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f3edfd] dark:bg-[#272133] p-3.5 text-[11px] text-[#645b76] dark:text-[#bab3cb] flex items-start gap-2">
+                  <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#785daa] dark:text-[#c8b1ec]" />
                   <span>
                     Dados fiscais e convites da instituição ficam protegidos pela LGPD e o chat mantém o acordo formal registrado sem intermediação salarial.
                   </span>
@@ -692,10 +765,10 @@ export function ProfileOnboardingView({
           <>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 space-y-1">
-              <h2 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white">
+              <h2 className="font-display text-lg font-bold text-[#2f2640] dark:text-white">
                 Vitrine, assinatura e dados
               </h2>
-              <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] leading-relaxed">
+              <p className="text-xs text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
                 Atualize sua apresentação, disponibilidade e regiões sem perder avaliações.
               </p>
             </div>
@@ -710,7 +783,7 @@ export function ProfileOnboardingView({
                   setEditError(null);
                   setEditMode((v) => !v);
                 }}
-                className="min-h-[44px] px-2 text-xs font-semibold text-[#820ad1] hover:underline whitespace-nowrap cursor-pointer shrink-0"
+                className="min-h-[44px] px-2 text-xs font-semibold text-[#785daa] hover:underline whitespace-nowrap cursor-pointer shrink-0"
               >
                 {editMode ? 'Cancelar' : 'Editar perfil'}
               </button>
@@ -728,7 +801,7 @@ export function ProfileOnboardingView({
               <div
                 role="tablist"
                 aria-label="Seções do meu perfil"
-                className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08]"
+                className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.08]"
               >
                 {(
                   [
@@ -747,8 +820,8 @@ export function ProfileOnboardingView({
                       onClick={() => setManagedTab(tab.id)}
                       className={`min-h-[44px] px-2 py-2 rounded-xl text-[11px] font-semibold leading-tight text-center transition-all cursor-pointer ${
                         active
-                          ? 'bg-white dark:bg-[#820ad1] text-[#0d0d12] dark:text-white shadow-sm'
-                          : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                          ? 'bg-white dark:bg-[#785daa] text-[#2f2640] dark:text-white shadow-sm'
+                          : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
                       }`}
                     >
                       {tab.label}
@@ -759,19 +832,19 @@ export function ProfileOnboardingView({
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="font-display font-bold text-[#0d0d12] dark:text-white">
+                  <p className="font-display font-bold text-[#2f2640] dark:text-white">
                     {myManagedPro.nomePublico}
                   </p>
                   {onOpenPublicPage && !myManagedPro.anonimizadoLgpd ? (
                     <button
                       type="button"
                       onClick={() => onOpenPublicPage(myManagedPro.slug)}
-                      className="text-xs font-mono text-[#820ad1] hover:underline cursor-pointer"
+                      className="text-xs font-mono text-[#785daa] hover:underline cursor-pointer"
                     >
                       {managedPublicUrl.displayPath} ↗
                     </button>
                   ) : (
-                    <p className="text-xs font-mono text-[#5e5e66]">{managedPublicUrl.displayPath}</p>
+                    <p className="text-xs font-mono text-[#645b76]">{managedPublicUrl.displayPath}</p>
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -779,7 +852,7 @@ export function ProfileOnboardingView({
                     <button
                       type="button"
                       onClick={() => onOpenPublicPage(myManagedPro.slug)}
-                      className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] inline-flex items-center gap-1.5 carelink-spring cursor-pointer"
+                      className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#785daa] text-white text-xs font-semibold hover:bg-[#64498f] inline-flex items-center gap-1.5 carelink-spring cursor-pointer"
                     >
                       <span>Visualizar minha página pública</span>
                     </button>
@@ -788,9 +861,9 @@ export function ProfileOnboardingView({
                   <button
                     type="button"
                     onClick={() => setShowPassportModal(true)}
-                    className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 border border-[#d9b8f1] dark:border-[#c084fc]/35 text-xs font-semibold text-[#6807aa] dark:text-[#e9d5ff] hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 inline-flex items-center gap-1.5 carelink-spring cursor-pointer"
+                    className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 border border-[#d6c6f5] dark:border-[#c8b1ec]/35 text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:bg-[#e4d9fb] dark:hover:bg-[#785daa]/35 inline-flex items-center gap-1.5 carelink-spring cursor-pointer"
                   >
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
                     <span>Passaporte PNG</span>
                   </button>
                 )}
@@ -810,7 +883,7 @@ export function ProfileOnboardingView({
               </div>
             </div>
             {managedTab === 'cartao' && isLocalManagedMode && !myManagedPro.anonimizadoLgpd && (
-              <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] bg-[#f7f7f9] dark:bg-[#161622] rounded-xl px-3 py-2 border border-black/[0.05] dark:border-white/[0.08]">
+              <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb] bg-[#f3edfd] dark:bg-[#272133] rounded-xl px-3 py-2 border border-black/[0.05] dark:border-white/[0.08]">
                 Link de visualização ativo neste aparelho. Quando publicado em domínio oficial, qualquer pessoa abre seu cartão pelo mesmo endereço.
               </p>
             )}
@@ -827,10 +900,10 @@ export function ProfileOnboardingView({
                 anonimizadoLgpd: myManagedPro.anonimizadoLgpd,
               });
               return (
-                <div className="bg-[#f7f7f9] dark:bg-[#161622] border border-transparent dark:border-white/[0.08] rounded-2xl p-3.5 space-y-2.5 text-xs">
+                <div className="bg-[#f3edfd] dark:bg-[#272133] border border-transparent dark:border-white/[0.08] rounded-2xl p-3.5 space-y-2.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#0d0d12] dark:text-white">Força do perfil</span>
-                    <span className="font-mono font-bold text-[#820ad1] dark:text-[#c084fc] tabular-nums">
+                    <span className="font-semibold text-[#2f2640] dark:text-white">Força do perfil</span>
+                    <span className="font-mono font-bold text-[#785daa] dark:text-[#c8b1ec] tabular-nums">
                       {profileCompletion.percent}%
                     </span>
                   </div>
@@ -838,11 +911,11 @@ export function ProfileOnboardingView({
                     aria-label="Força do perfil"
                     max={100}
                     value={profileCompletion.percent}
-                    className="w-full h-1.5 rounded-full overflow-hidden [&::-webkit-progress-bar]:bg-[#e6e6eb] dark:[&::-webkit-progress-bar]:bg-white/10 [&::-webkit-progress-value]:bg-[#820ad1] dark:[&::-webkit-progress-value]:bg-[#a855f7] [&::-moz-progress-bar]:bg-[#820ad1]"
+                    className="w-full h-1.5 rounded-full overflow-hidden [&::-webkit-progress-bar]:bg-[#ebe6f3] dark:[&::-webkit-progress-bar]:bg-white/10 [&::-webkit-progress-value]:bg-[#785daa] dark:[&::-webkit-progress-value]:bg-[#785daa] [&::-moz-progress-bar]:bg-[#785daa]"
                   />
                   {managedNextAction && (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                      <span className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">Próximo passo recomendado</span>
+                      <span className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">Próximo passo recomendado</span>
                       <button
                         type="button"
                         onClick={() => {
@@ -858,14 +931,14 @@ export function ProfileOnboardingView({
                           setEditError(null);
                           setEditMode(true);
                         }}
-                        className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#820ad1] text-white text-[11px] font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer"
+                        className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#785daa] text-white text-[11px] font-semibold hover:bg-[#64498f] active:scale-[0.98] carelink-spring cursor-pointer"
                       >
                         {managedNextAction.label}
                       </button>
                     </div>
                   )}
                   {profileCompletion.missingSteps.length > 0 && (
-                    <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
+                    <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">
                       Para completar: {profileCompletion.missingSteps.join(' · ')}
                     </p>
                   )}
@@ -883,10 +956,10 @@ export function ProfileOnboardingView({
                 { key: 'disponivelProximas24h', label: 'Livre 24h', active: flags.disponivelProximas24h },
               ];
               return (
-                <div className="rounded-2xl border border-[#E6E6EB] dark:border-white/[0.08] bg-white dark:bg-[#101018] p-3.5 space-y-2.5">
+                <div className="rounded-2xl border border-[#ebe6f3] dark:border-white/[0.08] bg-white dark:bg-[#1e1927] p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-[#111111] dark:text-white">Disponibilidade da semana</p>
-                    <span className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">1 toque</span>
+                    <p className="text-xs font-bold text-[#2f2640] dark:text-white">Disponibilidade da semana</p>
+                    <span className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">1 toque</span>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     {items.map((item) => (
@@ -910,8 +983,8 @@ export function ProfileOnboardingView({
                         }
                         className={`min-h-[44px] rounded-xl border px-3 text-xs font-semibold transition-colors cursor-pointer ${
                           item.active
-                            ? 'border-[#820AD1] dark:border-[#c084fc] bg-[#EFE2FA] dark:bg-[#820ad1]/25 text-[#6807AA] dark:text-[#e9d5ff]'
-                            : 'border-[#E6E6EB] dark:border-white/[0.1] bg-[#F7F7F9] dark:bg-[#161622] text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#111111] dark:hover:text-white'
+                            ? 'border-[#785daa] dark:border-[#c8b1ec] bg-[#f3edfd] dark:bg-[#785daa]/25 text-[#64498f] dark:text-[#ded0f6]'
+                            : 'border-[#ebe6f3] dark:border-white/[0.1] bg-[#f3edfd] dark:bg-[#272133] text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
                         }`}
                       >
                         {item.active ? `✓ ${item.label}` : item.label}
@@ -920,12 +993,12 @@ export function ProfileOnboardingView({
                   </div>
 
                     {/* Quick 1-tap free neighborhood selection across SP & ABC (max 12, public macro-poles only) */}
-                    <div className="pt-2.5 border-t border-[#E6E6EB] dark:border-white/[0.08] space-y-2">
+                    <div className="pt-2.5 border-t border-[#ebe6f3] dark:border-white/[0.08] space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-[11px] font-bold text-[#111111] dark:text-white">
+                        <p className="text-[11px] font-bold text-[#2f2640] dark:text-white">
                           Bairros atendidos em SP e ABC (até 12)
                         </p>
-                        <span className="font-mono text-[10px] text-[#5e5e66] dark:text-[#a1a1b2] tabular-nums">
+                        <span className="font-mono text-[10px] text-[#645b76] dark:text-[#bab3cb] tabular-nums">
                           {myManagedPro.areasSecundariasIds.length}/12
                         </span>
                       </div>
@@ -972,8 +1045,8 @@ export function ProfileOnboardingView({
                                 }}
                                 className={`min-h-[44px] px-3 rounded-xl border text-[11px] font-semibold transition-colors cursor-pointer ${
                                   selected
-                                    ? 'border-[#820AD1] bg-[#EFE2FA] dark:bg-[#820AD1]/25 text-[#6807AA] dark:text-[#e9d5ff]'
-                                    : 'border-[#E6E6EB] dark:border-white/[0.1] bg-[#F7F7F9] dark:bg-[#161622] text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#111111] dark:hover:text-white'
+                                    ? 'border-[#785daa] bg-[#f3edfd] dark:bg-[#785daa]/25 text-[#64498f] dark:text-[#ded0f6]'
+                                    : 'border-[#ebe6f3] dark:border-white/[0.1] bg-[#f3edfd] dark:bg-[#272133] text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
                                 }`}
                               >
                                 {selected ? `✓ ${area.nome}` : `+ ${area.nome}`}
@@ -1011,33 +1084,33 @@ export function ProfileOnboardingView({
                           : undefined
                       }
                     />
-                    <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f7f7f9] dark:bg-[#161622] p-3.5 space-y-2.5">
+                    <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f3edfd] dark:bg-[#272133] p-3.5 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-bold text-[#0d0d12] dark:text-white">
+                        <p className="text-xs font-bold text-[#2f2640] dark:text-white">
                           Retorno real no CareLink SP
                         </p>
-                        <span className="font-mono text-[11px] font-semibold text-[#6807aa] dark:text-[#d8b4fe] tabular-nums">
+                        <span className="font-mono text-[11px] font-semibold text-[#64498f] dark:text-[#ded0f6] tabular-nums">
                           R$ 0 comissão
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#4f4f58] dark:text-[#a1a1b2] leading-relaxed">
+                      <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
                         {trialValue.subcopy}
                       </p>
                       <div className="grid grid-cols-3 gap-2">
                         <div className="border-t border-black/[0.06] dark:border-white/[0.08] pt-2">
-                          <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2]">Contatos</p>
-                          <p className="font-mono text-sm font-bold text-[#0d0d12] dark:text-white tabular-nums">
+                          <p className="text-[10px] text-[#645b76] dark:text-[#bab3cb]">Contatos</p>
+                          <p className="font-mono text-sm font-bold text-[#2f2640] dark:text-white tabular-nums">
                             {trialValue.totalDirectContacts}
                           </p>
                         </div>
                         <div className="border-t border-black/[0.06] dark:border-white/[0.08] pt-2">
-                          <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2]">Negociado</p>
-                          <p className="font-mono text-sm font-bold text-[#0d0d12] dark:text-white tabular-nums">
+                          <p className="text-[10px] text-[#645b76] dark:text-[#bab3cb]">Negociado</p>
+                          <p className="font-mono text-sm font-bold text-[#2f2640] dark:text-white tabular-nums">
                             {formatBRL(trialValue.grossNegotiatedBrl)}
                           </p>
                         </div>
                         <div className="border-t border-black/[0.06] dark:border-white/[0.08] pt-2">
-                          <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2]">Poupado (15%)</p>
+                          <p className="text-[10px] text-[#645b76] dark:text-[#bab3cb]">Poupado (15%)</p>
                           <p className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                             {formatBRL(trialValue.commissionSavedVsBenchmarkBrl)}
                           </p>
@@ -1093,7 +1166,7 @@ export function ProfileOnboardingView({
                   {evidenceError && (
                     <p className="text-red-700 dark:text-red-300 font-medium">{evidenceError}</p>
                   )}
-                  <label className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white dark:bg-[#101018] border border-red-300 dark:border-red-700/60 text-red-900 dark:text-red-200 font-semibold hover:bg-red-100 dark:hover:bg-red-950/50 cursor-pointer">
+                  <label className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white dark:bg-[#1e1927] border border-red-300 dark:border-red-700/60 text-red-900 dark:text-red-200 font-semibold hover:bg-red-100 dark:hover:bg-red-950/50 cursor-pointer">
                     <Upload className="w-3.5 h-3.5" />
                     Reenviar PDF/JPG/PNG (até 5 MB)
                     <input
@@ -1172,7 +1245,7 @@ export function ProfileOnboardingView({
                         value={appealDraft}
                         onChange={(e) => setAppealDraft(e.target.value)}
                         placeholder="Protocolar recurso formal (15 a 400 chars, sem contatos)..."
-                        className="w-full min-h-[44px] px-3 py-2 text-xs bg-white dark:bg-[#161622] text-[#0d0d12] dark:text-white border border-red-200 dark:border-red-800/60 rounded-xl"
+                        className="w-full min-h-[44px] px-3 py-2 text-xs bg-white dark:bg-[#272133] text-[#2f2640] dark:text-white border border-red-200 dark:border-red-800/60 rounded-xl"
                       />
                       <button
                         type="submit"
@@ -1186,23 +1259,23 @@ export function ProfileOnboardingView({
               )}
 
               {editMode && (
-                <form onSubmit={handleSaveSafeEdit} className="space-y-3 bg-[#f7f7f9] dark:bg-[#161622] border border-transparent dark:border-white/[0.08] rounded-2xl p-4">
+                <form onSubmit={handleSaveSafeEdit} className="space-y-3 bg-[#f3edfd] dark:bg-[#272133] border border-transparent dark:border-white/[0.08] rounded-2xl p-4">
                   {editError && (
                     <div role="alert" className="text-xs text-red-800 dark:text-red-200 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-lg p-2.5">
                       {editError}
                     </div>
                   )}
                   <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-[#0d0d12] dark:text-white">Apresentação</label>
+                    <label className="text-[11px] font-semibold text-[#2f2640] dark:text-white">Apresentação</label>
                     <textarea
                       rows={3}
                       value={editBio}
                       onChange={(e) => setEditBio(e.target.value)}
-                      className="w-full px-3 py-2 text-xs text-[#0d0d12] dark:text-white bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                      className="w-full px-3 py-2 text-xs text-[#2f2640] dark:text-white bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-semibold text-[#0d0d12] dark:text-white">Disponibilidade</label>
+                    <label className="text-[11px] font-semibold text-[#2f2640] dark:text-white">Disponibilidade</label>
                     <div className="flex flex-wrap gap-1.5">
                       {ONBOARDING_SHIFT_PRESETS.map((preset) => (
                         <button
@@ -1211,8 +1284,8 @@ export function ProfileOnboardingView({
                           onClick={() => setEditDisp(preset.text)}
                           className={`min-h-[44px] px-3 py-1 rounded-full text-[11px] font-semibold border cursor-pointer ${
                             editDisp === preset.text
-                              ? 'bg-[#820ad1] border-[#820ad1] text-white'
-                              : 'bg-white dark:bg-[#101018] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0]'
+                              ? 'bg-[#785daa] border-[#785daa] text-white'
+                              : 'bg-white dark:bg-[#1e1927] border-black/[0.08] dark:border-white/[0.1] text-[#2f2640] dark:text-[#ded0f6]'
                           }`}
                         >
                           {preset.label}
@@ -1223,11 +1296,11 @@ export function ProfileOnboardingView({
                       type="text"
                       value={editDisp}
                       onChange={(e) => setEditDisp(e.target.value)}
-                      className="w-full min-h-[44px] px-3 py-2 text-xs text-[#0d0d12] dark:text-white bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#820ad1]"
+                      className="w-full min-h-[44px] px-3 py-2 text-xs text-[#2f2640] dark:text-white bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-semibold text-[#0d0d12] dark:text-white">
+                    <label className="text-[11px] font-semibold text-[#2f2640] dark:text-white">
                       Bairros adicionais em SP e ABC ({editAreasSec.length}/12)
                     </label>
                     <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto carelink-slim-scroll pr-1">
@@ -1241,8 +1314,8 @@ export function ProfileOnboardingView({
                             onClick={() => handleToggleEditArea(a.id)}
                             className={`min-h-[44px] px-3 py-1.5 rounded-full text-[11px] border cursor-pointer ${
                               active
-                                ? 'bg-[#820ad1] border-[#820ad1] text-white font-semibold'
-                                : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0]'
+                                ? 'bg-[#785daa] border-[#785daa] text-white font-semibold'
+                                : 'bg-white dark:bg-[#272133] border-black/[0.08] dark:border-white/[0.1] text-[#2f2640] dark:text-[#ded0f6]'
                             }`}
                           >
                             {a.nome}
@@ -1252,11 +1325,11 @@ export function ProfileOnboardingView({
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[11px] font-semibold text-[#0d0d12] dark:text-white">
+                    <label className="text-[11px] font-semibold text-[#2f2640] dark:text-white">
                       Especialidades e procedimentos ({editSpecs.length}/5)
                     </label>
                     <div className="space-y-1.5">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#5e5e66] dark:text-[#a1a1b2]">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#645b76] dark:text-[#bab3cb]">
                         Plantões
                       </p>
                       <div className="flex flex-wrap gap-1.5">
@@ -1271,9 +1344,9 @@ export function ProfileOnboardingView({
                               onClick={() => handleToggleEditSpec(spec.id)}
                               className={`min-h-[44px] px-3 py-1.5 rounded-full text-[11px] border cursor-pointer ${
                                 active
-                                  ? 'bg-[#f6eefc] dark:bg-[#820ad1]/25 border-[#820ad1] dark:border-[#c084fc] text-[#350458] dark:text-[#e9d5ff] font-semibold'
+                                  ? 'bg-[#f3edfd] dark:bg-[#785daa]/25 border-[#785daa] dark:border-[#c8b1ec] text-[#2f2640] dark:text-[#ded0f6] font-semibold'
                                   : allowed
-                                  ? 'bg-white dark:bg-[#101018] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0]'
+                                  ? 'bg-white dark:bg-[#1e1927] border-black/[0.08] dark:border-white/[0.1] text-[#2f2640] dark:text-[#ded0f6]'
                                   : 'bg-[#ececf0] dark:bg-[#1d1d2a] border-black/[0.06] dark:border-white/[0.06] text-slate-400 dark:text-slate-600 line-through'
                               }`}
                             >
@@ -1284,7 +1357,7 @@ export function ProfileOnboardingView({
                       </div>
                     </div>
                     <div className="space-y-1.5">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#820ad1] dark:text-[#c084fc]">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#785daa] dark:text-[#c8b1ec]">
                         Procedimentos rápidos
                       </p>
                       <div className="flex flex-wrap gap-1.5">
@@ -1299,9 +1372,9 @@ export function ProfileOnboardingView({
                               onClick={() => handleToggleEditSpec(spec.id)}
                               className={`min-h-[44px] px-3 py-1.5 rounded-full text-[11px] border cursor-pointer ${
                                 active
-                                  ? 'bg-[#f6eefc] dark:bg-[#820ad1]/25 border-[#820ad1] dark:border-[#c084fc] text-[#350458] dark:text-[#e9d5ff] font-semibold'
+                                  ? 'bg-[#f3edfd] dark:bg-[#785daa]/25 border-[#785daa] dark:border-[#c8b1ec] text-[#2f2640] dark:text-[#ded0f6] font-semibold'
                                   : allowed
-                                  ? 'bg-white dark:bg-[#101018] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0]'
+                                  ? 'bg-white dark:bg-[#1e1927] border-black/[0.08] dark:border-white/[0.1] text-[#2f2640] dark:text-[#ded0f6]'
                                   : 'bg-[#ececf0] dark:bg-[#1d1d2a] border-black/[0.06] dark:border-white/[0.06] text-slate-400 dark:text-slate-600 line-through'
                               }`}
                             >
@@ -1314,7 +1387,7 @@ export function ProfileOnboardingView({
                   </div>
                   <button
                     type="submit"
-                    className="w-full min-h-[44px] py-2.5 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] cursor-pointer"
+                    className="w-full min-h-[44px] py-2.5 rounded-full bg-[#785daa] text-white text-xs font-semibold hover:bg-[#64498f] cursor-pointer"
                   >
                     Salvar alterações
                   </button>
@@ -1325,7 +1398,7 @@ export function ProfileOnboardingView({
                 <button
                   type="button"
                   onClick={() => onTogglePauseProfile(myManagedPro.id)}
-                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-black/[0.1] dark:border-white/[0.12] text-sm font-semibold text-[#0d0d12] dark:text-white hover:bg-[#f7f7f9] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-black/[0.1] dark:border-white/[0.12] text-sm font-semibold text-[#2f2640] dark:text-white hover:bg-[#f3edfd] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                 >
                   {myManagedPro.publicado ? (
                     <>
@@ -1344,13 +1417,13 @@ export function ProfileOnboardingView({
               {managedTab === 'plano' && (
               <div className="pt-4 border-t border-black/[0.05] dark:border-white/[0.08] space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-[#0d0d12] dark:text-white">
+                  <p className="text-xs font-semibold text-[#2f2640] dark:text-white">
                     Assinatura · {SUBSCRIPTION_LABELS[myManagedPro.assinaturaStatus]}
                   </p>
                   <button
                     type="button"
                     onClick={() => onOpenCheckoutPro(myManagedPro)}
-                    className="text-xs font-semibold text-[#820ad1] hover:underline cursor-pointer"
+                    className="text-xs font-semibold text-[#785daa] hover:underline cursor-pointer"
                   >
                     Gerenciar plano
                   </button>
@@ -1378,7 +1451,7 @@ export function ProfileOnboardingView({
                           }));
                           setPauseFeedback(res.message);
                         }}
-                        className="min-h-[44px] px-3.5 rounded-full border border-[#d9b8f1] dark:border-[#c084fc]/35 bg-[#f6eefc]/70 dark:bg-[#820ad1]/15 text-xs font-semibold text-[#6807aa] dark:text-[#e9d5ff] hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/30 cursor-pointer"
+                        className="min-h-[44px] px-3.5 rounded-full border border-[#d6c6f5] dark:border-[#c8b1ec]/35 bg-[#f3edfd]/70 dark:bg-[#785daa]/15 text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:bg-[#e4d9fb] dark:hover:bg-[#785daa]/30 cursor-pointer"
                       >
                         Pausar por 30 dias
                       </button>
@@ -1387,7 +1460,7 @@ export function ProfileOnboardingView({
                       <button
                         type="button"
                         onClick={() => onCancelSubscription(myManagedPro.id)}
-                        className="min-h-[44px] text-xs text-[#5e5e66] dark:text-[#a1a1b2] hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
+                        className="min-h-[44px] text-xs text-[#645b76] dark:text-[#bab3cb] hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
                       >
                         Cancelar recorrência em 1 clique (mantém saldo de dias)
                       </button>
@@ -1395,12 +1468,12 @@ export function ProfileOnboardingView({
                   </div>
                 )}
                 {pauseFeedback && (
-                  <p className="text-xs text-[#6807aa] dark:text-[#e9d5ff] bg-[#f6eefc] dark:bg-[#820ad1]/15 border border-[#d9b8f1] dark:border-[#c084fc]/35 rounded-xl px-3 py-2">
+                  <p className="text-xs text-[#64498f] dark:text-[#ded0f6] bg-[#f3edfd] dark:bg-[#785daa]/15 border border-[#d6c6f5] dark:border-[#c8b1ec]/35 rounded-xl px-3 py-2">
                     {pauseFeedback}
                   </p>
                 )}
-                <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] flex items-center gap-1.5 pt-0.5">
-                  <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[#820ad1] dark:text-[#c084fc]" />
+                <p className="text-xs text-[#645b76] dark:text-[#bab3cb] flex items-center gap-1.5 pt-0.5">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[#785daa] dark:text-[#c8b1ec]" />
                   <span>Credencial: {VERIFICATION_LABELS[myManagedPro.statusVerificacao]}</span>
                 </p>
               </div>
@@ -1408,7 +1481,7 @@ export function ProfileOnboardingView({
 
               {managedTab === 'cartao' && !myManagedPro.anonimizadoLgpd && computeMetrics(myManagedPro).activeReviews.length > 0 && (
                 <div className="pt-4 border-t border-black/[0.05] dark:border-white/[0.08] space-y-2">
-                  <p className="text-xs font-semibold text-[#0d0d12] dark:text-white">
+                  <p className="text-xs font-semibold text-[#2f2640] dark:text-white">
                     Avaliações recebidas ({computeMetrics(myManagedPro).activeReviews.length})
                   </p>
                   {(() => {
@@ -1419,7 +1492,7 @@ export function ProfileOnboardingView({
                         {topTags.map((t) => (
                           <span
                             key={t.id}
-                            className="inline-flex items-center gap-1 rounded-full bg-[#EFE2FA] dark:bg-[#820ad1]/20 px-2.5 py-1 text-[11px] font-semibold text-[#6807AA] dark:text-[#e9d5ff]"
+                            className="inline-flex items-center gap-1 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 px-2.5 py-1 text-[11px] font-semibold text-[#64498f] dark:text-[#ded0f6]"
                           >
                             {t.label}
                             <span className="font-mono text-[10px] tabular-nums">{t.count}</span>
@@ -1432,18 +1505,18 @@ export function ProfileOnboardingView({
                     {computeMetrics(myManagedPro).activeReviews.map((rev) => (
                       <div
                         key={rev.id}
-                        className="bg-[#f7f7f9] dark:bg-[#161622] border border-transparent dark:border-white/[0.06] rounded-2xl p-3.5 text-xs space-y-1.5"
+                        className="bg-[#f3edfd] dark:bg-[#272133] border border-transparent dark:border-white/[0.06] rounded-2xl p-3.5 text-xs space-y-1.5"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#0d0d12] dark:text-white break-words min-w-0">{rev.autorNome}</span>
-                          <span className="font-mono text-[#3a3a40] dark:text-[#d4d4e0] flex items-center gap-1 shrink-0 tabular-nums">
+                          <span className="font-semibold text-[#2f2640] dark:text-white break-words min-w-0">{rev.autorNome}</span>
+                          <span className="font-mono text-[#2f2640] dark:text-[#ded0f6] flex items-center gap-1 shrink-0 tabular-nums">
                             <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
                             {rev.nota.toFixed(1)}
                           </span>
                         </div>
-                        <p className="text-[#3a3a40] dark:text-[#d4d4e0] leading-relaxed">{rev.elogio}</p>
+                        <p className="text-[#2f2640] dark:text-[#ded0f6] leading-relaxed">{rev.elogio}</p>
                         {rev.replicaProfissional && (
-                          <p className="text-[11px] text-[#4e0580] dark:text-[#e9d5ff] bg-[#f6eefc] dark:bg-[#820ad1]/20 rounded-lg px-2.5 py-1.5">
+                          <p className="text-[11px] text-[#64498f] dark:text-[#ded0f6] bg-[#f3edfd] dark:bg-[#785daa]/20 rounded-lg px-2.5 py-1.5">
                             Réplica: {rev.replicaProfissional}
                           </p>
                         )}
@@ -1463,7 +1536,7 @@ export function ProfileOnboardingView({
                                   setReplyDraft('');
                                   setReplyError(null);
                                 }}
-                                className="min-h-[44px] text-xs font-semibold text-[#820ad1] dark:text-[#c084fc] hover:underline cursor-pointer"
+                                className="min-h-[44px] text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer"
                               >
                                 Responder
                               </button>
@@ -1477,7 +1550,7 @@ export function ProfileOnboardingView({
                                   setReplyDraft('');
                                   setReplyError(null);
                                 }}
-                                className="min-h-[44px] text-xs font-medium text-[#5e5e66] dark:text-[#a1a1b2] hover:text-amber-800 dark:hover:text-amber-300 cursor-pointer"
+                                className="min-h-[44px] text-xs font-medium text-[#645b76] dark:text-[#bab3cb] hover:text-amber-800 dark:hover:text-amber-300 cursor-pointer"
                               >
                                 Contestar
                               </button>
@@ -1498,19 +1571,19 @@ export function ProfileOnboardingView({
                                   ? 'Escreva uma resposta respeitosa (sem contatos)...'
                                   : 'Explique o motivo da contestação...'
                               }
-                              className="w-full min-h-[44px] px-2.5 py-1.5 text-xs text-[#0d0d12] dark:text-white bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] rounded-lg"
+                              className="w-full min-h-[44px] px-2.5 py-1.5 text-xs text-[#2f2640] dark:text-white bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] rounded-lg"
                             />
                             <div className="flex items-center gap-2">
                               <button
                                 type="submit"
-                                className="min-h-[44px] px-3 py-1 rounded-full bg-[#820ad1] text-white text-[11px] font-semibold cursor-pointer"
+                                className="min-h-[44px] px-3 py-1 rounded-full bg-[#785daa] text-white text-[11px] font-semibold cursor-pointer"
                               >
                                 {replyMode === 'reply' ? 'Publicar réplica' : 'Enviar contestação'}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setReplyTargetId(null)}
-                                className="min-h-[44px] px-2.5 py-1 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-[11px] text-[#3a3a40] dark:text-[#d4d4e0] cursor-pointer"
+                                className="min-h-[44px] px-2.5 py-1 rounded-full bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] text-[11px] text-[#2f2640] dark:text-[#ded0f6] cursor-pointer"
                               >
                                 Cancelar
                               </button>
@@ -1526,10 +1599,10 @@ export function ProfileOnboardingView({
               {managedTab === 'plano' && transactions.length > 0 && (
                 <div className="pt-4 border-t border-black/[0.05] dark:border-white/[0.08] space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold text-[#0d0d12] dark:text-white">
+                    <p className="text-xs font-semibold text-[#2f2640] dark:text-white">
                       Últimas cobranças e recibos
                     </p>
-                    <span className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2]">
+                    <span className="text-[10px] text-[#645b76] dark:text-[#bab3cb]">
                       Estorno CDC 7d · SLA 48h úteis
                     </span>
                   </div>
@@ -1540,14 +1613,14 @@ export function ProfileOnboardingView({
                       return (
                         <div
                           key={tx.id}
-                          className="text-[11px] bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-3 py-2.5 space-y-2"
+                          className="text-[11px] bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-3 py-2.5 space-y-2"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="text-[#3a3a40] dark:text-white break-words leading-snug">
+                              <p className="text-[#2f2640] dark:text-white break-words leading-snug">
                                 {tx.metodoLabel} · {tx.planoLabel}
                               </p>
-                              <p className="text-[10px] font-mono text-[#5e5e66] dark:text-[#a1a1b2]">
+                              <p className="text-[10px] font-mono text-[#645b76] dark:text-[#bab3cb]">
                                 {tx.rpsNumero ? `${tx.rpsNumero} · ${tx.competencia} · ` : ''}
                                 {tx.servicoLabel}
                               </p>
@@ -1564,7 +1637,7 @@ export function ProfileOnboardingView({
                           </div>
 
                           {existingDispute ? (
-                            <p className="text-[11px] rounded-lg bg-[#f6eefc] dark:bg-[#820ad1]/20 border border-[#d9b8f1] dark:border-[#820ad1]/40 px-2.5 py-1.5 text-[#4e0580] dark:text-[#e9d5ff]">
+                            <p className="text-[11px] rounded-lg bg-[#f3edfd] dark:bg-[#785daa]/20 border border-[#d6c6f5] dark:border-[#785daa]/40 px-2.5 py-1.5 text-[#64498f] dark:text-[#ded0f6]">
                               Protocolo <strong className="font-mono">{existingDispute.protocolo}</strong> registrado · análise em até {existingDispute.slaPrazoHorasUteis}h úteis.
                             </p>
                           ) : tx.isConfirmed && !isFormOpen ? (
@@ -1577,7 +1650,7 @@ export function ProfileOnboardingView({
                                   setCopiedReceiptId(tx.id);
                                   window.setTimeout(() => setCopiedReceiptId((cur) => (cur === tx.id ? null : cur)), 1800);
                                 }}
-                                className="min-h-[44px] inline-flex items-center gap-1 text-[11px] font-semibold text-[#3a3a40] dark:text-[#d4d4e0] hover:text-[#820ad1] cursor-pointer"
+                                className="min-h-[44px] inline-flex items-center gap-1 text-[11px] font-semibold text-[#2f2640] dark:text-[#ded0f6] hover:text-[#785daa] cursor-pointer"
                               >
                                 <Copy className="w-3 h-3" />
                                 {copiedReceiptId === tx.id ? 'Comprovante copiado' : 'Copiar recibo RPS'}
@@ -1589,7 +1662,7 @@ export function ProfileOnboardingView({
                                   setDisputeError(null);
                                   setDisputeDesc('');
                                 }}
-                                className="min-h-[44px] text-[11px] font-semibold text-[#820ad1] dark:text-[#c084fc] hover:underline cursor-pointer"
+                                className="min-h-[44px] text-[11px] font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer"
                               >
                                 Contestar cobrança / solicitar estorno
                               </button>
@@ -1638,7 +1711,7 @@ export function ProfileOnboardingView({
                                   setDisputeReason(e.target.value as BillingDisputeReason)
                                 }
                                 aria-label="Motivo da contestação de cobrança"
-                                className="w-full min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#0d0d12] dark:text-white"
+                                className="w-full min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#1e1927] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#2f2640] dark:text-white"
                               >
                                 {(
                                   Object.keys(
@@ -1655,7 +1728,7 @@ export function ProfileOnboardingView({
                                 value={disputeDesc}
                                 onChange={(e) => setDisputeDesc(e.target.value)}
                                 placeholder="Explique o ocorrido (mín. 15 caracteres, sem CPF/telefone)..."
-                                className="w-full min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#101018] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#0d0d12] dark:text-white"
+                                className="w-full min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#1e1927] border border-black/[0.1] dark:border-white/[0.12] text-xs text-[#2f2640] dark:text-white"
                               />
                               {disputeError && (
                                 <p role="alert" className="text-[11px] font-medium text-red-700 dark:text-red-400">
@@ -1665,14 +1738,14 @@ export function ProfileOnboardingView({
                               <div className="flex flex-wrap gap-2">
                                 <button
                                   type="submit"
-                                  className="min-h-[44px] px-4 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] cursor-pointer"
+                                  className="min-h-[44px] px-4 rounded-full bg-[#785daa] text-white text-xs font-semibold hover:bg-[#64498f] cursor-pointer"
                                 >
                                   Abrir protocolo
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setDisputeTargetTxId(null)}
-                                  className="min-h-[44px] px-4 rounded-full bg-white dark:bg-[#101018] border border-black/[0.1] dark:border-white/[0.12] text-xs font-medium text-[#3a3a40] dark:text-[#d4d4e0] cursor-pointer"
+                                  className="min-h-[44px] px-4 rounded-full bg-white dark:bg-[#1e1927] border border-black/[0.1] dark:border-white/[0.12] text-xs font-medium text-[#2f2640] dark:text-[#ded0f6] cursor-pointer"
                                 >
                                   Cancelar
                                 </button>
@@ -1740,14 +1813,14 @@ export function ProfileOnboardingView({
                   <div className="pt-4 border-t border-black/[0.05] dark:border-white/[0.08] space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="text-xs font-bold text-[#0d0d12] dark:text-white">
+                        <p className="text-xs font-bold text-[#2f2640] dark:text-white">
                           Agenda Viva &amp; Renda Privada
                         </p>
-                        <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
+                        <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">
                           Visível somente para você · fora da vitrine pública.
                         </p>
                       </div>
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#6807aa] dark:text-[#e9d5ff] text-[10px] font-semibold">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6] text-[10px] font-semibold">
                         <Lock className="w-3 h-3" />
                         Privado
                       </span>
@@ -1757,36 +1830,36 @@ export function ProfileOnboardingView({
                       onSubmit={(e) => {
                         void handleSaveAvailability(e);
                       }}
-                      className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f7f7f9] dark:bg-[#161622] p-3.5 space-y-3"
+                      className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f3edfd] dark:bg-[#272133] p-3.5 space-y-3"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-bold text-[#0d0d12] dark:text-white">
+                        <p className="text-xs font-bold text-[#2f2640] dark:text-white">
                           Marcar disponibilidade futura
                         </p>
-                        <span className="text-[10px] font-medium text-[#5e5e66] dark:text-[#a1a1b2]">
+                        <span className="text-[10px] font-medium text-[#645b76] dark:text-[#bab3cb]">
                           Verificação automática de descanso
                         </span>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <label className="block space-y-1 text-[11px] font-semibold text-[#0d0d12] dark:text-white">
+                        <label className="block space-y-1 text-[11px] font-semibold text-[#2f2640] dark:text-white">
                           <span>Data</span>
                           <input
                             type="date"
                             value={availDateIso}
                             onChange={(e) => setAvailDateIso(e.target.value)}
-                            className="w-full min-h-[44px] px-3 py-2 text-xs rounded-xl bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.12] text-[#0d0d12] dark:text-white"
+                            className="w-full min-h-[44px] px-3 py-2 text-xs rounded-xl bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.12] text-[#2f2640] dark:text-white"
                           />
                         </label>
 
-                        <label className="block space-y-1 text-[11px] font-semibold text-[#0d0d12] dark:text-white">
+                        <label className="block space-y-1 text-[11px] font-semibold text-[#2f2640] dark:text-white">
                           <span>Turno</span>
                           <select
                             value={availShift}
                             onChange={(e) =>
                               setAvailShift(e.target.value as 'diurno' | 'noturno' | '24h')
                             }
-                            className="w-full min-h-[44px] px-3 py-2 text-xs rounded-xl bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.12] text-[#0d0d12] dark:text-white"
+                            className="w-full min-h-[44px] px-3 py-2 text-xs rounded-xl bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.12] text-[#2f2640] dark:text-white"
                           >
                             <option value="diurno">Diurno (07:00–19:00)</option>
                             <option value="noturno">Noturno (19:00–07:00)</option>
@@ -1794,12 +1867,12 @@ export function ProfileOnboardingView({
                           </select>
                         </label>
 
-                        <label className="block space-y-1 text-[11px] font-semibold text-[#0d0d12] dark:text-white">
+                        <label className="block space-y-1 text-[11px] font-semibold text-[#2f2640] dark:text-white">
                           <span>Bairro em SP ou ABC</span>
                           <select
                             value={availAreaId}
                             onChange={(e) => setAvailAreaId(e.target.value)}
-                            className="w-full min-h-[44px] px-3 py-2 text-xs rounded-xl bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.12] text-[#0d0d12] dark:text-white"
+                            className="w-full min-h-[44px] px-3 py-2 text-xs rounded-xl bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.12] text-[#2f2640] dark:text-white"
                           >
                             {AREAS_CATALOG.map((area) => (
                               <option key={area.id} value={area.id}>
@@ -1842,7 +1915,7 @@ export function ProfileOnboardingView({
                       <button
                         type="submit"
                         disabled={availSaving}
-                        className="w-full sm:w-auto min-h-[44px] px-5 rounded-full bg-[#820ad1] hover:bg-[#6807aa] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                        className="w-full sm:w-auto min-h-[44px] px-5 rounded-full bg-[#785daa] hover:bg-[#64498f] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                       >
                         {availSaving ? 'Salvando...' : 'Salvar disponibilidade na agenda'}
                       </button>
@@ -1850,7 +1923,7 @@ export function ProfileOnboardingView({
 
                     {proSlots.length > 0 && (
                       <div className="space-y-1.5">
-                        <p className="text-[11px] font-bold text-[#0d0d12] dark:text-white">
+                        <p className="text-[11px] font-bold text-[#2f2640] dark:text-white">
                           Dias marcados como livres ({proSlots.length})
                         </p>
                         {proSlots.slice(0, 6).map((slot) => {
@@ -1859,17 +1932,17 @@ export function ProfileOnboardingView({
                           return (
                             <div
                               key={slot.id}
-                              className="min-h-[44px] flex items-center justify-between gap-2 rounded-2xl border border-[#d9b8f1] dark:border-[#c084fc]/30 bg-[#f6eefc]/60 dark:bg-[#820ad1]/15 px-3 py-2 text-[11px]"
+                              className="min-h-[44px] flex items-center justify-between gap-2 rounded-2xl border border-[#d6c6f5] dark:border-[#c8b1ec]/30 bg-[#f3edfd]/60 dark:bg-[#785daa]/15 px-3 py-2 text-[11px]"
                             >
                               <div className="min-w-0">
-                                <p className="font-semibold text-[#0d0d12] dark:text-white truncate">
+                                <p className="font-semibold text-[#2f2640] dark:text-white truncate">
                                   {slot.dataIso.split('-').reverse().join('/')} · {slot.inicioHorario}–{slot.fimHorario}
                                 </p>
-                                <p className="text-[10px] text-[#4e0580] dark:text-[#e9d5ff] truncate">
+                                <p className="text-[10px] text-[#64498f] dark:text-[#ded0f6] truncate">
                                   {areaLabel}
                                 </p>
                               </div>
-                              <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-white dark:bg-[#101018] text-[#6807aa] dark:text-[#e9d5ff]">
+                              <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-white dark:bg-[#1e1927] text-[#64498f] dark:text-[#ded0f6]">
                                 Livre
                               </span>
                             </div>
@@ -1879,25 +1952,25 @@ export function ProfileOnboardingView({
                     )}
 
                     <div className="grid grid-cols-2 gap-2.5">
-                      <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f7f7f9] dark:bg-[#161622] p-3">
-                        <p className="text-[10px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
+                      <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f3edfd] dark:bg-[#272133] p-3">
+                        <p className="text-[10px] font-semibold text-[#645b76] dark:text-[#bab3cb]">
                           Receita bruta no mês
                         </p>
-                        <p className="text-sm font-bold text-[#0d0d12] dark:text-white tabular-nums mt-0.5">
+                        <p className="text-sm font-bold text-[#2f2640] dark:text-white tabular-nums mt-0.5">
                           {formatBRL(privateIncome.receitaMesAtualBrl)}
                         </p>
                         <p className="text-[10px] text-emerald-800 dark:text-emerald-300 mt-0.5">
                           Comissão retida: R$ 0
                         </p>
                       </div>
-                      <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f7f7f9] dark:bg-[#161622] p-3">
-                        <p className="text-[10px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
+                      <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f3edfd] dark:bg-[#272133] p-3">
+                        <p className="text-[10px] font-semibold text-[#645b76] dark:text-[#bab3cb]">
                           Plantões concluídos
                         </p>
-                        <p className="text-sm font-bold text-[#0d0d12] dark:text-white tabular-nums mt-0.5">
+                        <p className="text-sm font-bold text-[#2f2640] dark:text-white tabular-nums mt-0.5">
                           {privateIncome.totalPlantoesConcluidos}
                         </p>
-                        <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2] tabular-nums mt-0.5">
+                        <p className="text-[10px] text-[#645b76] dark:text-[#bab3cb] tabular-nums mt-0.5">
                           Média: {formatBRL(privateIncome.mediaPorPlantaoBrl)}
                         </p>
                       </div>
@@ -1930,21 +2003,21 @@ export function ProfileOnboardingView({
                         {privateItems.slice(0, 5).map((item) => (
                           <div
                             key={item.id}
-                            className="min-h-[44px] flex items-center justify-between gap-2 rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#101018] px-3 py-2 text-[11px]"
+                            className="min-h-[44px] flex items-center justify-between gap-2 rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1e1927] px-3 py-2 text-[11px]"
                           >
                             <div className="min-w-0">
-                              <p className="font-semibold text-[#0d0d12] dark:text-white truncate">
+                              <p className="font-semibold text-[#2f2640] dark:text-white truncate">
                                 {item.dataIso} · {item.inicioHorario}–{item.fimHorario}
                               </p>
-                              <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2] truncate">
+                              <p className="text-[10px] text-[#645b76] dark:text-[#bab3cb] truncate">
                                 {item.contratantePublico} · {item.areaNome}
                               </p>
                             </div>
                             <div className="text-right shrink-0">
-                              <p className="font-mono font-semibold text-[#0d0d12] dark:text-white tabular-nums">
+                              <p className="font-mono font-semibold text-[#2f2640] dark:text-white tabular-nums">
                                 {formatBRL(item.valorBrl)}
                               </p>
-                              <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2] capitalize">
+                              <p className="text-[10px] text-[#645b76] dark:text-[#bab3cb] capitalize">
                                 {item.status}
                               </p>
                             </div>
@@ -1952,7 +2025,7 @@ export function ProfileOnboardingView({
                         ))}
                       </div>
                     ) : (
-                      <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] rounded-2xl border border-dashed border-black/[0.1] dark:border-white/[0.12] bg-[#f7f7f9]/60 dark:bg-[#161622]/60 px-3 py-2.5">
+                      <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb] rounded-2xl border border-dashed border-black/[0.1] dark:border-white/[0.12] bg-[#f3edfd]/60 dark:bg-[#272133]/60 px-3 py-2.5">
                         Seus plantões aceitos e confirmados nas conversas aparecerão aqui com verificação automática de choques de horário.
                       </p>
                     )}
@@ -1963,16 +2036,16 @@ export function ProfileOnboardingView({
               {managedTab === 'plano' && (
               <div className="pt-4 border-t border-black/[0.05] dark:border-white/[0.08] space-y-3">
                 <div className="space-y-1">
-                  <p className="text-xs font-bold text-[#0d0d12] dark:text-white">
+                  <p className="text-xs font-bold text-[#2f2640] dark:text-white">
                     Privacidade, Direitos do Titular e DPO
                   </p>
-                  <p className="text-[11px] leading-relaxed text-[#4f4f58] dark:text-[#a1a1b2]">
+                  <p className="text-[11px] leading-relaxed text-[#645b76] dark:text-[#bab3cb]">
                     {LGPD_HEALTH_DATA_NOTICE.revocationNotice}
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-[#d9b8f1] dark:border-[#c084fc]/35 bg-[#f6eefc]/60 dark:bg-[#820ad1]/12 p-3 space-y-1.5 text-[11px] text-[#3a3a40] dark:text-[#d4d4e0]">
-                  <p className="font-semibold text-[#350458] dark:text-[#e9d5ff]">
+                <div className="rounded-2xl border border-[#d6c6f5] dark:border-[#c8b1ec]/35 bg-[#f3edfd]/60 dark:bg-[#785daa]/12 p-3 space-y-1.5 text-[11px] text-[#2f2640] dark:text-[#ded0f6]">
+                  <p className="font-semibold text-[#2f2640] dark:text-[#ded0f6]">
                     {LGPD_HEALTH_DATA_NOTICE.fullDeclarationNotice}
                   </p>
                   <p>
@@ -1984,7 +2057,7 @@ export function ProfileOnboardingView({
                 <button
                   type="button"
                   onClick={handleExportLgpd}
-                  className="min-h-[44px] w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-[#f7f7f9] dark:bg-[#161622] text-xs font-semibold text-[#0d0d12] dark:text-white hover:bg-[#820ad1]/10 dark:hover:bg-[#820ad1]/20 hover:text-[#6807aa] dark:hover:text-[#e9d5ff] transition-colors cursor-pointer"
+                  className="min-h-[44px] w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-[#f3edfd] dark:bg-[#272133] text-xs font-semibold text-[#2f2640] dark:text-white hover:bg-[#785daa]/10 dark:hover:bg-[#785daa]/20 hover:text-[#64498f] dark:hover:text-[#ded0f6] transition-colors cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Exportar meus dados (JSON)
@@ -1994,9 +2067,9 @@ export function ProfileOnboardingView({
                   <button
                     type="button"
                     onClick={() => onRevokeHealthConsent(myManagedPro.id)}
-                    className="min-h-[44px] w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#101018] text-xs font-semibold text-[#27272e] dark:text-[#d4d4e0] hover:border-[#820ad1] dark:hover:border-[#c084fc] hover:text-[#6807aa] dark:hover:text-[#e9d5ff] transition-colors cursor-pointer"
+                    className="min-h-[44px] w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#1e1927] text-xs font-semibold text-[#2f2640] dark:text-[#ded0f6] hover:border-[#785daa] dark:hover:border-[#c8b1ec] hover:text-[#64498f] dark:hover:text-[#ded0f6] transition-colors cursor-pointer"
                   >
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
                     {healthChatConsentAcceptedAtIso
                       ? 'Revogar consentimento de dados de saúde'
                       : 'Consentimento de saúde revogado (reconfirmar no chat)'}
@@ -2032,7 +2105,7 @@ export function ProfileOnboardingView({
                       <button
                         type="button"
                         onClick={() => setConfirmAnon(false)}
-                        className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-white dark:bg-[#101018] border border-red-200 dark:border-red-800/60 text-red-800 dark:text-red-200 cursor-pointer"
+                        className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-white dark:bg-[#1e1927] border border-red-200 dark:border-red-800/60 text-red-800 dark:text-red-200 cursor-pointer"
                       >
                         Cancelar
                       </button>
@@ -2045,15 +2118,15 @@ export function ProfileOnboardingView({
               {/* Proactive Engagement Alerts */}
               {managedTab === 'cartao' && engagementAlerts.length > 0 && (
                 <div className="pt-4 border-t border-black/[0.05] dark:border-white/[0.08] space-y-2">
-                  <p className="text-xs font-semibold text-[#0d0d12] dark:text-white">Sugestões para você</p>
+                  <p className="text-xs font-semibold text-[#2f2640] dark:text-white">Sugestões para você</p>
                   <div className="space-y-2">
                     {engagementAlerts.map((alert) => (
                       <div
                         key={alert.id}
-                        className="rounded-2xl border border-[#E6E6EB] dark:border-white/[0.08] bg-[#F7F7F9] dark:bg-[#161622] p-3 text-xs space-y-0.5"
+                        className="rounded-2xl border border-[#ebe6f3] dark:border-white/[0.08] bg-[#f3edfd] dark:bg-[#272133] p-3 text-xs space-y-0.5"
                       >
-                        <p className="font-semibold text-[#111111] dark:text-white">{alert.title}</p>
-                        <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">{alert.description}</p>
+                        <p className="font-semibold text-[#2f2640] dark:text-white">{alert.title}</p>
+                        <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">{alert.description}</p>
                       </div>
                     ))}
                   </div>
@@ -2076,14 +2149,14 @@ export function ProfileOnboardingView({
                 const pjBenefits = evaluatePjReferralBenefits(refState);
                 return (
                   <div className="pt-4 border-t border-black/[0.05] dark:border-white/[0.08] space-y-3">
-                    <div className="rounded-2xl border border-[#d9b8f1] dark:border-[#c084fc]/35 bg-[#f6eefc]/70 dark:bg-[#820ad1]/15 p-3.5 space-y-2.5">
+                    <div className="rounded-2xl border border-[#d6c6f5] dark:border-[#c8b1ec]/35 bg-[#f3edfd]/70 dark:bg-[#785daa]/15 p-3.5 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-bold text-[#4e0580] dark:text-[#e9d5ff]">Indique colegas (WhatsApp)</p>
-                        <span className="rounded-full bg-white dark:bg-[#101018] border border-transparent dark:border-white/[0.1] px-2.5 py-0.5 text-[10px] font-semibold text-[#6807AA] dark:text-[#d8b4fe]">
+                        <p className="text-xs font-bold text-[#64498f] dark:text-[#ded0f6]">Indique colegas (WhatsApp)</p>
+                        <span className="rounded-full bg-white dark:bg-[#1e1927] border border-transparent dark:border-white/[0.1] px-2.5 py-0.5 text-[10px] font-semibold text-[#64498f] dark:text-[#ded0f6]">
                           {tierInfo.current.label}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#3a3a40] dark:text-[#d4d4e0]">
+                      <p className="text-[11px] text-[#2f2640] dark:text-[#ded0f6]">
                         {tierInfo.current.beneficioResumo} Compartilhamentos: <span className="font-mono tabular-nums font-semibold">{refState.proSharesCount}</span>.
                       </p>
                       <div className="flex flex-wrap gap-2">
@@ -2103,7 +2176,7 @@ export function ProfileOnboardingView({
                             navigator.clipboard?.writeText(proShare.shareUrl).catch(() => {});
                             onTrackReferralShare?.();
                           }}
-                          className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full border border-[#d9b8f1] dark:border-[#c084fc]/35 bg-white dark:bg-[#101018] px-3.5 text-xs font-semibold text-[#4e0580] dark:text-[#e9d5ff] hover:bg-[#EFE2FA] dark:hover:bg-[#820ad1]/25 cursor-pointer"
+                          className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full border border-[#d6c6f5] dark:border-[#c8b1ec]/35 bg-white dark:bg-[#1e1927] px-3.5 text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:bg-[#f3edfd] dark:hover:bg-[#785daa]/25 cursor-pointer"
                         >
                           <Copy className="h-3.5 w-3.5" />
                           Copiar ?ref
@@ -2112,14 +2185,14 @@ export function ProfileOnboardingView({
                     </div>
 
                     {actor.role === 'company_pj' && (
-                      <div className="rounded-2xl border border-[#E6E6EB] dark:border-white/[0.08] bg-white dark:bg-[#161622] p-3.5 space-y-2">
-                        <p className="text-xs font-bold text-[#111111] dark:text-white">Indicação Institucional (ILPI / Clínica)</p>
-                        <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">{pjBenefits.label}</p>
+                      <div className="rounded-2xl border border-[#ebe6f3] dark:border-white/[0.08] bg-white dark:bg-[#272133] p-3.5 space-y-2">
+                        <p className="text-xs font-bold text-[#2f2640] dark:text-white">Indicação Institucional (ILPI / Clínica)</p>
+                        <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">{pjBenefits.label}</p>
                         {onActivatePjReferralBonus && !pjBenefits.fastReply15Unlocked && (
                           <button
                             type="button"
                             onClick={onActivatePjReferralBonus}
-                            className="min-h-[44px] rounded-full bg-[#820AD1] px-4 text-xs font-semibold text-white hover:bg-[#6807AA] cursor-pointer"
+                            className="min-h-[44px] rounded-full bg-[#785daa] px-4 text-xs font-semibold text-white hover:bg-[#64498f] cursor-pointer"
                           >
                             Indicar outra clínica
                           </button>
@@ -2136,7 +2209,7 @@ export function ProfileOnboardingView({
           )}
         </aside>
 
-        {accountKind === 'professional' && (
+        {accountKind === 'professional' && actor.role !== 'family_pf' && (
           <EconomyCalculatorCard
             primaryActionLabel="Ir para Novo cadastro"
             onPrimaryAction={() => {
@@ -2144,6 +2217,8 @@ export function ProfileOnboardingView({
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
           />
+        )}
+          </>
         )}
         </div>
       )}

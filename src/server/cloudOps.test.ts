@@ -11135,6 +11135,224 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         }
       },
     },
+    {
+      name: 'R-155a: All Wave 1-5 Layer 1 & 2 components enforce zero inline <svg> and zero technical jargon',
+      fn: () => {
+        const layer12Files = [
+          'src/components/PrivacyShieldCanvas.tsx',
+          'src/components/ComparisonDrawer.tsx',
+          'src/components/MinhaSemanaView.tsx',
+          'src/components/ContaFamiliaView.tsx',
+          'src/components/CarteiraDoEncontroModal.tsx',
+          'src/components/WelcomeGateView.tsx',
+          'src/components/DirectoryView.tsx',
+          'src/components/NurseLandingView.tsx',
+          'src/components/PjRosterBatchPanel.tsx',
+          'src/components/ChatView.tsx',
+          'src/components/ExplainerVideoModal.tsx',
+          'src/components/marketing/CareLinkMotionCarousel.tsx',
+          'src/components/DemoModeBanner.tsx',
+          'src/components/BrandLogo.tsx',
+        ];
+        const jargonRe = /\b(?:REQ-\d+|RN-\d+|CL-17|A4|A8|PEP)\b/;
+        for (const file of layer12Files) {
+          assert.equal(existsSync(file), true, `Missing Layer 1/2 file ${file}`);
+          const src = readFileSync(file, 'utf8');
+          assert.equal(/<svg[\s>]/i.test(src), false, `Inline <svg> forbidden in ${file}`);
+          const withoutComments = src
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/^\s*\/\/.*$/gm, '');
+          assert.equal(jargonRe.test(withoutComments), false, `Internal jargon leaked in ${file}`);
+        }
+      },
+    },
+    {
+      name: 'R-155b: index.html and Lavanda Acolhedora theme tokens enforce clean canonical URL, Commissioner typography, and zero preview leaks',
+      fn: () => {
+        const indexHtml = readFileSync('index.html', 'utf8');
+        const indexCss = readFileSync('src/index.css', 'utf8');
+
+        assert.equal(indexHtml.includes('https://carelinksp.com.br/'), true);
+        assert.equal(indexHtml.includes('ais-pre'), false);
+        assert.equal(indexHtml.includes('Commissioner'), true);
+        assert.equal(indexHtml.includes('#785daa'), true);
+
+        assert.equal(indexCss.includes('#fbfaff'), true);
+        assert.equal(indexCss.includes('#785daa'), true);
+        assert.equal(indexCss.includes('#120f18'), true);
+        assert.equal(indexCss.includes('#c8b1ec'), true);
+        assert.equal(indexCss.includes('carelink-wallet-flip'), true);
+        assert.equal(indexCss.includes('carelink-shield-pill'), true);
+        assert.equal(indexCss.includes('carelink-gel-emblem'), true);
+        assert.equal(indexCss.includes('carelink-gel-soft'), true);
+        assert.equal(indexCss.includes('carelink-carteira-body'), true);
+      },
+    },
+    {
+      name: 'R-155c: Guided 4-step registration, 3-step guided discovery, full-bleed Lavanda presentation, 4-scene Stories video, and floating shield pills are wired cleanly',
+      fn: () => {
+        const regCard = readFileSync('src/components/onboarding/RegistrationFlowCard.tsx', 'utf8');
+        const dirView = readFileSync('src/components/DirectoryView.tsx', 'utf8');
+        const appTsx = readFileSync('src/App.tsx', 'utf8');
+        const welcomeView = readFileSync('src/components/WelcomeGateView.tsx', 'utf8');
+        const videoModal = readFileSync('src/components/ExplainerVideoModal.tsx', 'utf8');
+        const shieldCanvas = readFileSync('src/components/PrivacyShieldCanvas.tsx', 'utf8');
+        const nurseView = readFileSync('src/components/NurseLandingView.tsx', 'utf8');
+        const demoBanner = readFileSync('src/components/DemoModeBanner.tsx', 'utf8');
+
+        assert.equal(regCard.includes('escalaSemanal'), true);
+        assert.equal(regCard.includes('PrivacyShieldCanvas'), true);
+        assert.equal(dirView.includes('ComparisonDrawer'), true);
+        assert.equal(dirView.includes('doesWeeklyScheduleMatchQuery'), true);
+        assert.equal(dirView.includes('Cuidado e companhia em casa'), true);
+        assert.equal(dirView.includes('Enfermagem com Coren ativo'), true);
+        assert.equal(appTsx.includes('Minha semana'), true);
+        assert.equal(appTsx.includes('Equipes e conta'), true);
+        assert.equal(appTsx.includes('videoModalInitialMode'), true);
+        assert.equal(welcomeView.includes('HERO_AMBIENT_VIDEO'), true);
+        assert.equal(welcomeView.includes("onOpenHowItWorks('stories')"), true);
+        assert.equal(welcomeView.includes("onOpenHowItWorks('video')"), true);
+        assert.equal(videoModal.includes('STORY_SCENES'), true);
+        assert.equal(videoModal.includes('carelink-story-bar'), true);
+        assert.equal(videoModal.includes('carelink-wallet-flip'), true);
+        assert.equal(shieldCanvas.includes('carelink-shield-pill'), true);
+        assert.equal(nurseView.includes('NURSE_SCENE_VIDEO_URL'), true);
+        assert.equal(demoBanner.includes('Ver a apresentação'), true);
+      },
+    },
+    {
+      name: 'R-155d: Encounter Wallet, 15-min video intro, urgent PJ banner, and pure Web Standard weeklyScheduleEngine keep zero Node-only imports',
+      fn: () => {
+        const chatView = readFileSync('src/components/ChatView.tsx', 'utf8');
+        const pjPanel = readFileSync('src/components/PjRosterBatchPanel.tsx', 'utf8');
+        const scheduleEngine = readFileSync('src/lib/weeklyScheduleEngine.ts', 'utf8');
+
+        assert.equal(chatView.includes('CarteiraDoEncontroModal'), true);
+        assert.equal(chatView.includes('buildVideoIntroProposal'), true);
+        assert.equal(pjPanel.includes('Faltou alguém hoje'), true);
+        assert.equal(/\b(?:node:fs|node:path|express|window|document)\b/.test(scheduleEngine), false);
+      },
+    },
+    {
+      name: 'R-155e: 3D physical Carteira do Encontro and unified Lavanda Acolhedora palette across all Layer 1 & 2 components',
+      fn: () => {
+        const walletModal = readFileSync('src/components/CarteiraDoEncontroModal.tsx', 'utf8');
+        assert.equal(walletModal.includes('carelink-carteira-body'), true);
+        assert.equal(walletModal.includes('carelink-carteira-sheen'), true);
+        assert.equal(walletModal.includes('carelink-carteira-back'), true);
+
+        const unifiedFiles = [
+          'src/components/WelcomeGateView.tsx',
+          'src/components/DirectoryView.tsx',
+          'src/components/ChatView.tsx',
+          'src/components/ProfileDrawer.tsx',
+          'src/components/CheckoutModal.tsx',
+          'src/components/AuthSessionModal.tsx',
+          'src/components/ProfileOnboardingView.tsx',
+          'src/components/PjRosterBatchPanel.tsx',
+          'src/components/SpCoverageRadar.tsx',
+          'src/components/PublicSlugProfileView.tsx',
+          'src/components/ShiftProtocolSheet.tsx',
+          'src/components/PublicFamilyAccompanimentView.tsx',
+          'src/components/SupportHelpSheet.tsx',
+          'src/components/CareMatchPanel.tsx',
+          'src/components/ShiftPassportModal.tsx',
+        ];
+        const legacyHexRe = /#820ad1|#0d0d12|#101018|#f6eefc/i;
+        for (const file of unifiedFiles) {
+          const src = readFileSync(file, 'utf8');
+          assert.equal(legacyHexRe.test(src), false, `Legacy pre-Lavanda hex found in ${file}`);
+        }
+      },
+    },
+    {
+      name: 'R-156a: 15 skills obra/superpowers e 3 novos subagentes J5 existem subordinados ao CMF v3.1.0',
+      fn: () => {
+        const expectedSuperpowers = [
+          'brainstorming',
+          'diagnosing-superpowers',
+          'dispatching-parallel-agents',
+          'executing-plans',
+          'finishing-a-development-branch',
+          'receiving-code-review',
+          'requesting-code-review',
+          'subagent-driven-development',
+          'systematic-debugging',
+          'test-driven-development',
+          'using-git-worktrees',
+          'using-superpowers',
+          'verification-before-completion',
+          'writing-plans',
+          'writing-skills',
+        ];
+        const spReadme = readFileSync('.agents/skills/superpowers/README.md', 'utf8');
+        assert.equal(spReadme.includes('CMF v3.1.0'), true);
+        assert.equal(spReadme.includes('Trilha Crítica Travada'), true);
+        for (const skill of expectedSuperpowers) {
+          const content = readFileSync(`.agents/skills/superpowers/${skill}/SKILL.md`, 'utf8');
+          assert.equal(content.length > 200, true, `Superpowers skill ${skill} should be populated`);
+        }
+
+        const j5Files = [
+          '.agents/subagentes/j5/README.md',
+          '.agents/subagentes/j5/j5-design-unslop.md',
+          '.agents/subagentes/j5/j5-curadoria-visual.md',
+          '.agents/subagentes/j5/j5-paridade-benchmark.md',
+          '.agents/subagentes/j5/j5-motion-storytelling.md',
+        ];
+        for (const file of j5Files) {
+          const content = readFileSync(file, 'utf8');
+          assert.equal(content.includes('CMF v3.1.0'), true, `${file} must reference CMF v3.1.0`);
+        }
+        const unslop = readFileSync('.agents/subagentes/j5/j5-design-unslop.md', 'utf8');
+        assert.equal(unslop.includes('Lavanda Acolhedora'), true);
+        assert.equal(unslop.includes('Commissioner'), true);
+      },
+    },
+    {
+      name: 'R-156b: reconstrução editorial tem objetos 3D .carelink-o3, mola --salto no escudo e assistente 1-passo-por-vez',
+      fn: () => {
+        const o3Barrel = readFileSync('src/assets/o3Assets.ts', 'utf8');
+        for (const key of [
+          'familiaCuidado',
+          'enfermagemCoren',
+          'clinicaEquipe',
+          'turnoDia',
+          'turnoNoite',
+          'horarioLivre',
+        ]) {
+          assert.equal(o3Barrel.includes(key), true, `O3_ASSETS missing ${key}`);
+        }
+
+        const css = readFileSync('src/index.css', 'utf8');
+        assert.equal(css.includes('--salto:'), true);
+        assert.equal(css.includes('.carelink-o3'), true);
+        assert.equal(css.includes('data-vendo="guardado"'), true);
+
+        const shield = readFileSync('src/components/PrivacyShieldCanvas.tsx', 'utf8');
+        assert.equal(shield.includes('data-vendo='), true);
+        assert.equal(shield.includes("delay: '270ms'"), true);
+
+        const welcome = readFileSync('src/components/WelcomeGateView.tsx', 'utf8');
+        assert.equal(welcome.includes('O3_ASSETS.familiaCuidado'), true);
+        assert.equal(welcome.includes('O3_ASSETS.enfermagemCoren'), true);
+        assert.equal(welcome.includes('O3_ASSETS.clinicaEquipe'), true);
+        assert.equal(welcome.includes('carelink-o3'), true);
+
+        const dir = readFileSync('src/components/DirectoryView.tsx', 'utf8');
+        assert.equal(dir.includes('wizardStep'), true);
+        assert.equal(dir.includes('discoveryOpen'), true);
+        assert.equal(dir.includes('activeDiscoverySummary'), true);
+        assert.equal(dir.includes('O3_ASSETS.turnoDia'), true);
+        assert.equal(dir.includes('O3_ASSETS.turnoNoite'), true);
+        assert.equal(dir.includes('O3_ASSETS.horarioLivre'), true);
+        assert.equal(dir.includes('Ver quem atende'), true);
+
+        const reg = readFileSync('src/components/onboarding/RegistrationFlowCard.tsx', 'utf8');
+        assert.equal(reg.includes('O3_ASSETS'), true);
+        assert.equal(reg.includes('carelink-o3'), true);
+      },
+    },
   ];
 
   let passed = 0;

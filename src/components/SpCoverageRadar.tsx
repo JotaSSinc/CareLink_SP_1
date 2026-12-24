@@ -434,14 +434,14 @@ export function SpCoverageRadar({
 
       if (isCorridorHighlighted) {
         traceSmoothCorridor();
-        ctx.strokeStyle = 'rgba(130, 10, 209, 0.14)';
+        ctx.strokeStyle = 'rgba(120,93,170, 0.14)';
         ctx.lineWidth = 8.5;
         ctx.stroke();
       }
 
       traceSmoothCorridor();
       ctx.strokeStyle = isCorridorHighlighted
-        ? 'rgba(130, 10, 209, 0.42)'
+        ? 'rgba(120,93,170, 0.42)'
         : 'rgba(13, 13, 18, 0.13)';
       ctx.lineWidth = isCorridorHighlighted ? 3.2 : 2.2;
       ctx.stroke();
@@ -460,7 +460,7 @@ export function SpCoverageRadar({
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
-      ctx.strokeStyle = isActiveEdge ? 'rgba(130, 10, 209, 0.48)' : 'rgba(13, 13, 18, 0.14)';
+      ctx.strokeStyle = isActiveEdge ? 'rgba(120,93,170, 0.48)' : 'rgba(13, 13, 18, 0.14)';
       ctx.lineWidth = isActiveEdge ? 2 : 1.25;
       ctx.setLineDash(isActiveEdge ? [] : [4, 6]);
       ctx.stroke();
@@ -476,15 +476,15 @@ export function SpCoverageRadar({
         const grad = ctx.createRadialGradient(pos.x, pos.y, 4, pos.x, pos.y, radius);
         if (item.intensity === 'alta') {
           grad.addColorStop(0, 'rgba(217, 119, 6, 0.34)');
-          grad.addColorStop(0.55, 'rgba(130, 10, 209, 0.22)');
-          grad.addColorStop(1, 'rgba(130, 10, 209, 0)');
+          grad.addColorStop(0.55, 'rgba(120,93,170, 0.22)');
+          grad.addColorStop(1, 'rgba(120,93,170, 0)');
         } else if (item.intensity === 'media') {
-          grad.addColorStop(0, 'rgba(130, 10, 209, 0.26)');
-          grad.addColorStop(0.6, 'rgba(130, 10, 209, 0.12)');
-          grad.addColorStop(1, 'rgba(130, 10, 209, 0)');
+          grad.addColorStop(0, 'rgba(120,93,170, 0.26)');
+          grad.addColorStop(0.6, 'rgba(120,93,170, 0.12)');
+          grad.addColorStop(1, 'rgba(120,93,170, 0)');
         } else {
-          grad.addColorStop(0, 'rgba(130, 10, 209, 0.12)');
-          grad.addColorStop(1, 'rgba(130, 10, 209, 0)');
+          grad.addColorStop(0, 'rgba(120,93,170, 0.12)');
+          grad.addColorStop(1, 'rgba(120,93,170, 0)');
         }
         ctx.beginPath();
         ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
@@ -505,10 +505,10 @@ export function SpCoverageRadar({
       const isPrimary = pid === hoveredPoleId || pid === activePole.poleId;
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, isPrimary ? 34 : 26, 0, Math.PI * 2);
-      ctx.fillStyle = isPrimary ? 'rgba(130, 10, 209, 0.12)' : 'rgba(130, 10, 209, 0.08)';
+      ctx.fillStyle = isPrimary ? 'rgba(120,93,170, 0.12)' : 'rgba(120,93,170, 0.08)';
       ctx.fill();
       ctx.lineWidth = 1.2;
-      ctx.strokeStyle = isPrimary ? 'rgba(130, 10, 209, 0.34)' : 'rgba(130, 10, 209, 0.2)';
+      ctx.strokeStyle = isPrimary ? 'rgba(120,93,170, 0.34)' : 'rgba(120,93,170, 0.2)';
       ctx.stroke();
     }
   }, [
@@ -583,19 +583,19 @@ export function SpCoverageRadar({
   return (
     <section
       aria-label="Mapa interativo de ruas e disponibilidade em São Paulo e Grande ABC"
-      className="rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.06] dark:border-white/[0.08] carelink-surface p-4 sm:p-6 space-y-5"
+      className="rounded-[28px] bg-white dark:bg-[#1e1927] border border-black/[0.06] dark:border-white/[0.08] carelink-surface p-4 sm:p-6 space-y-5"
     >
       {/* Header + Counters */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="space-y-1 max-w-2xl">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#820ad1] dark:text-[#c084fc]">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec]">
             <Compass className="w-4 h-4 shrink-0" />
             <span>Mapa SP &amp; Grande ABC · 10 polos regionais</span>
           </div>
-          <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] dark:text-white tracking-[-0.02em] leading-tight">
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-[#2f2640] dark:text-white tracking-[-0.02em] leading-tight">
             Disponibilidade real por região
           </h2>
-          <p className="text-xs sm:text-sm text-[#5e5e66] dark:text-[#a1a1b2] leading-relaxed">
+          <p className="text-xs sm:text-sm text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
             Pinos posicionados apenas no centro público de cada polo ou cidade para proteger a privacidade — sem endereço residencial ou CEP.
           </p>
         </div>
@@ -604,7 +604,7 @@ export function SpCoverageRadar({
           <div
             role="group"
             aria-label="Camada de visualização do mapa"
-            className="inline-flex items-center rounded-full bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] p-1"
+            className="inline-flex items-center rounded-full bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.08] p-1"
           >
             <button
               type="button"
@@ -612,8 +612,8 @@ export function SpCoverageRadar({
               onClick={() => setRadarLayerMode('cobertura')}
               className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold carelink-spring cursor-pointer ${
                 radarLayerMode === 'cobertura'
-                  ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white shadow-xs'
-                  : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                  ? 'bg-[#2f2640] dark:bg-[#785daa] text-white shadow-xs'
+                  : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
               }`}
             >
               Cobertura
@@ -624,24 +624,24 @@ export function SpCoverageRadar({
               onClick={() => setRadarLayerMode('demanda_24h')}
               className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold carelink-spring cursor-pointer inline-flex items-center gap-1.5 ${
                 radarLayerMode === 'demanda_24h'
-                  ? 'bg-[#820ad1] text-white shadow-xs'
-                  : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                  ? 'bg-[#785daa] text-white shadow-xs'
+                  : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
               }`}
             >
               <Zap className="w-3.5 h-3.5" />
               <span>Demanda 24h</span>
             </button>
           </div>
-          <div className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] px-3 py-2">
-            <span className="text-[#5e5e66] dark:text-[#a1a1b2]">Na região </span>
-            <strong className="font-mono tabular-nums text-[#0d0d12] dark:text-white">
+          <div className="rounded-2xl bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.08] px-3 py-2">
+            <span className="text-[#645b76] dark:text-[#bab3cb]">Na região </span>
+            <strong className="font-mono tabular-nums text-[#2f2640] dark:text-white">
               {snapshot.totalActiveSpAbcPrincipal}
             </strong>
           </div>
-          <div className="rounded-2xl bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] px-3 py-2 inline-flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
-            <span className="text-[#5e5e66] dark:text-[#a1a1b2]">Coren-SP </span>
-            <strong className="font-mono tabular-nums text-[#0d0d12] dark:text-white">
+          <div className="rounded-2xl bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.08] px-3 py-2 inline-flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
+            <span className="text-[#645b76] dark:text-[#bab3cb]">Coren-SP </span>
+            <strong className="font-mono tabular-nums text-[#2f2640] dark:text-white">
               {snapshot.totalVerifiedCoren}
             </strong>
           </div>
@@ -655,7 +655,7 @@ export function SpCoverageRadar({
             <button
               type="button"
               onClick={handleResetMetroView}
-              className="min-h-[44px] px-3.5 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#6807aa] dark:text-[#e9d5ff] font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/30 inline-flex items-center gap-1.5 carelink-spring cursor-pointer"
+              className="min-h-[44px] px-3.5 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6] font-semibold hover:bg-[#e4d9fb] dark:hover:bg-[#785daa]/30 inline-flex items-center gap-1.5 carelink-spring cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Ver todos</span>
@@ -687,8 +687,8 @@ export function SpCoverageRadar({
                 onClick={() => setModalidade(item.id)}
                 className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border carelink-spring cursor-pointer ${
                   active
-                    ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white border-[#0d0d12] dark:border-[#a855f7]'
-                    : 'bg-[#f7f7f9] dark:bg-[#161622] text-[#3a3a40] dark:text-[#d4d4e0] border-black/[0.06] dark:border-white/[0.08] hover:border-black/20 dark:hover:border-white/25'
+                    ? 'bg-[#2f2640] dark:bg-[#785daa] text-white border-[#2f2640] dark:border-[#785daa]'
+                    : 'bg-[#f3edfd] dark:bg-[#272133] text-[#2f2640] dark:text-[#ded0f6] border-black/[0.06] dark:border-white/[0.08] hover:border-black/20 dark:hover:border-white/25'
                 }`}
               >
                 {item.label}
@@ -703,7 +703,7 @@ export function SpCoverageRadar({
             className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer ${
               apenasUrgenteHoje
                 ? 'bg-emerald-700 text-white border-emerald-700'
-                : 'bg-white dark:bg-[#161622] text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-50 dark:hover:bg-emerald-500/15'
+                : 'bg-white dark:bg-[#272133] text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-50 dark:hover:bg-emerald-500/15'
             }`}
           >
             <Zap className="w-3.5 h-3.5" />
@@ -716,8 +716,8 @@ export function SpCoverageRadar({
             onClick={() => setExigeCoren((v) => !v)}
             className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer ${
               exigeCoren
-                ? 'bg-[#820ad1] text-white border-[#820ad1]'
-                : 'bg-white dark:bg-[#161622] text-[#6807aa] dark:text-[#e9d5ff] border-[#d9b8f1] dark:border-[#c084fc]/35 hover:bg-[#f6eefc] dark:hover:bg-[#820ad1]/20'
+                ? 'bg-[#785daa] text-white border-[#785daa]'
+                : 'bg-white dark:bg-[#272133] text-[#64498f] dark:text-[#ded0f6] border-[#d6c6f5] dark:border-[#c8b1ec]/35 hover:bg-[#f3edfd] dark:hover:bg-[#785daa]/20'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
@@ -730,7 +730,7 @@ export function SpCoverageRadar({
           aria-label="Filtrar mapa por turno"
           className="flex flex-wrap items-center gap-1.5"
         >
-          <span className="text-[11px] font-semibold text-[#5e5e66] dark:text-[#9a9aad] mr-1">
+          <span className="text-[11px] font-semibold text-[#645b76] dark:text-[#bab3cb] mr-1">
             Turno:
           </span>
           {SHIFT_FILTER_OPTIONS.map((opt) => {
@@ -743,8 +743,8 @@ export function SpCoverageRadar({
                 onClick={() => handleSelectTurno(opt.id)}
                 className={`min-h-[44px] px-3 rounded-full text-[11px] font-semibold border carelink-spring cursor-pointer ${
                   active
-                    ? 'bg-[#820ad1] text-white border-[#820ad1]'
-                    : 'bg-[#f7f7f9] dark:bg-[#161622] text-[#3a3a40] dark:text-[#d4d4e0] border-black/[0.06] dark:border-white/[0.08] hover:border-[#820ad1]/40'
+                    ? 'bg-[#785daa] text-white border-[#785daa]'
+                    : 'bg-[#f3edfd] dark:bg-[#272133] text-[#2f2640] dark:text-[#ded0f6] border-black/[0.06] dark:border-white/[0.08] hover:border-[#785daa]/40'
                 }`}
               >
                 {opt.label}
@@ -755,15 +755,15 @@ export function SpCoverageRadar({
       </div>
 
       {exigeCoren && snapshot.blockedByRn09Count > 0 && (
-        <p className="text-xs text-[#4e0580] dark:text-[#e9d5ff] bg-[#f6eefc]/80 dark:bg-[#1e152c] border border-[#d9b8f1] dark:border-[#c084fc]/35 rounded-2xl px-3.5 py-2.5">
+        <p className="text-xs text-[#64498f] dark:text-[#ded0f6] bg-[#f3edfd]/80 dark:bg-[#272133] border border-[#d6c6f5] dark:border-[#c8b1ec]/35 rounded-2xl px-3.5 py-2.5">
           Perfis sem registro Coren-SP ({snapshot.blockedByRn09Count}) foram ocultados automaticamente para segurança clínica.
         </p>
       )}
 
       {showPjSupplyPreview && (
-        <div className="rounded-2xl border border-[#d9b8f1] dark:border-[#c084fc]/35 bg-[#f6eefc]/60 dark:bg-[#1e152c] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
-          <div className="flex items-start gap-2 text-[#27272e] dark:text-[#e4e4ec]">
-            <Building2 className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0 mt-0.5" />
+        <div className="rounded-2xl border border-[#d6c6f5] dark:border-[#c8b1ec]/35 bg-[#f3edfd]/60 dark:bg-[#272133] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+          <div className="flex items-start gap-2 text-[#2f2640] dark:text-[#e4e4ec]">
+            <Building2 className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0 mt-0.5" />
             <span>
               <strong>Prévia de oferta local para clínicas e ILPIs:</strong>{' '}
               <span className="font-mono tabular-nums font-bold">{snapshot.totalActiveSpAbcPrincipal}</span>{' '}
@@ -776,7 +776,7 @@ export function SpCoverageRadar({
             <button
               type="button"
               onClick={onOpenPjAccess}
-              className="min-h-[44px] px-4 rounded-full bg-[#820ad1] text-white font-semibold hover:bg-[#6807aa] shrink-0 cursor-pointer"
+              className="min-h-[44px] px-4 rounded-full bg-[#785daa] text-white font-semibold hover:bg-[#64498f] shrink-0 cursor-pointer"
             >
               Ativar acesso institucional
             </button>
@@ -888,16 +888,16 @@ export function SpCoverageRadar({
                       ? 'translate(-50%, -50%) scale(1.04)'
                       : 'translate(-50%, -50%)',
                   }}
-                  className={`pointer-events-auto absolute min-h-[44px] px-3 py-1.5 rounded-[14px] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer text-[11px] font-display font-bold leading-none carelink-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] ${
+                  className={`pointer-events-auto absolute min-h-[44px] px-3 py-1.5 rounded-[14px] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer text-[11px] font-display font-bold leading-none carelink-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] ${
                     isSelected || isInCluster
-                      ? 'z-30 bg-[#0d0d12] dark:bg-[#820ad1] text-white border border-[#820ad1] dark:border-[#c084fc] shadow-[0_10px_24px_rgba(130,10,209,0.28)]'
+                      ? 'z-30 bg-[#2f2640] dark:bg-[#785daa] text-white border border-[#785daa] dark:border-[#c8b1ec] shadow-[0_10px_24px_rgba(120,93,170,0.28)]'
                       : isHovered
-                      ? 'z-25 bg-white dark:bg-[#1e152c] text-[#6807aa] dark:text-[#e9d5ff] border border-[#820ad1] shadow-[0_8px_20px_rgba(130,10,209,0.18)]'
+                      ? 'z-25 bg-white dark:bg-[#272133] text-[#64498f] dark:text-[#ded0f6] border border-[#785daa] shadow-[0_8px_20px_rgba(120,93,170,0.18)]'
                       : isNeighbor
-                      ? 'z-20 bg-[#f6eefc] dark:bg-[#1e152c] text-[#4e0580] dark:text-[#e9d5ff] border border-[#c084fc] shadow-sm'
+                      ? 'z-20 bg-[#f3edfd] dark:bg-[#272133] text-[#64498f] dark:text-[#ded0f6] border border-[#c8b1ec] shadow-sm'
                       : isEmpty && !isDemandMode
-                      ? 'z-10 bg-white/95 dark:bg-[#161622]/95 text-[#5e5e66] dark:text-[#a1a1b2] border border-dashed border-black/30 dark:border-white/25 shadow-xs'
-                      : 'z-15 bg-white dark:bg-[#101018] text-[#0d0d12] dark:text-white border border-black/15 dark:border-white/20 shadow-sm hover:border-[#820ad1]'
+                      ? 'z-10 bg-white/95 dark:bg-[#272133]/95 text-[#645b76] dark:text-[#bab3cb] border border-dashed border-black/30 dark:border-white/25 shadow-xs'
+                      : 'z-15 bg-white dark:bg-[#1e1927] text-[#2f2640] dark:text-white border border-black/15 dark:border-white/20 shadow-sm hover:border-[#785daa]'
                   }`}
                 >
                   <span
@@ -906,7 +906,7 @@ export function SpCoverageRadar({
                         ? poleDemand?.intensity === 'alta'
                           ? 'bg-amber-500'
                           : poleDemand?.intensity === 'media'
-                          ? 'bg-[#820ad1]'
+                          ? 'bg-[#785daa]'
                           : 'bg-slate-400'
                         : isSelected || isInCluster
                         ? 'bg-[#c88df5]'
@@ -919,12 +919,12 @@ export function SpCoverageRadar({
                   <span
                     className={`font-mono text-[11px] font-extrabold tabular-nums px-1.5 py-0.5 rounded-md ${
                       isSelected || isInCluster
-                        ? 'bg-[#820ad1] dark:bg-[#0d0d12] text-white'
+                        ? 'bg-[#785daa] dark:bg-[#2f2640] text-white'
                         : isDemandMode && poleDemand?.intensity === 'alta'
                         ? 'bg-amber-100 dark:bg-amber-500/25 text-amber-900 dark:text-amber-200'
                         : isEmpty && !isDemandMode
-                        ? 'bg-black/[0.06] dark:bg-white/[0.1] text-[#5e5e66] dark:text-[#a1a1b2]'
-                        : 'bg-[#f6eefc] dark:bg-[#820ad1]/25 text-[#6807aa] dark:text-[#e9d5ff]'
+                        ? 'bg-black/[0.06] dark:bg-white/[0.1] text-[#645b76] dark:text-[#bab3cb]'
+                        : 'bg-[#f3edfd] dark:bg-[#785daa]/25 text-[#64498f] dark:text-[#ded0f6]'
                     }`}
                   >
                     {badgeValue}
@@ -935,7 +935,7 @@ export function SpCoverageRadar({
           </div>
 
           {/* Zoom controls (>= 44x44px) with smooth animated zoom */}
-          <div className="absolute top-3 left-3 z-[8] flex flex-col rounded-2xl overflow-hidden bg-white/95 dark:bg-[#101018]/95 backdrop-blur-md border border-black/10 dark:border-white/[0.15] shadow-sm">
+          <div className="absolute top-3 left-3 z-[8] flex flex-col rounded-2xl overflow-hidden bg-white/95 dark:bg-[#1e1927]/95 backdrop-blur-md border border-black/10 dark:border-white/[0.15] shadow-sm">
             <button
               type="button"
               aria-label="Aproximar mapa"
@@ -947,7 +947,7 @@ export function SpCoverageRadar({
                 }, 220)
               }
               disabled={Math.round(mapZoom) >= MAX_ZOOM}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#0d0d12] dark:text-white hover:bg-[#f6eefc] dark:hover:bg-[#820ad1]/25 hover:text-[#820ad1] dark:hover:text-[#e9d5ff] disabled:opacity-40 cursor-pointer border-b border-black/[0.08] dark:border-white/[0.1]"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#2f2640] dark:text-white hover:bg-[#f3edfd] dark:hover:bg-[#785daa]/25 hover:text-[#785daa] dark:hover:text-[#ded0f6] disabled:opacity-40 cursor-pointer border-b border-black/[0.08] dark:border-white/[0.1]"
             >
               <Plus className="w-4 h-4" />
             </button>
@@ -962,15 +962,15 @@ export function SpCoverageRadar({
                 }, 220)
               }
               disabled={Math.round(mapZoom) <= MIN_ZOOM}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#0d0d12] dark:text-white hover:bg-[#f6eefc] dark:hover:bg-[#820ad1]/25 hover:text-[#820ad1] dark:hover:text-[#e9d5ff] disabled:opacity-40 cursor-pointer"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#2f2640] dark:text-white hover:bg-[#f3edfd] dark:hover:bg-[#785daa]/25 hover:text-[#785daa] dark:hover:text-[#ded0f6] disabled:opacity-40 cursor-pointer"
             >
               <Minus className="w-4 h-4" />
             </button>
           </div>
 
           {/* Subtle Corridor / Demand Legend Pill */}
-          <div className="pointer-events-none hidden sm:inline-flex items-center gap-1.5 absolute top-3 right-3 z-[7] rounded-full bg-white/90 dark:bg-[#101018]/90 backdrop-blur-sm border border-black/[0.08] dark:border-white/[0.12] px-3 py-1.5 text-[10px] font-medium text-[#4a4a52] dark:text-[#d4d4e0] shadow-xs">
-            <span className="w-3.5 h-[3px] rounded-full bg-[#820ad1]/60 shrink-0" />
+          <div className="pointer-events-none hidden sm:inline-flex items-center gap-1.5 absolute top-3 right-3 z-[7] rounded-full bg-white/90 dark:bg-[#1e1927]/90 backdrop-blur-sm border border-black/[0.08] dark:border-white/[0.12] px-3 py-1.5 text-[10px] font-medium text-[#645b76] dark:text-[#ded0f6] shadow-xs">
+            <span className="w-3.5 h-[3px] rounded-full bg-[#785daa]/60 shrink-0" />
             <span>
               {radarLayerMode === 'demanda_24h'
                 ? 'Demanda agregada 24h · sem endereço residencial'
@@ -980,7 +980,7 @@ export function SpCoverageRadar({
 
           {/* Offline / blocked-tile graceful fallback banner */}
           {activeTileProvider === 'offline' && (
-            <div className="pointer-events-auto absolute top-3 left-16 right-3 z-[8] rounded-2xl bg-white/95 dark:bg-[#101018]/95 backdrop-blur-md border border-amber-200 dark:border-amber-500/35 px-3 py-2 flex items-center justify-between gap-2 text-[11px] text-[#3a3a40] dark:text-[#e4e4ec] shadow-sm">
+            <div className="pointer-events-auto absolute top-3 left-16 right-3 z-[8] rounded-2xl bg-white/95 dark:bg-[#1e1927]/95 backdrop-blur-md border border-amber-200 dark:border-amber-500/35 px-3 py-2 flex items-center justify-between gap-2 text-[11px] text-[#2f2640] dark:text-[#e4e4ec] shadow-sm">
               <span className="inline-flex items-center gap-1.5 min-w-0">
                 <WifiOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                 <span className="truncate">
@@ -993,7 +993,7 @@ export function SpCoverageRadar({
                   tileErrorCountRef.current = 0;
                   setActiveTileProvider('carto');
                 }}
-                className="min-h-[44px] px-2.5 text-[#820ad1] dark:text-[#c084fc] font-semibold hover:underline shrink-0 cursor-pointer"
+                className="min-h-[44px] px-2.5 text-[#785daa] dark:text-[#c8b1ec] font-semibold hover:underline shrink-0 cursor-pointer"
               >
                 Tentar
               </button>
@@ -1001,7 +1001,7 @@ export function SpCoverageRadar({
           )}
 
           {activeTileProvider === 'osm' && (
-            <div className="pointer-events-none absolute top-3 left-16 z-[8] rounded-full bg-white/90 dark:bg-[#101018]/90 backdrop-blur-sm border border-black/[0.08] dark:border-white/[0.12] px-2.5 py-1 text-[10px] font-medium text-[#5e5e66] dark:text-[#a1a1b2]">
+            <div className="pointer-events-none absolute top-3 left-16 z-[8] rounded-full bg-white/90 dark:bg-[#1e1927]/90 backdrop-blur-sm border border-black/[0.08] dark:border-white/[0.12] px-2.5 py-1 text-[10px] font-medium text-[#645b76] dark:text-[#bab3cb]">
               Camada alternativa: OpenStreetMap
             </div>
           )}
@@ -1011,14 +1011,14 @@ export function SpCoverageRadar({
             type="button"
             onClick={handleResetMetroView}
             title="Enquadrar SP e Grande ABC"
-            className="absolute bottom-7 left-3 z-[8] min-h-[44px] px-3 rounded-full bg-white/95 dark:bg-[#101018]/95 backdrop-blur-md border border-black/[0.1] dark:border-white/[0.15] shadow-sm text-[11px] font-semibold text-[#0d0d12] dark:text-white hover:bg-[#f6eefc] dark:hover:bg-[#820ad1]/25 hover:text-[#820ad1] dark:hover:text-[#e9d5ff] inline-flex items-center gap-1.5 cursor-pointer"
+            className="absolute bottom-7 left-3 z-[8] min-h-[44px] px-3 rounded-full bg-white/95 dark:bg-[#1e1927]/95 backdrop-blur-md border border-black/[0.1] dark:border-white/[0.15] shadow-sm text-[11px] font-semibold text-[#2f2640] dark:text-white hover:bg-[#f3edfd] dark:hover:bg-[#785daa]/25 hover:text-[#785daa] dark:hover:text-[#ded0f6] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>SP &amp; ABC</span>
           </button>
 
           {/* Required OSM & CARTO Attribution */}
-          <div className="absolute bottom-0 right-0 z-[8] rounded-tl-xl bg-white/90 dark:bg-[#101018]/90 backdrop-blur-xs px-2.5 py-1 text-[10px] text-[#4a4a52] dark:text-[#a1a1b2]">
+          <div className="absolute bottom-0 right-0 z-[8] rounded-tl-xl bg-white/90 dark:bg-[#1e1927]/90 backdrop-blur-xs px-2.5 py-1 text-[10px] text-[#645b76] dark:text-[#bab3cb]">
             © OpenStreetMap · © CARTO
           </div>
         </div>
@@ -1026,19 +1026,19 @@ export function SpCoverageRadar({
         {/* Instant Pole Panel: Match-ordered cards or Zero-Availability Neighbor Expansion */}
         <aside
           aria-live="polite"
-          className="lg:col-span-5 min-w-0 rounded-[24px] bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-5 flex flex-col gap-3 lg:h-[420px] lg:overflow-hidden"
+          className="lg:col-span-5 min-w-0 rounded-[24px] bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.08] p-4 sm:p-5 flex flex-col gap-3 lg:h-[420px] lg:overflow-hidden"
         >
           <div className="shrink-0 flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#820ad1] dark:text-[#c084fc] inline-flex items-center gap-1">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#785daa] dark:text-[#c8b1ec] inline-flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{activePole.group}</span>
               </p>
-              <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white leading-tight truncate">
+              <h3 className="font-display text-lg font-bold text-[#2f2640] dark:text-white leading-tight truncate">
                 {activePole.label}
               </h3>
             </div>
-            <span className="font-mono text-xs font-bold tabular-nums px-2.5 py-1 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-[#0d0d12] dark:text-white shrink-0 whitespace-nowrap">
+            <span className="font-mono text-xs font-bold tabular-nums px-2.5 py-1 rounded-full bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] text-[#2f2640] dark:text-white shrink-0 whitespace-nowrap">
               {activePole.totalDisponiveis} ativo{activePole.totalDisponiveis === 1 ? '' : 's'}
             </span>
           </div>
@@ -1049,8 +1049,8 @@ export function SpCoverageRadar({
                 activePoleDemand.intensity === 'alta'
                   ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30 text-amber-950 dark:text-amber-200'
                   : activePoleDemand.intensity === 'media'
-                  ? 'bg-[#f6eefc] dark:bg-[#820ad1]/15 border-[#d9b8f1] dark:border-[#c084fc]/35 text-[#4e0580] dark:text-[#e9d5ff]'
-                  : 'bg-white dark:bg-[#101018] border-black/[0.06] dark:border-white/[0.08] text-[#5e5e66] dark:text-[#a1a1b2]'
+                  ? 'bg-[#f3edfd] dark:bg-[#785daa]/15 border-[#d6c6f5] dark:border-[#c8b1ec]/35 text-[#64498f] dark:text-[#ded0f6]'
+                  : 'bg-white dark:bg-[#1e1927] border-black/[0.06] dark:border-white/[0.08] text-[#645b76] dark:text-[#bab3cb]'
               }`}
             >
               <span className="inline-flex items-center gap-1.5 font-semibold">
@@ -1065,11 +1065,11 @@ export function SpCoverageRadar({
 
           <div className="flex-1 min-h-0 flex flex-col">
             {activePole.hasZeroAvailability ? (
-              <div className="rounded-2xl bg-white dark:bg-[#101018] border border-[#d9b8f1] dark:border-[#c084fc]/35 p-4 space-y-3 my-auto">
-                <p className="text-xs font-bold text-[#0d0d12] dark:text-white">
+              <div className="rounded-2xl bg-white dark:bg-[#1e1927] border border-[#d6c6f5] dark:border-[#c8b1ec]/35 p-4 space-y-3 my-auto">
+                <p className="text-xs font-bold text-[#2f2640] dark:text-white">
                   Nenhum profissional disponível neste filtro em {activePole.label}.
                 </p>
-                <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] leading-relaxed">
+                <p className="text-xs text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
                   Amplie em 1 toque para os polos vizinhos mais próximos ou ative um aviso para quando surgir agenda por aqui.
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -1081,7 +1081,7 @@ export function SpCoverageRadar({
                         key={neighbor.poleId}
                         type="button"
                         onClick={() => handlePinTap(neighbor.poleId)}
-                        className="min-h-[44px] px-3.5 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer"
+                        className="min-h-[44px] px-3.5 rounded-full bg-[#785daa] text-white text-xs font-semibold hover:bg-[#64498f] active:scale-[0.98] carelink-spring cursor-pointer"
                       >
                         Ver {neighbor.label} ({neighbor.availableCount})
                       </button>
@@ -1090,7 +1090,7 @@ export function SpCoverageRadar({
                     <button
                       type="button"
                       onClick={handleResetCrossFilters}
-                      className="min-h-[44px] px-3.5 rounded-full bg-[#f7f7f9] dark:bg-[#1c1c28] border border-black/[0.08] dark:border-white/[0.1] text-[#0d0d12] dark:text-white text-xs font-semibold hover:border-[#820ad1]/50 cursor-pointer"
+                      className="min-h-[44px] px-3.5 rounded-full bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.08] dark:border-white/[0.1] text-[#2f2640] dark:text-white text-xs font-semibold hover:border-[#785daa]/50 cursor-pointer"
                     >
                       Limpar filtros do mapa
                     </button>
@@ -1099,7 +1099,7 @@ export function SpCoverageRadar({
                     <button
                       type="button"
                       onClick={() => onSavePoleAlert(activePole.macroZone, activePole.label)}
-                      className="min-h-[44px] px-3.5 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 border border-[#d9b8f1] dark:border-[#c084fc]/35 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/30 inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] px-3.5 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 border border-[#d6c6f5] dark:border-[#c8b1ec]/35 text-[#64498f] dark:text-[#ded0f6] text-xs font-semibold hover:bg-[#e4d9fb] dark:hover:bg-[#785daa]/30 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <BellPlus className="w-3.5 h-3.5" />
                       <span>Avisar quando abrir</span>
@@ -1116,14 +1116,14 @@ export function SpCoverageRadar({
                       key={pro.id}
                       type="button"
                       onClick={() => onOpenProfile?.(pro)}
-                      className="w-full min-w-0 text-left rounded-2xl bg-white dark:bg-[#101018] border border-black/[0.06] dark:border-white/[0.08] hover:border-[#820ad1]/45 dark:hover:border-[#c084fc]/50 p-3.5 space-y-1.5 carelink-spring cursor-pointer min-h-[44px]"
+                      className="w-full min-w-0 text-left rounded-2xl bg-white dark:bg-[#1e1927] border border-black/[0.06] dark:border-white/[0.08] hover:border-[#785daa]/45 dark:hover:border-[#c8b1ec]/50 p-3.5 space-y-1.5 carelink-spring cursor-pointer min-h-[44px]"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="font-display text-sm font-bold text-[#0d0d12] dark:text-white leading-tight truncate">
+                          <p className="font-display text-sm font-bold text-[#2f2640] dark:text-white leading-tight truncate">
                             {pro.nomePublico}
                           </p>
-                          <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] truncate">
+                          <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb] truncate">
                             {CATEGORY_LABELS[pro.categoria]}
                             {pro.statusVerificacao === 'verificado'
                               ? pro.categoria === 'cuidador'
@@ -1132,18 +1132,18 @@ export function SpCoverageRadar({
                               : ''}
                           </p>
                         </div>
-                        <span className="font-mono text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-md bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#6807aa] dark:text-[#e9d5ff] shrink-0 whitespace-nowrap">
+                        <span className="font-mono text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-md bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6] shrink-0 whitespace-nowrap">
                           {candidate.score}% match
                         </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] font-mono tabular-nums">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#645b76] dark:text-[#bab3cb] font-mono tabular-nums">
                         <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                          <Clock className="w-3 h-3 text-[#820ad1] dark:text-[#c084fc] shrink-0" />~{pro.tempoRespostaMin} min
+                          <Clock className="w-3 h-3 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />~{pro.tempoRespostaMin} min
                         </span>
                         {candidate.totalAvaliacoes > 0 && (
                           <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                            <Star className="w-3 h-3 text-[#820ad1] dark:text-[#c084fc] fill-[#820ad1] dark:fill-[#c084fc] shrink-0" />
+                            <Star className="w-3 h-3 text-[#785daa] dark:text-[#c8b1ec] fill-[#785daa] dark:fill-[#c8b1ec] shrink-0" />
                             {candidate.notaMedia.toFixed(1).replace('.', ',')}
                           </span>
                         )}
@@ -1169,7 +1169,7 @@ export function SpCoverageRadar({
           {!activePole.hasZeroAvailability &&
             activePole.neighborSuggestions.some((n) => n.availableCount > 0) && (
               <div className="shrink-0 pt-3 border-t border-black/[0.06] dark:border-white/[0.08] space-y-2">
-                <p className="text-[11px] font-semibold text-[#5e5e66] dark:text-[#a1a1b2]">
+                <p className="text-[11px] font-semibold text-[#645b76] dark:text-[#bab3cb]">
                   Polos vizinhos com agenda aberta
                 </p>
                 <div className="flex flex-wrap gap-1.5">
@@ -1181,7 +1181,7 @@ export function SpCoverageRadar({
                         key={neighbor.poleId}
                         type="button"
                         onClick={() => handlePinTap(neighbor.poleId)}
-                        className="min-h-[44px] px-3 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-[11px] font-semibold text-[#0d0d12] dark:text-white hover:border-[#820ad1]/45 cursor-pointer whitespace-nowrap"
+                        className="min-h-[44px] px-3 rounded-full bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] text-[11px] font-semibold text-[#2f2640] dark:text-white hover:border-[#785daa]/45 cursor-pointer whitespace-nowrap"
                       >
                         {neighbor.label} ({neighbor.availableCount})
                       </button>
@@ -1205,12 +1205,12 @@ export function SpCoverageRadar({
                 onClick={() => handlePinTap(pole.poleId)}
                 className={`min-h-[44px] px-3 rounded-full text-[11px] font-semibold border carelink-spring cursor-pointer inline-flex items-center gap-1.5 ${
                   selected
-                    ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white border-[#0d0d12] dark:border-[#a855f7]'
-                    : 'bg-[#f7f7f9] dark:bg-[#161622] text-[#3a3a40] dark:text-[#d4d4e0] border-black/[0.06] dark:border-white/[0.08] hover:border-[#820ad1]/40'
+                    ? 'bg-[#2f2640] dark:bg-[#785daa] text-white border-[#2f2640] dark:border-[#785daa]'
+                    : 'bg-[#f3edfd] dark:bg-[#272133] text-[#2f2640] dark:text-[#ded0f6] border-black/[0.06] dark:border-white/[0.08] hover:border-[#785daa]/40'
                 }`}
               >
                 <span>{pole.shortLabel}</span>
-                <span className={`font-mono tabular-nums ${selected ? 'text-[#d9b8f1]' : 'text-[#6807aa] dark:text-[#c084fc]'}`}>
+                <span className={`font-mono tabular-nums ${selected ? 'text-[#d6c6f5]' : 'text-[#64498f] dark:text-[#c8b1ec]'}`}>
                   {pole.totalDisponiveis}
                 </span>
               </button>
@@ -1219,7 +1219,7 @@ export function SpCoverageRadar({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="text-[#5e5e66] dark:text-[#a1a1b2] font-medium">
+          <span className="text-[#645b76] dark:text-[#bab3cb] font-medium">
             Outras regiões oficiais atendidas:
           </span>
           <div className="flex flex-wrap items-center gap-2">
@@ -1228,10 +1228,10 @@ export function SpCoverageRadar({
                 key={zone.zoneId}
                 type="button"
                 onClick={() => handleExpansionTap(zone.zoneId)}
-                className="min-h-[44px] px-3.5 rounded-full bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] text-xs font-semibold text-[#0d0d12] dark:text-white hover:border-[#820ad1]/40 inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-3.5 rounded-full bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.08] text-xs font-semibold text-[#2f2640] dark:text-white hover:border-[#785daa]/40 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <span>{zone.label}</span>
-                <span className="font-mono text-[11px] text-[#6807aa] dark:text-[#c084fc] tabular-nums">
+                <span className="font-mono text-[11px] text-[#64498f] dark:text-[#c8b1ec] tabular-nums">
                   {zone.availableCount}
                 </span>
               </button>

@@ -428,6 +428,7 @@ export default function App() {
   const [profileAccountKind, setProfileAccountKind] = useState<
     'professional' | 'company_pj' | undefined
   >(undefined);
+  const [showMomentExpanded, setShowMomentExpanded] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     if (typeof window === 'undefined') return 'light';
     try {
@@ -623,6 +624,11 @@ export default function App() {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('video') === '1';
   });
+  const [videoModalInitialMode, setVideoModalInitialMode] = useState<'stories' | 'video'>('stories');
+  const openExplainerVideo = (mode: 'stories' | 'video' = 'stories') => {
+    setVideoModalInitialMode(mode);
+    setVideoModalOpen(true);
+  };
   const [supportSheetOpen, setSupportSheetOpen] = useState<boolean>(false);
   const [healthChatConsentAcceptedAtIso, setHealthChatConsentAcceptedAtIso] = useState<
     string | null
@@ -3267,21 +3273,28 @@ export default function App() {
   const isTechConsoleActive =
     adminMode && (activeTab === 'operacao' || activeTab === 'simulador');
 
+  const personaPerfilLabel =
+    actor.role === 'company_pj'
+      ? 'Equipes e conta'
+      : actor.role === 'professional'
+      ? 'Minha semana'
+      : 'Minha conta';
+
   const publicNavItems: {
     id: 'explorar' | 'conversas' | 'perfil';
     label: string;
   }[] = [
-    { id: 'explorar', label: 'Explorar' },
+    { id: 'explorar', label: 'Encontrar' },
     { id: 'conversas', label: 'Conversas' },
-    { id: 'perfil', label: 'Perfil' },
+    { id: 'perfil', label: personaPerfilLabel },
   ];
 
   const userContextCtaLabel =
     actor.role === 'company_pj'
       ? 'Minha Clínica (PJ)'
       : actor.role === 'professional'
-      ? 'Meu Perfil'
-      : 'Criar perfil';
+      ? 'Minha semana'
+      : 'Minha conta';
 
   const openUserContextArea = () => {
     setProfileAccountKind(actor.role === 'company_pj' ? 'company_pj' : 'professional');
@@ -3652,7 +3665,7 @@ export default function App() {
         <NetworkResilienceBar />
         <WelcomeGateView
           onSelectMode={handleSelectEntryMode}
-          onOpenHowItWorks={() => setVideoModalOpen(true)}
+          onOpenHowItWorks={(mode) => openExplainerVideo(mode ?? 'stories')}
           onOpenExecutiveHub={openExecutiveHub}
           theme={theme}
           onToggleTheme={toggleTheme}
@@ -3662,6 +3675,7 @@ export default function App() {
             <ExplainerVideoModal
               open={videoModalOpen}
               onClose={() => setVideoModalOpen(false)}
+              initialMode={videoModalInitialMode}
               externalVideoUrl={resolvedExplainerVideoUrl}
               referralCode={activeShareReferralCode}
               onTrackShare={handleTrackReferralShare}
@@ -3682,7 +3696,7 @@ export default function App() {
             onStartOnboarding={() => leaveNurseLanding('perfil')}
             onExploreDirectory={() => leaveNurseLanding('explorar')}
             onReturnWelcome={returnToWelcomeGate}
-            onOpenVideo={() => setVideoModalOpen(true)}
+            onOpenVideo={(mode) => openExplainerVideo(mode ?? 'stories')}
             explainerVideoUrl={resolvedExplainerVideoUrl}
             referralCode={activeShareReferralCode}
             onTrackReferralShare={handleTrackReferralShare}
@@ -3693,6 +3707,7 @@ export default function App() {
             <ExplainerVideoModal
               open={videoModalOpen}
               onClose={() => setVideoModalOpen(false)}
+              initialMode={videoModalInitialMode}
               externalVideoUrl={resolvedExplainerVideoUrl}
               referralCode={activeShareReferralCode}
               onTrackShare={handleTrackReferralShare}
@@ -3862,21 +3877,21 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-[#f8f7fa] dark:bg-[#06060a] editorial-ambient-glow text-[#0d0d12] dark:text-[#f5f5f8] pb-24 md:pb-0">
-      {!isApiModeActive && <DemoModeBanner compact />}
+    <div className="min-h-[100dvh] flex flex-col bg-[#fbfaff] dark:bg-[#120f18] editorial-ambient-glow text-[#2f2640] dark:text-[#f1eff6] pb-24 md:pb-0">
+      {!isApiModeActive && <DemoModeBanner compact onOpenPresentation={returnToWelcomeGate} />}
       <NetworkResilienceBar />
-      <header className="sticky top-0 z-40 bg-[#f8f7fa]/88 dark:bg-[#06060a]/88 backdrop-blur-2xl border-b border-black/[0.06] dark:border-white/[0.08]">
+      <header className="sticky top-0 z-40 bg-[#fbfaff]/90 dark:bg-[#120f18]/90 backdrop-blur-2xl border-b border-[#e7e2f1] dark:border-[#393346]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-8">
           <button
             type="button"
             onClick={returnToWelcomeGate}
             aria-label="CareLink SP — Voltar para a tela inicial"
-            className="whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] dark:focus-visible:ring-[#c084fc] rounded-xl min-h-[44px] flex items-center"
+            className="whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] rounded-xl min-h-[44px] flex items-center"
           >
             <BrandWordmark size="md" priority />
           </button>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#52525b] dark:text-[#a1a1b2]" aria-label="Navegação principal">
+          <nav className="hidden md:flex items-center gap-2 text-sm font-medium text-[#5c5172] dark:text-[#bab3cb]" aria-label="Navegação principal">
             {publicNavItems.map((item) => {
               const active = activeTab === item.id;
               return (
@@ -3895,15 +3910,15 @@ export default function App() {
                     if (item.id === 'conversas') void loadChatView();
                     if (item.id === 'perfil') void loadProfileOnboardingView();
                   }}
-                  className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] dark:focus-visible:ring-[#c084fc] rounded-sm ${
+                  className={`min-h-[40px] px-4 py-2 rounded-full transition-all whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] ${
                     active
-                      ? 'border-[#820ad1] dark:border-[#c084fc] text-[#0d0d12] dark:text-white font-semibold'
-                      : 'border-transparent hover:text-[#0d0d12] dark:hover:text-white hover:border-black/15 dark:hover:border-white/20'
+                      ? 'bg-[#f3edfd] dark:bg-[#3b304f] text-[#64498f] dark:text-[#ded0f6] font-semibold'
+                      : 'hover:bg-[#f3edfd]/60 dark:hover:bg-[#272133] hover:text-[#2f2640] dark:hover:text-white'
                   }`}
                 >
                   <span>{item.label}</span>
                   {item.id === 'conversas' && visibleConversationsCount > 0 && (
-                    <span className="font-mono text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-full bg-[#820ad1] text-white leading-none">
+                    <span className="font-mono text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-full bg-[#785daa] dark:bg-[#c8b1ec] text-white dark:text-[#120f18] leading-none">
                       {visibleConversationsCount}
                     </span>
                   )}
@@ -3913,25 +3928,25 @@ export default function App() {
             <button
               type="button"
               onClick={openNurseLanding}
-              className="py-1 border-b-2 border-transparent hover:text-[#820ad1] dark:hover:text-[#d8b4fe] hover:border-[#820ad1]/30 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] dark:focus-visible:ring-[#c084fc] rounded-sm"
+              className="min-h-[40px] px-3.5 py-2 rounded-full hover:bg-[#f3edfd]/60 dark:hover:bg-[#272133] hover:text-[#785daa] dark:hover:text-[#c8b1ec] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec]"
             >
               Sou Enfermeiro
             </button>
           </nav>
 
-          {/* Right Controls: Zero overflow at 360px (Theme + Help + Alerts + Desktop CTA) */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Right Controls: Calm Ghost Utilities + Single Clear Primary CTA */}
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Alternar para tema claro Porcelana' : 'Alternar para tema escuro Obsidiana'}
-              title={theme === 'dark' ? 'Tema Claro Porcelana' : 'Tema Escuro Obsidiana'}
-              className="w-11 h-11 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#e9d5ff] hover:border-[#820ad1] dark:hover:border-[#c084fc] inline-flex items-center justify-center active:scale-[0.95] carelink-spring shrink-0 cursor-pointer"
+              aria-label={theme === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
+              title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}
+              className="w-11 h-11 rounded-full text-[#2f2640] dark:text-[#ded0f6] hover:bg-[#f3edfd] dark:hover:bg-[#272133] inline-flex items-center justify-center active:scale-[0.95] carelink-spring shrink-0 cursor-pointer"
             >
               {theme === 'dark' ? (
-                <Sun className="w-[18px] h-[18px] text-[#e9d5ff]" />
+                <Sun className="w-[18px] h-[18px] text-[#ded0f6]" />
               ) : (
-                <Moon className="w-[18px] h-[18px] text-[#4e0580]" />
+                <Moon className="w-[18px] h-[18px] text-[#64498f]" />
               )}
             </button>
             <button
@@ -3939,9 +3954,9 @@ export default function App() {
               onClick={() => setSupportSheetOpen(true)}
               onPointerEnter={() => void loadSupportHelpSheet()}
               aria-label="Abrir ajuda e suporte contextual"
-              className="min-w-[44px] min-h-[44px] px-2.5 sm:px-3.5 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0] hover:border-[#820ad1] dark:hover:border-[#c084fc] hover:text-[#820ad1] dark:hover:text-[#d8b4fe] inline-flex items-center justify-center gap-1.5 text-xs font-semibold active:scale-[0.96] carelink-spring whitespace-nowrap cursor-pointer"
+              className="min-w-[44px] min-h-[44px] px-2.5 sm:px-3 rounded-full text-[#2f2640] dark:text-[#ded0f6] hover:bg-[#f3edfd] dark:hover:bg-[#272133] hover:text-[#64498f] dark:hover:text-[#ded0f6] inline-flex items-center justify-center gap-1.5 text-xs font-semibold active:scale-[0.96] carelink-spring whitespace-nowrap cursor-pointer"
             >
-              <HelpCircle className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
+              <HelpCircle className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
               <span className="hidden sm:inline">Ajuda</span>
             </button>
             <InAppAlertsBell
@@ -3978,7 +3993,7 @@ export default function App() {
                   }
                 }}
                 onPointerEnter={() => void loadAuthSessionModal()}
-                className="inline-flex min-h-[44px] items-center px-3 sm:px-4 py-2 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-[#0d0d12] dark:text-white text-xs font-semibold hover:border-[#820ad1] dark:hover:border-[#c084fc] active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex min-h-[44px] items-center px-3 sm:px-4 py-2 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6] text-xs font-semibold hover:border-[#785daa] dark:hover:border-[#c8b1ec] active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {actor.sessaoAutenticada ? 'Sair' : 'Entrar'}
               </button>
@@ -3986,7 +4001,7 @@ export default function App() {
             <button
               type="button"
               onClick={openUserContextArea}
-              className="hidden md:inline-flex min-h-[44px] items-center px-5 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold shadow-[0_6px_18px_rgba(130,10,209,0.28)] hover:bg-[#6807aa] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] dark:focus-visible:ring-[#c084fc] focus-visible:ring-offset-2 carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden md:inline-flex min-h-[44px] items-center px-5 py-2 rounded-full carelink-gel-emblem text-white text-xs font-semibold active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] focus-visible:ring-offset-2 carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
             >
               {userContextCtaLabel}
             </button>
@@ -3996,16 +4011,16 @@ export default function App() {
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-8">
         {activeTab !== 'explorar' && (
-          <div className="mb-4 flex items-center justify-between gap-2 text-xs text-[#52525b] dark:text-[#a1a1b2]">
+          <div className="mb-4 flex items-center justify-between gap-2 text-xs text-[#645b76] dark:text-[#bab3cb]">
             <div className="inline-flex items-center gap-2 min-w-0">
-              <span className="font-semibold text-[#0d0d12] dark:text-white truncate">
+              <span className="font-semibold text-[#2f2640] dark:text-[#f1eff6] truncate">
                 {personaConfig.modeLabel}
               </span>
-              <span aria-hidden="true" className="text-black/25 dark:text-white/25">·</span>
+              <span aria-hidden="true" className="text-[#ebe6f3] dark:text-[#393346]">·</span>
               <button
                 type="button"
                 onClick={returnToWelcomeGate}
-                className="min-h-[44px] px-1 inline-flex items-center text-xs font-semibold text-[#820ad1] dark:text-[#c084fc] hover:underline cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-1 inline-flex items-center text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer whitespace-nowrap"
               >
                 Trocar perfil
               </button>
@@ -4034,23 +4049,75 @@ export default function App() {
                 : 0,
             });
             return (
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4">
-                <PersonaMomentPanel
-                  data={momentData}
-                  onAction={(action) => {
-                    if (action === 'conversas' || action === 'familia_link') {
-                      handleNavClick('conversas');
-                    } else if (action === 'perfil' || action === 'passaporte') {
-                      handleNavClick('perfil');
-                    } else if (action === 'explorar' || action === 'dossie_pj' || action === 'cascata_pj') {
-                      handleNavClick('explorar');
-                    }
-                  }}
-                  onRehire={(proId) => {
-                    const target = professionals.find((p) => p.id === proId);
-                    if (target) handleStartChat(toPublicDirectoryCard(target));
-                  }}
-                />
+              <div className="mb-5">
+                {!showMomentExpanded ? (
+                  <div className="rounded-2xl bg-white/90 dark:bg-[#1e1927]/90 border border-[#ebe6f3] dark:border-[#393346] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0 flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-[#785daa] dark:bg-[#c8b1ec] shrink-0" aria-hidden="true" />
+                      <span className="font-semibold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                        {momentData.titulo}
+                      </span>
+                      <span className="hidden md:inline text-[#645b76] dark:text-[#bab3cb] truncate">
+                        · {momentData.metrics[0]?.label}: {momentData.metrics[0]?.value}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const action = momentData.proximoPassoAcao;
+                          if (action === 'conversas' || action === 'familia_link') {
+                            handleNavClick('conversas');
+                          } else if (action === 'perfil' || action === 'passaporte') {
+                            handleNavClick('perfil');
+                          } else {
+                            setShowMomentExpanded(true);
+                          }
+                        }}
+                        className="min-h-[44px] px-3.5 rounded-full bg-[#f3edfd] dark:bg-[#3b304f] text-[#64498f] dark:text-[#ded0f6] font-semibold hover:bg-[#e4d9fb] dark:hover:bg-[#4d3f69] cursor-pointer whitespace-nowrap"
+                      >
+                        {momentData.proximoPassoLabel}
+                      </button>
+                      <button
+                        type="button"
+                        aria-expanded={showMomentExpanded}
+                        onClick={() => setShowMomentExpanded(true)}
+                        className="min-h-[44px] px-2 text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white font-semibold hover:underline cursor-pointer whitespace-nowrap"
+                      >
+                        Ver resumo
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        aria-expanded={showMomentExpanded}
+                        onClick={() => setShowMomentExpanded(false)}
+                        className="min-h-[44px] px-3 text-xs font-semibold text-[#64498f] dark:text-[#c8b1ec] hover:underline cursor-pointer"
+                      >
+                        Recolher resumo
+                      </button>
+                    </div>
+                    <PersonaMomentPanel
+                      data={momentData}
+                      onAction={(action) => {
+                        if (action === 'conversas' || action === 'familia_link') {
+                          handleNavClick('conversas');
+                        } else if (action === 'perfil' || action === 'passaporte') {
+                          handleNavClick('perfil');
+                        } else if (action === 'explorar' || action === 'dossie_pj' || action === 'cascata_pj') {
+                          handleNavClick('explorar');
+                        }
+                      }}
+                      onRehire={(proId) => {
+                        const target = professionals.find((p) => p.id === proId);
+                        if (target) handleStartChat(toPublicDirectoryCard(target));
+                      }}
+                    />
+                  </div>
+                )}
               </div>
             );
           })()}
@@ -4061,7 +4128,7 @@ export default function App() {
             />
           )}
           {activeTab === 'explorar' && isApiModeActive && apiDirectoryStatus === 'loading' && (
-            <div className="max-w-xl mx-auto my-12 px-6 py-10 rounded-3xl bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-center text-sm text-[#52525b] dark:text-[#a1a1b2]">
+            <div className="max-w-xl mx-auto my-12 px-6 py-10 rounded-3xl bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-center text-sm text-[#645b76] dark:text-[#bab3cb]">
               Carregando profissionais verificados...
             </div>
           )}
@@ -4091,7 +4158,7 @@ export default function App() {
                   handleSelectEntryMode('familia');
                 }
               }}
-              onOpenVideo={() => setVideoModalOpen(true)}
+              onOpenVideo={() => openExplainerVideo('stories')}
               explainerVideoUrl={resolvedExplainerVideoUrl}
               referralCode={activeShareReferralCode}
               onTrackReferralShare={handleTrackReferralShare}
@@ -4171,9 +4238,19 @@ export default function App() {
               actor={actor}
               pjUnits={pjUnits}
               initialAccountKind={profileAccountKind}
+              initialPageMode={actor.role === 'family_pf' ? 'account' : undefined}
               professionals={professionals}
               conversations={conversations}
               transactions={transactions}
+              favoriteIds={favoriteProfileIds}
+              availabilityAlerts={availabilityAlerts}
+              onToggleFavorite={handleToggleFavorite}
+              onRemoveAvailabilityAlert={handleRemoveAvailabilityAlert}
+              onOpenConversation={(convId) => {
+                setSelectedConversationId(convId);
+                handleNavClick('conversas');
+              }}
+              onStartChat={handleStartChat}
               onCreateProfile={handleCreateProfile}
               onSafeUpdateProfile={handleSafeUpdateProfile}
               onResubmitEvidence={handleResubmitEvidence}
@@ -4215,40 +4292,40 @@ export default function App() {
         </Suspense>
       </main>
 
-      <footer className="border-t border-black/[0.06] dark:border-white/[0.08] bg-white/75 dark:bg-[#0b0b12]/90 mt-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#52525b] dark:text-[#a1a1b2]">
+      <footer className="border-t border-[#ebe6f3] dark:border-[#393346] bg-white/80 dark:bg-[#1e1927]/90 mt-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#645b76] dark:text-[#bab3cb]">
           <span className="inline-flex items-center gap-2.5">
             <BrandLogoMark size="xs" />
-            <span className="font-medium text-[#0d0d12] dark:text-white">
-              CareLink SP <span className="font-normal text-[#52525b] dark:text-[#a1a1b2]">· Enfermagem e cuidados em São Paulo</span>
+            <span className="font-medium text-[#2f2640] dark:text-[#f1eff6]">
+              CareLink SP <span className="font-normal text-[#645b76] dark:text-[#bab3cb]">· Enfermagem e cuidados em São Paulo</span>
             </span>
           </span>
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
             <button
               type="button"
               onClick={() => handleNavClick('explorar')}
-              className="min-h-[44px] px-1 inline-flex items-center font-medium text-[#0d0d12] dark:text-[#e5e5ef] hover:text-[#820ad1] dark:hover:text-[#c084fc] hover:underline cursor-pointer"
+              className="min-h-[44px] px-1 inline-flex items-center font-medium text-[#2f2640] dark:text-[#f1eff6] hover:text-[#785daa] dark:hover:text-[#c8b1ec] hover:underline cursor-pointer"
             >
               Explorar profissionais
             </button>
             <button
               type="button"
               onClick={openNurseLanding}
-              className="min-h-[44px] px-1 inline-flex items-center font-semibold text-[#820ad1] dark:text-[#c084fc] hover:underline cursor-pointer"
+              className="min-h-[44px] px-1 inline-flex items-center font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer"
             >
               Sou Enfermeiro
             </button>
             <button
               type="button"
               onClick={() => handleNavClick('perfil')}
-              className="min-h-[44px] px-1 inline-flex items-center font-medium text-[#0d0d12] dark:text-[#e5e5ef] hover:text-[#820ad1] dark:hover:text-[#c084fc] hover:underline cursor-pointer"
+              className="min-h-[44px] px-1 inline-flex items-center font-medium text-[#2f2640] dark:text-[#f1eff6] hover:text-[#785daa] dark:hover:text-[#c8b1ec] hover:underline cursor-pointer"
             >
               Privacidade LGPD
             </button>
             <button
               type="button"
               onClick={() => setSupportSheetOpen(true)}
-              className="min-h-[44px] px-1 inline-flex items-center font-medium text-[#0d0d12] dark:text-[#e5e5ef] hover:text-[#820ad1] dark:hover:text-[#c084fc] hover:underline cursor-pointer"
+              className="min-h-[44px] px-1 inline-flex items-center font-medium text-[#2f2640] dark:text-[#f1eff6] hover:text-[#785daa] dark:hover:text-[#c8b1ec] hover:underline cursor-pointer"
             >
               Ajuda
             </button>
@@ -4256,50 +4333,47 @@ export default function App() {
             <button
               type="button"
               onClick={openDocsPortal}
-              className="min-h-[44px] px-1 inline-flex items-center font-medium text-[#0d0d12] dark:text-[#e5e5ef] hover:text-[#820ad1] dark:hover:text-[#c084fc] hover:underline cursor-pointer"
+              className="min-h-[44px] px-1 inline-flex items-center font-medium text-[#2f2640] dark:text-[#f1eff6] hover:text-[#785daa] dark:hover:text-[#c8b1ec] hover:underline cursor-pointer"
             >
               Documentação
             </button>
             <button
               type="button"
               onClick={openExecutiveHub}
-              className="min-h-[44px] px-1 inline-flex items-center text-[11px] text-[#73737c] dark:text-[#858598] hover:text-[#0d0d12] dark:hover:text-white hover:underline cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] px-1 inline-flex items-center text-[11px] text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white hover:underline cursor-pointer whitespace-nowrap"
             >
               Hub Executivo (/ceo)
             </button>
             <button
               type="button"
               onClick={() => openAdminTool('operacao')}
-              className="min-h-[44px] px-1 inline-flex items-center text-[11px] text-[#73737c] dark:text-[#858598] hover:text-[#0d0d12] dark:hover:text-white hover:underline cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] px-1 inline-flex items-center text-[11px] text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white hover:underline cursor-pointer whitespace-nowrap"
             >
               Ambiente Técnico · QA &amp; Simulação
             </button>
           </div>
         </div>
-        <div className="border-t border-black/[0.04] dark:border-white/[0.06] bg-[#f4f3f8]/80 dark:bg-[#08080e]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row items-center justify-between gap-1 text-[11px] text-[#52525b] dark:text-[#8e8ea0]">
+        <div className="border-t border-[#ebe6f3] dark:border-[#393346] bg-[#f3edfd]/60 dark:bg-[#120f18]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row items-center justify-between gap-1 text-[11px] text-[#645b76] dark:text-[#bab3cb]">
             <span>
               Privacidade de dados de saúde: não solicitamos prontuários ou diagnósticos nominais no catálogo nem no chat.
             </span>
             <span className="shrink-0">
-              Encarregado de Dados (DPO): canal institucional · <strong className="font-medium text-[#27272e] dark:text-[#d4d4e0]">[EMAIL_REDACTADO]</strong>
+              Encarregado de Dados (DPO): canal institucional · <strong className="font-medium text-[#2f2640] dark:text-[#f1eff6]">[EMAIL_REDACTADO]</strong>
             </span>
           </div>
         </div>
       </footer>
 
-      {/* Mobile Docked Nubank / iOS Glass Tab Bar (Edge-to-Edge, zero overlap) */}
+      {/* Mobile Docked Lavanda Glass Tab Bar */}
       <nav
         aria-label="Navegação rápida mobile"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 backdrop-blur-2xl bg-white/92 dark:bg-[#0c0c14]/92 border-t border-black/[0.07] dark:border-white/[0.09] shadow-[0_-8px_28px_rgba(13,13,18,0.06)] dark:shadow-[0_-10px_36px_rgba(0,0,0,0.6)] pb-safe"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 backdrop-blur-2xl bg-[#fbfaff]/94 dark:bg-[#1e1927]/94 border-t border-[#e7e2f1] dark:border-[#393346] shadow-[0_-8px_28px_rgba(47,38,64,0.06)] dark:shadow-[0_-10px_36px_rgba(0,0,0,0.6)] pb-safe"
       >
         <div className="grid grid-cols-3 items-stretch max-w-md mx-auto">
-          {([
-            { id: 'explorar' as const, label: 'Explorar', icon: Compass },
-            { id: 'conversas' as const, label: 'Conversas', icon: MessageSquare },
-            { id: 'perfil' as const, label: 'Perfil', icon: UserRound },
-          ]).map((tab) => {
-            const Icon = tab.icon;
+          {publicNavItems.map((tab) => {
+            const Icon =
+              tab.id === 'explorar' ? Compass : tab.id === 'conversas' ? MessageSquare : UserRound;
             const active = activeTab === tab.id;
             return (
               <button
@@ -4307,17 +4381,17 @@ export default function App() {
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => handleNavClick(tab.id)}
-                className={`relative min-h-[58px] px-2 pt-2 pb-1 flex flex-col items-center justify-center gap-1 active:scale-[0.95] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#820ad1] dark:focus-visible:ring-[#c084fc] ${
+                className={`relative min-h-[58px] px-2 pt-2 pb-1 flex flex-col items-center justify-center gap-1 active:scale-[0.95] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] ${
                   active
-                    ? 'text-[#820ad1] dark:text-[#d8b4fe]'
-                    : 'text-[#646470] dark:text-[#8c8c9e] hover:text-[#0d0d12] dark:hover:text-white'
+                    ? 'text-[#785daa] dark:text-[#c8b1ec]'
+                    : 'text-[#5c5172] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
                 }`}
               >
                 {/* Luminous top hairline indicator for active tab */}
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-[#820ad1] dark:bg-[#c084fc] shadow-[0_2px_10px_rgba(130,10,209,0.55)]"
+                    className="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-[#785daa] dark:bg-[#c8b1ec] shadow-[0_2px_10px_rgba(120,93,170,0.55)]"
                   />
                 )}
                 <div className="relative">
@@ -4325,7 +4399,7 @@ export default function App() {
                   {tab.id === 'conversas' && visibleConversationsCount > 0 && (
                     <span
                       aria-label={`${visibleConversationsCount} conversas`}
-                      className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#820ad1] text-white font-mono text-[9px] font-bold tabular-nums flex items-center justify-center leading-none shadow-[0_2px_6px_rgba(130,10,209,0.45)]"
+                      className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#785daa] dark:bg-[#c8b1ec] text-white dark:text-[#120f18] font-mono text-[9px] font-bold tabular-nums flex items-center justify-center leading-none shadow-[0_2px_6px_rgba(120,93,170,0.45)]"
                     >
                       {visibleConversationsCount}
                     </span>
@@ -4372,27 +4446,27 @@ export default function App() {
       {/* Delayed Sign-Up Sheet (Duolingo Pattern: auth requested ONLY on secure chat / proposal) */}
       {pendingAuthAction && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2f2640]/55 backdrop-blur-sm sm:p-4"
           onClick={() => setPendingAuthAction(null)}
           role="dialog"
           aria-modal="true"
           aria-label="Entrar para iniciar conversa segura"
         >
           <div
-            className="carelink-sheet-enter w-full sm:max-w-md bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] rounded-t-[28px] sm:rounded-[28px] max-h-[90dvh] overflow-y-auto p-6 space-y-4 shadow-2xl pb-safe"
+            className="carelink-sheet-enter w-full sm:max-w-md bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] rounded-t-[28px] sm:rounded-[28px] max-h-[90dvh] overflow-y-auto p-6 space-y-4 shadow-2xl pb-safe"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1.5">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#820ad1] dark:text-[#c084fc]">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#785daa] dark:text-[#c8b1ec]">
                 Acesso rápido · Privacidade garantida
               </p>
-              <h2 className="font-display text-xl font-extrabold text-[#0d0d12] dark:text-white tracking-[-0.025em]">
+              <h2 className="font-display text-xl font-extrabold text-[#2f2640] dark:text-[#f1eff6] tracking-[-0.025em]">
                 Entre em 1 toque para conversar com{' '}
                 {pendingAuthAction.type === 'start_chat'
                   ? pendingAuthAction.profile.nomePublico
                   : pendingAuthAction.params.profile.nomePublico}
               </h2>
-              <p className="text-xs text-[#52525b] dark:text-[#a1a1b2] leading-relaxed">
+              <p className="text-xs text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
                 Você pode navegar, filtrar no mapa, comparar perfis e simular economia sem cadastro. Pedimos sua entrada apenas agora para proteger o histórico de mensagens e contatos.
               </p>
             </div>
@@ -4424,7 +4498,7 @@ export default function App() {
                     handleQuickShiftInvite(action.params, 'family_pf');
                   }
                 }}
-                className="w-full min-h-[48px] px-5 py-3 rounded-full bg-[#820ad1] text-white text-sm font-semibold shadow-[0_8px_22px_rgba(130,10,209,0.3)] hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer"
+                className="w-full min-h-[48px] px-5 py-3 rounded-full carelink-gel-emblem text-white text-sm font-semibold active:scale-[0.98] carelink-spring cursor-pointer"
               >
                 Continuar como Família · Grátis (5 conversas/24h)
               </button>
@@ -4453,7 +4527,7 @@ export default function App() {
                     handleQuickShiftInvite(action.params, 'company_pj');
                   }
                 }}
-                className="w-full min-h-[48px] px-5 py-3 rounded-full bg-[#0d0d12] dark:bg-white text-white dark:text-[#0d0d12] text-sm font-semibold hover:bg-[#27272e] dark:hover:bg-[#ececf2] active:scale-[0.98] carelink-spring cursor-pointer"
+                className="w-full min-h-[48px] px-5 py-3 rounded-full bg-[#2f2640] dark:bg-[#f1eff6] text-white dark:text-[#120f18] text-sm font-semibold hover:bg-[#413558] dark:hover:bg-white active:scale-[0.98] carelink-spring cursor-pointer"
               >
                 Entrar como Clínica / ILPI (PJ · R$ 100/mês)
               </button>
@@ -4471,7 +4545,7 @@ export default function App() {
                   setProfileAccountKind('professional');
                   handleNavClick('perfil');
                 }}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-full bg-[#f4f3f8] dark:bg-white/[0.06] text-[#0d0d12] dark:text-[#f5f5f8] text-xs font-semibold hover:bg-[#eae8f2] dark:hover:bg-white/[0.1] cursor-pointer"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-full bg-[#f3edfd] dark:bg-[#272133] text-[#64498f] dark:text-[#ded0f6] text-xs font-semibold hover:bg-[#e4d9fb] dark:hover:bg-[#3b304f] cursor-pointer"
               >
                 Sou profissional de saúde · Criar perfil (60 dias grátis)
               </button>
@@ -4479,7 +4553,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setPendingAuthAction(null)}
-                className="w-full min-h-[44px] px-4 py-2 text-xs font-medium text-[#52525b] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white cursor-pointer"
+                className="w-full min-h-[44px] px-4 py-2 text-xs font-medium text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
               >
                 Continuar explorando sem entrar
               </button>
@@ -4555,6 +4629,7 @@ export default function App() {
           <ExplainerVideoModal
             open={videoModalOpen}
             onClose={() => setVideoModalOpen(false)}
+            initialMode={videoModalInitialMode}
             externalVideoUrl={resolvedExplainerVideoUrl}
             referralCode={activeShareReferralCode}
             onTrackShare={handleTrackReferralShare}
@@ -4604,7 +4679,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-24 md:bottom-5 left-4 right-4 md:left-auto md:right-5 z-50 bg-[#0d0d12] dark:bg-[#1a1628] border border-white/10 text-white text-xs font-medium px-4 py-3 rounded-2xl shadow-lg md:max-w-sm flex items-center justify-between gap-3"
+          className="fixed bottom-24 md:bottom-5 left-4 right-4 md:left-auto md:right-5 z-50 bg-[#2f2640] dark:bg-[#272133] border border-[#ebe6f3]/20 dark:border-[#393346] text-white text-xs font-medium px-4 py-3 rounded-2xl shadow-lg md:max-w-sm flex items-center justify-between gap-3"
         >
           <span>{toast.message}</span>
           {toast.actionLabel && toast.onAction && (
@@ -4615,7 +4690,7 @@ export default function App() {
                 setToast(null);
                 fn?.();
               }}
-              className="shrink-0 px-3 py-1.5 rounded-full bg-[#820ad1] hover:bg-[#9d35ee] text-white text-[11px] font-bold cursor-pointer"
+              className="shrink-0 px-3 py-1.5 rounded-full carelink-gel-emblem text-white text-[11px] font-bold cursor-pointer"
             >
               {toast.actionLabel}
             </button>

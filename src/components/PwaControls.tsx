@@ -87,7 +87,7 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
       <button
         type="button"
         onClick={() => void install()}
-        className={`min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-[#820ad1] text-white font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap ${
+        className={`min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-[#785daa] text-white font-semibold hover:bg-[#64498f] active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap ${
           compact ? 'px-3.5 text-[11px]' : 'px-4 text-xs'
         }`}
       >
@@ -103,11 +103,11 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className={`min-h-[44px] inline-flex items-center gap-1.5 rounded-full border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#161622] text-[#0d0d12] dark:text-white font-semibold hover:border-[#820ad1] cursor-pointer whitespace-nowrap ${
+          className={`min-h-[44px] inline-flex items-center gap-1.5 rounded-full border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#272133] text-[#2f2640] dark:text-white font-semibold hover:border-[#785daa] cursor-pointer whitespace-nowrap ${
             compact ? 'px-3.5 text-[11px]' : 'px-4 text-xs'
           }`}
         >
-          <Share2 className="w-3.5 h-3.5 shrink-0 text-[#820ad1] dark:text-[#c084fc]" />
+          <Share2 className="w-3.5 h-3.5 shrink-0 text-[#785daa] dark:text-[#c8b1ec]" />
           <span>Adicionar à Tela</span>
         </button>
 
@@ -117,26 +117,26 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
             aria-modal="true"
             aria-label="Como instalar o CareLink SP no iPhone ou iPad"
             onClick={() => setShowIOSGuide(false)}
-            className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-[#0d0d12]/60 backdrop-blur-sm p-4"
+            className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-[#2f2640]/60 backdrop-blur-sm p-4"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] p-6 space-y-3 shadow-2xl pb-safe"
+              className="w-full max-w-sm rounded-[28px] bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] p-6 space-y-3 shadow-2xl pb-safe"
             >
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-display text-base font-bold text-[#0d0d12] dark:text-white">
+                <h3 className="font-display text-base font-bold text-[#2f2640] dark:text-white">
                   Instalar no iPhone / iPad
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
                   aria-label="Fechar instruções"
-                  className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f7f7f9] dark:hover:bg-white/[0.08] cursor-pointer"
+                  className="w-11 h-11 rounded-full flex items-center justify-center text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd] dark:hover:bg-white/[0.08] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <ol className="text-xs text-[#3a3a40] dark:text-[#d4d4e0] space-y-2 list-decimal list-inside leading-relaxed">
+              <ol className="text-xs text-[#2f2640] dark:text-[#ded0f6] space-y-2 list-decimal list-inside leading-relaxed">
                 <li>Toque no ícone <strong>Compartilhar</strong> na barra do Safari.</li>
                 <li>Role para baixo e toque em <strong>Adicionar à Tela de Início</strong>.</li>
                 <li>Confirme em <strong>Adicionar</strong> para abrir em tela cheia.</li>
@@ -144,7 +144,7 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="w-full min-h-[44px] rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] cursor-pointer"
+                className="w-full min-h-[44px] rounded-full bg-[#785daa] text-white text-xs font-semibold hover:bg-[#64498f] cursor-pointer"
               >
                 Entendi
               </button>

@@ -163,24 +163,24 @@ export function CheckoutModal({
       aria-label="Checkout de assinatura"
     >
       <div
-        className="carelink-sheet-enter w-full sm:max-w-md bg-white dark:bg-[#101018] rounded-t-[28px] sm:rounded-[28px] max-h-[92dvh] overflow-y-auto carelink-surface p-5 sm:p-7 space-y-4 sm:space-y-5 shadow-2xl pb-safe"
+        className="carelink-sheet-enter w-full sm:max-w-md bg-white dark:bg-[#1e1927] rounded-t-[28px] sm:rounded-[28px] max-h-[92dvh] overflow-y-auto carelink-surface p-5 sm:p-7 space-y-4 sm:space-y-5 shadow-2xl pb-safe"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0">
             <BrandLogoMark size="sm" className="mt-0.5" />
             <div className="space-y-1 min-w-0">
-              <p className="text-xs font-semibold text-[#820ad1] dark:text-[#c084fc]">
+              <p className="text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec]">
                 Assinatura recorrente · Sem vínculo CLT
               </p>
-              <h2 className="font-display text-xl font-extrabold text-[#0d0d12] dark:text-white tracking-[-0.02em]">
+              <h2 className="font-display text-xl font-extrabold text-[#2f2640] dark:text-white tracking-[-0.02em]">
                 {phase === 'success'
                   ? 'Assinatura confirmada'
                   : target.tipo === 'company_pj'
                   ? 'Ativar Plano Empresa PJ'
                   : 'Ativar Plano Profissional'}
               </h2>
-              <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
+              <p className="text-xs text-[#645b76] dark:text-[#bab3cb]">
                 {target.nome} · Protocolo <span className="font-mono">{idempKey.slice(0, 18)}</span>
               </p>
             </div>
@@ -190,7 +190,7 @@ export function CheckoutModal({
             onClick={onClose}
             disabled={phase === 'processing'}
             aria-label="Fechar checkout"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f4f3f8] dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] dark:focus-visible:ring-[#c084fc] cursor-pointer disabled:opacity-40"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd] dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] cursor-pointer disabled:opacity-40"
           >
             <X className="w-5 h-5" />
           </button>
@@ -209,56 +209,56 @@ export function CheckoutModal({
               </p>
             </div>
 
-            <div className="bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.08] rounded-2xl p-4 space-y-1.5 text-xs">
-              <p className="font-semibold text-[#0d0d12] dark:text-white">
+            <div className="bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.08] rounded-2xl p-4 space-y-1.5 text-xs">
+              <p className="font-semibold text-[#2f2640] dark:text-white">
                 {effectiveTarget.tipo === 'company_pj'
                   ? 'Espelho NFSe PJ · São Paulo (simulação)'
                   : 'Espelho de Recibo / RPS (simulação)'}
               </p>
-              <div className="flex justify-between gap-2 text-[#3a3a40] dark:text-[#a1a1b2]">
+              <div className="flex justify-between gap-2 text-[#2f2640] dark:text-[#bab3cb]">
                 <span>Assinante</span>
-                <span className="font-medium text-[#0d0d12] dark:text-white text-right break-words min-w-0">{effectiveTarget.nome}</span>
+                <span className="font-medium text-[#2f2640] dark:text-white text-right break-words min-w-0">{effectiveTarget.nome}</span>
               </div>
               {effectiveTarget.tipo === 'company_pj' && (
-                <div className="flex justify-between gap-2 text-[#3a3a40] dark:text-[#a1a1b2]">
+                <div className="flex justify-between gap-2 text-[#2f2640] dark:text-[#bab3cb]">
                   <span>Unidades ativas</span>
-                  <span className="font-mono text-[#0d0d12] dark:text-white tabular-nums">
+                  <span className="font-mono text-[#2f2640] dark:text-white tabular-nums">
                     {activeUnits} × R$ 100/mês
                   </span>
                 </div>
               )}
-              <div className="flex justify-between gap-2 text-[#3a3a40] dark:text-[#a1a1b2]">
+              <div className="flex justify-between gap-2 text-[#2f2640] dark:text-[#bab3cb]">
                 <span>RPS / Protocolo</span>
-                <span className="font-mono text-[#0d0d12] dark:text-white">
+                <span className="font-mono text-[#2f2640] dark:text-white">
                   {nfsePreview.ok ? nfsePreview.rpsNumero : idempKey.slice(-10).toUpperCase()}
                 </span>
               </div>
-              <div className="flex justify-between gap-2 text-[#3a3a40] dark:text-[#a1a1b2]">
+              <div className="flex justify-between gap-2 text-[#2f2640] dark:text-[#bab3cb]">
                 <span>Competência</span>
-                <span className="font-mono text-[#0d0d12] dark:text-white">
+                <span className="font-mono text-[#2f2640] dark:text-white">
                   {nfsePreview.ok ? nfsePreview.competencia : new Date().toISOString().slice(0, 7)}
                 </span>
               </div>
               {nfsePreview.ok && (
                 <>
-                  <div className="flex justify-between gap-2 text-[#3a3a40] dark:text-[#a1a1b2]">
+                  <div className="flex justify-between gap-2 text-[#2f2640] dark:text-[#bab3cb]">
                     <span>Documento</span>
-                    <span className="font-mono text-[#0d0d12] dark:text-white">
+                    <span className="font-mono text-[#2f2640] dark:text-white">
                       {nfsePreview.tomadorDocMascarado}
                     </span>
                   </div>
-                  <div className="flex justify-between gap-2 text-[#3a3a40] dark:text-[#a1a1b2]">
+                  <div className="flex justify-between gap-2 text-[#2f2640] dark:text-[#bab3cb]">
                     <span>LC 116 / ISS</span>
-                    <span className="font-mono text-[#0d0d12] dark:text-white">
+                    <span className="font-mono text-[#2f2640] dark:text-white">
                       {nfsePreview.codigoServicoLC116} · ISS {nfsePreview.aliquotaIssPct}% (R${' '}
                       {nfsePreview.valorIssBrl.toFixed(2).replace('.', ',')})
                     </span>
                   </div>
                 </>
               )}
-              <div className="flex justify-between gap-2 text-[#3a3a40] dark:text-[#a1a1b2]">
+              <div className="flex justify-between gap-2 text-[#2f2640] dark:text-[#bab3cb]">
                 <span>Descrição</span>
-                <span className="text-right text-[#0d0d12] dark:text-white">Acesso SaaS CareLink SP</span>
+                <span className="text-right text-[#2f2640] dark:text-white">Acesso SaaS CareLink SP</span>
               </div>
               <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2">
                 <button
@@ -272,7 +272,7 @@ export function CheckoutModal({
                     setComprovanteCopiado(true);
                     window.setTimeout(() => setComprovanteCopiado(false), 1800);
                   }}
-                  className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold text-[#820ad1] dark:text-[#c084fc] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer"
                 >
                   {comprovanteCopiado ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   {comprovanteCopiado ? 'Protocolo copiado' : 'Copiar protocolo do recibo'}
@@ -283,7 +283,7 @@ export function CheckoutModal({
             <button
               type="button"
               onClick={onClose}
-              className="w-full min-h-[48px] py-3 rounded-full bg-[#820ad1] text-white text-sm font-semibold hover:bg-[#9520e8] active:scale-[0.98] carelink-spring cursor-pointer"
+              className="w-full min-h-[48px] py-3 rounded-full carelink-gel-emblem text-white text-sm font-semibold hover:opacity-95 active:scale-[0.98] carelink-spring cursor-pointer"
             >
               Concluir e voltar
             </button>
@@ -310,16 +310,16 @@ export function CheckoutModal({
                 areasCatalog: AREAS_CATALOG,
               });
               return (
-                <div className="rounded-2xl border border-[#d9b8f1] dark:border-[#c084fc]/30 bg-[#f6eefc]/75 dark:bg-[#820ad1]/12 p-4 space-y-2.5">
+                <div className="rounded-2xl border border-[#d6c6f5] dark:border-[#c8b1ec]/30 bg-[#f3edfd]/75 dark:bg-[#785daa]/12 p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="checkout-pj-area-select"
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#350458] dark:text-[#e9d5ff]"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2f2640] dark:text-[#ded0f6]"
                     >
-                      <MapPin className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
+                      <MapPin className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
                       Oferta real verificada na sua região
                     </label>
-                    <span className="font-mono text-[10px] font-semibold text-[#6807aa] dark:text-[#d8b4fe] tabular-nums">
+                    <span className="font-mono text-[10px] font-semibold text-[#64498f] dark:text-[#ded0f6] tabular-nums">
                       Dados reais
                     </span>
                   </div>
@@ -327,7 +327,7 @@ export function CheckoutModal({
                     id="checkout-pj-area-select"
                     value={selectedPjAreaId}
                     onChange={(e) => setSelectedPjAreaId(e.target.value)}
-                    className="w-full min-h-[44px] px-3 py-2 text-xs font-medium bg-white dark:bg-[#161622] border border-[#d9b8f1] dark:border-white/[0.1] rounded-xl text-[#0d0d12] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
+                    className="w-full min-h-[44px] px-3 py-2 text-xs font-medium bg-white dark:bg-[#272133] border border-[#d6c6f5] dark:border-white/[0.1] rounded-xl text-[#2f2640] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#785daa] dark:focus:ring-[#c8b1ec]"
                   >
                     <option value="todas">Toda São Paulo e Grande ABC</option>
                     {AREAS_CATALOG.map((area) => (
@@ -336,28 +336,28 @@ export function CheckoutModal({
                       </option>
                     ))}
                   </select>
-                  <div className="rounded-xl bg-white dark:bg-[#101018] border border-black/[0.06] dark:border-white/[0.08] p-3 space-y-2">
-                    <p className="text-xs font-bold text-[#0d0d12] dark:text-white leading-snug">
+                  <div className="rounded-xl bg-white dark:bg-[#1e1927] border border-black/[0.06] dark:border-white/[0.08] p-3 space-y-2">
+                    <p className="text-xs font-bold text-[#2f2640] dark:text-white leading-snug">
                       {pjProof.headline}
                     </p>
-                    <p className="text-[11px] text-[#4f4f58] dark:text-[#a1a1b2] leading-relaxed">
+                    <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
                       {pjProof.subcopy}
                     </p>
                     <div className="grid grid-cols-3 gap-2">
-                      <div className="rounded-lg bg-[#f4f3f8] dark:bg-[#161622] px-2 py-1.5">
-                        <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2]">No polo</p>
-                        <p className="font-mono text-sm font-bold text-[#0d0d12] dark:text-white tabular-nums">
+                      <div className="rounded-lg bg-[#f3edfd] dark:bg-[#272133] px-2 py-1.5">
+                        <p className="text-[10px] text-[#645b76] dark:text-[#bab3cb]">No polo</p>
+                        <p className="font-mono text-sm font-bold text-[#2f2640] dark:text-white tabular-nums">
                           {pjProof.primaryPoleVerified}
                         </p>
                       </div>
-                      <div className="rounded-lg bg-[#f4f3f8] dark:bg-[#161622] px-2 py-1.5">
-                        <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2]">Vizinhos</p>
-                        <p className="font-mono text-sm font-bold text-[#820ad1] dark:text-[#c084fc] tabular-nums">
+                      <div className="rounded-lg bg-[#f3edfd] dark:bg-[#272133] px-2 py-1.5">
+                        <p className="text-[10px] text-[#645b76] dark:text-[#bab3cb]">Vizinhos</p>
+                        <p className="font-mono text-sm font-bold text-[#785daa] dark:text-[#c8b1ec] tabular-nums">
                           {pjProof.neighborPolesVerified}
                         </p>
                       </div>
-                      <div className="rounded-lg bg-[#f4f3f8] dark:bg-[#161622] px-2 py-1.5">
-                        <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2]">Livres 24h</p>
+                      <div className="rounded-lg bg-[#f3edfd] dark:bg-[#272133] px-2 py-1.5">
+                        <p className="text-[10px] text-[#645b76] dark:text-[#bab3cb]">Livres 24h</p>
                         <p className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                           {pjProof.primaryPoleAvailable24h}
                         </p>
@@ -368,18 +368,18 @@ export function CheckoutModal({
               );
             })()}
 
-            <div className="bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.06] rounded-2xl p-4 space-y-2.5">
+            <div className="bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.06] rounded-2xl p-4 space-y-2.5">
               <div className="flex items-baseline justify-between gap-3">
-                <span className="text-sm font-medium text-[#3a3a40] dark:text-[#d4d4e0]">Mensalidade</span>
-                <span className="font-display text-2xl font-bold text-[#0d0d12] dark:text-white tabular-nums">
+                <span className="text-sm font-medium text-[#2f2640] dark:text-[#ded0f6]">Mensalidade</span>
+                <span className="font-display text-2xl font-bold text-[#2f2640] dark:text-white tabular-nums">
                   {formatBRL(effectiveTarget.valorMensal)}
-                  <span className="text-xs font-sans font-medium text-[#5e5e66] dark:text-[#a1a1b2]">/mês</span>
+                  <span className="text-xs font-sans font-medium text-[#645b76] dark:text-[#bab3cb]">/mês</span>
                 </span>
               </div>
               {effectiveTarget.tipo === 'company_pj' && (
                 <div className="space-y-2.5 pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-[#3a3a40] dark:text-[#d4d4e0]">
+                    <span className="text-xs font-medium text-[#2f2640] dark:text-[#ded0f6]">
                       Unidades ativas (R$ 100/unid · até {MAX_PJ_BILLABLE_UNITS})
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -391,11 +391,11 @@ export function CheckoutModal({
                           setPjUnitsOverride(Math.max(1, activeUnits - 1));
                           if (phase === 'error') setPhase('idle');
                         }}
-                        className="min-w-[44px] min-h-[44px] rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#101018] text-sm font-bold text-[#0d0d12] dark:text-white disabled:opacity-40 cursor-pointer"
+                        className="min-w-[44px] min-h-[44px] rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#1e1927] text-sm font-bold text-[#2f2640] dark:text-white disabled:opacity-40 cursor-pointer"
                       >
                         -
                       </button>
-                      <span className="w-8 text-center font-mono text-sm font-bold text-[#0d0d12] dark:text-white tabular-nums">
+                      <span className="w-8 text-center font-mono text-sm font-bold text-[#2f2640] dark:text-white tabular-nums">
                         {activeUnits}
                       </span>
                       <button
@@ -406,7 +406,7 @@ export function CheckoutModal({
                           setPjUnitsOverride(Math.min(MAX_PJ_BILLABLE_UNITS, activeUnits + 1));
                           if (phase === 'error') setPhase('idle');
                         }}
-                        className="min-w-[44px] min-h-[44px] rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#101018] text-sm font-bold text-[#0d0d12] dark:text-white disabled:opacity-40 cursor-pointer"
+                        className="min-w-[44px] min-h-[44px] rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#1e1927] text-sm font-bold text-[#2f2640] dark:text-white disabled:opacity-40 cursor-pointer"
                       >
                         +
                       </button>
@@ -425,8 +425,8 @@ export function CheckoutModal({
                         }}
                         className={`min-h-[36px] px-2.5 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
                           activeUnits === preset
-                            ? 'bg-[#820ad1] border-[#820ad1] text-white'
-                            : 'bg-white dark:bg-[#101018] border-black/[0.08] dark:border-white/[0.1] text-[#3a3a40] dark:text-[#d4d4e0] hover:border-[#820ad1]/40'
+                            ? 'bg-[#785daa] border-[#785daa] text-white'
+                            : 'bg-white dark:bg-[#1e1927] border-black/[0.08] dark:border-white/[0.1] text-[#2f2640] dark:text-[#ded0f6] hover:border-[#785daa]/40'
                         }`}
                       >
                         {preset} {preset === 1 ? 'unidade' : 'unidades'}
@@ -434,18 +434,18 @@ export function CheckoutModal({
                     ))}
                   </div>
                   {pjSavings && (
-                    <div className="rounded-xl bg-white dark:bg-[#101018] border border-black/[0.06] dark:border-white/[0.08] px-3 py-2 space-y-0.5">
+                    <div className="rounded-xl bg-white dark:bg-[#1e1927] border border-black/[0.06] dark:border-white/[0.08] px-3 py-2 space-y-0.5">
                       <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
                         {pjSavings.headline}
                       </p>
-                      <p className="text-[10px] text-[#5e5e66] dark:text-[#a1a1b2] leading-snug">
+                      <p className="text-[10px] text-[#645b76] dark:text-[#bab3cb] leading-snug">
                         {pjSavings.subcopy}
                       </p>
                     </div>
                   )}
                 </div>
               )}
-              <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
+              <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">
                 {effectiveTarget.tipo === 'company_pj'
                   ? 'Acesso institucional desde o 1º dia · zero comissão por turno · cancele em 1 clique'
                   : 'Zero comissão por plantão · cancele em 1 clique quando quiser'}
@@ -476,7 +476,7 @@ export function CheckoutModal({
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-1.5 bg-[#f4f3f8] dark:bg-[#161622] p-1 rounded-2xl">
+            <div className="grid grid-cols-2 gap-1.5 bg-[#f3edfd] dark:bg-[#272133] p-1 rounded-2xl">
               <button
                 type="button"
                 aria-pressed={metodo === 'pix'}
@@ -486,8 +486,8 @@ export function CheckoutModal({
                 }}
                 className={`flex items-center justify-center gap-1.5 min-h-[40px] py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   metodo === 'pix'
-                    ? 'bg-white dark:bg-[#232334] text-[#0d0d12] dark:text-white shadow-sm'
-                    : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                    ? 'bg-white dark:bg-[#232334] text-[#2f2640] dark:text-white shadow-sm'
+                    : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
                 }`}
               >
                 <QrCode className="w-3.5 h-3.5" />
@@ -502,8 +502,8 @@ export function CheckoutModal({
                 }}
                 className={`flex items-center justify-center gap-1.5 min-h-[40px] py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   metodo === 'cartao'
-                    ? 'bg-white dark:bg-[#232334] text-[#0d0d12] dark:text-white shadow-sm'
-                    : 'text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                    ? 'bg-white dark:bg-[#232334] text-[#2f2640] dark:text-white shadow-sm'
+                    : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
                 }`}
               >
                 <CreditCard className="w-3.5 h-3.5" />
@@ -512,36 +512,36 @@ export function CheckoutModal({
             </div>
 
             {metodo === 'pix' ? (
-              <div className="border border-black/[0.06] dark:border-white/[0.08] rounded-2xl p-4 bg-white dark:bg-[#161622] space-y-2">
-                <p className="text-xs font-semibold text-[#0d0d12] dark:text-white">
+              <div className="border border-black/[0.06] dark:border-white/[0.08] rounded-2xl p-4 bg-white dark:bg-[#272133] space-y-2">
+                <p className="text-xs font-semibold text-[#2f2640] dark:text-white">
                   Código PIX Copia e Cola (demonstração)
                 </p>
-                <p className="font-mono text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] break-all leading-relaxed bg-[#f4f3f8] dark:bg-[#101018] rounded-xl p-2.5">
+                <p className="font-mono text-[11px] text-[#645b76] dark:text-[#bab3cb] break-all leading-relaxed bg-[#f3edfd] dark:bg-[#1e1927] rounded-xl p-2.5">
                   {pixPayload}
                 </p>
                 <button
                   type="button"
                   onClick={handleCopy}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] text-xs font-semibold text-[#820ad1] dark:text-[#c084fc] hover:text-[#6807aa] dark:hover:text-[#e9d5ff] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:text-[#64498f] dark:hover:text-[#ded0f6] cursor-pointer"
                 >
                   {copiado ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   {copiado ? 'Código copiado' : 'Copiar código PIX'}
                 </button>
               </div>
             ) : (
-              <div className="border border-black/[0.06] dark:border-white/[0.08] rounded-2xl p-4 bg-white dark:bg-[#161622] space-y-2 text-xs text-[#3a3a40] dark:text-[#d4d4e0]">
-                <p className="font-semibold text-[#0d0d12] dark:text-white">Tokenização segura (simulação)</p>
+              <div className="border border-black/[0.06] dark:border-white/[0.08] rounded-2xl p-4 bg-white dark:bg-[#272133] space-y-2 text-xs text-[#2f2640] dark:text-[#ded0f6]">
+                <p className="font-semibold text-[#2f2640] dark:text-white">Tokenização segura (simulação)</p>
                 <p className="leading-relaxed">
                   Nenhum número de cartão real é solicitado neste ambiente. O gateway processa a cobrança com validação antifraude automática.
                 </p>
               </div>
             )}
 
-            <details className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] pt-0.5">
-              <summary className="cursor-pointer select-none hover:text-[#0d0d12] dark:hover:text-white py-1">
+            <details className="text-xs text-[#645b76] dark:text-[#bab3cb] pt-0.5">
+              <summary className="cursor-pointer select-none hover:text-[#2f2640] dark:hover:text-white py-1">
                 Opções avançadas de simulação
               </summary>
-              <label className="mt-2 flex items-center gap-2 text-xs text-[#5e5e66] dark:text-[#a1a1b2] bg-[#f4f3f8] dark:bg-[#161622] rounded-xl p-3 cursor-pointer">
+              <label className="mt-2 flex items-center gap-2 text-xs text-[#645b76] dark:text-[#bab3cb] bg-[#f3edfd] dark:bg-[#272133] rounded-xl p-3 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={simularRecusa}
@@ -549,7 +549,7 @@ export function CheckoutModal({
                     setSimularRecusa(e.target.checked);
                     if (phase === 'error') setPhase('idle');
                   }}
-                  className="accent-[#820ad1]"
+                  className="accent-[#785daa]"
                 />
                 <span>Simular recusa do gateway (testar erro e retry sem desbloqueio)</span>
               </label>
@@ -560,7 +560,7 @@ export function CheckoutModal({
                 type="button"
                 onClick={handleSubmitPayment}
                 disabled={phase === 'processing' || !checkoutEnabled || !targetCheck.ok}
-                className="w-full min-h-[48px] py-3 rounded-full bg-[#820ad1] text-white text-sm font-semibold hover:bg-[#9520e8] disabled:opacity-55 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-[0_6px_20px_rgba(130,10,209,0.28)]"
+                className="w-full min-h-[48px] py-3 rounded-full carelink-gel-emblem text-white text-sm font-semibold hover:opacity-95 disabled:opacity-55 disabled:cursor-not-allowed transition-opacity flex items-center justify-center gap-2 cursor-pointer shadow-[0_6px_20px_rgba(120,93,170,0.28)]"
               >
                 {phase === 'processing' && <Loader2 className="w-4 h-4 animate-spin" />}
                 {phase === 'processing'
@@ -571,7 +571,7 @@ export function CheckoutModal({
                   ? 'Tentar novamente'
                   : 'Confirmar assinatura simulada'}
               </button>
-              <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2] flex items-center justify-center gap-1.5">
+              <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb] flex items-center justify-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                 <span>Cobrança única protegida · sem taxa duplicada</span>
               </p>

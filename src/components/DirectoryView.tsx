@@ -5,6 +5,7 @@ import {
   BellPlus,
   Building2,
   Calculator,
+  Calendar,
   Check,
   ChevronDown,
   Clock,
@@ -64,6 +65,7 @@ import type {
   ProfessionalCategory,
   PublicProfessionalCard,
   StructuredShiftProposal,
+  WeeklySlotMode,
 } from '../types/carelink';
 import {
   computeAnchorClusterMetrics,
@@ -76,11 +78,20 @@ import {
   type RadarPoleId,
 } from '../lib/careMatchEngine';
 import {
+  deriveWeeklyScheduleFromCard,
+  doesWeeklyScheduleMatchQuery,
+  findNearbyAlternativesForSlot,
+  formatWeeklyScheduleSummary,
+  validateCustomTimeRange,
+} from '../lib/weeklyScheduleEngine';
+import {
   resolveCardVisualFallback,
   resolvePersonaFeedConfig,
   type PersonaFeedConfig,
 } from '../lib/qualityMetrics';
+import { O3_ASSETS } from '../assets/o3Assets';
 import { CareMatchPanel } from './CareMatchPanel';
+import { ComparisonDrawer } from './ComparisonDrawer';
 import { EconomyCalculatorCard } from './EconomyCalculatorCard';
 import { PjRosterBatchPanel } from './PjRosterBatchPanel';
 import { SpCoverageRadar } from './SpCoverageRadar';
@@ -186,7 +197,7 @@ function EditorialCardMedia({
   return (
     <div
       className={`relative aspect-[4/3] w-full overflow-hidden ${
-        showPhoto ? 'bg-[#0b0b12]' : 'bg-[#f6eefc] dark:bg-[#161026]'
+        showPhoto ? 'bg-[#2f2640]' : 'bg-[#f3edfd] dark:bg-[#272133]'
       }`}
     >
       {showPhoto ? (
@@ -194,7 +205,7 @@ function EditorialCardMedia({
           {!imgLoaded && (
             <div
               aria-hidden="true"
-              className="absolute inset-0 carelink-shimmer bg-[#eceaf3] dark:bg-[#171724]"
+              className="absolute inset-0 carelink-shimmer bg-[#ebe6f3] dark:bg-[#272133]"
             />
           )}
           <img
@@ -222,22 +233,22 @@ function EditorialCardMedia({
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/45 via-black/15 to-transparent"
+            className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-[#2f2640]/45 via-[#2f2640]/15 to-transparent"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#07070c]/92 via-[#07070c]/42 to-transparent"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#1e1927]/92 via-[#1e1927]/42 to-transparent"
           />
         </>
       ) : (
-        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#f6eefc] via-[#fbf8fe] to-white dark:from-[#1b0c30] dark:via-[#120d1f] dark:to-[#0c0c14] text-[#0d0d12] dark:text-white px-4">
-          <div className="w-16 h-16 rounded-2xl border border-[#820ad1]/25 dark:border-[#c084fc]/30 bg-white dark:bg-[#181226] shadow-[0_10px_24px_rgba(130,10,209,0.16)] flex items-center justify-center font-display text-2xl font-extrabold text-[#820ad1] dark:text-[#d8b4fe] tracking-tight">
+        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#f3edfd] via-[#fbfaff] to-white dark:from-[#272133] dark:via-[#1e1927] dark:to-[#120f18] text-[#2f2640] dark:text-[#f1eff6] px-4">
+          <div className="w-16 h-16 rounded-2xl border border-[#785daa]/25 dark:border-[#c8b1ec]/30 bg-white dark:bg-[#1e1927] shadow-[0_10px_24px_rgba(120,93,170,0.18)] flex items-center justify-center font-display text-2xl font-extrabold text-[#785daa] dark:text-[#c8b1ec] tracking-tight">
             {visualFallback.iniciais}
           </div>
-          <span className="mt-2.5 text-xs font-semibold text-[#3a3a40] dark:text-[#d4d4e0]">
+          <span className="mt-2.5 text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6]">
             {visualFallback.categoriaLabel}
           </span>
-          <span className="mt-0.5 text-[11px] font-medium text-[#6807aa] dark:text-[#c084fc]">
+          <span className="mt-0.5 text-[11px] font-medium text-[#64498f] dark:text-[#c8b1ec]">
             {visualFallback.credentialLabel}
           </span>
         </div>
@@ -247,15 +258,15 @@ function EditorialCardMedia({
       <div
         className={`absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full backdrop-blur-md text-xs font-semibold tabular-nums ${
           showPhoto
-            ? 'bg-[#09090f]/60 border border-white/15 text-white'
-            : 'bg-white/90 dark:bg-[#161622]/90 border border-black/[0.06] dark:border-white/[0.1] text-[#0d0d12] dark:text-white'
+            ? 'bg-[#2f2640]/65 border border-white/18 text-white'
+            : 'bg-white/92 dark:bg-[#1e1927]/92 border border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6]'
         }`}
       >
         {totalAvaliacoes > 0 ? (
           <>
             <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
             <span>{notaMedia.toFixed(1)}</span>
-            <span className={showPhoto ? 'text-white/70 font-normal' : 'text-[#52525b] dark:text-[#a1a1b2] font-normal'}>
+            <span className={showPhoto ? 'text-white/75 font-normal' : 'text-[#645b76] dark:text-[#bab3cb] font-normal'}>
               ({totalAvaliacoes})
             </span>
           </>
@@ -280,13 +291,13 @@ function EditorialCardMedia({
           }}
           className={`absolute top-2 right-2 w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-md active:scale-[0.92] carelink-spring cursor-pointer ${
             isFavorite
-              ? 'bg-white text-[#820ad1] border border-[#d9b8f1] shadow-[0_4px_14px_rgba(130,10,209,0.28)]'
+              ? 'bg-white text-[#785daa] border border-[#d6c6f5] shadow-[0_4px_14px_rgba(120,93,170,0.28)]'
               : showPhoto
-              ? 'bg-[#09090f]/55 border border-white/15 text-white hover:bg-[#09090f]/80'
-              : 'bg-white/90 dark:bg-[#161622]/90 text-[#3a3a40] dark:text-[#d4d4e0] border border-black/[0.08] dark:border-white/[0.1] hover:text-[#820ad1]'
+              ? 'bg-[#2f2640]/60 border border-white/18 text-white hover:bg-[#2f2640]/85'
+              : 'bg-white/92 dark:bg-[#1e1927]/92 text-[#2f2640] dark:text-[#ded0f6] border border-[#ebe6f3] dark:border-[#393346] hover:text-[#785daa]'
           }`}
         >
-          <Heart className={`w-4 h-4 ${isFavorite ? 'fill-[#820ad1] carelink-heart-pop' : ''}`} />
+          <Heart className={`w-4 h-4 ${isFavorite ? 'fill-[#785daa] carelink-heart-pop' : ''}`} />
         </button>
       )}
 
@@ -295,7 +306,7 @@ function EditorialCardMedia({
         {(availableToday || fastReply) ? (
           <div
             className={`inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-tight ${
-              showPhoto ? 'text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]' : 'text-[#0d0d12] dark:text-white'
+              showPhoto ? 'text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]' : 'text-[#2f2640] dark:text-[#f1eff6]'
             }`}
           >
             <span
@@ -303,7 +314,7 @@ function EditorialCardMedia({
               className={`w-2 h-2 rounded-full ${
                 availableToday
                   ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]'
-                  : 'bg-[#c084fc] shadow-[0_0_8px_rgba(192,132,252,0.85)]'
+                  : 'bg-[#c8b1ec] shadow-[0_0_8px_rgba(200,177,236,0.85)]'
               }`}
             />
             <span>{availableToday ? 'Disponível hoje' : 'Resposta rápida'}</span>
@@ -322,12 +333,12 @@ function EditorialCardMedia({
           }}
           className={`relative min-h-[28px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full backdrop-blur-md text-[11px] font-semibold transition-colors cursor-pointer after:content-[''] after:absolute after:-inset-2 ${
             showPhoto
-              ? 'bg-white/14 border border-white/20 text-white hover:bg-white/24'
-              : 'bg-white/95 dark:bg-[#181826] border border-[#d9b8f1] dark:border-[#c084fc]/30 text-[#4e0580] dark:text-[#e9d5ff] hover:bg-[#f6eefc]'
+              ? 'bg-white/16 border border-white/22 text-white hover:bg-white/26'
+              : 'bg-white/95 dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-[#64498f] dark:text-[#ded0f6] hover:bg-[#f3edfd]'
           }`}
         >
           <span>{visualFallback.credentialLabel}</span>
-          <Info className={`w-3 h-3 ${showPhoto ? 'text-[#e9d5ff]' : 'text-[#820ad1] dark:text-[#c084fc]'}`} />
+          <Info className={`w-3 h-3 ${showPhoto ? 'text-[#ded0f6]' : 'text-[#785daa] dark:text-[#c8b1ec]'}`} />
         </button>
       </div>
 
@@ -336,10 +347,10 @@ function EditorialCardMedia({
           role="dialog"
           aria-label="Explicação da verificação"
           onClick={(e) => e.stopPropagation()}
-          className="absolute inset-x-3 bottom-12 z-20 rounded-2xl bg-white/98 dark:bg-[#12121c]/98 backdrop-blur-xl border border-[#d9b8f1] dark:border-[#c084fc]/30 p-3 shadow-[0_14px_34px_rgba(0,0,0,0.34)] text-[11px] text-[#3a3a40] dark:text-[#c8c8d8] space-y-1"
+          className="absolute inset-x-3 bottom-12 z-20 rounded-2xl bg-white/98 dark:bg-[#1e1927]/98 backdrop-blur-xl border border-[#ebe6f3] dark:border-[#393346] p-3 shadow-[0_14px_34px_rgba(47,38,64,0.28)] text-[11px] text-[#645b76] dark:text-[#bab3cb] space-y-1"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-[#4e0580] dark:text-[#d8b4fe]">
+            <span className="font-semibold text-[#64498f] dark:text-[#ded0f6]">
               {pro.categoria === 'cuidador'
                 ? 'Documento conferido pela curadoria'
                 : 'Coren-SP conferido pela curadoria'}
@@ -348,7 +359,7 @@ function EditorialCardMedia({
               type="button"
               onClick={onToggleCredentialPopover}
               aria-label="Fechar explicação"
-              className="min-w-[44px] min-h-[44px] -mr-2 -my-2 rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f7f7f9] dark:hover:bg-white/10 cursor-pointer"
+              className="min-w-[44px] min-h-[44px] -mr-2 -my-2 rounded-full flex items-center justify-center text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd] dark:hover:bg-white/10 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -448,7 +459,49 @@ export function DirectoryView({
   });
   const [isShuffling, setIsShuffling] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(6);
+  const [selectedDateIso, setSelectedDateIso] = useState<string>('');
+  const [slotMode, setSlotMode] = useState<'todos' | WeeklySlotMode>('todos');
+  const [customStartTime, setCustomStartTime] = useState('08:00');
+  const [customEndTime, setCustomEndTime] = useState('16:00');
+  const [showAllCares, setShowAllCares] = useState(false);
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
+  const [discoveryOpen, setDiscoveryOpen] = useState<boolean>(
+    () =>
+      !initialQuery.busca &&
+      initialQuery.especialidadeId === 'todas' &&
+      initialQuery.areaId === 'todas' &&
+      initialQuery.zona === 'todas' &&
+      initialQuery.cluster === 'todos'
+  );
   const shuffleTimerRef = useRef<number | null>(null);
+
+  const todayIso = useMemo(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }, []);
+
+  const tomorrowIso = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }, []);
+
+  const customTimeValidation = useMemo(
+    () => validateCustomTimeRange(customStartTime, customEndTime),
+    [customStartTime, customEndTime]
+  );
+
+  const quickCareTiles = useMemo(
+    () => [
+      { id: 'proc_banho_assistido', label: 'Banho e higiene', careSub: 'Sem Coren obrigatório' },
+      { id: 'companhia_rotina', label: 'Companhia e rotina', careSub: 'Idosos e recuperação' },
+      { id: 'curativos_complexos', label: 'Curativos', careSub: 'Coren ativo' },
+      { id: 'proc_administracao_medicamentos', label: 'Aplicar medicação', careSub: 'Coren ativo' },
+      { id: 'pos_op_cirurgia', label: 'Pós-operatório', careSub: 'Coren ativo' },
+      { id: 'alzheimer_demencia', label: 'Alzheimer e memória', careSub: 'Acompanhamento' },
+    ],
+    []
+  );
 
   const quickShiftResult = useMemo(
     () =>
@@ -559,6 +612,10 @@ export function DirectoryView({
     expandNeighbors,
     ordenacao,
     busca,
+    selectedDateIso,
+    slotMode,
+    customStartTime,
+    customEndTime,
   ]);
 
   const areasForZone = useMemo(() => {
@@ -570,6 +627,81 @@ export function DirectoryView({
     () => professionals.filter((p) => p.publicado && !p.suspensoPreventivo && !p.anonimizadoLgpd),
     [professionals]
   );
+
+  const areaCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const pro of publishedPros) {
+      const ids = new Set([pro.areaPrincipalId, ...pro.areasSecundariasIds]);
+      for (const id of ids) {
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [publishedPros]);
+
+  const neighborhoodWizardList = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    const sorted = [...AREAS_CATALOG].sort(
+      (a, b) => (areaCounts.get(b.id) ?? 0) - (areaCounts.get(a.id) ?? 0)
+    );
+    if (!q) return sorted.slice(0, 8);
+    return sorted
+      .filter(
+        (a) =>
+          a.nome.toLowerCase().includes(q) || a.zonaLabel.toLowerCase().includes(q)
+      )
+      .slice(0, 10);
+  }, [busca, areaCounts]);
+
+  const activeDiscoverySummary = useMemo(() => {
+    const careLabel =
+      especialidadeId !== 'todas'
+        ? SPECIALTIES_CATALOG.find((s) => s.id === especialidadeId)?.label ?? 'Cuidado escolhido'
+        : categoria !== 'todas'
+        ? CATEGORY_LABELS[categoria]
+        : 'Todos os cuidados';
+    const whereLabel =
+      areaId !== 'todas'
+        ? AREAS_CATALOG.find((a) => a.id === areaId)?.nome ?? 'Bairro escolhido'
+        : cluster !== 'todos'
+        ? getAnchorClusterDefinition(cluster).label
+        : zona !== 'todas'
+        ? MACRO_ZONES.find((z) => z.id === zona)?.label ?? 'Região escolhida'
+        : 'São Paulo e ABC';
+    const dateLabel =
+      selectedDateIso === todayIso
+        ? 'Hoje'
+        : selectedDateIso === tomorrowIso
+        ? 'Amanhã'
+        : selectedDateIso
+        ? selectedDateIso.split('-').reverse().slice(0, 2).join('/')
+        : '';
+    const periodLabel =
+      slotMode === 'dia'
+        ? 'Dia'
+        : slotMode === 'noite'
+        ? 'Noite'
+        : slotMode === 'personalizado'
+        ? `${customStartTime}–${customEndTime}`
+        : '';
+    const whenLabel =
+      dateLabel && periodLabel
+        ? `${dateLabel} · ${periodLabel}`
+        : dateLabel || periodLabel || 'Qualquer dia';
+    return { careLabel, whereLabel, whenLabel };
+  }, [
+    especialidadeId,
+    categoria,
+    areaId,
+    cluster,
+    zona,
+    selectedDateIso,
+    todayIso,
+    tomorrowIso,
+    slotMode,
+    customStartTime,
+    customEndTime,
+  ]);
 
   // Unified deterministic filter + Algorithmic Match (14-day newly verified boost, zero paid auction)
   const careMatchResult = useMemo(() => {
@@ -698,6 +830,23 @@ export function DirectoryView({
         const candidate = careMatchById.get(p.id);
         if (candidate && candidate.proximityPct < 70) return false;
       }
+      if (selectedDateIso || slotMode !== 'todos') {
+        const slotCheck = doesWeeklyScheduleMatchQuery({
+          pro: p,
+          dataIso: selectedDateIso || undefined,
+          slotMode,
+          horarioInicio:
+            slotMode === 'personalizado' && customTimeValidation.valid
+              ? customStartTime
+              : undefined,
+          horarioFim:
+            slotMode === 'personalizado' && customTimeValidation.valid
+              ? customEndTime
+              : undefined,
+          conversations,
+        });
+        if (!slotCheck.matches) return false;
+      }
       return true;
     });
     if (isCareMatchCustomActive && ordenacao === 'ranking') {
@@ -741,6 +890,36 @@ export function DirectoryView({
     careMatchById,
     selectedPoleId,
     isCareMatchCustomActive,
+    selectedDateIso,
+    slotMode,
+    customStartTime,
+    customEndTime,
+    customTimeValidation.valid,
+    conversations,
+  ]);
+
+  const smartFallbackOptions = useMemo(() => {
+    if (filteredPros.length > 2) return [];
+    if (!selectedDateIso && slotMode === 'todos' && areaId === 'todas' && especialidadeId === 'todas') {
+      return [];
+    }
+    return findNearbyAlternativesForSlot({
+      professionals: publishedPros,
+      areasCatalog: AREAS_CATALOG,
+      selectedAreaId: areaId !== 'todas' ? areaId : undefined,
+      selectedSpecialtyId: especialidadeId !== 'todas' ? especialidadeId : undefined,
+      dataIso: selectedDateIso || undefined,
+      slotMode,
+      conversations,
+    });
+  }, [
+    filteredPros.length,
+    selectedDateIso,
+    slotMode,
+    areaId,
+    especialidadeId,
+    publishedPros,
+    conversations,
   ]);
 
   const comparedPros = useMemo(
@@ -803,7 +982,9 @@ export function DirectoryView({
     apenasFavoritos ||
     expandNeighbors ||
     ordenacao !== 'ranking' ||
-    busca.trim().length > 0;
+    busca.trim().length > 0 ||
+    selectedDateIso.length > 0 ||
+    slotMode !== 'todos';
 
   const activeAdvancedCount =
     (zona !== 'todas' ? 1 : 0) +
@@ -816,7 +997,9 @@ export function DirectoryView({
     (disponivel24h ? 1 : 0) +
     (ordenacao !== 'ranking' ? 1 : 0) +
     (apenasSelo ? 1 : 0) +
-    (apenasFavoritos ? 1 : 0);
+    (apenasFavoritos ? 1 : 0) +
+    (selectedDateIso ? 1 : 0) +
+    (slotMode !== 'todos' ? 1 : 0);
 
   const selectedSpecialty = useMemo(
     () =>
@@ -854,6 +1037,8 @@ export function DirectoryView({
     setExpandNeighbors(false);
     setOrdenacao('ranking');
     setBusca('');
+    setSelectedDateIso('');
+    setSlotMode('todos');
     setVisibleLimit(6);
   };
 
@@ -940,20 +1125,20 @@ export function DirectoryView({
     <div className="space-y-6 sm:space-y-8">
       {/* Quiet Luxury First Fold: Single Editorial Ribbon + Sculpted Search + Single-Row Cluster Carousel */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between gap-3 text-xs text-[#52525b] dark:text-[#a1a1b2]">
+        <div className="flex items-center justify-between gap-3 text-xs text-[#645b76] dark:text-[#bab3cb]">
           <div className="inline-flex items-center gap-2 min-w-0">
-            <span className="font-semibold text-[#0d0d12] dark:text-white truncate">
+            <span className="font-semibold text-[#2f2640] dark:text-[#f1eff6] truncate">
               {effectivePersona.modeLabel}
             </span>
             {onSwitchEntryMode && (
               <>
-                <span aria-hidden="true" className="text-black/25 dark:text-white/25">
+                <span aria-hidden="true" className="text-[#ebe6f3] dark:text-[#393346]">
                   ·
                 </span>
                 <button
                   type="button"
                   onClick={onSwitchEntryMode}
-                  className="min-h-[44px] px-1 inline-flex items-center text-xs font-semibold text-[#820ad1] dark:text-[#c084fc] hover:underline cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-1 inline-flex items-center text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer whitespace-nowrap"
                 >
                   Trocar perfil
                 </button>
@@ -964,183 +1149,649 @@ export function DirectoryView({
             <button
               type="button"
               onClick={onOpenVideo}
-              className="min-h-[44px] px-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[#3a3a40] dark:text-[#d4d4e0] hover:text-[#820ad1] dark:hover:text-[#d8b4fe] cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[44px] px-3.5 rounded-full carelink-gel-soft border border-[#ebe6f3] dark:border-[#393346] inline-flex items-center gap-1.5 text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:border-[#785daa] cursor-pointer whitespace-nowrap shrink-0"
             >
-              <PlayCircle className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
-              <span>Como funciona</span>
+              <PlayCircle className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
+              <span>Como funciona (24s)</span>
             </button>
           )}
         </div>
 
         <div className="space-y-2">
-          <h1 className="font-display text-[26px] sm:text-[40px] font-extrabold text-[#0d0d12] dark:text-white leading-[1.08] tracking-[-0.035em] text-balance">
+          <h1 className="font-display text-[26px] sm:text-[38px] font-extrabold text-[#2f2640] dark:text-[#f1eff6] leading-[1.1] tracking-[-0.03em] text-balance">
             {effectivePersona.heroTitle}
           </h1>
-          <p className="text-sm sm:text-base text-[#52525b] dark:text-[#a1a1b2] leading-relaxed max-w-2xl text-pretty">
+          <p className="text-sm sm:text-base text-[#645b76] dark:text-[#bab3cb] leading-relaxed max-w-2xl text-pretty">
             {effectivePersona.heroSubtitle}
           </p>
-          <p className="text-xs sm:text-sm text-[#52525b] dark:text-[#a1a1b2] leading-snug">
-            <span className="font-mono font-semibold text-[#820ad1] dark:text-[#c084fc] tabular-nums">
+          <p className="text-xs sm:text-sm text-[#645b76] dark:text-[#bab3cb] leading-snug">
+            <span className="font-mono font-semibold text-[#785daa] dark:text-[#c8b1ec] tabular-nums">
               {verifiedFilteredCount}{' '}
               {verifiedFilteredCount === 1
                 ? 'profissional verificado'
                 : 'profissionais verificados'}
             </span>
             {' · '}
-            <span className="font-medium text-[#27272e] dark:text-[#e5e5ef]">
-              R$ 0 comissão por plantão
+            <span className="font-medium text-[#2f2640] dark:text-[#f1eff6]">
+              Sem taxa escondida · você combina direto
             </span>
           </p>
         </div>
 
-        {/* Sculpted Hyperlocal Command Search Bar (Porcelain & Obsidian) */}
-        <form
-          onSubmit={handlePillSearchSubmit}
-          role="search"
-          aria-label="Busca hiperlocal por bairro e turno"
-          className="bg-white dark:bg-[#101018] rounded-[24px] sm:rounded-full p-2 carelink-surface focus-within:border-[#820ad1] dark:focus-within:border-[#c084fc] focus-within:ring-2 focus-within:ring-[#820ad1]/15 dark:focus-within:ring-[#c084fc]/20 transition-all flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-0"
-        >
-          {/* Segment 1: Neighborhood / Specialty */}
-          <div className="flex-1 min-w-0 flex items-center gap-2.5 pl-3 pr-1.5">
-            <MapPin className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
-            <input
-              type="text"
-              maxLength={80}
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              aria-label="Qual bairro em SP ou ABC?"
-              placeholder="Qual bairro em SP ou ABC?"
-              className="w-full min-w-0 min-h-[44px] bg-transparent text-sm text-[#0d0d12] dark:text-white placeholder:text-[#6e6e78] dark:placeholder:text-[#7c7c90] focus:outline-none"
-            />
-            {busca && (
+        {/* Progressive Single-Step Discovery Wizard OR Collapsible 1-Line Summary Capsule */}
+        {discoveryOpen ? (
+          <section
+            aria-label="Assistente guiado em 3 passos"
+            className="carelink-panel-enter rounded-[28px] bg-white/96 dark:bg-[#1e1927]/96 border border-[#ebe6f3] dark:border-[#393346] p-4 sm:p-6 space-y-5 carelink-surface shadow-[0_18px_42px_-24px_rgba(47,38,64,0.18)]"
+          >
+            {/* Interactive 3-Step Selector Tabs + Direct List Escape */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-[#ebe6f3] dark:border-[#393346]">
+              <div
+                role="tablist"
+                aria-label="Passos da busca"
+                className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar"
+              >
+                {(
+                  [
+                    {
+                      step: 1 as const,
+                      title: 'Cuidado',
+                      done: especialidadeId !== 'todas' || categoria !== 'todas',
+                    },
+                    {
+                      step: 2 as const,
+                      title: 'Onde',
+                      done:
+                        areaId !== 'todas' ||
+                        zona !== 'todas' ||
+                        cluster !== 'todos' ||
+                        busca.trim().length > 0,
+                    },
+                    {
+                      step: 3 as const,
+                      title: 'Quando',
+                      done: selectedDateIso !== '' || slotMode !== 'todos',
+                    },
+                  ] as const
+                ).map((item) => {
+                  const isCurrent = wizardStep === item.step;
+                  return (
+                    <button
+                      key={item.step}
+                      type="button"
+                      role="tab"
+                      aria-selected={isCurrent}
+                      onClick={() => setWizardStep(item.step)}
+                      className={`min-h-[44px] px-3 sm:px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap border ${
+                        isCurrent
+                          ? 'bg-[#f3edfd] dark:bg-[#3b304f] border-[#785daa] dark:border-[#c8b1ec] text-[#64498f] dark:text-[#ded0f6]'
+                          : 'bg-transparent border-transparent text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd]/60 dark:hover:bg-[#272133]'
+                      }`}
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-full font-mono text-[10px] font-bold flex items-center justify-center shrink-0 ${
+                          isCurrent || item.done
+                            ? 'carelink-gel-emblem text-white'
+                            : 'bg-[#f3edfd] dark:bg-[#272133] text-[#645b76] dark:text-[#bab3cb]'
+                        }`}
+                      >
+                        {item.done && !isCurrent ? <Check className="w-3 h-3" /> : item.step}
+                      </span>
+                      <span>{item.title}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
               <button
                 type="button"
-                onClick={() => setBusca('')}
-                aria-label="Limpar busca"
-                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#52525b] dark:text-[#a1a1b2] hover:bg-[#f4f3f8] dark:hover:bg-white/10 cursor-pointer shrink-0"
+                onClick={() => setDiscoveryOpen(false)}
+                className="min-h-[44px] px-3 rounded-full text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:bg-[#f3edfd] dark:hover:bg-[#2d2440] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
-                <X className="w-4 h-4" />
+                <span>Ver lista ({filteredPros.length})</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
-            )}
-          </div>
+            </div>
 
-          <span
-            aria-hidden="true"
-            className="hidden sm:block w-px h-7 bg-black/[0.08] dark:bg-white/[0.1] shrink-0 mx-1"
-          />
+            {/* STEP 1 ONLY: Cuidado */}
+            {wizardStep === 1 && (
+              <div className="carelink-panel-enter space-y-4">
+                <form onSubmit={handlePillSearchSubmit} role="search" className="relative flex items-center">
+                  <Search className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] absolute left-4 pointer-events-none" />
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={busca}
+                    onChange={(e) => setBusca(e.target.value)}
+                    aria-label="Buscar por cuidado, bairro ou profissional"
+                    placeholder="Buscar por cuidado, bairro ou nome..."
+                    className="w-full min-h-[48px] pl-11 pr-11 rounded-full bg-[#fbfaff] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] focus:border-[#785daa] text-sm text-[#2f2640] dark:text-[#f1eff6] placeholder:text-[#645b76] dark:placeholder:text-[#bab3cb]"
+                  />
+                  {busca && (
+                    <button
+                      type="button"
+                      onClick={() => setBusca('')}
+                      aria-label="Limpar busca"
+                      className="absolute right-2 w-9 h-9 rounded-full flex items-center justify-center text-[#645b76] hover:bg-[#f3edfd] cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </form>
 
-          {/* Segment 2: Shift + Primary Search CTA */}
-          <div className="flex items-center gap-2 sm:pl-2">
-            <label className="relative flex-1 sm:flex-initial flex items-center gap-1.5 bg-[#f4f3f8] dark:bg-white/[0.05] sm:bg-transparent dark:sm:bg-transparent rounded-full pl-3 pr-2 min-h-[44px] min-w-0">
-              <Clock className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
-              <span className="sr-only">Turno desejado</span>
-              <select
-                value={turno}
-                onChange={(e) => {
-                  triggerFilterShimmer();
-                  setTurno(e.target.value as DirectoryShiftFilter);
-                }}
-                aria-label="Selecionar turno"
-                className="w-full sm:w-auto min-h-[44px] bg-transparent text-xs sm:text-sm font-medium text-[#0d0d12] dark:text-white pr-2 focus:outline-none cursor-pointer [&>option]:bg-white dark:[&>option]:bg-[#12121c] [&>option]:text-[#0d0d12] dark:[&>option]:text-white"
-              >
-                {SHIFT_FILTER_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.id === 'todos' ? 'Qualquer turno' : opt.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <button
-              type="submit"
-              className="min-h-[44px] px-5 rounded-full bg-[#820ad1] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-[0_8px_22px_rgba(130,10,209,0.32)] hover:bg-[#6807aa] active:scale-[0.97] carelink-spring cursor-pointer shrink-0 whitespace-nowrap"
-            >
-              <Search className="w-4 h-4 shrink-0" />
-              <span>Buscar</span>
-            </button>
-          </div>
-        </form>
-
-        {/* Single-Row Horizontal Snap Cluster Strip (saves ~130px vertical space on mobile) + Refined Actions */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-          <div
-            role="group"
-            aria-label="Atalhos das 4 regiões âncora"
-            className="flex items-center gap-2 overflow-x-auto no-scrollbar snap-x snap-mandatory -mx-4 px-4 sm:mx-0 sm:px-0 py-0.5"
-          >
-            {anchorClusterMetrics.map((metric) => {
-              const isSelected = cluster === metric.cluster.id;
-              return (
-                <button
-                  key={metric.cluster.id}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => handleSelectAnchorCluster(metric.cluster.id)}
-                  title={`${metric.cluster.label} (${metric.cluster.subtitle})`}
-                  className={`snap-start shrink-0 min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-2 carelink-spring cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] dark:focus-visible:ring-[#c084fc] ${
-                    isSelected
-                      ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white border-[#0d0d12] dark:border-[#a855f7] shadow-[0_6px_18px_rgba(13,13,18,0.18)]'
-                      : metric.hasZeroAvailability
-                      ? 'bg-white/75 dark:bg-[#101018]/75 text-[#646470] dark:text-[#8c8c9e] border-dashed border-black/20 dark:border-white/15 hover:border-[#820ad1] dark:hover:border-[#c084fc]'
-                      : 'bg-white dark:bg-[#101018] text-[#0d0d12] dark:text-[#e5e5ef] border-black/[0.08] dark:border-white/[0.1] hover:border-[#820ad1] dark:hover:border-[#c084fc] hover:text-[#6807aa] dark:hover:text-white'
-                  }`}
-                >
-                  <span>{metric.cluster.label}</span>
-                  <span
-                    className={`font-mono text-[11px] font-bold tabular-nums px-1.5 py-0.5 rounded-md ${
-                      isSelected
-                        ? 'bg-[#820ad1] dark:bg-white/20 text-white'
-                        : metric.hasZeroAvailability
-                        ? 'bg-black/[0.06] dark:bg-white/[0.08] text-[#52525b] dark:text-[#9a9aad]'
-                        : 'bg-[#f6eefc] dark:bg-[#820ad1]/25 text-[#6807aa] dark:text-[#d8b4fe]'
+                {/* 2 Sculpted Primary Care Cards with 3D Tactile Objects */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    aria-pressed={especialidadeId === 'companhia_rotina' && categoria === 'todas'}
+                    onClick={() => {
+                      triggerFilterShimmer();
+                      const isActive = especialidadeId === 'companhia_rotina' && categoria === 'todas';
+                      setEspecialidadeId(isActive ? 'todas' : 'companhia_rotina');
+                      setCategoria('todas');
+                      if (!isActive) setWizardStep(2);
+                    }}
+                    className={`group rounded-[22px] p-3.5 sm:p-4 border text-left transition-all cursor-pointer flex items-center gap-3.5 active:scale-[0.985] carelink-spring ${
+                      especialidadeId === 'companhia_rotina'
+                        ? 'bg-[#f3edfd] dark:bg-[#3b304f] border-[#785daa] ring-2 ring-[#785daa]/25'
+                        : 'bg-[#fbfaff] dark:bg-[#191522] border-[#ebe6f3] dark:border-[#393346] hover:border-[#785daa]'
                     }`}
                   >
-                    {metric.totalDisponiveis}
+                    <img
+                      src={O3_ASSETS.familiaCuidado}
+                      alt=""
+                      aria-hidden="true"
+                      className="carelink-o3 w-16 h-16 sm:w-[70px] sm:h-[70px] rounded-[20px] shrink-0"
+                    />
+                    <span className="min-w-0 space-y-0.5">
+                      <strong className="block font-display text-[15px] sm:text-base font-bold text-[#2f2640] dark:text-[#f1eff6] leading-snug">
+                        Cuidado e companhia em casa
+                      </strong>
+                      <small className="block text-xs text-[#645b76] dark:text-[#bab3cb] leading-snug">
+                        Banho, rotina, alimentação e apoio diário
+                      </small>
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-pressed={especialidadeId === 'home_care_nead' || categoria === 'enfermeiro'}
+                    onClick={() => {
+                      triggerFilterShimmer();
+                      const isActive = especialidadeId === 'home_care_nead';
+                      setEspecialidadeId(isActive ? 'todas' : 'home_care_nead');
+                      setCategoria('todas');
+                      if (!isActive) setWizardStep(2);
+                    }}
+                    className={`group rounded-[22px] p-3.5 sm:p-4 border text-left transition-all cursor-pointer flex items-center gap-3.5 active:scale-[0.985] carelink-spring ${
+                      especialidadeId === 'home_care_nead'
+                        ? 'bg-[#dff2ef] dark:bg-[#1b3634] border-[#2b7444] ring-2 ring-[#2b7444]/25'
+                        : 'bg-[#fbfaff] dark:bg-[#191522] border-[#ebe6f3] dark:border-[#393346] hover:border-[#2b7444]'
+                    }`}
+                  >
+                    <img
+                      src={O3_ASSETS.enfermagemCoren}
+                      alt=""
+                      aria-hidden="true"
+                      className="carelink-o3 w-16 h-16 sm:w-[70px] sm:h-[70px] rounded-[20px] shrink-0"
+                    />
+                    <span className="min-w-0 space-y-0.5">
+                      <strong className="block font-display text-[15px] sm:text-base font-bold text-[#2f2640] dark:text-[#f1eff6] leading-snug">
+                        Enfermagem com Coren ativo
+                      </strong>
+                      <small className="block text-xs text-[#645b76] dark:text-[#bab3cb] leading-snug">
+                        Curativos, medicação, sondas e pós-operatório
+                      </small>
+                    </span>
+                  </button>
+                </div>
+
+                {/* 3 Compact Shortcut Tiles + Collapsible Extra Cares */}
+                <div className="grid grid-cols-3 gap-2">
+                  {quickCareTiles.slice(0, 3).map((tile) => {
+                    const active = especialidadeId === tile.id;
+                    return (
+                      <button
+                        key={tile.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          triggerFilterShimmer();
+                          setEspecialidadeId(active ? 'todas' : tile.id);
+                          if (!active) setWizardStep(2);
+                        }}
+                        className={`min-h-[54px] px-2.5 py-2 rounded-2xl border text-center flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#785daa] text-white border-[#785daa]'
+                            : 'bg-[#fbfaff] dark:bg-[#120f18] border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa]'
+                        }`}
+                      >
+                        <span className="text-xs font-semibold leading-tight">{tile.label}</span>
+                        <span
+                          className={`text-[10px] leading-tight ${
+                            active ? 'text-white/85' : 'text-[#645b76] dark:text-[#bab3cb]'
+                          }`}
+                        >
+                          {tile.careSub}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllCares((v) => !v)}
+                    className="min-h-[44px] px-2 text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>{showAllCares ? 'Ocultar lista completa' : 'Ver todos os cuidados'}</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform ${showAllCares ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWizardStep(2)}
+                    className="min-h-[44px] px-5 rounded-full carelink-gel-emblem text-white text-xs font-bold inline-flex items-center gap-1.5 active:scale-[0.98] carelink-spring cursor-pointer"
+                  >
+                    <span>Escolher bairro</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {showAllCares && (
+                  <div className="pt-2 border-t border-[#ebe6f3] dark:border-[#393346] flex flex-wrap gap-2">
+                    {SPECIALTIES_CATALOG.map((spec) => {
+                      const active = especialidadeId === spec.id;
+                      return (
+                        <button
+                          key={spec.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            triggerFilterShimmer();
+                            setEspecialidadeId(active ? 'todas' : spec.id);
+                            if (!active) setWizardStep(2);
+                          }}
+                          className={`min-h-[44px] px-3.5 rounded-full text-xs font-medium border cursor-pointer ${
+                            active
+                              ? 'bg-[#785daa] text-white border-[#785daa]'
+                              : 'bg-[#fbfaff] dark:bg-[#120f18] border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa]'
+                          }`}
+                        >
+                          {spec.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* STEP 2 ONLY: Onde (Clean Hairline-Divided Neighborhood List + Live Counts) */}
+            {wizardStep === 2 && (
+              <div className="carelink-panel-enter space-y-4">
+                <div className="relative flex items-center">
+                  <MapPin className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] absolute left-4 pointer-events-none" />
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={busca}
+                    onChange={(e) => setBusca(e.target.value)}
+                    aria-label="Filtrar bairro ou região"
+                    placeholder="Digite o bairro (ex.: Moema, Pinheiros, Santo André)..."
+                    className="w-full min-h-[48px] pl-11 pr-11 rounded-full bg-[#fbfaff] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] focus:border-[#785daa] text-sm text-[#2f2640] dark:text-[#f1eff6] placeholder:text-[#645b76] dark:placeholder:text-[#bab3cb]"
+                  />
+                  {busca && (
+                    <button
+                      type="button"
+                      onClick={() => setBusca('')}
+                      aria-label="Limpar bairro"
+                      className="absolute right-2 w-9 h-9 rounded-full flex items-center justify-center text-[#645b76] hover:bg-[#f3edfd] cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+
+                {/* 4 Anchor Regions Row */}
+                <div
+                  role="group"
+                  aria-label="Atalhos das 4 regiões âncora"
+                  className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5"
+                >
+                  {anchorClusterMetrics.map((metric) => {
+                    const isSelected = cluster === metric.cluster.id;
+                    return (
+                      <button
+                        key={metric.cluster.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          handleSelectAnchorCluster(metric.cluster.id);
+                          if (!isSelected) setWizardStep(3);
+                        }}
+                        className={`shrink-0 min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-2 carelink-spring cursor-pointer whitespace-nowrap ${
+                          isSelected
+                            ? 'bg-[#2f2640] dark:bg-[#785daa] text-white border-[#2f2640] dark:border-[#c8b1ec]'
+                            : 'bg-[#fbfaff] dark:bg-[#120f18] text-[#2f2640] dark:text-[#f1eff6] border-[#ebe6f3] dark:border-[#393346] hover:border-[#785daa]'
+                        }`}
+                      >
+                        <span>{metric.cluster.label}</span>
+                        <span className="font-mono text-[11px] font-bold tabular-nums opacity-80">
+                          {metric.totalDisponiveis}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Clean Hairline-Divided Neighborhood List */}
+                <div className="rounded-2xl border border-[#ebe6f3] dark:border-[#393346] bg-[#fbfaff] dark:bg-[#120f18] divide-y divide-[#ebe6f3] dark:divide-[#393346] overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerFilterShimmer();
+                      setAreaId('todas');
+                      setZona('todas');
+                      setCluster('todos');
+                      setWizardStep(3);
+                    }}
+                    className={`w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-left text-sm transition-colors cursor-pointer ${
+                      areaId === 'todas' && zona === 'todas' && cluster === 'todos'
+                        ? 'bg-[#f3edfd] dark:bg-[#3b304f]/60 font-bold text-[#64498f] dark:text-[#ded0f6]'
+                        : 'text-[#2f2640] dark:text-[#f1eff6] hover:bg-white dark:hover:bg-[#1e1927]'
+                    }`}
+                  >
+                    <span>Qualquer bairro de São Paulo e ABC</span>
+                    <span className="font-mono text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] tabular-nums">
+                      {publishedPros.length}
+                    </span>
+                  </button>
+                  {neighborhoodWizardList.map((area) => {
+                    const count = areaCounts.get(area.id) ?? 0;
+                    const active = areaId === area.id;
+                    return (
+                      <button
+                        key={area.id}
+                        type="button"
+                        onClick={() => {
+                          triggerFilterShimmer();
+                          setCluster('todos');
+                          setAreaId(area.id);
+                          setZona(area.zonaMacro);
+                          setBusca('');
+                          setWizardStep(3);
+                        }}
+                        className={`w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-left text-sm transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#f3edfd] dark:bg-[#3b304f]/60 font-bold text-[#64498f] dark:text-[#ded0f6]'
+                            : 'text-[#2f2640] dark:text-[#f1eff6] hover:bg-white dark:hover:bg-[#1e1927]'
+                        }`}
+                      >
+                        <span className="min-w-0 truncate">
+                          <strong className="font-semibold">{area.nome}</strong>{' '}
+                          <span className="text-xs text-[#645b76] dark:text-[#bab3cb]">
+                            · {area.zonaLabel}
+                          </span>
+                        </span>
+                        <span className="font-mono text-xs font-semibold text-[#645b76] dark:text-[#bab3cb] tabular-nums shrink-0 ml-2">
+                          {count} {count === 1 ? 'pessoa' : 'pessoas'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* STEP 3 ONLY: Quando (3 Tactile 3D Period Cards + Quick Dates + Single CTA) */}
+            {wizardStep === 3 && (
+              <div className="carelink-panel-enter space-y-4">
+                <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+                  {(
+                    [
+                      {
+                        mode: 'dia' as const,
+                        title: 'Dia',
+                        sub: '7h às 19h',
+                        img: O3_ASSETS.turnoDia,
+                      },
+                      {
+                        mode: 'noite' as const,
+                        title: 'Noite',
+                        sub: '19h às 7h',
+                        img: O3_ASSETS.turnoNoite,
+                      },
+                      {
+                        mode: 'personalizado' as const,
+                        title: 'Outro horário',
+                        sub: 'Escolher hora',
+                        img: O3_ASSETS.horarioLivre,
+                      },
+                    ] as const
+                  ).map((period) => {
+                    const active = slotMode === period.mode;
+                    return (
+                      <button
+                        key={period.mode}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          triggerFilterShimmer();
+                          setSlotMode(active ? 'todos' : period.mode);
+                        }}
+                        className={`group rounded-[22px] p-3 sm:p-4 border flex flex-col items-center text-center gap-2 transition-all cursor-pointer active:scale-[0.98] carelink-spring ${
+                          active
+                            ? 'bg-[#f3edfd] dark:bg-[#3b304f] border-[#785daa] ring-2 ring-[#785daa]/25'
+                            : 'bg-[#fbfaff] dark:bg-[#191522] border-[#ebe6f3] dark:border-[#393346] hover:border-[#785daa]'
+                        }`}
+                      >
+                        <img
+                          src={period.img}
+                          alt=""
+                          aria-hidden="true"
+                          className="carelink-o3 w-12 h-12 sm:w-14 sm:h-14 rounded-2xl shrink-0"
+                        />
+                        <span>
+                          <strong className="block font-display text-xs sm:text-sm font-bold text-[#2f2640] dark:text-[#f1eff6] leading-tight">
+                            {period.title}
+                          </strong>
+                          <small className="block text-[11px] text-[#645b76] dark:text-[#bab3cb] mt-0.5">
+                            {period.sub}
+                          </small>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {slotMode === 'personalizado' && (
+                  <div className="flex flex-wrap items-center gap-2.5 rounded-2xl bg-[#fbfaff] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] p-3">
+                    <label className="text-xs font-medium text-[#645b76] dark:text-[#bab3cb] inline-flex items-center gap-1.5">
+                      <span>De</span>
+                      <input
+                        type="time"
+                        value={customStartTime}
+                        onChange={(e) => setCustomStartTime(e.target.value)}
+                        className="min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-mono text-[#2f2640] dark:text-[#f1eff6]"
+                      />
+                    </label>
+                    <label className="text-xs font-medium text-[#645b76] dark:text-[#bab3cb] inline-flex items-center gap-1.5">
+                      <span>até</span>
+                      <input
+                        type="time"
+                        value={customEndTime}
+                        onChange={(e) => setCustomEndTime(e.target.value)}
+                        className="min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-mono text-[#2f2640] dark:text-[#f1eff6]"
+                      />
+                    </label>
+                    {!customTimeValidation.valid && (
+                      <span className="text-xs text-[#a84532] dark:text-[#ff9d86]">
+                        {customTimeValidation.reason}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Quick Date Selector */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {[
+                    { label: 'Qualquer dia', value: '' },
+                    { label: 'Hoje', value: todayIso },
+                    { label: 'Amanhã', value: tomorrowIso },
+                  ].map((opt) => (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      aria-pressed={selectedDateIso === opt.value}
+                      onClick={() => {
+                        triggerFilterShimmer();
+                        setSelectedDateIso(opt.value);
+                      }}
+                      className={`min-h-[44px] px-4 rounded-full text-xs font-semibold border cursor-pointer ${
+                        selectedDateIso === opt.value
+                          ? 'bg-[#2f2640] dark:bg-[#785daa] text-white border-[#2f2640] dark:border-[#785daa]'
+                          : 'bg-[#fbfaff] dark:bg-[#120f18] border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                  <input
+                    type="date"
+                    value={selectedDateIso}
+                    onChange={(e) => {
+                      triggerFilterShimmer();
+                      setSelectedDateIso(e.target.value);
+                    }}
+                    aria-label="Escolher outra data"
+                    className="min-h-[44px] px-3 rounded-full bg-[#fbfaff] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] text-xs font-medium text-[#2f2640] dark:text-[#f1eff6]"
+                  />
+                </div>
+
+                {/* Single Primary Full-Width CTA */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDiscoveryOpen(false);
+                    const target = document.getElementById('diretorio');
+                    if (target && typeof window !== 'undefined') {
+                      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+                      target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+                    }
+                  }}
+                  className="w-full min-h-[52px] px-6 rounded-full carelink-gel-emblem text-white text-sm font-bold inline-flex items-center justify-center gap-2 active:scale-[0.985] carelink-spring cursor-pointer"
+                >
+                  <span>
+                    Ver quem atende ({filteredPros.length}{' '}
+                    {filteredPros.length === 1 ? 'pessoa' : 'pessoas'})
                   </span>
+                  <ArrowRight className="w-4 h-4" />
                 </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setUnifiedRequestTab('match');
-                setShowQuickShiftSheet(true);
-              }}
-              className="flex-1 sm:flex-initial min-h-[44px] px-4 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 border border-[#d9b8f1] dark:border-[#c084fc]/30 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/30 active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap"
+              </div>
+            )}
+          </section>
+        ) : (
+          /* Sleek 1-Line Collapsible Summary Capsule (puts photo cards right above the fold) */
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+            <div
+              role="group"
+              aria-label="Resumo da busca atual"
+              className="flex flex-wrap items-center gap-1 rounded-[24px] sm:rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] p-1.5 pl-3 carelink-surface"
             >
-              <Sparkles className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
-              <span>Pedido em 3 toques</span>
-              {isCareMatchCustomActive && (
-                <span className="w-2 h-2 rounded-full bg-[#820ad1] dark:bg-[#c084fc]" aria-hidden="true" />
-              )}
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setWizardStep(1);
+                  setDiscoveryOpen(true);
+                }}
+                className="min-h-[44px] px-2.5 rounded-full text-xs font-bold text-[#2f2640] dark:text-[#f1eff6] hover:bg-[#f3edfd] dark:hover:bg-[#2d2440] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
+                <span>{activeDiscoverySummary.careLabel}</span>
+              </button>
+              <span aria-hidden="true" className="text-[#ebe6f3] dark:text-[#393346]">
+                ·
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setWizardStep(2);
+                  setDiscoveryOpen(true);
+                }}
+                className="min-h-[44px] px-2.5 rounded-full text-xs font-semibold text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd] dark:hover:bg-[#2d2440] hover:text-[#2f2640] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <MapPin className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
+                <span>{activeDiscoverySummary.whereLabel}</span>
+              </button>
+              <span aria-hidden="true" className="text-[#ebe6f3] dark:text-[#393346]">
+                ·
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setWizardStep(3);
+                  setDiscoveryOpen(true);
+                }}
+                className="min-h-[44px] px-2.5 rounded-full text-xs font-semibold text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd] dark:hover:bg-[#2d2440] hover:text-[#2f2640] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Calendar className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
+                <span>{activeDiscoverySummary.whenLabel}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setWizardStep(1);
+                  setDiscoveryOpen(true);
+                }}
+                className="min-h-[44px] px-3 rounded-full bg-[#f3edfd] dark:bg-[#3b304f] text-xs font-bold text-[#64498f] dark:text-[#ded0f6] hover:bg-[#e4d9fb] cursor-pointer ml-auto sm:ml-1"
+              >
+                Alterar
+              </button>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => setShowFilterSheet(true)}
-              aria-label="Abrir filtros rápidos"
-              aria-expanded={showFilterSheet}
-              className="relative min-h-[44px] px-4 rounded-full bg-white dark:bg-[#101018] border border-black/[0.09] dark:border-white/[0.1] text-[#0d0d12] dark:text-[#f5f5f8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:border-[#820ad1] dark:hover:border-[#c084fc] hover:text-[#820ad1] dark:hover:text-[#d8b4fe] active:scale-[0.97] carelink-spring shrink-0 cursor-pointer whitespace-nowrap"
-            >
-              <SlidersHorizontal className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc]" />
-              <span>Filtros</span>
-              {activeAdvancedCount > 0 && (
-                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#0d0d12] dark:bg-[#820ad1] text-white font-mono text-[10px] font-bold tabular-nums flex items-center justify-center">
-                  {activeAdvancedCount}
-                </span>
-              )}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setUnifiedRequestTab('match');
+                  setShowQuickShiftSheet(true);
+                }}
+                className="flex-1 sm:flex-initial min-h-[44px] px-4 rounded-full bg-[#f3edfd] dark:bg-[#3b304f] border border-[#d6c6f5] dark:border-[#785daa] text-[#64498f] dark:text-[#f1eff6] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#e4d9fb] active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap"
+              >
+                <Sparkles className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
+                <span>Pedido em 3 toques</span>
+                {isCareMatchCustomActive && (
+                  <span className="w-2 h-2 rounded-full bg-[#785daa] dark:bg-[#c8b1ec]" aria-hidden="true" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowFilterSheet(true)}
+                aria-label="Abrir filtros rápidos"
+                aria-expanded={showFilterSheet}
+                className="relative min-h-[44px] px-4 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:border-[#785daa] active:scale-[0.97] carelink-spring shrink-0 cursor-pointer whitespace-nowrap"
+              >
+                <SlidersHorizontal className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec]" />
+                <span>Filtros</span>
+                {activeAdvancedCount > 0 && (
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#785daa] text-white font-mono text-[10px] font-bold tabular-nums flex items-center justify-center">
+                    {activeAdvancedCount}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Transparent neighbor expansion banner when a 0-availability cluster expands automatically */}
         {selectedClusterMetric && selectedClusterMetric.hasZeroAvailability && expandNeighbors && (
           <div
             role="status"
-            className="rounded-2xl border border-[#d9b8f1] dark:border-[#c084fc]/30 bg-[#f6eefc]/75 dark:bg-[#820ad1]/15 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-[#350458] dark:text-[#e9d5ff]"
+            className="rounded-2xl border border-[#d6c6f5] dark:border-[#c8b1ec]/30 bg-[#f3edfd]/75 dark:bg-[#785daa]/15 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-[#2f2640] dark:text-[#ded0f6]"
           >
             <p className="leading-relaxed">
               <strong>{selectedClusterMetric.cluster.label}</strong> está com{' '}
@@ -1160,7 +1811,7 @@ export function DirectoryView({
                     disponivel24h,
                   })
                 }
-                className="min-h-[44px] px-4 rounded-full bg-white dark:bg-[#161622] border border-[#d9b8f1] dark:border-[#c084fc]/30 text-[#6807aa] dark:text-[#e9d5ff] font-semibold inline-flex items-center gap-1.5 hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/30 shrink-0 cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-4 rounded-full bg-white dark:bg-[#272133] border border-[#d6c6f5] dark:border-[#c8b1ec]/30 text-[#64498f] dark:text-[#ded0f6] font-semibold inline-flex items-center gap-1.5 hover:bg-[#e4d9fb] dark:hover:bg-[#785daa]/30 shrink-0 cursor-pointer whitespace-nowrap"
               >
                 <BellPlus className="w-3.5 h-3.5" />
                 <span>Avisar quando surgir</span>
@@ -1179,17 +1830,17 @@ export function DirectoryView({
           areasCatalog: AREAS_CATALOG,
         });
         return (
-          <section className="rounded-[24px] border border-[#d9b8f1] dark:border-[#c084fc]/30 bg-gradient-to-br from-[#f6eefc] via-white to-white dark:from-[#1b0d2f] dark:via-[#11111a] dark:to-[#101018] p-5 space-y-3.5 carelink-surface">
+          <section className="rounded-[24px] border border-[#d6c6f5] dark:border-[#c8b1ec]/30 bg-gradient-to-br from-[#f3edfd] via-white to-white dark:from-[#272133] dark:via-[#11111a] dark:to-[#1e1927] p-5 space-y-3.5 carelink-surface">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
               <div className="space-y-1 min-w-0">
-                <p className="inline-flex items-center gap-1.5 font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.12em] text-[#6807aa] dark:text-[#d8b4fe]">
-                  <Building2 className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
+                <p className="inline-flex items-center gap-1.5 font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.12em] text-[#64498f] dark:text-[#ded0f6]">
+                  <Building2 className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
                   Oferta real verificada antes da assinatura PJ
                 </p>
-                <h2 className="font-display text-base sm:text-lg font-bold text-[#0d0d12] dark:text-white leading-snug">
+                <h2 className="font-display text-base sm:text-lg font-bold text-[#2f2640] dark:text-white leading-snug">
                   {pjProof.headline}
                 </h2>
-                <p className="text-xs text-[#4f4f58] dark:text-[#a1a1b2] leading-relaxed">
+                <p className="text-xs text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
                   {pjProof.subcopy}
                 </p>
               </div>
@@ -1197,7 +1848,7 @@ export function DirectoryView({
                 <button
                   type="button"
                   onClick={() => onOpenCheckoutPj(areaId !== 'todas' ? areaId : undefined)}
-                  className="min-h-[44px] px-5 rounded-full bg-[#820ad1] text-white text-xs font-semibold shadow-[0_8px_20px_rgba(130,10,209,0.3)] hover:bg-[#6807aa] active:scale-[0.98] carelink-spring shrink-0 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-5 rounded-full carelink-gel-emblem text-white text-xs font-semibold shadow-[0_8px_20px_rgba(120,93,170,0.3)] hover:opacity-95 active:scale-[0.98] carelink-spring shrink-0 cursor-pointer whitespace-nowrap"
                 >
                   Ativar plano PJ · R$ 100/mês
                 </button>
@@ -1216,7 +1867,7 @@ export function DirectoryView({
                     if (matched) setZona(matched.zonaMacro);
                   }
                 }}
-                className="w-full min-h-[44px] px-3 py-2 text-xs font-medium bg-white dark:bg-[#161622] border border-[#d9b8f1] dark:border-white/[0.12] rounded-xl text-[#0d0d12] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
+                className="w-full min-h-[44px] px-3 py-2 text-xs font-medium bg-white dark:bg-[#272133] border border-[#d6c6f5] dark:border-white/[0.12] rounded-xl text-[#2f2640] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#785daa] dark:focus:ring-[#c8b1ec]"
               >
                 <option value="todas">Toda São Paulo e Grande ABC</option>
                 {AREAS_CATALOG.map((a) => (
@@ -1225,20 +1876,20 @@ export function DirectoryView({
                   </option>
                 ))}
               </select>
-              <div className="rounded-xl bg-[#f4f3f8] dark:bg-white/[0.05] px-3 py-2 flex items-baseline justify-between gap-2">
-                <span className="text-[11px] text-[#52525b] dark:text-[#9a9aad]">Verificados no polo</span>
-                <span className="font-mono text-sm font-bold text-[#0d0d12] dark:text-white tabular-nums">
+              <div className="rounded-xl bg-[#f3edfd] dark:bg-white/[0.05] px-3 py-2 flex items-baseline justify-between gap-2">
+                <span className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">Verificados no polo</span>
+                <span className="font-mono text-sm font-bold text-[#2f2640] dark:text-white tabular-nums">
                   {pjProof.primaryPoleVerified}
                 </span>
               </div>
-              <div className="rounded-xl bg-[#f4f3f8] dark:bg-white/[0.05] px-3 py-2 flex items-baseline justify-between gap-2">
-                <span className="text-[11px] text-[#52525b] dark:text-[#9a9aad]">Polos vizinhos</span>
-                <span className="font-mono text-sm font-bold text-[#820ad1] dark:text-[#c084fc] tabular-nums">
+              <div className="rounded-xl bg-[#f3edfd] dark:bg-white/[0.05] px-3 py-2 flex items-baseline justify-between gap-2">
+                <span className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">Polos vizinhos</span>
+                <span className="font-mono text-sm font-bold text-[#785daa] dark:text-[#c8b1ec] tabular-nums">
                   {pjProof.neighborPolesVerified}
                 </span>
               </div>
-              <div className="rounded-xl bg-[#f4f3f8] dark:bg-white/[0.05] px-3 py-2 flex items-baseline justify-between gap-2">
-                <span className="text-[11px] text-[#52525b] dark:text-[#9a9aad]">Livres em 24h</span>
+              <div className="rounded-xl bg-[#f3edfd] dark:bg-white/[0.05] px-3 py-2 flex items-baseline justify-between gap-2">
+                <span className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">Livres em 24h</span>
                 <span className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                   {pjProof.primaryPoleAvailable24h}
                 </span>
@@ -1254,34 +1905,34 @@ export function DirectoryView({
         pjRosters &&
         onToggleRosterMember &&
         onDispatchBatchInvite && (
-          <section className="bg-white dark:bg-[#101018] rounded-[24px] border border-[#d9b8f1] dark:border-[#c084fc]/30 overflow-hidden carelink-surface">
+          <section className="bg-white dark:bg-[#1e1927] rounded-[24px] border border-[#d6c6f5] dark:border-[#c8b1ec]/30 overflow-hidden carelink-surface">
             <button
               type="button"
               aria-expanded={showPjBatchAccordion}
               onClick={() => setShowPjBatchAccordion((v) => !v)}
-              className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f6eefc]/45 dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
+              className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f3edfd]/45 dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="w-10 h-10 rounded-2xl bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#820ad1] dark:text-[#c084fc] flex items-center justify-center shrink-0">
+                <span className="w-10 h-10 rounded-2xl bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#785daa] dark:text-[#c8b1ec] flex items-center justify-center shrink-0">
                   <Building2 className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
-                  <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#0d0d12] dark:text-white break-words">
+                  <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#2f2640] dark:text-white break-words">
                     Escala Rápida &amp; Convite em Lote (PJ)
                   </p>
-                  <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2] leading-snug">
+                  <p className="text-xs text-[#645b76] dark:text-[#bab3cb] leading-snug">
                     {activeFavoriteCount} favoritos salvos · {savedAvailable24hCount} disponíveis 24h
                   </p>
                 </div>
               </div>
               <ChevronDown
-                className={`w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0 transition-transform duration-150 ${
+                className={`w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0 transition-transform duration-150 ${
                   showPjBatchAccordion ? 'rotate-180' : ''
                 }`}
               />
             </button>
             {showPjBatchAccordion && (
-              <div className="border-t border-black/[0.06] dark:border-white/[0.08] p-3 sm:p-5 bg-[#f7f7f9]/50 dark:bg-[#0c0c13]/80">
+              <div className="border-t border-black/[0.06] dark:border-white/[0.08] p-3 sm:p-5 bg-[#f3edfd]/50 dark:bg-[#120f18]/80">
                 <PjRosterBatchPanel
                   actor={actor}
                   professionals={professionals}
@@ -1303,38 +1954,80 @@ export function DirectoryView({
       {/* Editorial Portrait Cards Directory */}
       <section id="diretorio" className="space-y-4 scroll-mt-20">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display text-lg sm:text-2xl font-bold text-[#0d0d12] dark:text-white tracking-[-0.025em]">
-            Profissionais em São Paulo e Grande ABC
-          </h2>
-          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <div className="space-y-0.5">
+            <h2 className="font-display text-lg sm:text-2xl font-bold text-[#2f2640] dark:text-white tracking-[-0.025em]">
+              Profissionais perto de você
+            </h2>
+            <p
+              aria-live="polite"
+              className="text-xs text-[#645b76] dark:text-[#bab3cb] tabular-nums"
+            >
+              {filteredPros.length}{' '}
+              {filteredPros.length === 1 ? 'pessoa disponível' : 'pessoas disponíveis'} nesta busca
+            </p>
+          </div>
+          <div
+            role="group"
+            aria-label="Filtros rápidos de precisão"
+            className="flex flex-wrap items-center gap-2"
+          >
+            <button
+              type="button"
+              aria-pressed={apenasSelo}
+              onClick={() => {
+                triggerFilterShimmer();
+                setApenasSelo((prev) => !prev);
+              }}
+              className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
+                apenasSelo
+                  ? 'bg-[#2f2640] dark:bg-[#785daa] text-white border-[#2f2640] dark:border-[#785daa]'
+                  : 'bg-white dark:bg-[#1e1927] text-[#2f2640] dark:text-[#ded0f6] border-[#ebe6f3] dark:border-[#393346] hover:border-[#785daa]'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>Selo Recomendado</span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={disponivel24h}
+              onClick={() => {
+                triggerFilterShimmer();
+                setDisponivel24h((prev) => !prev);
+              }}
+              className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
+                disponivel24h
+                  ? 'bg-[#2f2640] dark:bg-[#785daa] text-white border-[#2f2640] dark:border-[#785daa]'
+                  : 'bg-white dark:bg-[#1e1927] text-[#2f2640] dark:text-[#ded0f6] border-[#ebe6f3] dark:border-[#393346] hover:border-[#785daa]'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span>Disponível 24h</span>
+            </button>
+
             {(hasActiveFilters || isCareMatchCustomActive) && (
               <button
                 type="button"
                 onClick={resetFilters}
-                className="min-h-[44px] px-2 text-xs font-semibold text-[#820ad1] dark:text-[#c084fc] hover:underline cursor-pointer"
+                className="min-h-[44px] px-2 text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer"
               >
-                Limpar filtros
+                Limpar
               </button>
             )}
-            <span
-              aria-live="polite"
-              className="text-xs font-mono font-semibold text-[#52525b] dark:text-[#a1a1b2] tabular-nums"
-            >
-              {filteredPros.length} {filteredPros.length === 1 ? 'resultado' : 'resultados'}
-            </span>
+
             <div
               role="group"
               aria-label="Modo de visualização"
-              className="inline-flex items-center p-1 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] carelink-surface"
+              className="inline-flex items-center p-1 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] carelink-surface"
             >
               <button
                 type="button"
                 aria-pressed={viewMode === 'lista'}
                 onClick={() => setViewMode('lista')}
-                className={`min-h-[44px] px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
                   viewMode === 'lista'
-                    ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white shadow-sm'
-                    : 'text-[#52525b] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                    ? 'bg-[#2f2640] dark:bg-[#785daa] text-white shadow-sm'
+                    : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
                 }`}
               >
                 <List className="w-3.5 h-3.5" />
@@ -1344,10 +2037,10 @@ export function DirectoryView({
                 type="button"
                 aria-pressed={viewMode === 'mapa'}
                 onClick={() => setViewMode('mapa')}
-                className={`min-h-[44px] px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
                   viewMode === 'mapa'
-                    ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white shadow-sm'
-                    : 'text-[#52525b] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                    ? 'bg-[#2f2640] dark:bg-[#785daa] text-white shadow-sm'
+                    : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
                 }`}
               >
                 <MapIcon className="w-3.5 h-3.5" />
@@ -1357,79 +2050,9 @@ export function DirectoryView({
           </div>
         </div>
 
-        {/* High-Precision Inline Filter Ribbon (Especialidade · Selo Recomendado · Disponível 24h) */}
-        <div
-          aria-label="Filtros rápidos de precisão"
-          className="flex flex-wrap items-center gap-2 pt-0.5"
-        >
-          <label className="relative inline-flex items-center min-h-[44px] px-3.5 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] text-xs font-medium text-[#0d0d12] dark:text-white focus-within:border-[#820ad1] dark:focus-within:border-[#c084fc]">
-            <span className="sr-only">Filtrar por especialidade</span>
-            <select
-              value={especialidadeId}
-              onChange={(e) => {
-                triggerFilterShimmer();
-                setEspecialidadeId(e.target.value);
-              }}
-              aria-label="Filtrar por especialidade"
-              className="min-h-[44px] bg-transparent pr-2 text-xs font-semibold text-[#0d0d12] dark:text-white focus:outline-none cursor-pointer [&>option]:bg-white dark:[&>option]:bg-[#12121c] [&>option]:text-[#0d0d12] dark:[&>option]:text-white max-w-[220px]"
-            >
-              <option value="todas">Todas as especialidades</option>
-              {SPECIALTIES_CATALOG.map((spec) => (
-                <option key={spec.id} value={spec.id}>
-                  {spec.label}
-                  {spec.exigeCoren ? ' (Coren-SP)' : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <button
-            type="button"
-            aria-pressed={apenasSelo}
-            onClick={() => {
-              triggerFilterShimmer();
-              setApenasSelo((prev) => !prev);
-            }}
-            className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
-              apenasSelo
-                ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white border-[#0d0d12] dark:border-[#a855f7]'
-                : 'bg-white dark:bg-[#101018] text-[#3a3a40] dark:text-[#d4d4e0] border-black/[0.08] dark:border-white/[0.1] hover:border-[#820ad1] dark:hover:border-[#c084fc]'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-            <span>Selo Recomendado</span>
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={disponivel24h}
-            onClick={() => {
-              triggerFilterShimmer();
-              setDisponivel24h((prev) => !prev);
-            }}
-            className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
-              disponivel24h
-                ? 'bg-[#0d0d12] dark:bg-[#820ad1] text-white border-[#0d0d12] dark:border-[#a855f7]'
-                : 'bg-white dark:bg-[#101018] text-[#3a3a40] dark:text-[#d4d4e0] border-black/[0.08] dark:border-white/[0.1] hover:border-[#820ad1] dark:hover:border-[#c084fc]'
-            }`}
-          >
-            <Clock className="w-3.5 h-3.5 shrink-0" />
-            <span>Disponível 24h</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowFilterSheet(true)}
-            className="min-h-[44px] px-3.5 rounded-full text-xs font-semibold border border-black/[0.08] dark:border-white/[0.1] bg-white dark:bg-[#101018] text-[#3a3a40] dark:text-[#d4d4e0] hover:border-[#820ad1] dark:hover:border-[#c084fc] inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-            <span>Mais filtros</span>
-          </button>
-        </div>
-
         {/* On-Demand Interactive Map (zero external tile requests in default Lista mode) */}
         {viewMode === 'mapa' && (
-          <div className="carelink-panel-enter bg-white dark:bg-[#101018] rounded-[24px] overflow-hidden carelink-surface p-3 sm:p-5">
+          <div className="carelink-panel-enter bg-white dark:bg-[#1e1927] rounded-[24px] overflow-hidden carelink-surface p-3 sm:p-5">
             <SpCoverageRadar
               professionals={publishedPros}
               conversations={conversations}
@@ -1480,7 +2103,7 @@ export function DirectoryView({
         {categoria === 'cuidador' && selectedSpecialty?.exigeCoren && (
           <div
             role="status"
-            className="rounded-2xl border border-[#d9b8f1] dark:border-[#c084fc]/35 bg-[#f6eefc]/85 dark:bg-[#820ad1]/15 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#350458] dark:text-[#e9d5ff]"
+            className="rounded-2xl border border-[#d6c6f5] dark:border-[#c8b1ec]/35 bg-[#f3edfd]/85 dark:bg-[#785daa]/15 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#2f2640] dark:text-[#ded0f6]"
           >
             <p className="leading-relaxed">
               Para segurança do paciente, <strong>{selectedSpecialty.label}</strong> exige registro ativo no Coren-SP (enfermeiro, técnico ou auxiliar). Para cuidadores, escolha <strong>Banho assistido</strong> ou cuidados gerais.
@@ -1492,7 +2115,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setCategoria('todas');
                 }}
-                className="min-h-[44px] px-3.5 rounded-full bg-[#820ad1] text-white font-semibold hover:bg-[#6807aa] cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-3.5 rounded-full bg-[#785daa] text-white font-semibold hover:bg-[#64498f] cursor-pointer whitespace-nowrap"
               >
                 Ver enfermagem habilitada
               </button>
@@ -1503,7 +2126,7 @@ export function DirectoryView({
                   setEspecialidadeId('proc_banho_assistido');
                   setModalidade('procedimento_rapido');
                 }}
-                className="min-h-[44px] px-3.5 rounded-full bg-white dark:bg-[#101018] border border-[#d9b8f1] dark:border-[#c084fc]/35 text-[#4e0580] dark:text-[#e9d5ff] font-semibold hover:bg-[#f6eefc] dark:hover:bg-[#820ad1]/25 cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-3.5 rounded-full bg-white dark:bg-[#1e1927] border border-[#d6c6f5] dark:border-[#c8b1ec]/35 text-[#64498f] dark:text-[#ded0f6] font-semibold hover:bg-[#f3edfd] dark:hover:bg-[#785daa]/25 cursor-pointer whitespace-nowrap"
               >
                 Filtrar Banho assistido
               </button>
@@ -1514,18 +2137,18 @@ export function DirectoryView({
         {/* Saved Availability Alerts Bar */}
         {availabilityAlerts.length > 0 && (
           <div
-            className="flex flex-wrap items-center gap-2 bg-[#f6eefc]/70 dark:bg-[#820ad1]/15 border border-[#d9b8f1] dark:border-[#c084fc]/35 rounded-2xl px-3.5 py-2.5"
+            className="flex flex-wrap items-center gap-2 bg-[#f3edfd]/70 dark:bg-[#785daa]/15 border border-[#d6c6f5] dark:border-[#c8b1ec]/35 rounded-2xl px-3.5 py-2.5"
             role="region"
             aria-label="Alertas de disponibilidade salvos"
           >
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#4e0580] dark:text-[#e9d5ff]">
-              <Bell className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#64498f] dark:text-[#ded0f6]">
+              <Bell className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
               Alertas ativos:
             </span>
             {availabilityAlerts.map((alert) => (
               <span
                 key={alert.id}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-[#101018] text-[#4e0580] dark:text-[#e9d5ff] text-[11px] font-medium border border-[#d9b8f1] dark:border-[#c084fc]/35"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-[#1e1927] text-[#64498f] dark:text-[#ded0f6] text-[11px] font-medium border border-[#d6c6f5] dark:border-[#c8b1ec]/35"
               >
                 <span>{alert.label}</span>
                 {onRemoveAvailabilityAlert && (
@@ -1533,7 +2156,7 @@ export function DirectoryView({
                     type="button"
                     onClick={() => onRemoveAvailabilityAlert(alert.id)}
                     aria-label={`Remover alerta ${alert.label}`}
-                    className="w-5 h-5 rounded-full inline-flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f6eefc] dark:hover:bg-white/10 cursor-pointer"
+                    className="w-5 h-5 rounded-full inline-flex items-center justify-center text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd] dark:hover:bg-white/10 cursor-pointer"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -1557,7 +2180,7 @@ export function DirectoryView({
                   setCluster('todos');
                   setExpandNeighbors(false);
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#0d0d12] dark:bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#272730] dark:hover:bg-[#6807aa] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#2f2640] dark:bg-[#785daa] text-white text-xs font-semibold hover:bg-[#272730] dark:hover:bg-[#64498f] transition-colors cursor-pointer"
               >
                 <span>
                   Cluster: {getAnchorClusterDefinition(cluster).label}
@@ -1575,7 +2198,7 @@ export function DirectoryView({
                   setAreaId('todas');
                   setExpandNeighbors(false);
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6] text-xs font-semibold hover:bg-[#e4d9fb] dark:hover:bg-[#785daa]/35 transition-colors cursor-pointer"
               >
                 <span>
                   Região: {MACRO_ZONES.find((z) => z.id === zona)?.label || zona}
@@ -1591,7 +2214,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setAreaId('todas');
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6] text-xs font-semibold hover:bg-[#e4d9fb] dark:hover:bg-[#785daa]/35 transition-colors cursor-pointer"
               >
                 <span>
                   Bairro: {AREAS_CATALOG.find((a) => a.id === areaId)?.nome || areaId}
@@ -1606,7 +2229,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setCategoria('todas');
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6] text-xs font-semibold hover:bg-[#e4d9fb] dark:hover:bg-[#785daa]/35 transition-colors cursor-pointer"
               >
                 <span>Categoria: {CATEGORY_LABELS[categoria]}</span>
                 <X className="w-3.5 h-3.5" />
@@ -1619,7 +2242,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setModalidade('todos');
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6] text-xs font-semibold hover:bg-[#e4d9fb] dark:hover:bg-[#785daa]/35 transition-colors cursor-pointer"
               >
                 <span>
                   Modalidade:{' '}
@@ -1635,7 +2258,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setEspecialidadeId('todas');
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6] text-xs font-semibold hover:bg-[#e4d9fb] dark:hover:bg-[#785daa]/35 transition-colors cursor-pointer"
               >
                 <span>
                   Especialidade:{' '}
@@ -1665,7 +2288,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setApenasSelo(false);
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6] text-xs font-semibold hover:bg-[#e4d9fb] dark:hover:bg-[#785daa]/35 transition-colors cursor-pointer"
               >
                 <span>Apenas Selo ativo</span>
                 <X className="w-3.5 h-3.5" />
@@ -1678,7 +2301,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setApenasFavoritos(false);
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6] text-xs font-semibold hover:bg-[#e4d9fb] dark:hover:bg-[#785daa]/35 transition-colors cursor-pointer"
               >
                 <span>Favoritos</span>
                 <X className="w-3.5 h-3.5" />
@@ -1691,7 +2314,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setOrdenacao('ranking');
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6] text-xs font-semibold hover:bg-[#e4d9fb] dark:hover:bg-[#785daa]/35 transition-colors cursor-pointer"
               >
                 <span>
                   Ordem: {ordenacao === 'avaliacoes' ? 'Mais avaliações' : 'Resposta mais rápida'}
@@ -1706,7 +2329,7 @@ export function DirectoryView({
                   triggerFilterShimmer();
                   setTurno('todos');
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6] text-xs font-semibold hover:bg-[#e4d9fb] dark:hover:bg-[#785daa]/35 transition-colors cursor-pointer"
               >
                 <span>
                   Turno:{' '}
@@ -1719,7 +2342,7 @@ export function DirectoryView({
               <button
                 type="button"
                 onClick={() => setBusca('')}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/35 transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6] text-xs font-semibold hover:bg-[#e4d9fb] dark:hover:bg-[#785daa]/35 transition-colors cursor-pointer"
               >
                 <span>Busca: “{busca.trim()}”</span>
                 <X className="w-3.5 h-3.5" />
@@ -1732,7 +2355,7 @@ export function DirectoryView({
           <p
             role="status"
             aria-live="polite"
-            className="text-xs text-[#6807aa] dark:text-[#e9d5ff] bg-[#f6eefc] dark:bg-[#820ad1]/20 border border-[#d9b8f1] dark:border-[#c084fc]/35 rounded-2xl px-4 py-2.5"
+            className="text-xs text-[#64498f] dark:text-[#ded0f6] bg-[#f3edfd] dark:bg-[#785daa]/20 border border-[#d6c6f5] dark:border-[#c8b1ec]/35 rounded-2xl px-4 py-2.5"
           >
             Você já selecionou 3 perfis para comparar. Remova um para incluir outro.
           </p>
@@ -1748,15 +2371,15 @@ export function DirectoryView({
             ))}
           </div>
         ) : filteredPros.length === 0 ? (
-          <div className="bg-white dark:bg-[#101018] rounded-[26px] p-6 sm:p-10 text-center space-y-4 carelink-surface">
-            <div className="w-12 h-12 rounded-2xl bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#820ad1] dark:text-[#c084fc] mx-auto flex items-center justify-center">
+          <div className="bg-white dark:bg-[#1e1927] rounded-[26px] p-6 sm:p-10 text-center space-y-4 carelink-surface">
+            <div className="w-12 h-12 rounded-2xl bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#785daa] dark:text-[#c8b1ec] mx-auto flex items-center justify-center">
               <Sparkles className="w-5 h-5" />
             </div>
             <div className="space-y-1.5">
-              <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white">
+              <h3 className="font-display text-lg font-bold text-[#2f2640] dark:text-white">
                 Nenhum profissional encontrado com essa combinação
               </h3>
-              <p className="text-sm text-[#52525b] dark:text-[#a1a1b2] max-w-md mx-auto">
+              <p className="text-sm text-[#645b76] dark:text-[#bab3cb] max-w-md mx-auto">
                 {apenasFavoritos && activeFavoriteCount === 0
                   ? 'Você ainda não favoritou nenhum perfil. Toque no coração nos cards para montar sua lista.'
                   : categoria === 'cuidador' && selectedSpecialty?.exigeCoren
@@ -1769,7 +2392,7 @@ export function DirectoryView({
                 <button
                   type="button"
                   onClick={handleExpandToNeighborZones}
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#820ad1] text-white text-xs sm:text-sm font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#785daa] text-white text-xs sm:text-sm font-semibold hover:bg-[#64498f] active:scale-[0.98] carelink-spring cursor-pointer"
                 >
                   <MapPin className="w-4 h-4" />
                   Expandir para bairros vizinhos
@@ -1779,7 +2402,7 @@ export function DirectoryView({
                 <button
                   type="button"
                   onClick={clearShiftAndBadgeFilters}
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#4e0580] dark:text-[#e9d5ff] text-xs sm:text-sm font-semibold hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/30 active:scale-[0.98] carelink-spring cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#64498f] dark:text-[#ded0f6] text-xs sm:text-sm font-semibold hover:bg-[#e4d9fb] dark:hover:bg-[#785daa]/30 active:scale-[0.98] carelink-spring cursor-pointer"
                 >
                   Limpar filtro de turno/selo
                 </button>
@@ -1794,7 +2417,7 @@ export function DirectoryView({
                       disponivel24h,
                     })
                   }
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white dark:bg-[#161622] border border-black/[0.1] dark:border-white/[0.12] text-[#0d0d12] dark:text-white text-xs sm:text-sm font-semibold hover:border-[#820ad1] dark:hover:border-[#c084fc] hover:text-[#820ad1] dark:hover:text-[#d8b4fe] active:scale-[0.98] carelink-spring cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white dark:bg-[#272133] border border-black/[0.1] dark:border-white/[0.12] text-[#2f2640] dark:text-white text-xs sm:text-sm font-semibold hover:border-[#785daa] dark:hover:border-[#c8b1ec] hover:text-[#785daa] dark:hover:text-[#ded0f6] active:scale-[0.98] carelink-spring cursor-pointer"
                 >
                   <BellPlus className="w-4 h-4" />
                   Salvar alerta de disponibilidade
@@ -1803,7 +2426,7 @@ export function DirectoryView({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="min-h-[44px] inline-flex items-center px-5 py-2.5 rounded-full text-[#52525b] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white text-xs sm:text-sm font-semibold cursor-pointer"
+                className="min-h-[44px] inline-flex items-center px-5 py-2.5 rounded-full text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white text-xs sm:text-sm font-semibold cursor-pointer"
               >
                 Ver toda São Paulo
               </button>
@@ -1822,6 +2445,7 @@ export function DirectoryView({
                 const visibleSpecs = specLabels.slice(0, 3);
                 const extraSpecsCount = Math.max(0, specLabels.length - 3);
                 const clinicalSkillBadges = computeVerifiedClinicalSkillBadges(pro, 2);
+                const weeklySummary = formatWeeklyScheduleSummary(deriveWeeklyScheduleFromCard(pro));
                 const isFavorite = favoriteIds.includes(pro.id);
                 const isCompared = compareIds.includes(pro.id);
 
@@ -1843,7 +2467,7 @@ export function DirectoryView({
                     tabIndex={0}
                     role="button"
                     aria-label={`Abrir perfil de ${pro.nomePublico}`}
-                    className="carelink-stagger-card carelink-card-lift bg-white dark:bg-[#101018] rounded-[26px] overflow-hidden carelink-surface active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1] dark:focus-visible:ring-[#c084fc] cursor-pointer flex flex-col justify-between group"
+                    className="carelink-stagger-card carelink-card-lift bg-white dark:bg-[#1e1927] rounded-[26px] overflow-hidden carelink-surface active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] cursor-pointer flex flex-col justify-between group"
                   >
                     <div>
                       <EditorialCardMedia
@@ -1861,46 +2485,52 @@ export function DirectoryView({
                         isPriority={cardIdx === 0}
                       />
 
-                      <div className="p-5 sm:p-6 space-y-3">
+                      <div className="p-5 sm:p-6 space-y-2.5">
                         <div className="space-y-1">
                           <div className="flex items-start justify-between gap-2">
-                            <h3 className="font-display text-[17px] sm:text-lg font-bold leading-snug text-[#0d0d12] dark:text-white tracking-[-0.025em] group-hover:text-[#820ad1] dark:group-hover:text-[#d8b4fe] transition-colors break-words min-w-0">
+                            <h3 className="font-display text-[17px] sm:text-lg font-bold leading-snug text-[#2f2640] dark:text-white tracking-[-0.025em] group-hover:text-[#785daa] dark:group-hover:text-[#ded0f6] transition-colors break-words min-w-0">
                               {pro.nomePublico}{' '}
-                              <span className="font-sans font-normal text-sm text-[#646470] dark:text-[#9a9aad]">
+                              <span className="font-sans font-normal text-sm text-[#645b76] dark:text-[#bab3cb]">
                                 · {areaPrincipal?.nome || 'SP'}
                               </span>
                             </h3>
                             {isCareMatchCustomActive && matchEntry && (
-                              <span className="font-mono text-xs font-bold tabular-nums px-2 py-0.5 rounded-md bg-[#f6eefc] dark:bg-[#820ad1]/25 text-[#6807aa] dark:text-[#e9d5ff] shrink-0">
+                              <span className="font-mono text-xs font-bold tabular-nums px-2 py-0.5 rounded-md bg-[#f3edfd] dark:bg-[#785daa]/25 text-[#64498f] dark:text-[#ded0f6] shrink-0">
                                 {matchEntry.score}%
                               </span>
                             )}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
-                            <span className="font-medium text-[#3a3a40] dark:text-[#c8c8d8]">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                            <span className="font-medium text-[#2f2640] dark:text-[#ded0f6]">
                               {CATEGORY_LABELS[pro.categoria]}
                             </span>
                             {metrics.seloRecomendacao && (
-                              <span className="inline-flex items-center gap-1 font-semibold text-[#820ad1] dark:text-[#d8b4fe]">
+                              <span className="inline-flex items-center gap-1 font-semibold text-[#785daa] dark:text-[#ded0f6]">
                                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                                 <span>Selo Recomendado</span>
                               </span>
                             )}
                             {!metrics.seloRecomendacao && isNewlyVerifiedBoostEligible(pro) && (
-                              <span className="font-semibold text-[#6807aa] dark:text-[#c084fc]">
+                              <span className="font-semibold text-[#64498f] dark:text-[#c8b1ec]">
                                 · Verificado
                               </span>
                             )}
                           </div>
                         </div>
 
-                        {/* Clean Editorial Specialties Line (replaces cluttered box chips) */}
+                        {/* Real Weekly Availability Line */}
+                        <p className="text-xs font-medium text-[#64498f] dark:text-[#ded0f6] inline-flex items-center gap-1.5">
+                          <Calendar className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
+                          <span className="truncate">{weeklySummary}</span>
+                        </p>
+
+                        {/* Clean Editorial Specialties Line */}
                         {visibleSpecs.length > 0 && (
-                          <p className="text-[13px] text-[#52525b] dark:text-[#9a9aad] leading-relaxed line-clamp-2">
+                          <p className="text-[13px] text-[#645b76] dark:text-[#bab3cb] leading-relaxed line-clamp-2">
                             {visibleSpecs.join(' · ')}
                             {extraSpecsCount > 0 && (
-                              <span className="font-mono text-[11px] font-semibold text-[#820ad1] dark:text-[#c084fc] ml-1.5 tabular-nums">
+                              <span className="font-mono text-[11px] font-semibold text-[#785daa] dark:text-[#c8b1ec] ml-1.5 tabular-nums">
                                 +{extraSpecsCount}
                               </span>
                             )}
@@ -1909,21 +2539,21 @@ export function DirectoryView({
 
                         {clinicalSkillBadges.length > 0 && (
                           <p
-                            className="text-[11px] text-[#434753] dark:text-[#b6b8c9] leading-relaxed pt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1"
+                            className="text-[11px] text-[#645b76] dark:text-[#bab3cb] leading-relaxed pt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1"
                             aria-label="Habilidades confirmadas em avaliações"
                           >
                             {clinicalSkillBadges.map((badge, idx) => (
                               <span key={badge.id} className="inline-flex items-center gap-1">
                                 {idx > 0 && (
-                                  <span aria-hidden="true" className="text-black/25 dark:text-white/25 mr-1">
+                                  <span aria-hidden="true" className="text-[#ebe6f3] dark:text-[#393346] mr-1">
                                     ·
                                   </span>
                                 )}
-                                <Check className="w-3 h-3 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
-                                <span className="font-medium text-[#111318] dark:text-[#e5e5ef]">
+                                <Check className="w-3 h-3 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
+                                <span className="font-medium text-[#2f2640] dark:text-[#ded0f6]">
                                   {badge.label}
                                 </span>
-                                <span className="font-mono text-[#6807aa] dark:text-[#d8b4fe] tabular-nums">
+                                <span className="font-mono text-[#64498f] dark:text-[#ded0f6] tabular-nums">
                                   ({badge.count})
                                 </span>
                               </span>
@@ -1933,12 +2563,12 @@ export function DirectoryView({
                       </div>
                     </div>
 
-                    <div className="px-5 sm:px-6 pb-5 pt-3.5 border-t border-black/[0.05] dark:border-white/[0.07] flex items-center justify-between gap-2 text-xs">
-                      <span className="text-[#52525b] dark:text-[#9a9aad] font-mono tabular-nums inline-flex items-center gap-1.5 shrink-0">
-                        <Clock className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
+                    <div className="px-5 sm:px-6 pb-5 pt-3.5 border-t border-[#ebe6f3] dark:border-[#393346] flex items-center justify-between gap-2 text-xs">
+                      <span className="text-[#645b76] dark:text-[#bab3cb] font-mono tabular-nums inline-flex items-center gap-1.5 shrink-0">
+                        <Clock className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
                         <span>~{pro.tempoRespostaMin} min</span>
                       </span>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           aria-pressed={isCompared}
@@ -1951,20 +2581,20 @@ export function DirectoryView({
                             e.stopPropagation();
                             toggleCompareProfile(pro);
                           }}
-                          className={`min-h-[44px] px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 active:scale-[0.96] carelink-spring cursor-pointer whitespace-nowrap ${
+                          className={`min-h-[44px] px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 active:scale-[0.96] carelink-spring cursor-pointer whitespace-nowrap ${
                             isCompared
-                              ? 'bg-[#820ad1] text-white'
-                              : 'bg-[#f4f3f8] dark:bg-white/[0.06] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-[#ecdcf8] dark:hover:bg-[#820ad1]/25 hover:text-[#6807aa] dark:hover:text-white'
+                              ? 'bg-[#f3edfd] dark:bg-[#3b304f] text-[#64498f] dark:text-[#ded0f6]'
+                              : 'text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd] dark:hover:bg-[#272133] hover:text-[#2f2640] dark:hover:text-white'
                           }`}
                         >
                           {isCompared ? (
-                            <Check className="w-3 h-3" />
+                            <Check className="w-3.5 h-3.5" />
                           ) : (
-                            <Columns3 className="w-3 h-3" />
+                            <Columns3 className="w-3.5 h-3.5" />
                           )}
-                          <span>{isCompared ? 'No comparador' : 'Comparar'}</span>
+                          <span>{isCompared ? 'Salvo' : 'Comparar'}</span>
                         </button>
-                        <span className="min-h-[44px] px-4 py-1.5 rounded-full bg-[#0d0d12] dark:bg-[#820ad1] text-white group-hover:bg-[#820ad1] dark:group-hover:bg-[#9d35ee] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors shadow-[0_6px_16px_rgba(13,13,18,0.16)] dark:shadow-[0_6px_18px_rgba(130,10,209,0.34)]">
+                        <span className="min-h-[44px] px-4 py-1.5 rounded-full carelink-gel-emblem text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-transform group-hover:scale-[1.02]">
                           <span>Ver perfil</span>
                           <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
                         </span>
@@ -1977,14 +2607,14 @@ export function DirectoryView({
 
             {filteredPros.length > 0 && (
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
-                <p className="text-xs font-mono text-[#52525b] dark:text-[#9a9aad] tabular-nums">
+                <p className="text-xs font-mono text-[#645b76] dark:text-[#bab3cb] tabular-nums">
                   {pagedPros.length} de {filteredPros.length} exibidos
                 </p>
                 {pagedPros.length < filteredPros.length && (
                   <button
                     type="button"
                     onClick={() => setVisibleLimit((n) => n + 6)}
-                    className="min-h-[44px] px-6 py-2.5 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.12] text-sm font-semibold text-[#0d0d12] dark:text-white hover:border-[#820ad1] dark:hover:border-[#c084fc] hover:text-[#820ad1] dark:hover:text-[#d8b4fe] active:scale-[0.98] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#820ad1]"
+                    className="min-h-[44px] px-6 py-2.5 rounded-full bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.12] text-sm font-semibold text-[#2f2640] dark:text-white hover:border-[#785daa] dark:hover:border-[#c8b1ec] hover:text-[#785daa] dark:hover:text-[#ded0f6] active:scale-[0.98] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa]"
                   >
                     Carregar mais ({filteredPros.length - pagedPros.length})
                   </button>
@@ -1993,11 +2623,86 @@ export function DirectoryView({
             )}
           </div>
         )}
+
+        {/* Smart Coverage Fallback (when results are <= 2, suggest nearby free pros + 1-tap alert) */}
+        {smartFallbackOptions.length > 0 && (
+          <section
+            aria-label="Sugestões próximas disponíveis"
+            className="rounded-[24px] border border-[#ebe6f3] dark:border-[#393346] bg-[#f3edfd]/70 dark:bg-[#1e1927] p-4 sm:p-5 space-y-3"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-[#64498f] dark:text-[#c8b1ec]">
+                  Poucas pessoas exatamente nesse filtro
+                </p>
+                <p className="text-xs text-[#645b76] dark:text-[#bab3cb]">
+                  Separamos profissionais livres em bairros vizinhos que combinam com o que você pediu.
+                </p>
+              </div>
+              {onSaveAvailabilityAlert && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSaveAvailabilityAlert({
+                      zona,
+                      turno,
+                      disponivel24h,
+                    })
+                  }
+                  className="min-h-[44px] px-4 rounded-full bg-[#785daa] hover:bg-[#64498f] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <BellPlus className="w-4 h-4" />
+                  <span>Me avise se alguém ficar livre</span>
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {smartFallbackOptions.map(({ profile: alt, areaLabel, plainFitReason }) => (
+                <div
+                  key={alt.id}
+                  className="rounded-2xl bg-white dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] p-3.5 flex flex-col justify-between gap-2.5"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-sm font-bold text-[#2f2640] dark:text-[#f1eff6]">
+                        {alt.nomePublico}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#785daa] dark:text-[#c8b1ec]">
+                        {areaLabel}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#645b76] dark:text-[#bab3cb]">
+                      {plainFitReason}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onSelectProfile(alt)}
+                      className="flex-1 min-h-[40px] px-3 rounded-full border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa] cursor-pointer"
+                    >
+                      Ver ficha
+                    </button>
+                    {onStartChat && (
+                      <button
+                        type="button"
+                        onClick={() => onStartChat(alt)}
+                        className="flex-1 min-h-[40px] px-3 rounded-full bg-[#785daa] text-white text-xs font-semibold hover:bg-[#64498f] cursor-pointer"
+                      >
+                        Conversar
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </section>
 
       {/* Quick jump to on-demand Map view from bottom of list */}
       {viewMode === 'lista' && (
-        <section className="bg-white dark:bg-[#101018] rounded-[24px] overflow-hidden carelink-surface">
+        <section className="bg-white dark:bg-[#1e1927] rounded-[24px] overflow-hidden carelink-surface">
           <button
             type="button"
             onClick={() => {
@@ -2010,17 +2715,17 @@ export function DirectoryView({
                 target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
               }
             }}
-            className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f4f3f8] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
+            className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f3edfd] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-10 h-10 rounded-2xl bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#820ad1] dark:text-[#c084fc] flex items-center justify-center shrink-0">
+              <span className="w-10 h-10 rounded-2xl bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#785daa] dark:text-[#c8b1ec] flex items-center justify-center shrink-0">
                 <MapPin className="w-4 h-4" />
               </span>
               <div className="min-w-0">
-                <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#0d0d12] dark:text-white break-words">
+                <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#2f2640] dark:text-white break-words">
                   Explorar no mapa · 10 polos SP &amp; ABC
                 </p>
-                <p className="text-xs text-[#52525b] dark:text-[#9a9aad] leading-snug">
+                <p className="text-xs text-[#645b76] dark:text-[#bab3cb] leading-snug">
                   {cluster !== 'todos'
                     ? `Cluster selecionado: ${getAnchorClusterDefinition(cluster).label}`
                     : selectedPoleId !== 'todas'
@@ -2029,40 +2734,40 @@ export function DirectoryView({
                 </p>
               </div>
             </div>
-            <ArrowRight className="w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0" />
+            <ArrowRight className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
           </button>
         </section>
       )}
 
       {/* Free Economy Calculator Accordion (Delayed Sign-Up: accessible without login) */}
-      <section className="bg-white dark:bg-[#101018] rounded-[24px] overflow-hidden carelink-surface">
+      <section className="bg-white dark:bg-[#1e1927] rounded-[24px] overflow-hidden carelink-surface">
         <button
           type="button"
           aria-expanded={showEconomyCalc}
           onClick={() => setShowEconomyCalc((v) => !v)}
-          className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f4f3f8] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
+          className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f3edfd] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-2xl bg-[#f6eefc] dark:bg-[#820ad1]/20 text-[#820ad1] dark:text-[#c084fc] flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 rounded-2xl bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#785daa] dark:text-[#c8b1ec] flex items-center justify-center shrink-0">
               <Calculator className="w-4 h-4" />
             </span>
             <div className="min-w-0">
-              <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#0d0d12] dark:text-white break-words">
+              <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#2f2640] dark:text-white break-words">
                 Simular economia real · Comissão zero
               </p>
-              <p className="text-xs text-[#52525b] dark:text-[#9a9aad] leading-snug">
+              <p className="text-xs text-[#645b76] dark:text-[#bab3cb] leading-snug">
                 Compare assinatura fixa sem comissão vs. intermediação tradicional — sem precisar de cadastro
               </p>
             </div>
           </div>
           <ChevronDown
-            className={`w-4 h-4 text-[#820ad1] dark:text-[#c084fc] shrink-0 transition-transform duration-150 ${
+            className={`w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0 transition-transform duration-150 ${
               showEconomyCalc ? 'rotate-180' : ''
             }`}
           />
         </button>
         {showEconomyCalc && (
-          <div className="border-t border-black/[0.06] dark:border-white/[0.08] p-3 sm:p-5 bg-[#f8f7fa]/60 dark:bg-[#0b0b12]/70">
+          <div className="border-t border-black/[0.06] dark:border-white/[0.08] p-3 sm:p-5 bg-[#fbfaff]/60 dark:bg-[#120f18]/70">
             <EconomyCalculatorCard
               primaryActionLabel={
                 isCompanyPj ? 'Ativar plano PJ · R$ 100/mês' : 'Começar meus 60 dias grátis'
@@ -2089,18 +2794,18 @@ export function DirectoryView({
           aria-label="Filtros do diretório"
         >
           <div
-            className="carelink-sheet-enter w-full sm:max-w-lg bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] rounded-t-[28px] sm:rounded-[28px] max-h-[88dvh] flex flex-col overflow-hidden shadow-[0_20px_60px_rgba(0,0,0,0.45)] pb-safe"
+            className="carelink-sheet-enter w-full sm:max-w-lg bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] rounded-t-[28px] sm:rounded-[28px] max-h-[88dvh] flex flex-col overflow-hidden shadow-[0_20px_60px_rgba(0,0,0,0.45)] pb-safe"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-6 py-4 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white tracking-[-0.02em]">
+              <h3 className="font-display text-lg font-bold text-[#2f2640] dark:text-white tracking-[-0.02em]">
                 Filtrar profissionais
               </h3>
               <button
                 type="button"
                 onClick={() => setShowFilterSheet(false)}
                 aria-label="Fechar filtros"
-                className="w-11 h-11 rounded-full flex items-center justify-center text-[#52525b] dark:text-[#a1a1b2] hover:bg-[#f4f3f8] dark:hover:bg-white/10 cursor-pointer"
+                className="w-11 h-11 rounded-full flex items-center justify-center text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd] dark:hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2108,7 +2813,7 @@ export function DirectoryView({
 
             <div className="p-6 space-y-5 overflow-y-auto">
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#0d0d12] dark:text-[#e5e5ef]">Macrorregião</label>
+                <label className="text-xs font-semibold text-[#2f2640] dark:text-[#ded0f6]">Macrorregião</label>
                 <select
                   value={zona}
                   onChange={(e) => {
@@ -2116,7 +2821,7 @@ export function DirectoryView({
                     setZona(e.target.value as 'todas' | MacroZoneId);
                     setAreaId('todas');
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.1] text-[#0d0d12] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.1] text-[#2f2640] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#785daa] dark:focus:ring-[#c8b1ec]"
                 >
                   {MACRO_ZONES.map((z) => (
                     <option key={z.id} value={z.id}>
@@ -2127,14 +2832,14 @@ export function DirectoryView({
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#0d0d12] dark:text-[#e5e5ef]">Bairro oficial</label>
+                <label className="text-xs font-semibold text-[#2f2640] dark:text-[#ded0f6]">Bairro oficial</label>
                 <select
                   value={areaId}
                   onChange={(e) => {
                     triggerFilterShimmer();
                     setAreaId(e.target.value);
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.1] text-[#0d0d12] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.1] text-[#2f2640] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#785daa] dark:focus:ring-[#c8b1ec]"
                 >
                   <option value="todas">Todos os bairros</option>
                   {areasForZone.map((a) => (
@@ -2146,14 +2851,14 @@ export function DirectoryView({
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#0d0d12] dark:text-[#e5e5ef]">Categoria</label>
+                <label className="text-xs font-semibold text-[#2f2640] dark:text-[#ded0f6]">Categoria</label>
                 <select
                   value={categoria}
                   onChange={(e) => {
                     triggerFilterShimmer();
                     setCategoria(e.target.value as 'todas' | ProfessionalCategory);
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.1] text-[#0d0d12] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.1] text-[#2f2640] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#785daa] dark:focus:ring-[#c8b1ec]"
                 >
                   <option value="todas">Todas as categorias</option>
                   <option value="enfermeiro">Enfermeiro(a)</option>
@@ -2164,14 +2869,14 @@ export function DirectoryView({
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#0d0d12] dark:text-[#e5e5ef]">Modalidade</label>
+                <label className="text-xs font-semibold text-[#2f2640] dark:text-[#ded0f6]">Modalidade</label>
                 <select
                   value={modalidade}
                   onChange={(e) => {
                     triggerFilterShimmer();
                     setModalidade(e.target.value as DirectoryModalityFilter);
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.1] text-[#0d0d12] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.1] text-[#2f2640] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#785daa] dark:focus:ring-[#c8b1ec]"
                 >
                   {MODALITY_FILTER_OPTIONS.map((opt) => (
                     <option key={opt.id} value={opt.id}>
@@ -2182,14 +2887,14 @@ export function DirectoryView({
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#0d0d12] dark:text-[#e5e5ef]">Especialidade ou procedimento</label>
+                <label className="text-xs font-semibold text-[#2f2640] dark:text-[#ded0f6]">Especialidade ou procedimento</label>
                 <select
                   value={especialidadeId}
                   onChange={(e) => {
                     triggerFilterShimmer();
                     setEspecialidadeId(e.target.value);
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.1] text-[#0d0d12] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.1] text-[#2f2640] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#785daa] dark:focus:ring-[#c8b1ec]"
                 >
                   <option value="todas">Todas as especialidades e procedimentos</option>
                   <optgroup label="Plantões e Pós-operatório">
@@ -2210,14 +2915,14 @@ export function DirectoryView({
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#0d0d12] dark:text-[#e5e5ef]">Turno / disponibilidade</label>
+                <label className="text-xs font-semibold text-[#2f2640] dark:text-[#ded0f6]">Turno / disponibilidade</label>
                 <select
                   value={turno}
                   onChange={(e) => {
                     triggerFilterShimmer();
                     setTurno(e.target.value as DirectoryShiftFilter);
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.1] text-[#0d0d12] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.1] text-[#2f2640] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#785daa] dark:focus:ring-[#c8b1ec]"
                 >
                   {SHIFT_FILTER_OPTIONS.map((opt) => (
                     <option key={opt.id} value={opt.id}>
@@ -2228,14 +2933,14 @@ export function DirectoryView({
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#0d0d12] dark:text-[#e5e5ef]">Ordenação</label>
+                <label className="text-xs font-semibold text-[#2f2640] dark:text-[#ded0f6]">Ordenação</label>
                 <select
                   value={ordenacao}
                   onChange={(e) => {
                     triggerFilterShimmer();
                     setOrdenacao(e.target.value as DirectorySortMode);
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f4f3f8] dark:bg-[#161622] border border-black/[0.06] dark:border-white/[0.1] text-[#0d0d12] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.06] dark:border-white/[0.1] text-[#2f2640] dark:text-white rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#785daa] dark:focus:ring-[#c8b1ec]"
                 >
                   <option value="ranking">Ranking justo</option>
                   <option value="avaliacoes">Mais avaliações</option>
@@ -2243,8 +2948,8 @@ export function DirectoryView({
                 </select>
               </div>
 
-              <label className="flex items-center justify-between gap-3 bg-[#f4f3f8] dark:bg-[#161622] border border-transparent dark:border-white/[0.06] rounded-2xl px-4 py-3 cursor-pointer">
-                <span className="text-xs font-semibold text-[#0d0d12] dark:text-[#f5f5f8]">
+              <label className="flex items-center justify-between gap-3 bg-[#f3edfd] dark:bg-[#272133] border border-transparent dark:border-white/[0.06] rounded-2xl px-4 py-3 cursor-pointer">
+                <span className="text-xs font-semibold text-[#2f2640] dark:text-[#f5f5f8]">
                   Disponível nas próximas 24h
                 </span>
                 <input
@@ -2254,12 +2959,12 @@ export function DirectoryView({
                     triggerFilterShimmer();
                     setDisponivel24h(e.target.checked);
                   }}
-                  className="w-4 h-4 accent-[#820ad1]"
+                  className="w-4 h-4 accent-[#785daa]"
                 />
               </label>
 
-              <label className="flex items-center justify-between gap-3 bg-[#f4f3f8] dark:bg-[#161622] border border-transparent dark:border-white/[0.06] rounded-2xl px-4 py-3 cursor-pointer">
-                <span className="text-xs font-semibold text-[#0d0d12] dark:text-[#f5f5f8]">
+              <label className="flex items-center justify-between gap-3 bg-[#f3edfd] dark:bg-[#272133] border border-transparent dark:border-white/[0.06] rounded-2xl px-4 py-3 cursor-pointer">
+                <span className="text-xs font-semibold text-[#2f2640] dark:text-[#f5f5f8]">
                   Apenas profissionais com Selo ativo
                 </span>
                 <input
@@ -2269,12 +2974,12 @@ export function DirectoryView({
                     triggerFilterShimmer();
                     setApenasSelo(e.target.checked);
                   }}
-                  className="w-4 h-4 accent-[#820ad1]"
+                  className="w-4 h-4 accent-[#785daa]"
                 />
               </label>
 
-              <label className="flex items-center justify-between gap-3 bg-[#f4f3f8] dark:bg-[#161622] border border-transparent dark:border-white/[0.06] rounded-2xl px-4 py-3 cursor-pointer">
-                <span className="text-xs font-semibold text-[#0d0d12] dark:text-[#f5f5f8]">
+              <label className="flex items-center justify-between gap-3 bg-[#f3edfd] dark:bg-[#272133] border border-transparent dark:border-white/[0.06] rounded-2xl px-4 py-3 cursor-pointer">
+                <span className="text-xs font-semibold text-[#2f2640] dark:text-[#f5f5f8]">
                   Apenas meus Favoritos ({activeFavoriteCount})
                 </span>
                 <input
@@ -2284,23 +2989,23 @@ export function DirectoryView({
                     triggerFilterShimmer();
                     setApenasFavoritos(e.target.checked);
                   }}
-                  className="w-4 h-4 accent-[#820ad1]"
+                  className="w-4 h-4 accent-[#785daa]"
                 />
               </label>
             </div>
 
-            <div className="px-6 py-4 border-t border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#101018] flex items-center justify-between gap-3">
+            <div className="px-6 py-4 border-t border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1e1927] flex items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={resetFilters}
-                className="min-h-[44px] px-4 text-xs font-semibold text-[#5e5e66] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white cursor-pointer"
+                className="min-h-[44px] px-4 text-xs font-semibold text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
               >
                 Limpar tudo
               </button>
               <button
                 type="button"
                 onClick={() => setShowFilterSheet(false)}
-                className="min-h-[46px] px-6 rounded-full bg-[#820ad1] text-white text-sm font-semibold hover:bg-[#9520e8] active:scale-[0.98] carelink-spring cursor-pointer"
+                className="min-h-[46px] px-6 rounded-full carelink-gel-emblem text-white text-sm font-semibold hover:opacity-95 active:scale-[0.98] carelink-spring cursor-pointer"
               >
                 Ver {filteredPros.length} {filteredPros.length === 1 ? 'profissional' : 'profissionais'}
               </button>
@@ -2314,7 +3019,7 @@ export function DirectoryView({
         <div
           role="region"
           aria-label="Barra do comparador de profissionais"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[min(94vw,540px)] rounded-full bg-[#0d0d12] dark:bg-[#161622] border border-white/10 text-white px-3.5 py-2 shadow-[0_14px_36px_rgba(0,0,0,0.4)] flex items-center justify-between gap-3"
+          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[min(94vw,540px)] rounded-full bg-[#2f2640] dark:bg-[#272133] border border-[#ebe6f3]/20 dark:border-[#393346] text-white px-3.5 py-2 shadow-[0_14px_36px_rgba(47,38,64,0.38)] flex items-center justify-between gap-3"
         >
           <div className="min-w-0 flex items-center gap-2.5">
             <div className="flex items-center -space-x-2 shrink-0">
@@ -2325,12 +3030,12 @@ export function DirectoryView({
                     src={pro.avatarUrl}
                     alt={pro.nomePublico}
                     referrerPolicy="no-referrer"
-                    className="w-9 h-9 rounded-full object-cover object-top ring-2 ring-[#0d0d12] bg-[#2a2a36]"
+                    className="w-9 h-9 rounded-full object-cover object-top ring-2 ring-[#2f2640] bg-[#3b304f]"
                   />
                 ) : (
                   <span
                     key={pro.id}
-                    className="w-9 h-9 rounded-full bg-[#820ad1] text-white text-xs font-bold ring-2 ring-[#0d0d12] flex items-center justify-center"
+                    className="w-9 h-9 rounded-full bg-[#785daa] text-white text-xs font-bold ring-2 ring-[#2f2640] flex items-center justify-center"
                   >
                     {pro.iniciais}
                   </span>
@@ -2357,7 +3062,7 @@ export function DirectoryView({
             <button
               type="button"
               onClick={() => setShowCompareSheet(true)}
-              className="min-h-[44px] px-4 py-1.5 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#9b22ec] active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap tabular-nums"
+              className="min-h-[44px] px-4 py-1.5 rounded-full carelink-gel-emblem text-white text-xs font-semibold active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap tabular-nums"
             >
               Comparar ({comparedPros.length}/3)
             </button>
@@ -2365,185 +3070,22 @@ export function DirectoryView({
         </div>
       )}
 
-      {/* Side-by-Side Comparison Sheet (Public Data Only) */}
-      {showCompareSheet && comparedPros.length > 0 && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-sm"
-          onClick={() => setShowCompareSheet(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Comparar profissionais selecionados"
-        >
-          <div
-            className="carelink-sheet-enter w-full sm:max-w-4xl bg-white dark:bg-[#101018] border border-black/[0.06] dark:border-white/[0.09] rounded-t-[28px] sm:rounded-[28px] max-h-[90dvh] flex flex-col overflow-hidden shadow-[0_20px_60px_rgba(0,0,0,0.45)] pb-safe"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-6 py-4 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3">
-              <div>
-                <h3 className="font-display text-lg font-bold text-[#0d0d12] dark:text-white tracking-[-0.02em]">
-                  Comparar lado a lado ({comparedPros.length}/3)
-                </h3>
-                <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
-                  Compatibilidade CareMatch, credencial, Selo Recomendado, tempo de resposta, turnos e bairros — sem exposição de dados pessoais.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowCompareSheet(false)}
-                aria-label="Fechar comparador"
-                className="w-11 h-11 rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-[#f4f3f8] dark:hover:bg-white/10 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-5 sm:p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-3 gap-4">
-              {comparedPros.map((pro) => {
-                const allAreas = [pro.areaPrincipalId, ...pro.areasSecundariasIds]
-                  .map((id) => AREAS_CATALOG.find((a) => a.id === id)?.nome)
-                  .filter((name): name is string => Boolean(name));
-                const metrics = computeMetrics(pro);
-                const shifts = getWeeklyShiftFlags(pro);
-                const shiftLabels = [
-                  shifts.diurno ? 'Diurno' : null,
-                  shifts.noturno ? 'Noturno' : null,
-                  shifts.fim_de_semana ? 'Fim de semana' : null,
-                ].filter((s): s is string => Boolean(s));
-
-                return (
-                  <div
-                    key={pro.id}
-                    className="rounded-2xl border border-black/[0.08] dark:border-white/[0.08] bg-[#f7f7f9]/80 dark:bg-[#161622] p-4 flex flex-col justify-between gap-4"
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <h4 className="font-display text-base font-bold leading-snug text-[#0d0d12] dark:text-white break-words">
-                            {pro.nomePublico}
-                          </h4>
-                          <p className="text-xs text-[#5e5e66] dark:text-[#a1a1b2]">{CATEGORY_LABELS[pro.categoria]}</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const remaining = compareIds.filter((id) => id !== pro.id);
-                            setCompareIds(remaining);
-                            if (remaining.length === 0) setShowCompareSheet(false);
-                          }}
-                          aria-label={`Remover ${pro.nomePublico} do comparador`}
-                          className="w-9 h-9 rounded-full flex items-center justify-center text-[#5e5e66] dark:text-[#a1a1b2] hover:bg-white dark:hover:bg-white/10 cursor-pointer shrink-0"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-
-                      <dl className="space-y-2 text-xs border-t border-black/[0.06] dark:border-white/[0.08] pt-3">
-                        {(() => {
-                          const match = careMatchById.get(pro.id);
-                          return match ? (
-                            <div className="flex items-center justify-between gap-2">
-                              <dt className="text-[#5e5e66] dark:text-[#a1a1b2]">CareMatch</dt>
-                              <dd className="font-mono font-bold tabular-nums text-[#820ad1] dark:text-[#c084fc]">
-                                {match.score}% ({match.proximityLabel})
-                              </dd>
-                            </div>
-                          ) : null;
-                        })()}
-                        <div className="flex items-center justify-between gap-2">
-                          <dt className="text-[#5e5e66] dark:text-[#a1a1b2]">Credencial</dt>
-                          <dd className="font-semibold text-[#0d0d12] dark:text-white">
-                            {pro.statusVerificacao === 'verificado'
-                              ? pro.categoria === 'cuidador'
-                                ? 'Doc. Ativo'
-                                : 'Coren Ativo'
-                              : 'Em conferência'}
-                          </dd>
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <dt className="text-[#5e5e66] dark:text-[#a1a1b2]">Nota & avaliações</dt>
-                          <dd className="font-semibold text-[#0d0d12] dark:text-white tabular-nums inline-flex items-center gap-1">
-                            {metrics.totalAvaliacoes > 0 ? (
-                              <>
-                                <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
-                                {metrics.notaMedia.toFixed(1)} ({metrics.totalAvaliacoes})
-                              </>
-                            ) : (
-                              'Novo perfil'
-                            )}
-                          </dd>
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <dt className="text-[#5e5e66] dark:text-[#a1a1b2]">Selo Recomendado</dt>
-                          <dd
-                            className={`font-semibold ${
-                              metrics.seloRecomendacao
-                                ? 'text-[#820ad1] dark:text-[#c084fc]'
-                                : 'text-[#5e5e66] dark:text-[#a1a1b2]'
-                            }`}
-                          >
-                            {metrics.seloRecomendacao ? 'Ativo' : 'Em formação'}
-                          </dd>
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <dt className="text-[#5e5e66] dark:text-[#a1a1b2]">Tempo de resposta</dt>
-                          <dd className="font-mono tabular-nums text-[#0d0d12] dark:text-white">
-                            ~{pro.tempoRespostaMin} min
-                          </dd>
-                        </div>
-                        <div className="pt-1">
-                          <dt className="text-[#5e5e66] dark:text-[#a1a1b2] mb-0.5 flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
-                            Turnos disponíveis
-                          </dt>
-                          <dd className="text-[#0d0d12] dark:text-white font-medium leading-snug">
-                            {shiftLabels.length > 0 ? shiftLabels.join(' · ') : pro.disponibilidadeTexto}
-                            {shifts.disponivelProximas24h ? ' · Livre 24h' : ''}
-                          </dd>
-                        </div>
-                        <div className="pt-1">
-                          <dt className="text-[#5e5e66] dark:text-[#a1a1b2] mb-0.5 flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5 text-[#820ad1] dark:text-[#c084fc]" />
-                            Bairros atendidos
-                          </dt>
-                          <dd className="text-[#3a3a40] dark:text-[#c7c7d4] leading-snug">
-                            {allAreas.join(' · ') || 'São Paulo'}
-                          </dd>
-                        </div>
-                      </dl>
-                    </div>
-
-                    <div className="space-y-2 pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
-                      {onStartChat && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowCompareSheet(false);
-                            onStartChat(pro);
-                          }}
-                          className="w-full min-h-[44px] px-4 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#9520e8] active:scale-[0.98] carelink-spring inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <MessageSquare className="w-3.5 h-3.5" />
-                          Iniciar conversa
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowCompareSheet(false);
-                          onSelectProfile(pro);
-                        }}
-                        className="w-full min-h-[44px] px-4 py-2 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.12] text-[#0d0d12] dark:text-white text-xs font-semibold hover:border-[#820ad1] dark:hover:border-[#c084fc] cursor-pointer"
-                      >
-                        Abrir ficha completa
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Side-by-Side Comparison Sheet (ComparisonDrawer — Lavanda + Agenda Real) */}
+      <ComparisonDrawer
+        open={showCompareSheet}
+        profiles={comparedPros}
+        selectedDateIso={selectedDateIso || undefined}
+        selectedSlotMode={slotMode}
+        conversations={conversations}
+        onRemoveProfile={(id) => {
+          const remaining = compareIds.filter((curr) => curr !== id);
+          setCompareIds(remaining);
+          if (remaining.length === 0) setShowCompareSheet(false);
+        }}
+        onSelectProfile={onSelectProfile}
+        onStartChat={onStartChat}
+        onClose={() => setShowCompareSheet(false)}
+      />
 
       {/* Unified 3-Tap Request Sheet: CareMatch + Pedido Rápido */}
       {showQuickShiftSheet && (
@@ -2551,22 +3093,22 @@ export function DirectoryView({
           role="dialog"
           aria-modal="true"
           aria-label="Pedido em 3 toques"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#06060a]/70 backdrop-blur-sm p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#120f18]/70 backdrop-blur-sm p-0 sm:p-4"
           onClick={() => setShowQuickShiftSheet(false)}
         >
           <div
-            className="w-full sm:max-w-3xl max-h-[90dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-7 pb-safe shadow-[0_24px_60px_rgba(0,0,0,0.45)] space-y-4 sm:space-y-5"
+            className="w-full sm:max-w-3xl max-h-[90dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-7 pb-safe shadow-[0_24px_60px_rgba(0,0,0,0.45)] space-y-4 sm:space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="font-mono text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] text-[#820ad1] dark:text-[#c084fc]">
+                <p className="font-mono text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] text-[#785daa] dark:text-[#c8b1ec]">
                   3 toques · R$ 0 de comissão
                 </p>
-                <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0d0d12] dark:text-white tracking-tight mt-0.5">
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-[#2f2640] dark:text-white tracking-tight mt-0.5">
                   Pedido em 3 toques
                 </h2>
-                <p className="text-xs text-[#52525b] dark:text-[#a1a1b2] mt-0.5">
+                <p className="text-xs text-[#645b76] dark:text-[#bab3cb] mt-0.5">
                   Compare compatibilidade por bairro e turno ou envie um pedido direto no chat protegido.
                 </p>
               </div>
@@ -2574,7 +3116,7 @@ export function DirectoryView({
                 type="button"
                 onClick={() => setShowQuickShiftSheet(false)}
                 aria-label="Fechar Pedido em 3 toques"
-                className="w-11 h-11 rounded-full flex items-center justify-center text-[#52525b] dark:text-[#a1a1b2] hover:bg-[#f4f3f8] dark:hover:bg-white/10 cursor-pointer shrink-0"
+                className="w-11 h-11 rounded-full flex items-center justify-center text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd] dark:hover:bg-white/10 cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2583,7 +3125,7 @@ export function DirectoryView({
             <div
               role="tablist"
               aria-label="Modo do pedido"
-              className="grid grid-cols-2 p-1 rounded-full bg-[#f2f2f6] dark:bg-white/[0.06]"
+              className="grid grid-cols-2 p-1 rounded-full bg-[#f3edfd] dark:bg-white/[0.06]"
             >
               <button
                 type="button"
@@ -2592,8 +3134,8 @@ export function DirectoryView({
                 onClick={() => setUnifiedRequestTab('match')}
                 className={`min-h-[44px] rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                   unifiedRequestTab === 'match'
-                    ? 'bg-white dark:bg-[#1c1c2a] text-[#0d0d12] dark:text-white shadow-sm'
-                    : 'text-[#52525b] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                    ? 'bg-white dark:bg-[#272133] text-[#2f2640] dark:text-white shadow-sm'
+                    : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
                 }`}
               >
                 Busca inteligente
@@ -2605,8 +3147,8 @@ export function DirectoryView({
                 onClick={() => setUnifiedRequestTab('rapido')}
                 className={`min-h-[44px] rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                   unifiedRequestTab === 'rapido'
-                    ? 'bg-white dark:bg-[#1c1c2a] text-[#0d0d12] dark:text-white shadow-sm'
-                    : 'text-[#52525b] dark:text-[#a1a1b2] hover:text-[#0d0d12] dark:hover:text-white'
+                    ? 'bg-white dark:bg-[#272133] text-[#2f2640] dark:text-white shadow-sm'
+                    : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
                 }`}
               >
                 Convite direto
@@ -2680,7 +3222,7 @@ export function DirectoryView({
                   <button
                     type="button"
                     onClick={() => setShowQuickShiftSheet(false)}
-                    className="min-h-[44px] px-6 rounded-full bg-[#820ad1] text-white text-sm font-semibold hover:bg-[#6807aa] cursor-pointer"
+                    className="min-h-[44px] px-6 rounded-full carelink-gel-emblem text-white text-sm font-semibold hover:opacity-95 cursor-pointer"
                   >
                     Ver {filteredPros.length} {filteredPros.length === 1 ? 'profissional' : 'profissionais'}
                   </button>
@@ -2693,9 +3235,9 @@ export function DirectoryView({
             <div className="space-y-2">
               <label
                 htmlFor="quick-shift-area"
-                className="text-xs font-semibold text-[#0d0d12] dark:text-white flex items-center gap-1.5"
+                className="text-xs font-semibold text-[#2f2640] dark:text-white flex items-center gap-1.5"
               >
-                <span className="font-mono text-[#820ad1] dark:text-[#c084fc]">1.</span> Bairro ou cidade (SP e Grande ABC)
+                <span className="font-mono text-[#785daa] dark:text-[#c8b1ec]">1.</span> Bairro ou cidade (SP e Grande ABC)
               </label>
               <div className="flex flex-wrap gap-1.5">
                 {AREAS_CATALOG.slice(0, 6).map((a) => (
@@ -2706,8 +3248,8 @@ export function DirectoryView({
                     onClick={() => setQuickAreaId(a.id)}
                     className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-xs font-semibold border carelink-spring cursor-pointer ${
                       quickAreaId === a.id
-                        ? 'bg-[#0d0d12] dark:bg-[#820ad1] border-[#0d0d12] dark:border-[#a855f7] text-white'
-                        : 'bg-[#f7f7f9] dark:bg-[#161622] border-black/[0.06] dark:border-white/[0.08] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-white dark:hover:bg-[#1c1c2c]'
+                        ? 'bg-[#2f2640] dark:bg-[#785daa] border-[#2f2640] dark:border-[#785daa] text-white'
+                        : 'bg-[#f3edfd] dark:bg-[#272133] border-black/[0.06] dark:border-white/[0.08] text-[#2f2640] dark:text-[#ded0f6] hover:bg-white dark:hover:bg-[#272133]'
                     }`}
                   >
                     {a.nome}
@@ -2718,7 +3260,7 @@ export function DirectoryView({
                 id="quick-shift-area"
                 value={quickAreaId}
                 onChange={(e) => setQuickAreaId(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 py-2 text-xs bg-[#f7f7f9] dark:bg-[#161622] border border-black/[0.08] dark:border-white/[0.1] rounded-xl text-[#0d0d12] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#820ad1] dark:focus:ring-[#c084fc]"
+                className="w-full min-h-[44px] px-3.5 py-2 text-xs bg-[#f3edfd] dark:bg-[#272133] border border-black/[0.08] dark:border-white/[0.1] rounded-xl text-[#2f2640] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#785daa] dark:focus:ring-[#c8b1ec]"
               >
                 {AREAS_CATALOG.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -2730,8 +3272,8 @@ export function DirectoryView({
 
             {/* Step 2: Turno */}
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-[#0d0d12] dark:text-white flex items-center gap-1.5">
-                <span className="font-mono text-[#820ad1] dark:text-[#c084fc]">2.</span> Turno desejado
+              <p className="text-xs font-semibold text-[#2f2640] dark:text-white flex items-center gap-1.5">
+                <span className="font-mono text-[#785daa] dark:text-[#c8b1ec]">2.</span> Turno desejado
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 {(['diurno', 'noturno', 'fim_de_semana'] as QuickShiftSlot[]).map((slot) => (
@@ -2742,8 +3284,8 @@ export function DirectoryView({
                     onClick={() => setQuickShift(slot)}
                     className={`min-h-[44px] px-3.5 py-2 rounded-2xl text-xs font-semibold border text-left carelink-spring cursor-pointer ${
                       quickShift === slot
-                        ? 'bg-[#820ad1] border-[#820ad1] text-white shadow-[0_4px_12px_rgba(130,10,209,0.22)]'
-                        : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.08] text-[#0d0d12] dark:text-white hover:border-[#820ad1]/40 dark:hover:border-[#c084fc]/50'
+                        ? 'bg-[#785daa] border-[#785daa] text-white shadow-[0_4px_12px_rgba(120,93,170,0.22)]'
+                        : 'bg-white dark:bg-[#272133] border-black/[0.08] dark:border-white/[0.08] text-[#2f2640] dark:text-white hover:border-[#785daa]/40 dark:hover:border-[#c8b1ec]/50'
                     }`}
                   >
                     {QUICK_SHIFT_SLOT_META[slot].label}
@@ -2755,18 +3297,18 @@ export function DirectoryView({
             {/* Step 3: Especialidade */}
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-[#0d0d12] dark:text-white flex items-center gap-1.5">
-                  <span className="font-mono text-[#820ad1] dark:text-[#c084fc]">3.</span> Tipo de cuidado, especialidade ou procedimento
+                <p className="text-xs font-semibold text-[#2f2640] dark:text-white flex items-center gap-1.5">
+                  <span className="font-mono text-[#785daa] dark:text-[#c8b1ec]">3.</span> Tipo de cuidado, especialidade ou procedimento
                 </p>
                 {quickShiftResult.requiresCoren && (
-                  <span className="text-[11px] font-medium text-[#4e0580] dark:text-[#d8b4fe]">
+                  <span className="text-[11px] font-medium text-[#64498f] dark:text-[#ded0f6]">
                     Exige Coren-SP ativo · apenas enfermagem elegível
                   </span>
                 )}
               </div>
 
               <div className="space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#5e5e66] dark:text-[#a1a1b2]">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#645b76] dark:text-[#bab3cb]">
                   Plantões e Pós-operatório
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2780,13 +3322,13 @@ export function DirectoryView({
                         onClick={() => setQuickSpecialtyId(spec.id)}
                         className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs border text-left flex items-center justify-between gap-2 carelink-spring cursor-pointer ${
                           active
-                            ? 'bg-[#f6eefc] dark:bg-[#820ad1]/20 border-[#820ad1] dark:border-[#c084fc] text-[#350458] dark:text-[#e9d5ff] font-semibold'
-                            : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.08] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-[#f7f7f9] dark:hover:bg-[#1c1c2c]'
+                            ? 'bg-[#f3edfd] dark:bg-[#785daa]/20 border-[#785daa] dark:border-[#c8b1ec] text-[#2f2640] dark:text-[#ded0f6] font-semibold'
+                            : 'bg-white dark:bg-[#272133] border-black/[0.08] dark:border-white/[0.08] text-[#2f2640] dark:text-[#ded0f6] hover:bg-[#f3edfd] dark:hover:bg-[#272133]'
                         }`}
                       >
                         <span className="leading-snug break-words min-w-0">{spec.label}</span>
                         {spec.exigeCoren && (
-                          <span className="text-[10px] font-mono text-[#820ad1] dark:text-[#c084fc] shrink-0">Coren</span>
+                          <span className="text-[10px] font-mono text-[#785daa] dark:text-[#c8b1ec] shrink-0">Coren</span>
                         )}
                       </button>
                     );
@@ -2795,7 +3337,7 @@ export function DirectoryView({
               </div>
 
               <div className="space-y-2 pt-1">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#820ad1] dark:text-[#c084fc]">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#785daa] dark:text-[#c8b1ec]">
                   Procedimentos rápidos
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2809,12 +3351,12 @@ export function DirectoryView({
                         onClick={() => setQuickSpecialtyId(spec.id)}
                         className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs border text-left flex items-center justify-between gap-2 carelink-spring cursor-pointer ${
                           active
-                            ? 'bg-[#f6eefc] dark:bg-[#820ad1]/20 border-[#820ad1] dark:border-[#c084fc] text-[#350458] dark:text-[#e9d5ff] font-semibold'
-                            : 'bg-white dark:bg-[#161622] border-black/[0.08] dark:border-white/[0.08] text-[#3a3a40] dark:text-[#d4d4e0] hover:bg-[#f7f7f9] dark:hover:bg-[#1c1c2c]'
+                            ? 'bg-[#f3edfd] dark:bg-[#785daa]/20 border-[#785daa] dark:border-[#c8b1ec] text-[#2f2640] dark:text-[#ded0f6] font-semibold'
+                            : 'bg-white dark:bg-[#272133] border-black/[0.08] dark:border-white/[0.08] text-[#2f2640] dark:text-[#ded0f6] hover:bg-[#f3edfd] dark:hover:bg-[#272133]'
                         }`}
                       >
                         <span className="leading-snug break-words min-w-0">{spec.label}</span>
-                        <span className="text-[10px] font-mono text-[#820ad1] dark:text-[#c084fc] shrink-0">
+                        <span className="text-[10px] font-mono text-[#785daa] dark:text-[#c8b1ec] shrink-0">
                           {spec.exigeCoren ? 'Coren' : 'Geral'}
                         </span>
                       </button>
@@ -2826,7 +3368,7 @@ export function DirectoryView({
               {quickShiftResult.clinicalSafetyMessage && (
                 <p
                   role="status"
-                  className="rounded-xl border border-[#d9b8f1] dark:border-[#c084fc]/30 bg-[#f6eefc]/85 dark:bg-[#820ad1]/15 px-3 py-2 text-[11px] text-[#350458] dark:text-[#e9d5ff] leading-snug"
+                  className="rounded-xl border border-[#d6c6f5] dark:border-[#c8b1ec]/30 bg-[#f3edfd]/85 dark:bg-[#785daa]/15 px-3 py-2 text-[11px] text-[#2f2640] dark:text-[#ded0f6] leading-snug"
                 >
                   {quickShiftResult.clinicalSafetyMessage}
                 </p>
@@ -2836,16 +3378,16 @@ export function DirectoryView({
             {/* Live Compatible Matches (Public Projection only) */}
             <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-bold text-[#0d0d12] dark:text-white tabular-nums">
+                <p className="text-xs font-bold text-[#2f2640] dark:text-white tabular-nums">
                   {quickShiftResult.matches.length} profissional(is) compatível(is) em {quickShiftResult.areaNome}
                 </p>
-                <span className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
+                <span className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">
                   Envio protegido no chat · zero comissão
                 </span>
               </div>
 
               {quickShiftResult.matches.length === 0 ? (
-                <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f7f7f9] dark:bg-[#161622] p-4 text-xs text-[#5e5e66] dark:text-[#a1a1b2]">
+                <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f3edfd] dark:bg-[#272133] p-4 text-xs text-[#645b76] dark:text-[#bab3cb]">
                   Nenhum perfil encontrado para esta combinação exata agora. Tente outro turno ou bairro vizinho.
                 </div>
               ) : (
@@ -2855,17 +3397,17 @@ export function DirectoryView({
                     return (
                       <div
                         key={pro.id}
-                        className="rounded-2xl border border-black/[0.07] dark:border-white/[0.08] bg-[#f7f7f9] dark:bg-[#161622] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        className="rounded-2xl border border-black/[0.07] dark:border-white/[0.08] bg-[#f3edfd] dark:bg-[#272133] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-display text-sm font-bold text-[#0d0d12] dark:text-white">
+                            <span className="font-display text-sm font-bold text-[#2f2640] dark:text-white">
                               {pro.nomePublico}
                             </span>
-                            <span className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
+                            <span className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">
                               {CATEGORY_LABELS[pro.categoria]}
                             </span>
-                            <span className="text-[11px] font-semibold text-[#4e0580] dark:text-[#d8b4fe]">
+                            <span className="text-[11px] font-semibold text-[#64498f] dark:text-[#ded0f6]">
                               {pro.statusVerificacao === 'verificado'
                                 ? pro.categoria === 'cuidador'
                                   ? 'Doc. Ativo'
@@ -2873,13 +3415,13 @@ export function DirectoryView({
                                 : 'Em conferência'}
                             </span>
                             {metrics.totalAvaliacoes > 0 && (
-                              <span className="inline-flex items-center gap-0.5 text-[11px] font-mono tabular-nums text-[#0d0d12] dark:text-white">
+                              <span className="inline-flex items-center gap-0.5 text-[11px] font-mono tabular-nums text-[#2f2640] dark:text-white">
                                 <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
                                 {metrics.notaMedia.toFixed(1)}
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-[#5e5e66] dark:text-[#a1a1b2]">
+                          <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">
                             {reasons.join(' · ')} · resposta ~{pro.tempoRespostaMin} min
                           </p>
                         </div>
@@ -2891,7 +3433,7 @@ export function DirectoryView({
                               setShowQuickShiftSheet(false);
                               onSelectProfile(pro);
                             }}
-                            className="min-h-[44px] px-3.5 py-2 rounded-full bg-white dark:bg-[#101018] border border-black/[0.08] dark:border-white/[0.12] text-xs font-semibold text-[#0d0d12] dark:text-white hover:border-[#820ad1] dark:hover:border-[#c084fc] cursor-pointer"
+                            className="min-h-[44px] px-3.5 py-2 rounded-full bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.12] text-xs font-semibold text-[#2f2640] dark:text-white hover:border-[#785daa] dark:hover:border-[#c8b1ec] cursor-pointer"
                           >
                             Ver perfil
                           </button>
@@ -2910,7 +3452,7 @@ export function DirectoryView({
                                 onStartChat?.(pro);
                               }
                             }}
-                            className="min-h-[44px] px-4 py-2 rounded-full bg-[#820ad1] text-white text-xs font-semibold hover:bg-[#6807aa] active:scale-[0.98] carelink-spring inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                            className="min-h-[44px] px-4 py-2 rounded-full bg-[#785daa] text-white text-xs font-semibold hover:bg-[#64498f] active:scale-[0.98] carelink-spring inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                           >
                             <MessageSquare className="w-3.5 h-3.5" />
                             Enviar convite

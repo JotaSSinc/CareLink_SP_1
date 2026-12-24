@@ -10,7 +10,7 @@
   ```bash
   git init
   git add .
-  git commit -m "chore: baseline CareLink SP (549/549 testes + Certificacao Seguranca 18 Pontos + Faturamento PJ/Alavancagem)"
+  git commit -m "chore: baseline CareLink SP (570/570 testes + Ondas 1-5 Lavanda + Certificacao Seguranca 18 Pontos)"
   git branch -M main
   git remote add origin <URL_REPO_PRIVADO>
   git push -u origin main
@@ -90,7 +90,7 @@
 
 ## Fase 6 — Decisões Não-Técnicas e Corte de Produção (`D3`, `D4`, `D5`)
 
-- [x] **Pré-Go-Live concluído em código + Staging Worker Live:** `549/549` testes (`343` QA + `206` CloudOps), F2-B, Alavancagem, Faturamento Multiunidade PJ (`1..50`), paridade visual Obsidiana (`dark:`), migrations `0001–0007` e `https://carelink-sp-staging.jstracci-inc.workers.dev/`.
+- [x] **Pré-Go-Live concluído em código + Staging Worker Live:** `570/570` testes (`354` QA + `216` CloudOps), Ondas 1–5 + Polimento Integral (*Lavanda Acolhedora*, Carteira 3D, Chat/ProfileDrawer polidos, Busca Guiada 3 passos, Comparador, Guia 4 passos, Escala Semanal, Vídeo 15 min), F2-B, Alavancagem, Faturamento Multiunidade PJ (`1..50`), migrations `0001–0007` e `https://carelink-sp-staging.jstracci-inc.workers.dev/`.
 - [ ] **`D3` (Editorial):** fechar política oficial de verificação e escopo para categoria `Cuidador` vs. categorias reguladas pelo Coren-SP.
 - [ ] **`D4` (Jurídico):** revisão formal dos Termos de Uso, Política de Privacidade, Art. 11 LGPD (anti-PEP) e canal definitivo do DPO.
 - [ ] **`D5` (Observabilidade & SLO):** conectar `SENTRY_DSN` e/ou `OTEL_EXPORTER_OTLP_ENDPOINT`, validar kill switches, realizar homologação sintética ponta a ponta em produção e conceder aprovação humana final (`Trava 7`).

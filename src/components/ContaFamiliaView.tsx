@@ -1,0 +1,249 @@
+import { useMemo } from 'react';
+import { Bell, Calendar, Heart, Lock, MessageSquare, ShieldCheck, Trash2 } from 'lucide-react';
+import { AREAS_CATALOG } from '../data/seedData';
+import { CATEGORY_LABELS, formatBRL, LGPD_HEALTH_DATA_NOTICE } from '../lib/carelinkRules';
+import { buildEncounterWallet } from '../lib/weeklyScheduleEngine';
+import type {
+  AvailabilityAlert,
+  Conversation,
+  PublicProfessionalCard,
+} from '../types/carelink';
+
+interface ContaFamiliaViewProps {
+  favoritePros: PublicProfessionalCard[];
+  availabilityAlerts: AvailabilityAlert[];
+  conversations: Conversation[];
+  professionals: PublicProfessionalCard[];
+  pfChatsUsed24h: number;
+  healthChatConsentAcceptedAtIso: string | null;
+  onStartChat?: (pro: PublicProfessionalCard) => void;
+  onToggleFavorite?: (profileId: string) => void;
+  onRemoveAvailabilityAlert?: (alertId: string) => void;
+  onOpenConversation?: (conversationId: string) => void;
+  onRevokeHealthConsent?: () => void;
+}
+
+export function ContaFamiliaView({
+  favoritePros,
+  availabilityAlerts,
+  conversations,
+  professionals,
+  pfChatsUsed24h,
+  healthChatConsentAcceptedAtIso,
+  onStartChat,
+  onToggleFavorite,
+  onRemoveAvailabilityAlert,
+  onOpenConversation,
+  onRevokeHealthConsent,
+}: ContaFamiliaViewProps) {
+  const remainingQuota = Math.max(0, 5 - pfChatsUsed24h);
+
+  const familyWallets = useMemo(() => {
+    return conversations
+      .map((conv) => {
+        const pro = professionals.find((p) => p.id === conv.profissionalId);
+        if (!pro) return null;
+        return buildEncounterWallet({
+          conversation: conv,
+          pro,
+          areasCatalog: AREAS_CATALOG,
+        });
+      })
+      .filter((w): w is NonNullable<typeof w> => Boolean(w && w.confirmadoMutuamente));
+  }, [conversations, professionals]);
+
+  return (
+    <section
+      aria-label="Minha conta da família"
+      className="rounded-[26px] border border-[#ebe6f3] dark:border-[#393346] bg-white dark:bg-[#1e1927] p-5 sm:p-7 space-y-6 carelink-surface"
+    >
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#ebe6f3] dark:border-[#393346] pb-4">
+        <div className="space-y-1">
+          <p className="text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec]">
+            Conta da família · uso gratuito
+          </p>
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-[#2f2640] dark:text-[#f1eff6]">
+            Pessoas guardadas, combinados e privacidade
+          </h2>
+          <p className="text-xs text-[#645b76] dark:text-[#bab3cb]">
+            Sem mensalidade para famílias. Você ainda pode iniciar {remainingQuota} de 5 novas conversas hoje.
+          </p>
+        </div>
+      </div>
+
+      {/* Favorites + Alerts (flat hairline rhythm, zero nested boxes) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold text-[#2f2640] dark:text-[#f1eff6] inline-flex items-center gap-1.5">
+              <Heart className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec]" />
+              <span>Pessoas que você guardou</span>
+            </p>
+            <span className="font-mono text-xs font-bold text-[#785daa] dark:text-[#c8b1ec] tabular-nums">
+              {favoritePros.length}
+            </span>
+          </div>
+          {favoritePros.length === 0 ? (
+            <p className="text-xs text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
+              Toque no coração de qualquer profissional na lista para guardar aqui e comparar depois.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#ebe6f3] dark:divide-[#393346] border-t border-[#ebe6f3] dark:border-[#393346]">
+              {favoritePros.map((pro) => (
+                <div
+                  key={pro.id}
+                  className="py-3 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                      {pro.nomePublico}
+                    </p>
+                    <p className="text-xs text-[#645b76] dark:text-[#bab3cb] truncate">
+                      {CATEGORY_LABELS[pro.categoria]} · ~{pro.tempoRespostaMin} min
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {onStartChat && (
+                      <button
+                        type="button"
+                        onClick={() => onStartChat(pro)}
+                        className="min-h-[44px] px-4 rounded-full carelink-gel-emblem text-white text-xs font-semibold hover:opacity-95 cursor-pointer"
+                      >
+                        Conversar
+                      </button>
+                    )}
+                    {onToggleFavorite && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleFavorite(pro.id)}
+                        aria-label={`Tirar ${pro.nomePublico} dos salvos`}
+                        className="w-11 h-11 rounded-full text-[#645b76] hover:bg-[#ffe9e3] dark:hover:bg-[#3a1f1b] hover:text-[#a84532] inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-3 md:border-l md:border-[#ebe6f3] md:dark:border-[#393346] md:pl-6">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold text-[#2f2640] dark:text-[#f1eff6] inline-flex items-center gap-1.5">
+              <Bell className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec]" />
+              <span>Alertas de vaga aberta</span>
+            </p>
+            <span className="font-mono text-xs font-bold text-[#785daa] dark:text-[#c8b1ec] tabular-nums">
+              {availabilityAlerts.length}
+            </span>
+          </div>
+          {availabilityAlerts.length === 0 ? (
+            <p className="text-xs text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
+              Quando buscar por um dia ou bairro com pouca oferta, toque em &ldquo;Me avise se alguém ficar livre&rdquo;.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#ebe6f3] dark:divide-[#393346] border-t border-[#ebe6f3] dark:border-[#393346]">
+              {availabilityAlerts.map((alert) => (
+                <div
+                  key={alert.id}
+                  className="py-3 flex items-center justify-between gap-3"
+                >
+                  <span className="text-xs font-medium text-[#2f2640] dark:text-[#f1eff6] truncate">
+                    {alert.label}
+                  </span>
+                  {onRemoveAvailabilityAlert && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveAvailabilityAlert(alert.id)}
+                      aria-label={`Remover alerta ${alert.label}`}
+                      className="min-h-[44px] px-3 rounded-full text-xs font-semibold text-[#645b76] hover:text-[#a84532] cursor-pointer shrink-0"
+                    >
+                      Remover
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Confirmed Encounters */}
+      <div className="border-t border-[#ebe6f3] dark:border-[#393346] pt-6 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-bold text-[#2f2640] dark:text-[#f1eff6] inline-flex items-center gap-1.5">
+            <Calendar className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec]" />
+            <span>Combinados e número do encontro</span>
+          </p>
+          <span className="font-mono text-xs font-bold text-[#2b7444] dark:text-[#6fdd97] tabular-nums">
+            {familyWallets.length}
+          </span>
+        </div>
+        {familyWallets.length === 0 ? (
+          <p className="text-xs text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
+            Assim que você e o profissional confirmarem o turno na conversa, a Carteira do Encontro aparece aqui.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#ebe6f3] dark:divide-[#393346] border-t border-[#ebe6f3] dark:border-[#393346]">
+            {familyWallets.map((wallet) => (
+              <div
+                key={wallet.conversaId}
+                className="py-3 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                    {wallet.profissionalNomePublico} · {wallet.areaNome}
+                  </p>
+                  <p className="text-xs font-mono text-[#785daa] dark:text-[#c8b1ec] tabular-nums">
+                    Encontro {wallet.codigoEncontro} · {formatBRL(wallet.valorCombinadoBrl)}
+                  </p>
+                </div>
+                {onOpenConversation && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenConversation(wallet.conversaId)}
+                    className="min-h-[44px] px-4 rounded-full bg-[#f3edfd] dark:bg-[#3b304f] text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:bg-[#e4d9fb] dark:hover:bg-[#4d3f69] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>Abrir</span>
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Privacy in Everyday Language */}
+      <div className="rounded-2xl bg-[#f3edfd]/70 dark:bg-[#272133] p-5 space-y-3">
+        <div className="flex items-start gap-2.5">
+          <Lock className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0 mt-0.5" />
+          <div className="space-y-1 text-xs">
+            <p className="font-bold text-[#2f2640] dark:text-[#f1eff6]">
+              Sua privacidade e seus dados
+            </p>
+            <p className="text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
+              Seu endereço completo, documentos e conversas ficam só com quem você escolheu combinar o cuidado. Para tirar dúvidas ou pedir remoção de informações: <strong>{LGPD_HEALTH_DATA_NOTICE.dpoChannel}</strong> (resposta em até 15 dias).
+            </p>
+          </div>
+        </div>
+        {onRevokeHealthConsent && (
+          <button
+            type="button"
+            onClick={onRevokeHealthConsent}
+            className="min-h-[44px] px-4 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6] inline-flex items-center gap-1.5 hover:border-[#785daa] cursor-pointer"
+          >
+            <ShieldCheck className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec]" />
+            <span>
+              {healthChatConsentAcceptedAtIso
+                ? 'Pausar consentimento de dados de cuidado'
+                : 'Consentimento de dados pausado'}
+            </span>
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

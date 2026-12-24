@@ -42,7 +42,7 @@ export function NetworkResilienceBar({ onRetry }: NetworkResilienceBarProps) {
     <div
       role="alert"
       aria-live="assertive"
-      className="bg-[#0d0d12] text-white border-b border-white/10"
+      className="bg-[#2f2640] text-white border-b border-white/10"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 text-xs">
@@ -55,7 +55,7 @@ export function NetworkResilienceBar({ onRetry }: NetworkResilienceBarProps) {
           type="button"
           onClick={handleRetry}
           disabled={retrying}
-          className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#0d0d12] text-xs font-semibold hover:bg-[#f6eefc] active:scale-[0.98] carelink-spring cursor-pointer disabled:opacity-60"
+          className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#2f2640] text-xs font-semibold hover:bg-[#f3edfd] active:scale-[0.98] carelink-spring cursor-pointer disabled:opacity-60"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${retrying ? 'animate-spin' : ''}`} />
           <span>{retrying ? 'Verificando...' : 'Tentar novamente'}</span>

@@ -17,8 +17,8 @@ const SIZE_CLASSES: Record<NonNullable<AvatarProps['size']>, string> = {
 };
 
 const RING_CLASSES: Record<NonNullable<AvatarProps['statusRing']>, string> = {
-  recommended: 'ring-2 ring-[#820ad1] ring-offset-2 ring-offset-white',
-  verified: 'ring-2 ring-emerald-600/80 ring-offset-2 ring-offset-white',
+  recommended: 'ring-2 ring-[#785daa] dark:ring-[#c8b1ec] ring-offset-2 ring-offset-white dark:ring-offset-[#1e1927]',
+  verified: 'ring-2 ring-emerald-600/80 ring-offset-2 ring-offset-white dark:ring-offset-[#1e1927]',
   none: '',
 };
 
@@ -46,7 +46,7 @@ export function Avatar({
         decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className={`${SIZE_CLASSES[size]} ${ringClass} rounded-2xl object-cover object-top shrink-0 bg-slate-100 ${className}`}
+        className={`${SIZE_CLASSES[size]} ${ringClass} rounded-2xl object-cover object-top shrink-0 bg-[#f3edfd] dark:bg-[#272133] ${className}`}
       />
     );
   }
@@ -54,7 +54,7 @@ export function Avatar({
   return (
     <div
       aria-label={alt}
-      className={`${SIZE_CLASSES[size]} ${ringClass} rounded-2xl shrink-0 bg-[#111111] text-white font-display font-bold flex items-center justify-center tracking-tight ${className}`}
+      className={`${SIZE_CLASSES[size]} ${ringClass} rounded-2xl shrink-0 bg-[#2f2640] text-white font-display font-bold flex items-center justify-center tracking-tight ${className}`}
     >
       {initials}
     </div>
