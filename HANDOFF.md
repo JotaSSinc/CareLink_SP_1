@@ -1,5 +1,10 @@
 # HANDOFF — CareLink SP (CMF v3.1.0)
 
+> 🗂️ **VERSIONAMENTO PERMANENTE DE PLANOS & MEMÓRIA DE SESSÃO PARA GIT (`2026-12-23` · Trilha Padrão SOMENTE):**
+> - **Plano de Ataque versionado em disco (`docs/planos/PLANO_ATAQUE_PARIDADE_SUPERACAO_CARELINK.md`):** cópia integral do plano em 5 ondas (Paridade total com `https://carelink.cmf-materiais.pages.dev/` + 6 diferenciais exclusivos sob identidade **Lavanda Acolhedora e linguagem cotidiana**, estritamente em Trilha Padrão).
+> - **Log Permanente de Sessões, Auditorias & Decisões (`docs/sessoes/LOG_SESSOES_E_DECISOES.md`):** consolida cronologicamente os pedidos do Responsável, decisões confirmadas, auditoria da versão do Christian e a regra contínua de gravar todo plano e decisão dentro de `docs/planos/` e `docs/sessoes/` (zero PII real / zero segredos `C11`/`C12`) para subir junto ao GitHub na sincronização.
+> - **Status Git (`NÃO EXECUTADO` via CLI):** o container não possui `.git` conectado ao terminal; a publicação no GitHub é feita pelo botão **GitHub** do AI Studio. Trilha Crítica permanece intacta (`TRAVADA`).
+
 > ⚡ **HOTFIX P-7 — CADASTRO RÁPIDO E ENXUTO (`RegistrationFlowCard.tsx` + `ProfileOnboardingView.tsx` · `555/555` · 2026-12-22 · Trilha Padrão SOMENTE):**
 > - **Performance no Cadastro (fim da lentidão ao digitar):** extraído `src/components/onboarding/RegistrationFlowCard.tsx` com `React.memo`, leitura única do rascunho (`useState(() => loadSafeOnboardingDraft())`), gravação com debounce (`400ms`), `useDeferredValue` e separação das abas **Novo cadastro** vs. **Minha conta** em `ProfileOnboardingView.tsx` (evitando re-renderizar o painel gerencial de 1.600+ linhas e a calculadora a cada tecla digitada).
 > - **Alívio Cognitivo / Menos Texto:** removidas as 3 barras de progresso concorrentes, a parede de 120 palavras de comparação no topo do Passo 1, a lista aberta de dezenas de bairros adicionais (agora recolhida sob busca instantânea opcional), os 4 cards de guia de foto (agora sob toque opcional) e o bloco longo de detalhes LGPD/DPO (agora em acordeão opcional mantendo ambos os checkboxes obrigatórios e conformidade LGPD 15 dias + DPO).
