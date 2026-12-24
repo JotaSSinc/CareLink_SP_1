@@ -10,7 +10,7 @@
   ```bash
   git init
   git add .
-  git commit -m "chore: baseline CareLink SP (580/580 testes + Ondas 1-5 Lavanda + Certificacao Seguranca 18 Pontos)"
+  git commit -m "chore: baseline CareLink SP (598/598 testes + Web/App CMF Analytics + DPO jstracci.inc@gmail.com + JSSINC x CMF)"
   git branch -M main
   git remote add origin <URL_REPO_PRIVADO>
   git push -u origin main
@@ -61,10 +61,15 @@
 
 ---
 
-## Fase 4 — Checkout Real, NFSe e Mensageria (`D2`)
+## Fase 4 — Checkout Real, Contratos de Faturamento (Trilha Crítica Planejada), NFSe e Mensageria (`D2`)
 
+- [ ] **Especificação Planejada de Faturamento em Banco (`PLANNED_BILLING_TABLES_SPEC` em `src/lib/billingJourneyEngine.ts` + tipos em `src/types/carelink.ts` · `NÃO EXECUTADO` em SQL ainda — aguardando `"Autorizo Trilha Crítica"`):**
+  - `billing_customers`: vínculo único `user_id` / `org_id` + `provider_customer_id`, protegido por RLS (`user_id = auth.uid()` ou membro PJ) e CPF/CNPJ somente em hash/cofre.
+  - `subscriptions`: ciclo oficial (`pro_25` com 60d grátis e 1 trial por CPF/WhatsApp · `pj_100` Dia 1), status (`trialing`, `active`, `past_due` até 5 dias, `canceled` preservando acesso até `current_period_end`) e cancelamento em 1 clique.
+  - `invoices`: histórico mensal imutável (`amount_cents`: `2500` ou `N × 10000`), vencimento, status e protocolo NFSe (`LC 116 · 01.05`).
+  - `webhook_events`: log idempotente com chave única `provider_event_id`, assinatura **HMAC** validada antes da leitura do payload e escrita exclusiva via `service_role` no Worker (nunca no browser/cliente, usando dados estritamente sintéticos em homologação).
 - [ ] **Gateway de pagamento (PIX / Cartão):**
-  - Definir `PAYMENT_GATEWAY_SECRET_KEY` e `PAYMENT_WEBHOOK_HMAC_SECRET`.
+  - Definir `PAYMENT_GATEWAY_SECRET_KEY` e `PAYMENT_WEBHOOK_HMAC_SECRET` exclusivamente no runtime do Worker.
   - Apontar webhook para `POST /webhooks/pagamento` (`/api/webhooks/asaas`).
   - Validar cobrança fixa (`R$ 25,00` Pro / `R$ 100,00` PJ), HMAC, idempotência, reembolso/chargeback e transição de carência (`5 dias`).
 - [ ] **NFSe Municipal (São Paulo `3550308`):**
@@ -90,7 +95,7 @@
 
 ## Fase 6 — Decisões Não-Técnicas e Corte de Produção (`D3`, `D4`, `D5`)
 
-- [x] **Pré-Go-Live concluído em código + Staging Worker Live:** `580/580` testes (`354` QA + `216` CloudOps), Ondas 1–5 + Polimento Integral (*Lavanda Acolhedora*, Carteira 3D, Chat/ProfileDrawer polidos, Busca Guiada 3 passos, Comparador, Guia 4 passos, Escala Semanal, Vídeo 15 min), F2-B, Alavancagem, Faturamento Multiunidade PJ (`1..50`), migrations `0001–0007` e `https://carelink-sp-staging.jstracci-inc.workers.dev/`.
+- [x] **Pré-Go-Live concluído em código + Staging Worker Live:** `598/598` testes (`368` QA + `230` CloudOps), Ondas 1–5 + Polimento Lavanda + Evolução Web & App CMF Analytics + DPO oficial `jstracci.inc@gmail.com` + Selo JSSINC × CMF Analytics, Vídeo 31s + Passo a passo 4 etapas + Download App `?instalar=1` + Central de Faturamento 1 Clique, F2-B, Alavancagem, Faturamento Multiunidade PJ (`1..50`), migrations `0001–0007` e `https://carelink-sp-staging.jstracci-inc.workers.dev/`.
 - [ ] **`D3` (Editorial):** fechar política oficial de verificação e escopo para categoria `Cuidador` vs. categorias reguladas pelo Coren-SP.
 - [ ] **`D4` (Jurídico):** revisão formal dos Termos de Uso, Política de Privacidade, Art. 11 LGPD (anti-PEP) e canal definitivo do DPO.
 - [ ] **`D5` (Observabilidade & SLO):** conectar `SENTRY_DSN` e/ou `OTEL_EXPORTER_OTLP_ENDPOINT`, validar kill switches, realizar homologação sintética ponta a ponta em produção e conceder aprovação humana final (`Trava 7`).

@@ -88,3 +88,60 @@ export function BrandWordmark({
     </span>
   );
 }
+
+export const CMF_ANALYTICS_LOGO_SRC = '/assets/aistudio/image_4b14916e.png';
+export const CMF_ANALYTICS_SITE_URL = 'https://cmf-analytics.com.br/';
+
+interface JssincCmfPartnerBadgeProps {
+  compact?: boolean;
+  align?: 'start' | 'center' | 'end' | 'between';
+  className?: string;
+}
+
+export function JssincCmfPartnerBadge({
+  compact = false,
+  align = 'start',
+  className = '',
+}: JssincCmfPartnerBadgeProps) {
+  const alignClass =
+    align === 'end'
+      ? 'items-start md:items-end text-left md:text-right'
+      : align === 'center'
+      ? 'items-center text-center'
+      : 'items-start text-left';
+
+  return (
+    <div
+      className={`flex flex-col ${alignClass} gap-1.5 ${className}`}
+      aria-label="Parceria institucional JSS.INC e CMF Analytics"
+    >
+      <span className="text-[11px] font-medium tracking-[0.01em] text-[#645b76] dark:text-[#bab3cb]">
+        Tecnologia e parceria institucional
+      </span>
+
+      <a
+        href={CMF_ANALYTICS_SITE_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="JSS.INC em parceria com CMF Analytics — abrir site oficial"
+        className={`carelink-partner-plate group inline-flex items-center gap-3 rounded-2xl transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] ${
+          compact ? 'px-3 py-1.5' : 'px-4 py-2'
+        }`}
+      >
+        <span className="font-display text-[12px] font-bold tracking-[0.15em] text-[#f4f1ff] whitespace-nowrap">
+          JSS<span className="text-[#c8b1ec]">.</span>INC
+        </span>
+        <span aria-hidden="true" className="h-5 w-px bg-white/15 shrink-0" />
+        <img
+          src={CMF_ANALYTICS_LOGO_SRC}
+          alt="CMF Analytics"
+          decoding="async"
+          loading="lazy"
+          className={`${compact ? 'h-8' : 'h-9 sm:h-10'} w-auto -my-1.5 -mr-1.5 object-contain select-none`}
+        />
+      </a>
+    </div>
+  );
+}
+
+

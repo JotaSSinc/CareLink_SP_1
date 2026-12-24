@@ -6,24 +6,29 @@ import {
   ChevronDown,
   CreditCard,
   FileText,
+  Moon,
   PauseCircle,
   QrCode,
   ShieldCheck,
   Sparkles,
+  Sun,
 } from 'lucide-react';
 import { O3_ASSETS } from '../assets/o3Assets';
 import {
   computePjAgencySavingsSummary,
+  DPO_INSTITUTIONAL_EMAIL,
   formatBRL,
   MAX_PJ_BILLABLE_UNITS,
   OFFICIAL_PLAN_PRICES_BRL,
 } from '../lib/carelinkRules';
 import type { Conversation } from '../types/carelink';
-import { BrandWordmark } from './BrandLogo';
+import { BrandWordmark, JssincCmfPartnerBadge } from './BrandLogo';
 import { EconomyCalculatorCard } from './EconomyCalculatorCard';
 
 interface PlansBillingViewProps {
   conversations?: Conversation[];
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
   onBack: () => void;
   onExploreFamily: () => void;
   onStartProOnboarding: () => void;
@@ -79,6 +84,8 @@ const BILLING_TRAIL_STEPS = [
 
 export function PlansBillingView({
   conversations = [],
+  theme = 'light',
+  onToggleTheme,
   onBack,
   onExploreFamily,
   onStartProOnboarding,
@@ -107,14 +114,31 @@ export function PlansBillingView({
             <BrandWordmark size="responsive" priority />
           </button>
 
-          <button
-            type="button"
-            onClick={onBack}
-            className="min-h-[44px] px-4 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa] inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Voltar</span>
-          </button>
+          <div className="inline-flex items-center gap-2 shrink-0">
+            {onToggleTheme && (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-label={theme === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
+                title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}
+                className="w-11 h-11 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa] inline-flex items-center justify-center active:scale-[0.96] carelink-spring cursor-pointer"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="w-[18px] h-[18px] text-[#ded0f6]" />
+                ) : (
+                  <Moon className="w-[18px] h-[18px] text-[#64498f]" />
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onBack}
+              className="min-h-[44px] px-4 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Voltar</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -316,7 +340,7 @@ export function PlansBillingView({
                       aria-label="Reduzir unidades PJ"
                       disabled={pjUnits <= 1}
                       onClick={() => setPjUnits((u) => Math.max(1, u - 1))}
-                      className="w-9 h-9 rounded-full bg-white dark:bg-[#1e1927] text-sm font-bold text-[#2f2640] dark:text-white disabled:opacity-40 cursor-pointer"
+                      className="min-w-[44px] min-h-[44px] rounded-full bg-white dark:bg-[#1e1927] text-sm font-bold text-[#2f2640] dark:text-white disabled:opacity-40 cursor-pointer"
                     >
                       −
                     </button>
@@ -328,7 +352,7 @@ export function PlansBillingView({
                       aria-label="Aumentar unidades PJ"
                       disabled={pjUnits >= MAX_PJ_BILLABLE_UNITS}
                       onClick={() => setPjUnits((u) => Math.min(MAX_PJ_BILLABLE_UNITS, u + 1))}
-                      className="w-9 h-9 rounded-full bg-white dark:bg-[#1e1927] text-sm font-bold text-[#2f2640] dark:text-white disabled:opacity-40 cursor-pointer"
+                      className="min-w-[44px] min-h-[44px] rounded-full bg-white dark:bg-[#1e1927] text-sm font-bold text-[#2f2640] dark:text-white disabled:opacity-40 cursor-pointer"
                     >
                       +
                     </button>
@@ -434,9 +458,14 @@ export function PlansBillingView({
 
         {/* Billing FAQ */}
         <section aria-label="Dúvidas sobre planos e pagamentos" className="space-y-4">
-          <h2 className="font-display text-xl sm:text-2xl font-bold text-[#2f2640] dark:text-[#f1eff6]">
-            Dúvidas frequentes sobre faturamento
-          </h2>
+          <div className="carelink-section-line flex items-baseline justify-between gap-4 pb-3 border-b border-[#e7e0f2] dark:border-[#342e44]">
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#2f2640] dark:text-[#f1eff6]">
+              Dúvidas frequentes sobre faturamento
+            </h2>
+            <span className="hidden sm:inline font-mono text-[11px] uppercase tracking-[0.12em] text-[#5a4e70] dark:text-[#c8b1ec]">
+              Sem fidelidade · CDC 7d
+            </span>
+          </div>
           <div className="rounded-[28px] bg-white dark:bg-[#1e1927] dark:border dark:border-[#393346] shadow-[0_14px_36px_-22px_rgba(47,38,64,0.18)] divide-y divide-[#ebe6f3] dark:divide-[#393346] overflow-hidden">
             {BILLING_FAQ.map((item, idx) => {
               const isOpen = openFaqIdx === idx;
@@ -467,6 +496,21 @@ export function PlansBillingView({
             })}
           </div>
         </section>
+
+        <footer className="pt-6 pb-8 border-t border-[#e7e0f2] dark:border-[#342e44] flex flex-col md:flex-row md:items-end justify-between gap-5 text-[13px] text-[#43375a] dark:text-[#d5cce8]">
+          <div className="space-y-1">
+            <span className="block text-[11px] font-medium text-[#645b76] dark:text-[#bab3cb]">
+              Encarregado de Dados (DPO) · São Paulo &amp; Grande ABC
+            </span>
+            <a
+              href={`mailto:${DPO_INSTITUTIONAL_EMAIL}`}
+              className="inline-block text-[13.5px] font-semibold text-[#2f2640] dark:text-white underline decoration-[#c8b1ec] underline-offset-4 hover:text-[#5b418b] dark:hover:text-[#ded0f6]"
+            >
+              {DPO_INSTITUTIONAL_EMAIL}
+            </a>
+          </div>
+          <JssincCmfPartnerBadge align="end" />
+        </footer>
       </main>
     </div>
   );

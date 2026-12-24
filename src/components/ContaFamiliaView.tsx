@@ -9,6 +9,7 @@ import type {
   PublicProfessionalCard,
 } from '../types/carelink';
 import { Avatar } from './Avatar';
+import { PWAInstallButton } from './PwaControls';
 
 interface ContaFamiliaViewProps {
   favoritePros: PublicProfessionalCard[];
@@ -72,15 +73,18 @@ export function ContaFamiliaView({
             Sem mensalidade para famílias. Você ainda pode iniciar {remainingQuota} de 5 novas conversas hoje.
           </p>
         </div>
-        {onOpenPlans && (
-          <button
-            type="button"
-            onClick={onOpenPlans}
-            className="min-h-[44px] px-4 rounded-full bg-[#f3edfd] dark:bg-[#3b304f] text-xs font-semibold text-[#5b418b] dark:text-[#ded0f6] hover:bg-[#e5d9fa] dark:hover:bg-[#4d3f69] transition-colors cursor-pointer shrink-0 self-start sm:self-center"
-          >
-            Ver planos e transparência
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
+          <PWAInstallButton compact showFallbackPill />
+          {onOpenPlans && (
+            <button
+              type="button"
+              onClick={onOpenPlans}
+              className="min-h-[44px] px-4 rounded-full bg-[#f3edfd] dark:bg-[#3b304f] text-xs font-semibold text-[#5b418b] dark:text-[#ded0f6] hover:bg-[#e5d9fa] dark:hover:bg-[#4d3f69] transition-colors cursor-pointer"
+            >
+              Ver planos e transparência
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Favorites + Alerts (flat hairline rhythm, zero nested boxes) */}
@@ -244,8 +248,15 @@ export function ContaFamiliaView({
             <p className="font-bold text-[#2f2640] dark:text-[#f1eff6]">
               Sua privacidade e seus dados
             </p>
-            <p className="text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
-              Seu endereço completo, documentos e conversas ficam só com quem você escolheu combinar o cuidado. Para tirar dúvidas ou pedir remoção de informações: <strong>{LGPD_HEALTH_DATA_NOTICE.dpoChannel}</strong> (resposta em até 15 dias).
+            <p className="text-[#5a4e70] dark:text-[#cbc2df] leading-relaxed">
+              Seu endereço completo, documentos e conversas ficam só com quem você escolheu combinar o cuidado. Para tirar dúvidas ou pedir remoção de informações:{' '}
+              <a
+                href={`mailto:${LGPD_HEALTH_DATA_NOTICE.dpoEmail}`}
+                className="font-mono font-semibold text-[#5b418b] dark:text-[#decbf9] underline underline-offset-2 hover:text-[#3b2762] dark:hover:text-white"
+              >
+                {LGPD_HEALTH_DATA_NOTICE.dpoEmail}
+              </a>{' '}
+              (resposta em até 15 dias).
             </p>
           </div>
         </div>

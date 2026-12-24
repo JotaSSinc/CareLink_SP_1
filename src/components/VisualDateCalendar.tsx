@@ -292,6 +292,18 @@ export function VisualDateCalendar({
               );
             })}
           </div>
+          <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#ebe6f3] dark:border-[#393346]">
+            <span className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">
+              Toque no dia desejado
+            </span>
+            <button
+              type="button"
+              onClick={() => setCalendarOpen(false)}
+              className="min-h-[40px] px-4 rounded-full bg-white dark:bg-[#272133] border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:border-[#785daa] cursor-pointer"
+            >
+              Voltar
+            </button>
+          </div>
         </div>
       )}
     </fieldset>

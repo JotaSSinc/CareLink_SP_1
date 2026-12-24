@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Bell,
   BellPlus,
+  Bookmark,
   Building2,
   Calculator,
   Check,
@@ -10,8 +11,8 @@ import {
   ChevronRight,
   Clock,
   Columns3,
-  Heart,
   List,
+  Lock,
   Map as MapIcon,
   MapPin,
   MessageSquare,
@@ -256,6 +257,10 @@ export function DirectoryView({
   const [visibleLimit, setVisibleLimit] = useState(6);
   const [selectedDateIso, setSelectedDateIso] = useState<string>('');
   const [slotMode, setSlotMode] = useState<'todos' | WeeklySlotMode>('todos');
+  const [periodSlotLabel, setPeriodSlotLabel] = useState<
+    'manha' | 'tarde' | 'noite' | 'personalizado' | null
+  >(null);
+  const [showSpecificHours, setShowSpecificHours] = useState(false);
   const [customStartTime, setCustomStartTime] = useState('08:00');
   const [customEndTime, setCustomEndTime] = useState('16:00');
   const [showAllCares, setShowAllCares] = useState(false);
@@ -525,7 +530,11 @@ export function DirectoryView({
         ? selectedDateIso.split('-').reverse().slice(0, 2).join('/')
         : '';
     const periodLabel =
-      slotMode === 'dia'
+      periodSlotLabel === 'manha'
+        ? 'Manhã'
+        : periodSlotLabel === 'tarde'
+        ? 'Tarde'
+        : slotMode === 'dia'
         ? 'Dia'
         : slotMode === 'noite'
         ? 'Noite'
@@ -547,6 +556,7 @@ export function DirectoryView({
     todayIso,
     tomorrowIso,
     slotMode,
+    periodSlotLabel,
     customStartTime,
     customEndTime,
   ]);
@@ -887,6 +897,8 @@ export function DirectoryView({
     setBusca('');
     setSelectedDateIso('');
     setSlotMode('todos');
+    setPeriodSlotLabel(null);
+    setShowSpecificHours(false);
     setVisibleLimit(6);
   };
 
@@ -972,10 +984,10 @@ export function DirectoryView({
   return (
     <div className="space-y-8 sm:space-y-12">
       {/* SPLIT-STAGE ARCHITECTURE: Left Progressive Sheet + Live List | Right Sticky Full-Height Map (.pl-tela) */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(440px,43%)_minmax(0,1fr)] lg:gap-7 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(430px,44%)_minmax(0,1fr)] xl:grid-cols-[minmax(460px,42%)_minmax(0,1fr)] lg:gap-7 items-start">
         {/* Optional Mobile Map Drawer (hidden by default so mobile fold opens serene like reference) */}
         {showMobileMap && (
-          <div className="lg:hidden mb-3 h-[240px] rounded-[28px] overflow-hidden shadow-[0_14px_34px_-18px_rgba(47,38,64,0.22)]">
+          <div className="lg:hidden mb-3 h-[280px] rounded-[28px] overflow-hidden shadow-[0_14px_34px_-18px_rgba(47,38,64,0.22)]">
             <SpCoverageRadar
               professionals={filteredPros.length > 0 ? filteredPros : publishedPros}
               conversations={conversations}
@@ -988,6 +1000,11 @@ export function DirectoryView({
                 triggerFilterShimmer();
                 setTurno(nextTurno);
               }}
+              onOpenProfile={(profile) => {
+                setShowMobileMap(false);
+                onSelectProfile(profile);
+              }}
+              onRequestClose={() => setShowMobileMap(false)}
               stageMode
               stageSummaryLabel={`${filteredPros.length} ${filteredPros.length === 1 ? 'pessoa' : 'pessoas'} · ${activeDiscoverySummary.whereLabel}`}
             />
@@ -1059,52 +1076,54 @@ export function DirectoryView({
 
           {/* Open Calm Heading Line */}
           <div className="space-y-1.5 pt-1">
-            <div className="flex items-center justify-between gap-2 text-xs text-[#645b76] dark:text-[#bab3cb]">
-              <div className="inline-flex items-center gap-2 min-w-0">
-                <span className="font-semibold text-[#2f2640] dark:text-[#f1eff6] truncate">
-                  {effectivePersona.modeLabel}
-                </span>
-                {onSwitchEntryMode && (
-                  <>
-                    <span aria-hidden="true" className="text-[#d6cde6] dark:text-[#393346]">
-                      ·
-                    </span>
-                    <button
-                      type="button"
-                      onClick={onSwitchEntryMode}
-                      className="min-h-[36px] px-1 inline-flex items-center text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer whitespace-nowrap"
-                    >
-                      Trocar perfil
-                    </button>
-                  </>
-                )}
-              </div>
-              <div className="inline-flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  aria-pressed={showMobileMap}
-                  onClick={() => setShowMobileMap((v) => !v)}
-                  className={`lg:hidden min-h-[36px] px-3 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
-                    showMobileMap
-                      ? 'bg-[#dfd4fa] text-[#2f2640]'
-                      : 'bg-[#f3edfd] dark:bg-[#272133] text-[#64498f] dark:text-[#ded0f6]'
-                  }`}
-                >
-                  <MapPin className="w-3.5 h-3.5 shrink-0" />
-                  <span>{showMobileMap ? 'Fechar mapa' : 'Mapa'}</span>
-                </button>
-                {onOpenVideo && (
+            {(!discoveryOpen || wizardStep >= 2) && (
+              <div className="flex items-center justify-between gap-2 text-xs text-[#645b76] dark:text-[#bab3cb]">
+                <div className="inline-flex items-center gap-2 min-w-0">
+                  <span className="font-semibold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                    {effectivePersona.modeLabel}
+                  </span>
+                  {onSwitchEntryMode && (
+                    <>
+                      <span aria-hidden="true" className="text-[#d6cde6] dark:text-[#393346]">
+                        ·
+                      </span>
+                      <button
+                        type="button"
+                        onClick={onSwitchEntryMode}
+                        className="min-h-[36px] px-1 inline-flex items-center text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer whitespace-nowrap"
+                      >
+                        Trocar perfil
+                      </button>
+                    </>
+                  )}
+                </div>
+                <div className="inline-flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={onOpenVideo}
-                    className="hidden sm:inline-flex min-h-[36px] px-3 rounded-full bg-[#f3edfd] dark:bg-[#272133] items-center gap-1.5 text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:bg-[#e4d9fb] dark:hover:bg-[#3b304f] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                    aria-pressed={showMobileMap}
+                    onClick={() => setShowMobileMap((v) => !v)}
+                    className={`lg:hidden min-h-[36px] px-3 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                      showMobileMap
+                        ? 'bg-[#dfd4fa] text-[#2f2640]'
+                        : 'bg-[#f3edfd] dark:bg-[#272133] text-[#64498f] dark:text-[#ded0f6]'
+                    }`}
                   >
-                    <PlayCircle className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
-                    <span>Como funciona</span>
+                    <MapPin className="w-3.5 h-3.5 shrink-0" />
+                    <span>{showMobileMap ? 'Fechar mapa' : 'Mapa'}</span>
                   </button>
-                )}
+                  {onOpenVideo && (
+                    <button
+                      type="button"
+                      onClick={onOpenVideo}
+                      className="hidden sm:inline-flex min-h-[36px] px-3 rounded-full bg-[#f3edfd] dark:bg-[#272133] items-center gap-1.5 text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:bg-[#e4d9fb] dark:hover:bg-[#3b304f] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      <PlayCircle className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
+                      <span>Como funciona</span>
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
 
             <h1 className="font-display text-[clamp(1.75rem,2.6vw,2.25rem)] font-bold text-[#2f2640] dark:text-[#f1eff6] leading-[1.08] tracking-[-0.03em] text-balance">
               {discoveryOpen
@@ -1190,6 +1209,60 @@ export function DirectoryView({
                 })}
               </div>
 
+              {/* Compact Summary Pills visible in Step 2 and Step 3 */}
+              {wizardStep >= 2 && (
+                <div
+                  role="group"
+                  aria-label="Resumo da escolha atual"
+                  className="grid grid-cols-3 gap-1 p-1 rounded-[20px] bg-[#f3edfd] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setWizardStep(1)}
+                    className="min-h-[44px] px-2.5 py-1 rounded-[16px] bg-white/90 dark:bg-[#272133] hover:bg-white text-left transition-colors cursor-pointer min-w-0"
+                  >
+                    <small className="block text-[10px] font-semibold text-[#785daa] dark:text-[#c8b1ec]">
+                      Cuidado
+                    </small>
+                    <strong className="block text-[11px] font-bold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                      {activeDiscoverySummary.careLabel}
+                    </strong>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWizardStep(2)}
+                    className={`min-h-[44px] px-2.5 py-1 rounded-[16px] text-left transition-colors cursor-pointer min-w-0 ${
+                      wizardStep === 2
+                        ? 'bg-[#dfd4fa] dark:bg-[#3b304f]'
+                        : 'bg-white/90 dark:bg-[#272133] hover:bg-white'
+                    }`}
+                  >
+                    <small className="block text-[10px] font-semibold text-[#785daa] dark:text-[#c8b1ec]">
+                      Bairro
+                    </small>
+                    <strong className="block text-[11px] font-bold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                      {activeDiscoverySummary.whereLabel}
+                    </strong>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWizardStep(3)}
+                    className={`min-h-[44px] px-2.5 py-1 rounded-[16px] text-left transition-colors cursor-pointer min-w-0 ${
+                      wizardStep === 3
+                        ? 'bg-[#dfd4fa] dark:bg-[#3b304f]'
+                        : 'bg-white/90 dark:bg-[#272133] hover:bg-white'
+                    }`}
+                  >
+                    <small className="block text-[10px] font-semibold text-[#785daa] dark:text-[#c8b1ec]">
+                      Quando
+                    </small>
+                    <strong className="block text-[11px] font-bold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                      {activeDiscoverySummary.whenLabel}
+                    </strong>
+                  </button>
+                </div>
+              )}
+
               {/* STEP 1 ONLY: Open Canvas Search Pill + 2 Overhanging Photo Cards + 3×2 Clay Grid */}
               {wizardStep === 1 && (
                 <div className="carelink-panel-enter space-y-4">
@@ -1200,8 +1273,8 @@ export function DirectoryView({
                       maxLength={80}
                       value={busca}
                       onChange={(e) => setBusca(e.target.value)}
-                      aria-label="Buscar tipo de cuidado"
-                      placeholder="Buscar tipo de cuidado"
+                      aria-label="Buscar cuidador, enfermeiro ou bairro"
+                      placeholder="Buscar cuidador, enfermeiro ou bairro..."
                       className="w-full min-h-[52px] pl-11 pr-11 rounded-full bg-white dark:bg-[#1e1927] lg:bg-[#faf8ff] lg:dark:bg-[#120f18] shadow-[0_10px_28px_-18px_rgba(47,38,64,0.22)] focus:outline-none focus:ring-2 focus:ring-[#785daa] text-[15px] text-[#2f2640] dark:text-[#f1eff6] placeholder:text-[#6e6480] dark:placeholder:text-[#bab3cb]"
                     />
                     {busca && (
@@ -1248,10 +1321,10 @@ export function DirectoryView({
                           src={O3_ASSETS.familiaCuidado}
                           alt=""
                           aria-hidden="true"
-                          className="carelink-o3 w-[80px] h-[80px] sm:w-[86px] sm:h-[86px] absolute -bottom-5 right-1 pointer-events-none z-10"
+                          className="carelink-o3 w-[56px] h-[56px] sm:w-[78px] sm:h-[78px] absolute -bottom-3 sm:-bottom-5 right-1 pointer-events-none z-10"
                         />
                       </div>
-                      <span className="px-3.5 pt-5 pb-3.5 space-y-0.5">
+                      <span className="px-3.5 pt-4 sm:pt-5 pb-3.5 space-y-0.5">
                         <strong className="block font-display text-[15px] sm:text-base font-bold text-[#2f2640] dark:text-[#f1eff6] leading-tight text-balance">
                           Cuidador em casa
                         </strong>
@@ -1292,10 +1365,10 @@ export function DirectoryView({
                           src={O3_ASSETS.enfermagemCoren}
                           alt=""
                           aria-hidden="true"
-                          className="carelink-o3 w-[80px] h-[80px] sm:w-[86px] sm:h-[86px] absolute -bottom-5 right-1 pointer-events-none z-10"
+                          className="carelink-o3 w-[56px] h-[56px] sm:w-[78px] sm:h-[78px] absolute -bottom-3 sm:-bottom-5 right-1 pointer-events-none z-10"
                         />
                       </div>
-                      <span className="px-3.5 pt-5 pb-3.5 space-y-0.5">
+                      <span className="px-3.5 pt-4 sm:pt-5 pb-3.5 space-y-0.5">
                         <strong className="block font-display text-[15px] sm:text-base font-bold text-[#2f2640] dark:text-[#f1eff6] leading-tight text-balance">
                           Enfermagem em casa
                         </strong>
@@ -1397,27 +1470,42 @@ export function DirectoryView({
               {/* STEP 2 ONLY: Onde (.cl-opcoes hairline neighborhood list + Lavanda count badges) */}
               {wizardStep === 2 && (
                 <div className="carelink-panel-enter space-y-4">
-                  <div className="relative flex items-center">
-                    <MapPin className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] absolute left-4 pointer-events-none" />
-                    <input
-                      type="text"
-                      maxLength={80}
-                      value={busca}
-                      onChange={(e) => setBusca(e.target.value)}
-                      aria-label="Filtrar bairro ou região"
-                      placeholder="Digite o bairro (Moema, Pinheiros, ABC)..."
-                      className="w-full min-h-[48px] pl-11 pr-11 rounded-full bg-[#fbfaff] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] focus:border-[#785daa] text-sm text-[#2f2640] dark:text-[#f1eff6] placeholder:text-[#645b76] dark:placeholder:text-[#bab3cb]"
-                    />
-                    {busca && (
-                      <button
-                        type="button"
-                        onClick={() => setBusca('')}
-                        aria-label="Limpar bairro"
-                        className="absolute right-2 w-9 h-9 rounded-full flex items-center justify-center text-[#645b76] hover:bg-[#f3edfd] cursor-pointer"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    )}
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1 flex items-center">
+                      <MapPin className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] absolute left-4 pointer-events-none" />
+                      <input
+                        type="text"
+                        maxLength={80}
+                        value={busca}
+                        onChange={(e) => setBusca(e.target.value)}
+                        aria-label="Buscar bairro ou cidade"
+                        placeholder="Buscar bairro ou cidade"
+                        className="w-full min-h-[48px] pl-11 pr-10 rounded-full bg-[#fbfaff] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] focus:border-[#785daa] text-sm text-[#2f2640] dark:text-[#f1eff6] placeholder:text-[#645b76] dark:placeholder:text-[#bab3cb]"
+                      />
+                      {busca && (
+                        <button
+                          type="button"
+                          onClick={() => setBusca('')}
+                          aria-label="Limpar bairro"
+                          className="absolute right-2 w-9 h-9 rounded-full flex items-center justify-center text-[#645b76] hover:bg-[#f3edfd] cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      aria-pressed={showMobileMap}
+                      onClick={() => setShowMobileMap((v) => !v)}
+                      className={`lg:hidden min-h-[48px] px-4 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold border cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                        showMobileMap
+                          ? 'bg-[#785daa] text-white border-[#785daa]'
+                          : 'bg-[#f3edfd] dark:bg-[#272133] text-[#64498f] dark:text-[#ded0f6] border-[#d6c6f5] dark:border-[#393346]'
+                      }`}
+                    >
+                      <MapIcon className="w-4 h-4 shrink-0" />
+                      <span>{showMobileMap ? 'Fechar mapa' : 'Mapa'}</span>
+                    </button>
                   </div>
 
                   {/* 4 Anchor Regions Row */}
@@ -1470,9 +1558,12 @@ export function DirectoryView({
                       }`}
                     >
                       <span>Qualquer bairro de São Paulo e ABC</span>
-                      <em className="not-italic font-mono text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#ece4fc] dark:bg-[#3b304f] text-[#64498f] dark:text-[#ded0f6] tabular-nums">
-                        {publishedPros.length}
-                      </em>
+                      <span className="inline-flex items-center gap-1.5 shrink-0 ml-2">
+                        <em className="not-italic font-mono text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#ece4fc] dark:bg-[#3b304f] text-[#64498f] dark:text-[#ded0f6] tabular-nums">
+                          {publishedPros.length} pessoas
+                        </em>
+                        <ChevronRight className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec]" />
+                      </span>
                     </button>
                     {neighborhoodWizardList.map((area) => {
                       const count = areaCounts.get(area.id) ?? 0;
@@ -1501,15 +1592,18 @@ export function DirectoryView({
                               {area.zonaLabel}
                             </small>
                           </span>
-                          <em
-                            className={`not-italic font-mono text-xs font-semibold px-2.5 py-0.5 rounded-full tabular-nums shrink-0 ml-2 ${
-                              count > 0
-                                ? 'bg-[#ece4fc] dark:bg-[#3b304f] text-[#64498f] dark:text-[#ded0f6]'
-                                : 'text-[#645b76] dark:text-[#bab3cb]'
-                            }`}
-                          >
-                            {count}
-                          </em>
+                          <span className="inline-flex items-center gap-1.5 shrink-0 ml-2">
+                            <em
+                              className={`not-italic font-mono text-xs font-semibold px-2.5 py-0.5 rounded-full tabular-nums ${
+                                count > 0
+                                  ? 'bg-[#ece4fc] dark:bg-[#3b304f] text-[#64498f] dark:text-[#ded0f6]'
+                                  : 'text-[#645b76] dark:text-[#bab3cb]'
+                              }`}
+                            >
+                              {count} {count === 1 ? 'pessoa' : 'pessoas'}
+                            </em>
+                            <ChevronRight className="w-4 h-4 text-[#785daa]/80 dark:text-[#c8b1ec]" />
+                          </span>
                         </button>
                       );
                     })}
@@ -1517,7 +1611,7 @@ export function DirectoryView({
                 </div>
               )}
 
-              {/* STEP 3 ONLY: Quando (Visual 7-Column Calendar + 3 Tactile 3D Period Tiles + Primary CTA) */}
+              {/* STEP 3 ONLY: Quando (Visual 7-Column Calendar + 3 Tactile 3D Period Tiles + Specific Hours Accordion + Primary CTA) */}
               {wizardStep === 3 && (
                 <div className="carelink-panel-enter space-y-5">
                   <VisualDateCalendar
@@ -1538,34 +1632,46 @@ export function DirectoryView({
                       {(
                         [
                           {
+                            id: 'manha' as const,
                             mode: 'dia' as const,
-                            title: 'Dia',
-                            sub: '7h às 19h',
+                            title: 'Manhã',
+                            sub: '7h às 12h',
                             img: O3_ASSETS.turnoDia,
                           },
                           {
+                            id: 'tarde' as const,
+                            mode: 'dia' as const,
+                            title: 'Tarde',
+                            sub: '12h às 19h',
+                            img: O3_ASSETS.horarioLivre,
+                          },
+                          {
+                            id: 'noite' as const,
                             mode: 'noite' as const,
                             title: 'Noite',
                             sub: '19h às 7h',
                             img: O3_ASSETS.turnoNoite,
                           },
-                          {
-                            mode: 'personalizado' as const,
-                            title: 'Outro',
-                            sub: 'Hora exata',
-                            img: O3_ASSETS.horarioLivre,
-                          },
                         ] as const
                       ).map((period) => {
-                        const active = slotMode === period.mode;
+                        const active =
+                          periodSlotLabel === period.id ||
+                          (!periodSlotLabel && slotMode === period.mode && period.id !== 'tarde');
                         return (
                           <button
-                            key={period.mode}
+                            key={period.id}
                             type="button"
                             aria-pressed={active}
                             onClick={() => {
                               triggerFilterShimmer();
-                              setSlotMode(active ? 'todos' : period.mode);
+                              if (active) {
+                                setPeriodSlotLabel(null);
+                                setSlotMode('todos');
+                              } else {
+                                setPeriodSlotLabel(period.id);
+                                setSlotMode(period.mode);
+                                setShowSpecificHours(false);
+                              }
                             }}
                             className={`group rounded-[22px] p-2.5 sm:p-3 border flex flex-col items-center text-center gap-1.5 transition-all cursor-pointer active:scale-[0.98] carelink-spring ${
                               active
@@ -1593,33 +1699,71 @@ export function DirectoryView({
                     </div>
                   </fieldset>
 
-                  {slotMode === 'personalizado' && (
-                    <div className="flex flex-wrap items-center gap-2.5 rounded-2xl bg-[#fbfaff] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] p-3">
-                      <label className="text-xs font-medium text-[#645b76] dark:text-[#bab3cb] inline-flex items-center gap-1.5">
-                        <span>De</span>
-                        <input
-                          type="time"
-                          value={customStartTime}
-                          onChange={(e) => setCustomStartTime(e.target.value)}
-                          className="min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-mono text-[#2f2640] dark:text-[#f1eff6]"
-                        />
-                      </label>
-                      <label className="text-xs font-medium text-[#645b76] dark:text-[#bab3cb] inline-flex items-center gap-1.5">
-                        <span>até</span>
-                        <input
-                          type="time"
-                          value={customEndTime}
-                          onChange={(e) => setCustomEndTime(e.target.value)}
-                          className="min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-mono text-[#2f2640] dark:text-[#f1eff6]"
-                        />
-                      </label>
-                      {!customTimeValidation.valid && (
-                        <span className="text-xs text-[#a84532] dark:text-[#ff9d86]">
-                          {customTimeValidation.reason}
-                        </span>
-                      )}
-                    </div>
-                  )}
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      aria-expanded={showSpecificHours || slotMode === 'personalizado'}
+                      onClick={() => {
+                        triggerFilterShimmer();
+                        if (slotMode === 'personalizado' && showSpecificHours) {
+                          setShowSpecificHours(false);
+                          setSlotMode('todos');
+                          setPeriodSlotLabel(null);
+                        } else {
+                          setShowSpecificHours(true);
+                          setSlotMode('personalizado');
+                          setPeriodSlotLabel('personalizado');
+                        }
+                      }}
+                      className="w-full min-h-[44px] px-4 rounded-2xl border border-[#ebe6f3] dark:border-[#393346] bg-[#fbfaff] dark:bg-[#120f18] flex items-center justify-between text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:bg-[#f3edfd] dark:hover:bg-[#272133] transition-colors cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
+                        <span>Definir horário específico</span>
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform ${
+                          showSpecificHours || slotMode === 'personalizado' ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {(showSpecificHours || slotMode === 'personalizado') && (
+                      <div className="flex flex-wrap items-center gap-2.5 rounded-2xl bg-[#fbfaff] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] p-3">
+                        <label className="text-xs font-medium text-[#645b76] dark:text-[#bab3cb] inline-flex items-center gap-1.5">
+                          <span>De</span>
+                          <input
+                            type="time"
+                            value={customStartTime}
+                            onChange={(e) => {
+                              setSlotMode('personalizado');
+                              setPeriodSlotLabel('personalizado');
+                              setCustomStartTime(e.target.value);
+                            }}
+                            className="min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-mono text-[#2f2640] dark:text-[#f1eff6]"
+                          />
+                        </label>
+                        <label className="text-xs font-medium text-[#645b76] dark:text-[#bab3cb] inline-flex items-center gap-1.5">
+                          <span>até</span>
+                          <input
+                            type="time"
+                            value={customEndTime}
+                            onChange={(e) => {
+                              setSlotMode('personalizado');
+                              setPeriodSlotLabel('personalizado');
+                              setCustomEndTime(e.target.value);
+                            }}
+                            className="min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-mono text-[#2f2640] dark:text-[#f1eff6]"
+                          />
+                        </label>
+                        {!customTimeValidation.valid && (
+                          <span className="text-xs text-[#a84532] dark:text-[#ff9d86]">
+                            {customTimeValidation.reason}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
 
                   {/* Single Primary Full-Width CTA (.cl-pe .e-botao) */}
                   <button
@@ -1955,62 +2099,64 @@ export function DirectoryView({
           <div
             role="group"
             aria-label="Filtros rápidos de precisão"
-            className="flex flex-wrap items-center gap-2"
+            className="flex flex-wrap items-center justify-between gap-2"
           >
-            <button
-              type="button"
-              aria-pressed={apenasSelo}
-              onClick={() => {
-                triggerFilterShimmer();
-                setApenasSelo((prev) => !prev);
-              }}
-              className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
-                apenasSelo
-                  ? 'bg-[#2f2640] dark:bg-[#785daa] text-white border-[#2f2640] dark:border-[#785daa]'
-                  : 'bg-white dark:bg-[#1e1927] text-[#2f2640] dark:text-[#ded0f6] border-[#ebe6f3] dark:border-[#393346] hover:border-[#785daa]'
-              }`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              <span>Selo Recomendado</span>
-            </button>
-
-            <button
-              type="button"
-              aria-pressed={disponivel24h}
-              onClick={() => {
-                triggerFilterShimmer();
-                setDisponivel24h((prev) => !prev);
-              }}
-              className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
-                disponivel24h
-                  ? 'bg-[#2f2640] dark:bg-[#785daa] text-white border-[#2f2640] dark:border-[#785daa]'
-                  : 'bg-white dark:bg-[#1e1927] text-[#2f2640] dark:text-[#ded0f6] border-[#ebe6f3] dark:border-[#393346] hover:border-[#785daa]'
-              }`}
-            >
-              <Clock className="w-3.5 h-3.5 shrink-0" />
-              <span>Disponível 24h</span>
-            </button>
-
-            {(hasActiveFilters || isCareMatchCustomActive) && (
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={resetFilters}
-                className="min-h-[44px] px-2 text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer"
+                aria-pressed={apenasSelo}
+                onClick={() => {
+                  triggerFilterShimmer();
+                  setApenasSelo((prev) => !prev);
+                }}
+                className={`min-h-[44px] px-3 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
+                  apenasSelo
+                    ? 'bg-[#2f2640] dark:bg-[#785daa] text-white border-[#2f2640] dark:border-[#785daa]'
+                    : 'bg-white dark:bg-[#1e1927] text-[#2f2640] dark:text-[#ded0f6] border-[#ebe6f3] dark:border-[#393346] hover:border-[#785daa]'
+                }`}
               >
-                Limpar
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>Selo Recomendado</span>
               </button>
-            )}
+
+              <button
+                type="button"
+                aria-pressed={disponivel24h}
+                onClick={() => {
+                  triggerFilterShimmer();
+                  setDisponivel24h((prev) => !prev);
+                }}
+                className={`min-h-[44px] px-3 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
+                  disponivel24h
+                    ? 'bg-[#2f2640] dark:bg-[#785daa] text-white border-[#2f2640] dark:border-[#785daa]'
+                    : 'bg-white dark:bg-[#1e1927] text-[#2f2640] dark:text-[#ded0f6] border-[#ebe6f3] dark:border-[#393346] hover:border-[#785daa]'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span>Disponível 24h</span>
+              </button>
+
+              {(hasActiveFilters || isCareMatchCustomActive) && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="min-h-[44px] px-2 text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer"
+                >
+                  Limpar
+                </button>
+              )}
+            </div>
 
             <div
               role="group"
               aria-label="Modo de visualização"
-              className="inline-flex items-center p-1 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] carelink-surface"
+              className="inline-flex items-center p-1 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] carelink-surface ml-auto"
             >
               <button
                 type="button"
                 aria-pressed={viewMode === 'lista'}
                 onClick={() => setViewMode('lista')}
-                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
                   viewMode === 'lista'
                     ? 'bg-[#2f2640] dark:bg-[#785daa] text-white shadow-sm'
                     : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
@@ -2023,7 +2169,7 @@ export function DirectoryView({
                 type="button"
                 aria-pressed={viewMode === 'mapa'}
                 onClick={() => setViewMode('mapa')}
-                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap ${
                   viewMode === 'mapa'
                     ? 'bg-[#2f2640] dark:bg-[#785daa] text-white shadow-sm'
                     : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
@@ -2437,9 +2583,9 @@ export function DirectoryView({
                   <article
                     key={pro.id}
                     style={{ animationDelay: `${Math.min(cardIdx, 5) * 40}ms` }}
-                    className="carelink-stagger-card carelink-editorial-profile relative rounded-[28px] p-3.5 sm:p-4 space-y-3 border border-[#ebe6f3]/80 dark:border-[#393346]"
+                    className="carelink-stagger-card carelink-editorial-profile carelink-card-lift relative rounded-[28px] p-3.5 sm:p-4 space-y-3 border border-[#ebe6f3]/80 dark:border-[#393346]"
                   >
-                    {/* Favorite Heart Tucked Cleanly Top-Right (.cl-guardar) */}
+                    {/* Favorite Bookmark Tucked Cleanly Top-Right (.cl-guardar) */}
                     {onToggleFavorite && (
                       <button
                         type="button"
@@ -2456,7 +2602,7 @@ export function DirectoryView({
                             : 'text-[#645b76] dark:text-[#bab3cb] hover:bg-white/80 dark:hover:bg-[#272133]'
                         }`}
                       >
-                        <Heart
+                        <Bookmark
                           className={`w-[18px] h-[18px] ${
                             isFavorite ? 'fill-current carelink-heart-pop' : ''
                           }`}
@@ -2509,7 +2655,7 @@ export function DirectoryView({
                           {metrics.totalAvaliacoes > 0 ? (
                             <span className="inline-flex items-center gap-1 font-semibold">
                               <Star className="w-3.5 h-3.5 fill-[#e0a63a] text-[#b07a16]" />
-                              <span>{metrics.notaMedia.toFixed(1)}</span>
+                              <span>{metrics.notaMedia.toFixed(1).replace('.', ',')}</span>
                               <span className="text-[#645b76] dark:text-[#bab3cb] font-normal">
                                 ({metrics.totalAvaliacoes})
                               </span>
@@ -2556,21 +2702,22 @@ export function DirectoryView({
                       </details>
                     )}
 
-                    {/* Calm Pastel Conversar Pill + Round Video Intro Button (matching screenshot 041653) */}
-                    <div className="flex items-center gap-2.5 pt-0.5">
+                    {/* Calm Pastel Conversar Pill + Round Video Intro Button */}
+                    <div className="flex items-center gap-2 pt-0.5">
                       {onStartChat ? (
                         <button
                           type="button"
                           onClick={() => onStartChat(pro)}
-                          className="flex-1 min-h-[48px] px-5 rounded-full carelink-pastel-cta text-[15px] font-bold inline-flex items-center justify-center gap-2 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
+                          className="flex-1 min-h-[46px] px-4 rounded-full carelink-pastel-cta text-[15px] font-bold inline-flex items-center justify-center gap-2 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
                         >
+                          <MessageSquare className="w-4 h-4 shrink-0" />
                           <span>Conversar</span>
                         </button>
                       ) : (
                         <button
                           type="button"
                           onClick={() => onSelectProfile(pro)}
-                          className="flex-1 min-h-[48px] px-5 rounded-full carelink-pastel-cta text-[15px] font-bold inline-flex items-center justify-center gap-2 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
+                          className="flex-1 min-h-[46px] px-4 rounded-full carelink-pastel-cta text-[15px] font-bold inline-flex items-center justify-center gap-2 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
                         >
                           <span>Ver perfil</span>
                         </button>
@@ -2586,7 +2733,7 @@ export function DirectoryView({
                           }}
                           aria-label={`Agendar vídeo de 15 min com ${pro.nomePublico}`}
                           title="Agendar vídeo de 15 min"
-                          className="w-12 h-12 rounded-full shrink-0 bg-[#efe9fc] dark:bg-[#322845] text-[#4a386e] dark:text-[#ded0f6] hover:bg-[#e3d7fa] dark:hover:bg-[#3f3258] inline-flex items-center justify-center active:scale-[0.96] carelink-spring cursor-pointer"
+                          className="w-11 h-11 sm:w-12 sm:h-12 rounded-full shrink-0 bg-[#efe9fc] dark:bg-[#322845] text-[#4a386e] dark:text-[#ded0f6] hover:bg-[#e3d7fa] dark:hover:bg-[#3f3258] inline-flex items-center justify-center active:scale-[0.96] carelink-spring cursor-pointer"
                         >
                           <Video className="w-[18px] h-[18px]" />
                         </button>
@@ -2601,7 +2748,7 @@ export function DirectoryView({
                         }
                         title={isCompared ? 'Remover da comparação' : 'Comparar lado a lado'}
                         onClick={() => toggleCompareProfile(pro)}
-                        className={`w-12 h-12 rounded-full shrink-0 inline-flex items-center justify-center transition-colors cursor-pointer ${
+                        className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full shrink-0 inline-flex items-center justify-center transition-colors cursor-pointer ${
                           isCompared
                             ? 'bg-[#dfd4fa] dark:bg-[#3b304f] text-[#4a386e] dark:text-[#ded0f6]'
                             : 'bg-[#f6f3fb] dark:bg-[#272133] text-[#645b76] dark:text-[#bab3cb] hover:bg-[#efe9fc]'
@@ -2714,7 +2861,7 @@ export function DirectoryView({
         {/* RIGHT STICKY LIVE MAP STAGE (.pl-palco — Desktop >= 1024px) */}
         <aside
           aria-label="Mapa ao vivo de cobertura"
-          className="hidden lg:block sticky top-[76px] h-[calc(100dvh-5.75rem)] rounded-[32px] overflow-hidden border border-[#ebe6f3] dark:border-[#393346] shadow-[0_20px_50px_-28px_rgba(47,38,64,0.28)]"
+          className="hidden lg:block sticky top-[84px] h-[calc(100dvh-6.5rem)] rounded-[32px] overflow-hidden border border-[#ebe6f3] dark:border-[#393346] shadow-[0_20px_50px_-28px_rgba(47,38,64,0.28)]"
         >
           <SpCoverageRadar
             professionals={filteredPros.length > 0 ? filteredPros : publishedPros}
@@ -2728,6 +2875,7 @@ export function DirectoryView({
               triggerFilterShimmer();
               setTurno(nextTurno);
             }}
+            onOpenProfile={(profile) => onSelectProfile(profile)}
             stageMode
             stageSummaryLabel={`${filteredPros.length} ${filteredPros.length === 1 ? 'pessoa livre' : 'pessoas livres'} · ${activeDiscoverySummary.whereLabel}`}
           />
@@ -2737,10 +2885,15 @@ export function DirectoryView({
       {/* BELOW-THE-FOLD EDITORIAL STORY: Do primeiro oi até o combinado + Cinema */}
       <div className="max-w-6xl mx-auto space-y-8 pt-6 border-t border-[#ebe6f3] dark:border-[#393346]">
         <section aria-label="Do primeiro oi até o combinado" className="space-y-5">
-          <div className="space-y-4">
-            <h2 className="font-display text-[28px] sm:text-[34px] font-bold text-[#2f2640] dark:text-[#f1eff6] tracking-[-0.03em] leading-[1.1] text-balance">
-              Do primeiro oi até o combinado
-            </h2>
+          <div className="carelink-section-line flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-[#e7e0f2] dark:border-[#342e44]">
+            <div className="space-y-1">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#785daa] dark:text-[#c8b1ec]">
+                Conversa protegida · sem taxa por turno
+              </p>
+              <h2 className="font-display text-[28px] sm:text-[34px] font-bold text-[#2f2640] dark:text-[#f1eff6] tracking-[-0.03em] leading-[1.1] text-balance">
+                Do primeiro oi até o combinado
+              </h2>
+            </div>
             <button
               type="button"
               onClick={() => {
@@ -2752,7 +2905,7 @@ export function DirectoryView({
                   onGoToOnboarding();
                 }
               }}
-              className="min-h-[48px] px-5 rounded-full bg-[#eee7fb] dark:bg-[#2d2440] text-[#4a386e] dark:text-[#ded0f6] hover:bg-[#e3d7fa] text-[15px] font-bold inline-flex items-center gap-2 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
+              className="self-start sm:self-auto min-h-[48px] px-5 rounded-full bg-[#eee7fb] dark:bg-[#2d2440] text-[#4a386e] dark:text-[#ded0f6] hover:bg-[#e3d7fa] text-[15px] font-bold inline-flex items-center gap-2 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
             >
               <span>Ver minhas conversas</span>
               <ArrowRight className="w-4 h-4" />
@@ -2893,6 +3046,68 @@ export function DirectoryView({
             />
           </div>
         )}
+
+        {/* 2 Explicit Trust & Privacy Cards (Reference Parity) */}
+        <section aria-label="Confiança e proteção de dados" className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="rounded-[26px] bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] p-5 sm:p-6 flex items-start gap-4 carelink-surface">
+            <span className="w-12 h-12 rounded-2xl bg-[#f3edfd] dark:bg-[#3b304f] text-[#785daa] dark:text-[#c8b1ec] flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-6 h-6" />
+            </span>
+            <div className="space-y-1">
+              <h3 className="font-display text-base sm:text-lg font-bold text-[#2f2640] dark:text-[#f1eff6] leading-snug">
+                Viu este selo? O documento foi conferido
+              </h3>
+              <p className="text-xs sm:text-sm text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
+                Conferimos o documento profissional ou o registro ativo antes de exibir o selo na lista. O arquivo original nunca fica público.
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-[26px] bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] p-5 sm:p-6 flex items-start gap-4 carelink-surface">
+            <span className="w-12 h-12 rounded-2xl bg-[#f3edfd] dark:bg-[#3b304f] text-[#785daa] dark:text-[#c8b1ec] flex items-center justify-center shrink-0">
+              <Lock className="w-6 h-6" />
+            </span>
+            <div className="space-y-1">
+              <h3 className="font-display text-base sm:text-lg font-bold text-[#2f2640] dark:text-[#f1eff6] leading-snug">
+                Seus dados ficam guardados
+              </h3>
+              <p className="text-xs sm:text-sm text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
+                Telefone, CPF e endereço completo não aparecem na busca aberta. Você conversa pelo app e só combina o que quiser.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Standalone Professional Invitation Banner */}
+        <section
+          aria-label="Convite para profissionais"
+          className="rounded-[28px] bg-[#efe9fc] dark:bg-[#241c33] border border-[#dfd4fa] dark:border-[#3b304f] p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="flex items-center gap-4 min-w-0">
+            <img
+              src={O3_ASSETS.enfermagemCoren}
+              alt=""
+              aria-hidden="true"
+              className="carelink-o3 w-14 h-14 sm:w-16 sm:h-16 shrink-0"
+            />
+            <div className="space-y-1 min-w-0">
+              <h2 className="font-display text-lg sm:text-xl font-bold text-[#2f2640] dark:text-[#f1eff6] leading-snug">
+                Você trabalha com cuidado?
+              </h2>
+              <p className="text-xs sm:text-sm text-[#5a4e70] dark:text-[#cbc2df] leading-relaxed">
+                Crie seu cartão verificado, comece com 60 dias grátis e receba contatos no seu bairro sem comissão.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenNurseLanding}
+            className="min-h-[48px] px-6 rounded-full bg-white dark:bg-[#1e1927] text-[#2f2640] dark:text-[#f1eff6] border border-[#d6c6f5] dark:border-[#393346] hover:border-[#785daa] text-sm font-bold inline-flex items-center justify-center gap-2 shrink-0 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
+          >
+            <span>Oferecer meu trabalho</span>
+            <ArrowRight className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec]" />
+          </button>
+        </section>
       </div>
 
       {/* Quick Filter Bottom Sheet (Airbnb-style modal) */}
@@ -3125,12 +3340,12 @@ export function DirectoryView({
         </div>
       )}
 
-      {/* Floating Shortlist Comparator Bar with Stacked Avatars */}
+      {/* Floating Shortlist Comparator Bar with Stacked Avatars (clears mobile floating nav capsule) */}
       {comparedPros.length > 0 && !showCompareSheet && (
         <div
           role="region"
           aria-label="Barra do comparador de profissionais"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[min(94vw,540px)] rounded-full bg-[#2f2640] dark:bg-[#272133] border border-[#ebe6f3]/20 dark:border-[#393346] text-white px-3.5 py-2 shadow-[0_14px_36px_rgba(47,38,64,0.38)] flex items-center justify-between gap-3"
+          className="fixed bottom-[88px] md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[min(94vw,540px)] rounded-full bg-[#2f2640] dark:bg-[#272133] border border-[#ebe6f3]/20 dark:border-[#393346] text-white px-3.5 py-2 shadow-[0_14px_36px_rgba(47,38,64,0.38)] flex items-center justify-between gap-3"
         >
           <div className="min-w-0 flex items-center gap-2.5">
             <div className="flex items-center -space-x-2 shrink-0">

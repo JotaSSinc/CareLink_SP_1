@@ -4213,7 +4213,7 @@ export const EXPLAINER_VIDEO_GENERATION_PROMPT = [
 ].join('\n');
 
 export const DEFAULT_EXPLAINER_VIDEO_URL =
-  '/assets/aistudio/gemini_generated_video_733b87ca_679182d8.mp4';
+  '/assets/aistudio/carelink-em-pe_ef095b2e.mp4';
 
 const SAFE_LOCAL_ASSET_VIDEO_RE = /^\/assets\/[a-zA-Z0-9/_-]+\.(mp4|webm)$/i;
 
@@ -4887,6 +4887,8 @@ export const PROFESSIONAL_ECONOMY_PROOF = {
  * Aviso humano e fonte única sobre minimização de dados sensíveis de saúde,
  * consentimento específico no cadastro e canal institucional do Encarregado (DPO).
  */
+export const DPO_INSTITUTIONAL_EMAIL = 'jstracci.inc@gmail.com' as const;
+
 export const LGPD_HEALTH_DATA_NOTICE = {
   title: 'Privacidade e proteção de dados de saúde (LGPD Art. 11)',
   summary:
@@ -4899,7 +4901,8 @@ export const LGPD_HEALTH_DATA_NOTICE = {
   chatArt11ConsentLabel:
     'Concordo com a minimização de dados de saúde e não enviarei laudos nominais, prontuários ou CID nesta conversa.',
   dpoLabel: 'Encarregado de Dados (DPO)',
-  dpoChannel: 'Canal institucional de privacidade (em validação jurídica · [EMAIL_REDACTADO])',
+  dpoEmail: DPO_INSTITUTIONAL_EMAIL,
+  dpoChannel: `Canal institucional de privacidade · ${DPO_INSTITUTIONAL_EMAIL}`,
   fullDeclarationDeadlineDays: 15,
   fullDeclarationNotice:
     'Prazo legal de até 15 dias para declaração completa dos dados tratados e histórico de acesso (LGPD Art. 19, II).',
@@ -6814,8 +6817,38 @@ export function computePjAgencySavingsSummary(params: {
   };
 }
 
+export const DEFAULT_APP_PUBLIC_ORIGIN = 'https://carelinksp.com.br';
 
+export function buildAppDownloadUrl(origin?: string): string {
+  const raw = typeof origin === 'string' ? origin.trim() : '';
+  if (raw && /^https?:\/\/[^\s/]+/i.test(raw)) {
+    return `${raw.replace(/\/+$/, '')}/?instalar=1`;
+  }
+  return `${DEFAULT_APP_PUBLIC_ORIGIN}/?instalar=1`;
+}
 
+export function buildAppDownloadWhatsAppUrl(origin?: string): string {
+  const downloadUrl = buildAppDownloadUrl(origin);
+  const text = `Baixe ou abra o CareLink SP para encontrar cuidadores e enfermagem em São Paulo e ABC: ${downloadUrl}`;
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
 
-
-
+export function isInstallDeepLinkLocation(pathname: string, search: string): boolean {
+  const normalizedPath = pathname.toLowerCase().replace(/\/+$/, '');
+  if (
+    normalizedPath === '/baixar' ||
+    normalizedPath === '/download' ||
+    normalizedPath === '/instalar'
+  ) {
+    return true;
+  }
+  const params = new URLSearchParams(search);
+  const pageParam = params.get('page')?.toLowerCase();
+  return (
+    params.get('instalar') === '1' ||
+    params.get('baixar') === '1' ||
+    pageParam === 'instalar' ||
+    pageParam === 'baixar' ||
+    pageParam === 'download'
+  );
+}

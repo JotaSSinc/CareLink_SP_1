@@ -3,7 +3,11 @@ import {
   MAX_PJ_BILLABLE_UNITS,
   OFFICIAL_PLAN_PRICES_BRL,
 } from './carelinkRules';
-import type { SubscriptionStatus } from '../types/carelink';
+import type {
+  AccountBillingSummary,
+  BillingLifecycleState,
+  SubscriptionStatus,
+} from '../types/carelink';
 
 export type TrialNudgeStage =
   | 'none'
@@ -69,6 +73,40 @@ export interface BillingGoLiveStep {
   status: 'NAO_EXECUTADO';
 }
 
+export interface PlannedBillingTableContract {
+  tableName: 'billing_customers' | 'subscriptions' | 'invoices' | 'webhook_events';
+  uniqueKey: string;
+  rlsPolicy: string;
+  purpose: string;
+}
+
+export const PLANNED_BILLING_TABLES_SPEC: readonly PlannedBillingTableContract[] = [
+  {
+    tableName: 'billing_customers',
+    uniqueKey: 'document_hash_sha256',
+    rlsPolicy: 'Somente o próprio titular (user_id / org_id) lê dados não sensíveis; service_role escreve via Worker',
+    purpose: 'Garante 1 teste grátis de 60 dias por CPF+WhatsApp sem armazenar chave ou cartão no cliente.',
+  },
+  {
+    tableName: 'subscriptions',
+    uniqueKey: 'customer_id, plan_code',
+    rlsPolicy: 'Leitura restrita ao titular (auth.uid() = user_id ou membro org_id); mutação exclusiva BFF/webhook',
+    purpose: 'Controla ciclo trialing -> active -> past_due (5 dias de carência) -> canceled com 1..50 unidades PJ.',
+  },
+  {
+    tableName: 'invoices',
+    uniqueKey: 'subscription_id, competencia',
+    rlsPolicy: 'Leitura restrita ao titular; emissão/baixa exclusiva pelo webhook verificado',
+    purpose: 'Registra cobranças mensais de R$ 25 (Profissional) ou R$ 100/unidade (PJ) com recibo RPS/NFSe.',
+  },
+  {
+    tableName: 'webhook_events',
+    uniqueKey: 'provider_event_id',
+    rlsPolicy: 'Tabela privada sem acesso público (service_role apenas no Worker Edge)',
+    purpose: 'Idempotência estrita por provider_event_id e validação obrigatória de assinatura HMAC no Worker.',
+  },
+] as const;
+
 export const BILLING_GOLIVE_PLAYBOOK_STEPS: readonly BillingGoLiveStep[] = [
   {
     id: 'D1',
@@ -114,6 +152,130 @@ function clampNumber(value: number, min: number, max: number): number {
 
 function roundCurrency(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+function formatPtBrDateWithOffset(baseDateIso: string | undefined, addDays: number): string {
+  const base = baseDateIso ? new Date(baseDateIso) : new Date();
+  const safeBase = Number.isNaN(base.getTime()) ? new Date('2026-12-24T12:00:00.000Z') : base;
+  const target = new Date(
+    Date.UTC(
+      safeBase.getUTCFullYear(),
+      safeBase.getUTCMonth(),
+      safeBase.getUTCDate() + Math.max(0, Math.round(addDays))
+    )
+  );
+  const dd = String(target.getUTCDate()).padStart(2, '0');
+  const mm = String(target.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = target.getUTCFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+export function mapStatusToBillingLifecycle(
+  role: 'professional' | 'company_pj',
+  status: SubscriptionStatus
+): BillingLifecycleState {
+  if (status === 'expirado') return 'canceled';
+  if (status === 'past_due') return 'past_due';
+  if (status === 'trial' && role === 'professional') return 'trialing';
+  return 'active';
+}
+
+export function buildAccountBillingDetails(input: {
+  role: 'professional' | 'company_pj';
+  status: SubscriptionStatus;
+  trialDaysLeft?: number;
+  graceDaysLeft?: number;
+  pjActiveUnits?: number;
+  pauseActive?: boolean;
+  referenceDateIso?: string;
+}): AccountBillingSummary {
+  const units = input.role === 'company_pj' ? clampInt(input.pjActiveUnits ?? 1, 1, MAX_PJ_BILLABLE_UNITS) : 1;
+  const monthlyAmountBrl =
+    input.role === 'company_pj'
+      ? units * OFFICIAL_PLAN_PRICES_BRL.company_pj
+      : OFFICIAL_PLAN_PRICES_BRL.professional;
+  const planCode = input.role === 'company_pj' ? 'company_pj_100' : 'professional_25';
+  const planLabel =
+    input.role === 'company_pj'
+      ? `Empresa PJ · ${units} ${units === 1 ? 'unidade' : 'unidades'}`
+      : 'Profissional individual';
+
+  const lifecycleState = mapStatusToBillingLifecycle(input.role, input.status);
+  const daysLeftTrial = clampInt(input.trialDaysLeft ?? 60, 0, 120);
+  const graceDaysRemaining = clampInt(input.graceDaysLeft ?? GRACE_PERIOD_MAX_DAYS, 0, 30);
+
+  if (lifecycleState === 'canceled') {
+    return {
+      planCode,
+      planLabel,
+      lifecycleState,
+      statusLabel: 'Encerrada',
+      monthlyAmountBrl,
+      commissionBrl: 0,
+      dateLabelTitle: 'Última atividade',
+      nextDateFormatted: formatPtBrDateWithOffset(input.referenceDateIso, 0),
+      isGracePeriod: false,
+      graceDaysRemaining: 0,
+      graceWarningText: null,
+      cancelConfirmationText: 'Sua assinatura já foi encerrada.',
+      canCancelOneClick: false,
+    };
+  }
+
+  if (lifecycleState === 'past_due') {
+    const deadlineFormatted = formatPtBrDateWithOffset(input.referenceDateIso, Math.max(1, graceDaysRemaining));
+    return {
+      planCode,
+      planLabel,
+      lifecycleState,
+      statusLabel: input.pauseActive ? 'Pausada em carência' : `Em carência (${graceDaysRemaining}d)`,
+      monthlyAmountBrl,
+      commissionBrl: 0,
+      dateLabelTitle: 'Acesso garantido até',
+      nextDateFormatted: deadlineFormatted,
+      isGracePeriod: true,
+      graceDaysRemaining,
+      graceWarningText: `Carência de ${GRACE_PERIOD_MAX_DAYS} dias ativa: seu perfil continua visível até ${deadlineFormatted}. Regularize antes desse prazo para não pausar novos contatos.`,
+      cancelConfirmationText: `Seu acesso segue garantido até ${deadlineFormatted}.`,
+      canCancelOneClick: false,
+    };
+  }
+
+  if (lifecycleState === 'trialing') {
+    const trialEndFormatted = formatPtBrDateWithOffset(input.referenceDateIso, Math.max(1, daysLeftTrial));
+    return {
+      planCode,
+      planLabel,
+      lifecycleState,
+      statusLabel: `Período grátis (${daysLeftTrial}d restantes)`,
+      monthlyAmountBrl,
+      commissionBrl: 0,
+      dateLabelTitle: 'Fim dos 60 dias grátis',
+      nextDateFormatted: trialEndFormatted,
+      isGracePeriod: false,
+      graceDaysRemaining: 0,
+      graceWarningText: null,
+      cancelConfirmationText: `Você pode cancelar agora sem custo: seu acesso gratuito continua ativo até ${trialEndFormatted}.`,
+      canCancelOneClick: true,
+    };
+  }
+
+  const nextBillingFormatted = formatPtBrDateWithOffset(input.referenceDateIso, 30);
+  return {
+    planCode,
+    planLabel,
+    lifecycleState,
+    statusLabel: input.pauseActive ? 'Ativa (perfil pausado 30d)' : 'Ativa · R$ 0 comissão',
+    monthlyAmountBrl,
+    commissionBrl: 0,
+    dateLabelTitle: 'Próxima cobrança',
+    nextDateFormatted: nextBillingFormatted,
+    isGracePeriod: false,
+    graceDaysRemaining: 0,
+    graceWarningText: null,
+    cancelConfirmationText: `Seu perfil e suas conversas continuam ativos até o fim do ciclo em ${nextBillingFormatted}, sem novas cobranças.`,
+    canCancelOneClick: true,
+  };
 }
 
 /**

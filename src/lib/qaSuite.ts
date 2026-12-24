@@ -73,9 +73,11 @@ import {
 import { formatThreePartToast, HUMAN_TOAST_PRESETS } from './toastMessages';
 import {
   BILLING_GOLIVE_PLAYBOOK_STEPS,
+  buildAccountBillingDetails,
   buildSubscriptionLifecycleSteps,
   computeExecutiveMrrProjection,
   evaluateTrialCountdownNudge,
+  PLANNED_BILLING_TABLES_SPEC,
 } from './billingJourneyEngine';
 import {
   applyMutualShiftConfirmation,
@@ -134,6 +136,8 @@ import {
   anonymizeProfileLGPD,
   aplicarEdicaoSeguraPerfil,
   applyQuickWeeklyAvailability,
+  buildAppDownloadUrl,
+  buildAppDownloadWhatsAppUrl,
   buildAvailabilityAlert,
   buildExplainerVideoWhatsAppShareUrl,
   buildLgpdExportPayload,
@@ -166,6 +170,7 @@ import {
   computeVerifiedClinicalSkillBadges,
   createDefaultReferralState,
   DEFAULT_EXPLAINER_VIDEO_URL,
+  DPO_INSTITUTIONAL_EMAIL,
   detectChatAdvancePaymentFraudWarning,
   detectOutboxCycleAnomaly,
   encodeUint8ArrayToBase64,
@@ -194,6 +199,7 @@ import {
   getOnboardingCategoryQuickPreset,
   getProfileStrengthNextStep,
   GRACE_PERIOD_MAX_DAYS,
+  isInstallDeepLinkLocation,
   isNewlyVerifiedBoostEligible,
   isSpecialtyAllowedForCategory,
   maskDocumentLGPD,
@@ -204,6 +210,7 @@ import {
   MODALITY_FILTER_OPTIONS,
   MAX_PRAISE_TAGS,
   normalizeDirectorySearchTerm,
+  OFFICIAL_PLAN_PRICES_BRL,
   ONBOARDING_SHIFT_PRESETS,
   parseDirectoryQuery,
   pauseSubscription30Days,
@@ -5002,19 +5009,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 222 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 230 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 222 &&
+    CLOUDOPS_TOTAL_COUNT === 230 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 222 &&
+    post225Metrics.combinedPassed === results.length + 230 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
     'Single Source / Coerência Fatia 30–37 & Trilha Crítica',
-    'qualityMetrics reflete exatos 222 testes CloudOps + suíte QA ao vivo sem drift',
+    'qualityMetrics reflete exatos 230 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -5840,9 +5847,10 @@ export function runQaSuite(): QaTestCase[] {
   const lgpdS1Ok249 =
     LGPD_HEALTH_DATA_NOTICE.anpdNotificationBusinessDays === 3 &&
     LGPD_HEALTH_DATA_NOTICE.internalPostIncidentBusinessDays === 5 &&
-    LGPD_HEALTH_DATA_NOTICE.dpoChannel.includes('[EMAIL_REDACTADO]') &&
+    LGPD_HEALTH_DATA_NOTICE.dpoEmail === DPO_INSTITUTIONAL_EMAIL &&
+    LGPD_HEALTH_DATA_NOTICE.dpoChannel.includes(DPO_INSTITUTIONAL_EMAIL) &&
     !/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(
-      `${LGPD_HEALTH_DATA_NOTICE.summary} ${LGPD_HEALTH_DATA_NOTICE.consentLabel} ${LGPD_HEALTH_DATA_NOTICE.dpoChannel}`
+      `${LGPD_HEALTH_DATA_NOTICE.summary} ${LGPD_HEALTH_DATA_NOTICE.consentLabel}`
     ) &&
     !/REQ-\d+|RN-09|CL-17|\bA4\b|\bA8\b|RLS|SQL/i.test(
       `${LGPD_HEALTH_DATA_NOTICE.title} ${LGPD_HEALTH_DATA_NOTICE.summary} ${LGPD_HEALTH_DATA_NOTICE.consentLabel}`
@@ -5851,7 +5859,7 @@ export function runQaSuite(): QaTestCase[] {
     'QA-249',
     'Validador Segurança & LGPD',
     'Fatia S1 / LGPD Art. 11 & ANPD 15/2024 + DPO 18/2024',
-    'Aviso de dados sensíveis de saúde distingue 3 dias úteis (ANPD) vs 5 dias úteis (interno), exibe DPO redatado e zero jargão técnico',
+    'Aviso de dados sensíveis de saúde distingue 3 dias úteis (ANPD) vs 5 dias úteis (interno), exibe DPO institucional oficial (jstracci.inc@gmail.com) e zero jargão técnico',
     'true',
     String(lgpdS1Ok249),
     lgpdS1Ok249
@@ -6746,21 +6754,22 @@ export function runQaSuite(): QaTestCase[] {
     clinicalBadgesPass272
   );
 
-  // Onda 3 (QA-273): LGPD Art. 11 minimização saúde + prazo legal de 15 dias + canal oficial DPO [EMAIL_REDACTADO]
+  // Onda 3 (QA-273): LGPD Art. 11 minimização saúde + prazo legal de 15 dias + canal oficial DPO (jstracci.inc@gmail.com)
   const lgpdArt11Pass273 =
     LGPD_HEALTH_DATA_NOTICE.fullDeclarationDeadlineDays === 15 &&
     LGPD_HEALTH_DATA_NOTICE.fullDeclarationNotice.includes('15 dias') &&
     LGPD_HEALTH_DATA_NOTICE.chatArt11BannerBody.toLowerCase().includes('laudos') &&
     LGPD_HEALTH_DATA_NOTICE.chatArt11BannerBody.toLowerCase().includes('cid') &&
     LGPD_HEALTH_DATA_NOTICE.chatArt11ConsentLabel.length > 20 &&
-    LGPD_HEALTH_DATA_NOTICE.dpoChannel.includes('[EMAIL_REDACTADO]') &&
-    !/@gmail\.com/i.test(LGPD_HEALTH_DATA_NOTICE.dpoChannel) &&
+    LGPD_HEALTH_DATA_NOTICE.dpoEmail === 'jstracci.inc@gmail.com' &&
+    LGPD_HEALTH_DATA_NOTICE.dpoChannel.includes('jstracci.inc@gmail.com') &&
+    !/@gmail\.com/i.test(`${LGPD_HEALTH_DATA_NOTICE.summary} ${LGPD_HEALTH_DATA_NOTICE.consentLabel}`) &&
     LGPD_HEALTH_DATA_NOTICE.anpdNotificationBusinessDays === 3;
   push(
     'QA-273',
     'Validador Segurança & LGPD',
     'Onda 3 / LGPD Saúde Art. 11, Prazo 15d & Canal Oficial DPO (Pontos 17–18)',
-    'LGPD_HEALTH_DATA_NOTICE expõe aviso Art. 11 (proibição de laudos/prontuários/CID), prazo de 15 dias (Art. 19 II) e canal DPO sem e-mail pessoal',
+    'LGPD_HEALTH_DATA_NOTICE expõe aviso Art. 11 (proibição de laudos/prontuários/CID), prazo de 15 dias (Art. 19 II) e canal oficial DPO jstracci.inc@gmail.com sem vazar e-mail nos textos de consentimento',
     'true',
     String(lgpdArt11Pass273),
     lgpdArt11Pass273
@@ -7648,17 +7657,17 @@ export function runQaSuite(): QaTestCase[] {
     badgeStrictA8Ok
   );
 
-  // QA-298: Governança J5 — Verificação SSoT Coordenada (358 QA + 222 CloudOps = 580)
+  // QA-298: Governança J5 — Verificação SSoT Coordenada (368 QA + 230 CloudOps = 598)
   const totals298 = getBaselineVerificationTotals();
   const ssoFinalOk =
-    totals298.qaTotal === 358 &&
-    totals298.serverTotal === 222 &&
-    totals298.combinedTotal === 580;
+    totals298.qaTotal === 368 &&
+    totals298.serverTotal === 230 &&
+    totals298.combinedTotal === 598;
   push(
     'QA-298',
     'QA Crítico',
-    'Governança J5 / SSoT Final Sincronizado (580/580)',
-    'qualityMetrics SSoT reflete exatamente 358 QA + 222 CloudOps = 580 testes verdes',
+    'Governança J5 / SSoT Final Sincronizado (598/598)',
+    'qualityMetrics SSoT reflete exatamente 368 QA + 230 CloudOps = 598 testes verdes',
     'true',
     String(ssoFinalOk),
     ssoFinalOk
@@ -9950,7 +9959,318 @@ export function runQaSuite(): QaTestCase[] {
     qa358Pass
   );
 
-  // QA-295: Governança J5 / Zero-Drift SSoT Final (358 QA + 222 CloudOps = 580)
+  // QA-359: Navegação & Separação Estrita das 3 Camadas (Camada 1, 2 e 3 isoladas)
+  const welcomeGateShown = shouldShowWelcomeGate({
+    savedMode: null,
+    hasChosenInSession: false,
+    pathname: '/',
+    search: '',
+  });
+  const layerIsolationOk =
+    welcomeGateShown === true &&
+    isBypassWelcomeRoute('/sou-enfermeiro') &&
+    isBypassWelcomeRoute('/planos') &&
+    isBypassWelcomeRoute('/admin') &&
+    isBypassWelcomeRoute('/dev') &&
+    isBypassWelcomeRoute('/engenharia') &&
+    isBypassWelcomeRoute('/ceo') &&
+    isExecutiveHubRoute('/ceo', '') &&
+    !isExecutiveHubRoute('/explorar', '');
+  push(
+    'QA-359',
+    'Arquiteto & Decompositor',
+    'Navegação / Separação das 3 Camadas & Isolamento Camada 3',
+    'Welcome Gate aparece na entrada / e rotas técnicas (/admin, /dev, /engenharia, /ceo) permanecem isoladas da Camada 1-2',
+    'true',
+    String(layerIsolationOk),
+    layerIsolationOk
+  );
+
+  // QA-360: Privacidade LGPD A8 nos Cards + Chat Blindado A4
+  const sensitivePro360: ProfessionalProfile = {
+    ...SEED_PROFESSIONALS[0],
+    cpfHash: 'hash_sensivel_cpf_teste_360',
+    whatsappHash: 'hash_sensivel_wa_teste_360',
+    corenNumero: 'COREN-SP 444555',
+    evidenciaNomeArquivo: 'coren_privado_360.pdf',
+  };
+  const publicCard360 = toPublicDirectoryCard(sensitivePro360);
+  const publicJson360 = JSON.stringify(publicCard360);
+  const a8Protected360 =
+    !publicJson360.includes('hash_sensivel_cpf_teste_360') &&
+    !publicJson360.includes('hash_sensivel_wa_teste_360') &&
+    !publicJson360.includes('COREN-SP 444555') &&
+    !publicJson360.includes('coren_privado_360.pdf');
+  const chatBlocks360 =
+    !sanitizarMensagemChat('Meu telefone é 11 99887-6655').ok &&
+    !sanitizarMensagemChat('Meu CPF é 123.456.789-01').ok &&
+    !sanitizarMensagemChat('https://wa.me/5511998876655').ok &&
+    !sanitizarMensagemChat('contato@exemplo.com.br').ok &&
+    sanitizarMensagemChat('Oi! Você tem disponibilidade na quinta das 07h às 19h?').ok;
+  const qa360Pass = a8Protected360 && chatBlocks360;
+  push(
+    'QA-360',
+    'Validador Segurança & LGPD',
+    'LGPD / Projeção Pública A8 Sem PII + Chat Blindado A4',
+    'toPublicDirectoryCard remove Coren/hashes/evidências e sanitizarMensagemChat bloqueia telefone, CPF, link externo e e-mail',
+    'true',
+    String(qa360Pass),
+    qa360Pass
+  );
+
+  // QA-361: Regras de Domínio RN-09, CL-17 (verificado + >=3 aval + >=470 bps) & Cota PF 5/24h
+  const corenSpec361 = SPECIALTIES_CATALOG.find((s) => s.exigeCoren);
+  const caregiverBlocked361 = Boolean(
+    corenSpec361 && !isSpecialtyAllowedForCategory(corenSpec361, 'cuidador')
+  );
+  const cl17Pending361 = recomputeBadgeAndRankScore({
+    statusVerificacao: 'verificado',
+    tempoRespostaMin: 15,
+    avaliacoes: [
+      { id: 'r1', conversaId: 'c1', autorNome: 'A', autorTipo: 'family_pf', nota: 5, elogio: 'Ótima', dataIso: '2026-01-01' },
+      { id: 'r2', conversaId: 'c2', autorNome: 'B', autorTipo: 'family_pf', nota: 5, elogio: 'Ótima', dataIso: '2026-01-02' },
+    ],
+  });
+  const cl17LowScore361 = recomputeBadgeAndRankScore({
+    statusVerificacao: 'verificado',
+    tempoRespostaMin: 15,
+    avaliacoes: [
+      { id: 'r1', conversaId: 'c1', autorNome: 'A', autorTipo: 'family_pf', nota: 4, elogio: 'Boa', dataIso: '2026-01-01' },
+      { id: 'r2', conversaId: 'c2', autorNome: 'B', autorTipo: 'family_pf', nota: 5, elogio: 'Boa', dataIso: '2026-01-02' },
+      { id: 'r3', conversaId: 'c3', autorNome: 'C', autorTipo: 'family_pf', nota: 4.5, elogio: 'Boa', dataIso: '2026-01-03' },
+    ],
+  });
+  const cl17Eligible361 = recomputeBadgeAndRankScore({
+    statusVerificacao: 'verificado',
+    tempoRespostaMin: 15,
+    avaliacoes: [
+      { id: 'r1', conversaId: 'c1', autorNome: 'A', autorTipo: 'family_pf', nota: 5, elogio: 'Excelente', dataIso: '2026-01-01' },
+      { id: 'r2', conversaId: 'c2', autorNome: 'B', autorTipo: 'family_pf', nota: 4.6, elogio: 'Excelente', dataIso: '2026-01-02' },
+      { id: 'r3', conversaId: 'c3', autorNome: 'C', autorTipo: 'family_pf', nota: 4.5, elogio: 'Excelente', dataIso: '2026-01-03' },
+    ],
+  });
+  const quota5Banner361 = resolveHumanSubscriptionBanner({ role: 'family_pf', pfChatsUsed24h: 5 });
+  const qa361Pass =
+    caregiverBlocked361 &&
+    !cl17Pending361.seloRecomendacao &&
+    !cl17LowScore361.seloRecomendacao &&
+    cl17Eligible361.seloRecomendacao &&
+    quota5Banner361.remainingCount === 0 &&
+    quota5Banner361.limitCount === 5;
+  push(
+    'QA-361',
+    'QA Crítico',
+    'Domínio / RN-09 + Selo CL-17 (>=3 aval. e >=470 bps) + Cota PF 5/24h',
+    'Cuidador bloqueado em procedimento Coren (RN-09), Selo exige verificado + >=3 aval. + >=470 bps e família respeita cota 5/24h',
+    'true',
+    String(qa361Pass),
+    qa361Pass
+  );
+
+  // QA-362: Link Direto de Download do App & Deep-Link Instalar App (PWA)
+  const downloadUrlDefault362 = buildAppDownloadUrl();
+  const downloadUrlOrigin362 = buildAppDownloadUrl('https://carelink.exemplo.com.br/');
+  const downloadWa362 = buildAppDownloadWhatsAppUrl('https://carelinksp.com.br');
+  const qa362Pass =
+    downloadUrlDefault362 === 'https://carelinksp.com.br/?instalar=1' &&
+    downloadUrlOrigin362 === 'https://carelink.exemplo.com.br/?instalar=1' &&
+    downloadWa362.startsWith('https://wa.me/?text=') &&
+    downloadWa362.includes('instalar%3D1') &&
+    isInstallDeepLinkLocation('/', '?instalar=1') &&
+    isInstallDeepLinkLocation('/baixar', '') &&
+    isInstallDeepLinkLocation('/download', '') &&
+    !isInstallDeepLinkLocation('/', '?p=mariana');
+  push(
+    'QA-362',
+    'Implementador',
+    'PWA / Link Direto de Download, WhatsApp & Deep-Link ?instalar=1',
+    'buildAppDownloadUrl gera ?instalar=1 válido e isInstallDeepLinkLocation reconhece /baixar, /download e ?instalar=1',
+    'true',
+    String(qa362Pass),
+    qa362Pass
+  );
+
+  // QA-363: Card Completo de Faturamento na Conta (Pro 60d/R$25, PJ Dia 1 R$100/unid, Carência 5d)
+  const proTrialSummary363 = buildAccountBillingDetails({
+    role: 'professional',
+    status: 'trial',
+    trialDaysLeft: 60,
+    referenceDateIso: '2026-12-01T12:00:00.000Z',
+  });
+  const pjActiveSummary363 = buildAccountBillingDetails({
+    role: 'company_pj',
+    status: 'ativo',
+    pjActiveUnits: 3,
+    referenceDateIso: '2026-12-01T12:00:00.000Z',
+  });
+  const pastDueSummary363 = buildAccountBillingDetails({
+    role: 'professional',
+    status: 'past_due',
+    graceDaysLeft: 5,
+    referenceDateIso: '2026-12-01T12:00:00.000Z',
+  });
+  const qa363Pass =
+    proTrialSummary363.lifecycleState === 'trialing' &&
+    proTrialSummary363.monthlyAmountBrl === 25 &&
+    proTrialSummary363.commissionBrl === 0 &&
+    proTrialSummary363.nextDateFormatted === '30/01/2027' &&
+    proTrialSummary363.canCancelOneClick &&
+    pjActiveSummary363.lifecycleState === 'active' &&
+    pjActiveSummary363.monthlyAmountBrl === 300 &&
+    pjActiveSummary363.commissionBrl === 0 &&
+    pastDueSummary363.lifecycleState === 'past_due' &&
+    pastDueSummary363.isGracePeriod &&
+    Boolean(pastDueSummary363.graceWarningText?.includes('5 dias'));
+  push(
+    'QA-363',
+    'Implementador',
+    'Faturamento / Resumo na Conta (Pro 60d R$ 25, PJ Dia 1 & Carência 5d)',
+    'buildAccountBillingDetails entrega plano, status, data em dd/mm/aaaa, R$ 0 comissão e aviso de carência de 5 dias',
+    'true',
+    String(qa363Pass),
+    qa363Pass
+  );
+
+  // QA-364: Cancelamento em 1 Clique Mantendo Acesso Até Fim do Ciclo (Ativo & Trial)
+  const activePro364: ProfessionalProfile = {
+    ...SEED_PROFESSIONALS[0],
+    assinaturaStatus: 'ativo',
+    anonimizadoLgpd: false,
+  };
+  const trialPro364: ProfessionalProfile = {
+    ...SEED_PROFESSIONALS[0],
+    assinaturaStatus: 'trial',
+    trialDiasRestantes: 18,
+    anonimizadoLgpd: false,
+  };
+  const cancelActive364 = cancelSubscriptionOneClick(activePro364, 12);
+  const cancelTrial364 = cancelSubscriptionOneClick(trialPro364, 18);
+  const cancelExpired364 = cancelSubscriptionOneClick({
+    ...activePro364,
+    assinaturaStatus: 'expirado',
+  });
+  const qa364Pass =
+    cancelActive364.ok &&
+    cancelActive364.updated.assinaturaStatus === 'past_due' &&
+    cancelActive364.updated.carenciaDiasRestantes === 12 &&
+    cancelTrial364.ok &&
+    cancelTrial364.updated.carenciaDiasRestantes === 18 &&
+    !cancelExpired364.ok;
+  push(
+    'QA-364',
+    'Validador Segurança & LGPD',
+    'Faturamento / Cancelamento 1 Clique Preservando Acesso Até Fim do Ciclo',
+    'cancelSubscriptionOneClick preserva dias pagos/restantes para ativo e trial sem bloquear imediatamente',
+    'true',
+    String(qa364Pass),
+    qa364Pass
+  );
+
+  // QA-365: Especificação Planejada de Faturamento (4 Tabelas + Idempotência HMAC · Trilha Crítica)
+  const tableNames365 = PLANNED_BILLING_TABLES_SPEC.map((t) => t.tableName);
+  const webhookSpec365 = PLANNED_BILLING_TABLES_SPEC.find(
+    (t) => t.tableName === 'webhook_events'
+  );
+  const qa365Pass =
+    PLANNED_BILLING_TABLES_SPEC.length === 4 &&
+    tableNames365.includes('billing_customers') &&
+    tableNames365.includes('subscriptions') &&
+    tableNames365.includes('invoices') &&
+    tableNames365.includes('webhook_events') &&
+    webhookSpec365?.uniqueKey === 'provider_event_id' &&
+    Boolean(webhookSpec365?.purpose.includes('HMAC'));
+  push(
+    'QA-365',
+    'Arquiteto & Decompositor',
+    'Contratos Trilha Crítica / 4 Tabelas Faturamento & Webhook HMAC Idempotente',
+    'PLANNED_BILLING_TABLES_SPEC especifica billing_customers, subscriptions, invoices e webhook_events com idempotência e RLS',
+    'true',
+    String(qa365Pass),
+    qa365Pass
+  );
+
+  // QA-366: Canal oficial do DPO (jstracci.inc@gmail.com) sincronizado em SSoT sem vazamento em avisos
+  const dpoSso366Ok =
+    DPO_INSTITUTIONAL_EMAIL === 'jstracci.inc@gmail.com' &&
+    LGPD_HEALTH_DATA_NOTICE.dpoEmail === DPO_INSTITUTIONAL_EMAIL &&
+    LGPD_HEALTH_DATA_NOTICE.dpoChannel.includes(DPO_INSTITUTIONAL_EMAIL) &&
+    !/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(
+      `${LGPD_HEALTH_DATA_NOTICE.summary} ${LGPD_HEALTH_DATA_NOTICE.consentLabel} ${LGPD_HEALTH_DATA_NOTICE.chatArt11BannerBody}`
+    ) &&
+    !/REQ-\d+|RN-\d+|CL-17|\bA4\b|\bA8\b|\bPEP\b/i.test(
+      `${LGPD_HEALTH_DATA_NOTICE.dpoLabel} ${LGPD_HEALTH_DATA_NOTICE.fullDeclarationNotice}`
+    );
+  push(
+    'QA-366',
+    'Validador Segurança & LGPD',
+    'LGPD / DPO Oficial jstracci.inc@gmail.com em SSoT sem Vazamento',
+    'DPO_INSTITUTIONAL_EMAIL e LGPD_HEALTH_DATA_NOTICE convergem em jstracci.inc@gmail.com sem expor e-mail nos avisos de consentimento',
+    'true',
+    String(dpoSso366Ok),
+    dpoSso366Ok
+  );
+
+  // QA-367: Navegação rápida entre modos de entrada e roteamento Camada 3 sem jargão em rótulos públicos
+  const feedConfigs367 = [
+    resolvePersonaFeedConfig('familia', 'family_pf'),
+    resolvePersonaFeedConfig('profissional', 'professional'),
+    resolvePersonaFeedConfig('pj', 'company_pj'),
+  ];
+  const jargonRe367 = /\b(?:REQ-\d+|RN-\d+|CL-17|A4|A8|PEP)\b/;
+  const navFeed367Ok =
+    feedConfigs367.every(
+      (cfg) =>
+        cfg.modeLabel.trim().length > 2 &&
+        cfg.heroTitle.trim().length > 10 &&
+        cfg.heroSubtitle.trim().length > 10 &&
+        !jargonRe367.test(`${cfg.modeLabel} ${cfg.heroTitle} ${cfg.heroSubtitle}`)
+    ) &&
+    isExecutiveHubRoute('/ceo') &&
+    !isExecutiveHubRoute('/planos');
+  push(
+    'QA-367',
+    'Implementador',
+    'Navegação / Modos de Entrada & Rotas Públicas Sem Jargão',
+    'resolvePersonaFeedConfig entrega rótulos humanos para família, profissional e clínica sem jargão técnico',
+    'true',
+    String(navFeed367Ok),
+    navFeed367Ok
+  );
+
+  // QA-368: Invariantes de preços oficiais, especificações de faturamento e buildAccountBillingDetails coerentes
+  const proBilling368 = buildAccountBillingDetails({
+    role: 'professional',
+    status: 'trial',
+    trialDaysLeft: 15,
+    referenceDateIso: '2026-12-01T12:00:00.000Z',
+  });
+  const pjBilling368 = buildAccountBillingDetails({
+    role: 'company_pj',
+    status: 'ativo',
+    pjActiveUnits: 2,
+    referenceDateIso: '2026-12-01T12:00:00.000Z',
+  });
+  const billingInvariant368Ok =
+    OFFICIAL_PLAN_PRICES_BRL.professional === 25 &&
+    OFFICIAL_PLAN_PRICES_BRL.company_pj === 100 &&
+    PLANNED_BILLING_TABLES_SPEC.length === 4 &&
+    proBilling368.monthlyAmountBrl === 25 &&
+    pjBilling368.monthlyAmountBrl === 200 &&
+    proBilling368.commissionBrl === 0 &&
+    pjBilling368.commissionBrl === 0 &&
+    proBilling368.canCancelOneClick &&
+    pjBilling368.canCancelOneClick;
+  push(
+    'QA-368',
+    'QA Crítico',
+    'Invariantes / Preços Oficiais (R$ 25 Pro · R$ 100/unidade PJ) & Cancelamento 1 Clique',
+    'OFFICIAL_PLAN_PRICES_BRL, PLANNED_BILLING_TABLES_SPEC e buildAccountBillingDetails preservam valores e fluxo de 1 clique',
+    'true',
+    String(billingInvariant368Ok),
+    billingInvariant368Ok
+  );
+
+  // QA-295: Governança J5 / Zero-Drift SSoT Final (368 QA + 230 CloudOps = 598)
   const baselineTotals295 = getBaselineVerificationTotals();
   const routeBypasses295 =
     isBypassWelcomeRoute('/operacao') &&
@@ -9960,15 +10280,15 @@ export function runQaSuite(): QaTestCase[] {
     isBypassWelcomeRoute('/planos');
   const zeroDriftPass295 =
     BASELINE_QA_COUNT === results.length + 1 &&
-    baselineTotals295.qaTotal === 358 &&
-    baselineTotals295.serverTotal === 222 &&
-    baselineTotals295.combinedTotal === 580 &&
+    baselineTotals295.qaTotal === 368 &&
+    baselineTotals295.serverTotal === 230 &&
+    baselineTotals295.combinedTotal === 598 &&
     routeBypasses295;
   push(
     'QA-295',
     'QA Crítico',
-    'Governança J5 / Zero-Drift SSoT Final (580/580)',
-    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador, /planos) permanecem sincronizados em 580',
+    'Governança J5 / Zero-Drift SSoT Final (598/598)',
+    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador, /planos) permanecem sincronizados em 598',
     'true',
     String(zeroDriftPass295),
     zeroDriftPass295

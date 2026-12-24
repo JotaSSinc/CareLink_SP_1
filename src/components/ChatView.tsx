@@ -22,6 +22,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { AREAS_CATALOG } from '../data/seedData';
+import { CLAY_ICONS } from '../assets/o3Assets';
 import {
   buildStructuredShiftProposal,
   canAccessMessageContent,
@@ -904,7 +905,7 @@ export function ChatView({
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+      <div className="carelink-section-line flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-3 border-b border-[#ebe6f3] dark:border-[#342e44]">
         <div className="space-y-1">
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#2f2640] dark:text-white tracking-[-0.03em]">
             Conversas
@@ -978,10 +979,40 @@ export function ChatView({
         </div>
       )}
 
-      {/* Clean Split Workspace — Unified Pure-White Conversation List Card */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-[540px]">
+      {/* Tela 6: Clean Logged-out Empty State vs. Authenticated Split Workspace */}
+      {!actor.sessaoAutenticada ? (
+        <section
+          aria-label="Entre para acessar suas conversas"
+          className="rounded-[30px] bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#342e44] shadow-[0_14px_36px_-20px_rgba(47,38,64,0.2)] px-6 py-12 sm:px-10 sm:py-16 flex flex-col items-center text-center gap-5"
+        >
+          <div className="w-20 h-20 rounded-3xl bg-[#f6f2fe] dark:bg-[#2b233a] flex items-center justify-center shadow-inner">
+            <img
+              src={CLAY_ICONS.chatCoracao}
+              alt=""
+              aria-hidden="true"
+              className="w-14 h-14 object-contain"
+            />
+          </div>
+          <div className="max-w-md space-y-2">
+            <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#2f2640] dark:text-white tracking-[-0.025em] text-balance">
+              Mensagens, entrevistas por vídeo e pedidos ficam aqui.
+            </h2>
+            <p className="text-xs sm:text-sm text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
+              Entre para conversar diretamente com famílias, clínicas ou profissionais com histórico salvo e sem expor telefone pessoal.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onRestoreSession}
+            className="min-h-[48px] px-8 py-3 rounded-full carelink-pastel-cta text-sm font-bold active:scale-[0.98] carelink-spring cursor-pointer"
+          >
+            Entrar
+          </button>
+        </section>
+      ) : (
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-[540px] lg:h-[calc(100dvh-13.5rem)] lg:min-h-[540px] lg:max-h-[780px]">
         <aside
-          className={`lg:col-span-4 bg-white dark:bg-[#1e1927] rounded-[30px] shadow-[0_14px_36px_-20px_rgba(47,38,64,0.2)] dark:border dark:border-[#342e44] overflow-hidden flex flex-col ${
+          className={`lg:col-span-4 min-h-0 bg-white dark:bg-[#1e1927] rounded-[30px] shadow-[0_14px_36px_-20px_rgba(47,38,64,0.2)] dark:border dark:border-[#342e44] overflow-hidden flex flex-col ${
             mobileShowThread && activeConv ? 'hidden lg:flex' : 'flex'
           }`}
         >
@@ -1081,7 +1112,7 @@ export function ChatView({
         </aside>
 
         <section
-          className={`lg:col-span-8 bg-white dark:bg-[#1e1927] rounded-[30px] carelink-surface border border-[#ebe6f3] dark:border-[#342e44] flex flex-col overflow-hidden ${
+          className={`lg:col-span-8 min-h-0 bg-white dark:bg-[#1e1927] rounded-[30px] carelink-surface border border-[#ebe6f3] dark:border-[#342e44] flex flex-col overflow-hidden ${
             !mobileShowThread && activeConv ? 'hidden lg:flex' : 'flex'
           }`}
         >
@@ -1091,7 +1122,7 @@ export function ChatView({
             </div>
           ) : (
             <>
-              <div className="px-4 sm:px-6 py-4 border-b border-[#ebe6f3] dark:border-[#342e44] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white/95 dark:bg-[#1e1927]/95 backdrop-blur-md">
+              <div className="px-3.5 sm:px-6 py-3.5 sm:py-4 border-b border-[#ebe6f3] dark:border-[#342e44] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white/95 dark:bg-[#1e1927]/95 backdrop-blur-md">
                 <div className="flex items-center gap-3 min-w-0">
                   <button
                     type="button"
@@ -1353,7 +1384,7 @@ export function ChatView({
                   <div
                     role="region"
                     aria-label="Etapas do plantão"
-                    className="px-4 sm:px-6 py-2 bg-[#fbfaff] dark:bg-[#120f18] border-b border-black/[0.05] dark:border-white/[0.08] flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+                    className="px-3.5 sm:px-6 py-2 bg-[#fbfaff] dark:bg-[#120f18] border-b border-black/[0.05] dark:border-white/[0.08] flex items-center gap-1.5 overflow-x-auto no-scrollbar"
                   >
                     {stages.map((stage, idx) => {
                       const isCurrent = idx === nextIdx;
@@ -2139,7 +2170,7 @@ export function ChatView({
                       </span>
                     </div>
 
-                    <form onSubmit={handleSend} className="flex items-center gap-2">
+                    <form onSubmit={handleSend} className="flex items-center gap-1.5 sm:gap-2">
                       <input
                         type="text"
                         value={draft}
@@ -2154,13 +2185,13 @@ export function ChatView({
                             ? 'Combine datas, horários, bairro e valor...'
                             : 'Envio temporariamente pausado...'
                         }
-                        className="flex-1 min-h-[44px] px-4 py-2.5 text-sm bg-[#fbfaff] dark:bg-[#272133] text-[#2f2640] dark:text-white placeholder:text-[#645b76] dark:placeholder:text-[#bab3cb] border border-[#ebe6f3] dark:border-[#393346] rounded-full focus:outline-none focus:ring-2 focus:ring-[#785daa] dark:focus:ring-[#c8b1ec] focus:bg-white dark:focus:bg-[#1e1927] disabled:opacity-60"
+                        className="min-w-0 flex-1 min-h-[44px] px-3.5 sm:px-4 py-2.5 text-sm bg-[#fbfaff] dark:bg-[#272133] text-[#2f2640] dark:text-white placeholder:text-[#645b76] dark:placeholder:text-[#bab3cb] border border-[#ebe6f3] dark:border-[#393346] rounded-full focus:outline-none focus:ring-2 focus:ring-[#785daa] dark:focus:ring-[#c8b1ec] focus:bg-white dark:focus:bg-[#1e1927] disabled:opacity-60"
                       />
                       <button
                         type="submit"
                         disabled={!chatEnabled}
                         aria-label="Enviar mensagem"
-                        className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full carelink-gel-emblem text-white text-sm font-semibold hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
+                        className="min-h-[44px] inline-flex items-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-full carelink-gel-emblem text-white text-sm font-semibold hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <Send className="w-4 h-4" />
                         <span className="hidden sm:inline">
@@ -2175,6 +2206,7 @@ export function ChatView({
           )}
         </section>
       </div>
+      )}
 
       {/* Dedicated Bottom-Sheet for Structured Shift Proposal & Counter-Proposal */}
       {showProposalForm && activeConv && (

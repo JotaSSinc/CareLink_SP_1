@@ -50,7 +50,7 @@ Sempre que houver suspeita ou confirmação de acesso não autorizado, exposiç�
 
 #### Papel e Canal do Encarregado pelo Tratamento de Dados Pessoais (DPO · Resolução CD/ANPD nº 18/2024)
 - **Atribuições:** atuar como canal oficial de comunicação entre o **CareLink SP**, os **titulares de dados** (pedidos de acesso, correção, anonimização ou revogação de consentimento de dados sensíveis) e a **ANPD**; orientar a equipe sobre minimização de dados de saúde (`A4`/`A8`, Diário Leve de Plantão) e conduzir a triagem inicial de incidentes LGPD.
-- **Identificação / Canal institucional:** Encarregado (DPO) CareLink SP — canal institucional **`[EMAIL_REDACTADO]`** *(publicação formal de endereço institucional dedicado pendente de definição societária/jurídica em `D4`; nenhum e-mail pessoal real fica exposto no repositório)*.
+- **Identificação / Canal institucional:** Encarregado (DPO) CareLink SP — canal institucional **`jstracci.inc@gmail.com`** *(exibição oficial clicável via `mailto:` nas telas de ajuda, rodapés e painel LGPD; nenhum e-mail pessoal de terceiros fica exposto no repositório)*.
 - **Dados sensíveis de saúde (Art. 11 LGPD):** o CareLink SP opera com **minimização estrita** — solicita apenas escopo clínico/assistencial necessário ao turno, proíbe envio de laudos, prontuários, CID ou diagnósticos nominais de pacientes no chat e no Diário de Plantão, e exige consentimento específico no onboarding.
 
 ### 3.3 Pós-Incidente Interno CMF em até `5 Dias Úteis` (`M2` — Obrigatório para `S1`/`S2` e incidentes de dados)
@@ -77,7 +77,7 @@ Criar registro em `docs/incidentes/AAAA-MM-DD-titulo.md` contendo:
 | Expurgo de retenção LGPD de evidências (`30d/7d/0d`) | Diária | Cron Worker (`POST /api/admin/evidencias/expurgar`) | Sim *(pós-D5)* | — | `NÃO EXECUTADO` *(nuvem pendente)* |
 | Dependências e avisos de segurança (`npm audit` / lock) | Semanal | Responsável / CI | Parcial | — | `NÃO EXECUTADO` *(CI remoto pendente)* |
 | Branches, worktrees e PRs esquecidos | Semanal | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` *(sem repo `.git` local)* |
-| Gate E5 local (`tsc`, `qaSuite` `358/358`, `cloudOps` `222/222`, build estrito, secret scan) | Por iteração | Agente / Engenharia | Sim (local) | `2026-12-23` | `580/580` verdes (`FAIL=0`) |
+| Gate E5 local (`tsc`, `qaSuite` `368/368`, `cloudOps` `230/230`, build estrito, secret scan) | Por iteração | Agente / Engenharia | Sim (local) | `2026-12-24` | `598/598` verdes (`FAIL=0`) |
 | Ensaio de restauração de backup / PITR (`RPO <= 15m`, `RTO <= 60m`) | Mensal | Responsável / Infra Supabase | Não | — | `NÃO EXECUTADO` *(pós-D5)* |
 | Radar de ferramentas, modelos e skills de governança | Mensal | Responsável (`J. Strass`) | Não | — | `NÃO EXECUTADO` |
 | Revisão de acessos, `ADMIN_EMAIL_ALLOWLIST` e rotação de secrets HMAC | Trimestral | Responsável (`J. Stracci / JSSINC`) | Não | — | `NÃO EXECUTADO` *(pós-D5)* |
@@ -97,7 +97,7 @@ Criar registro em `docs/incidentes/AAAA-MM-DD-titulo.md` contendo:
 ### Dívidas Quitadas (Baseline Atual Verificado em Disco)
 - ✅ **Mapa SP & Grande ABC sem dependência externa:** `SpCoverageRadar.tsx` opera via motor Web Mercator nativo (tiles CARTO Positron + fallback OpenStreetMap + fallback offline HTML5 Canvas, zero `<svg>` e zero pacote `leaflet` em `package.json`).
 - ✅ **Portabilidade Cloudflare Workers (`R-138a`):** `src/server/*` validado com zero imports Node-only (`fs`/`path`/`express`) ou client-only (`leaflet`/`window`/`document`).
-- ✅ **Higienização PII (`ACH-01`):** `EMAIL_LEAK_HITS=0` em toda a árvore; DPO e contato institucional padronizados como `[EMAIL_REDACTADO]`.
+- ✅ **Higienização PII (`ACH-01`):** `EMAIL_LEAK_HITS=0` para e-mails pessoais de terceiros em toda a árvore; canal institucional oficial do DPO padronizado em `jstracci.inc@gmail.com`.
 
 ### Dívidas & Pendências Abertas de Trilha Crítica / Jurídico (`D4`)
 - **Migrations futuras `0003`/`0004`/`0005` (Trilha Crítica travada):** `0003_fatias_35_36_37.sql` (`suporte_tickets`, `avaliacoes_bilaterais`, `diario_plantao`, `creditos_indicacao`, `pausa_ate`), `0004` (Onda 12 + Pontos 1–5: links familiares SHA-256, `pj_unidades`, `assinatura_disputas`, `credencial_checklists`) e `0005_f2a_familia_rotina_unidades.sql` (alinhamento 5 perguntas + roteiro operacional não-clínico — especificação completa em `/HANDOFF.md`).

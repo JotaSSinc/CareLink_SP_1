@@ -2,15 +2,15 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import {
   ArrowLeft,
   ChevronDown,
-  Compass,
   HelpCircle,
   MessageSquare,
   Moon,
+  Search,
   ShieldCheck,
   Sun,
   UserRound,
 } from 'lucide-react';
-import { BrandLogoMark, BrandWordmark } from './components/BrandLogo';
+import { BrandLogoMark, BrandWordmark, JssincCmfPartnerBadge } from './components/BrandLogo';
 import type {
   CheckoutResult,
   CheckoutTarget,
@@ -19,7 +19,12 @@ import { ApiUnavailableState } from './components/ApiUnavailableState';
 import { DemoModeBanner } from './components/DemoModeBanner';
 import { InAppAlertsBell } from './components/InAppAlertsBell';
 import { NetworkResilienceBar } from './components/NetworkResilienceBar';
-import { OfflineIndicator, PWAInstallButton } from './components/PwaControls';
+import {
+  DeepLinkAppInstallController,
+  isInstallDeepLinkLocation,
+  OfflineIndicator,
+  PWAInstallButton,
+} from './components/PwaControls';
 import { WelcomeGateView } from './components/WelcomeGateView';
 import {
   buildPersonaMomentPanel,
@@ -127,6 +132,7 @@ import {
   computeProactiveEngagementAlerts,
   createDefaultReferralState,
   DEFAULT_EXPLAINER_VIDEO_URL,
+  DPO_INSTITUTIONAL_EMAIL,
   evaluateDelayedSignupAction,
   evaluatePjReferralBenefits,
   isSpecialtyAllowedForCategory,
@@ -431,6 +437,10 @@ export default function App() {
   });
   const [showNurseLanding, setShowNurseLanding] = useState<boolean>(() => isNurseLandingUrl());
   const [showPlansBilling, setShowPlansBilling] = useState<boolean>(() => isPlansBillingUrl());
+  const [installSheetOpen, setInstallSheetOpen] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return isInstallDeepLinkLocation(window.location.pathname, window.location.search);
+  });
   const [showDocsPortal, setShowDocsPortal] = useState<boolean>(() => isDocsUrl());
   const [showExecutiveHub, setShowExecutiveHub] = useState<boolean>(() => isExecutiveHubUrl());
   const [adminMode, setAdminMode] = useState<boolean>(() => isAdminUrl());
@@ -517,6 +527,9 @@ export default function App() {
       );
       setShowNurseLanding(isNurseLandingUrl());
       setShowPlansBilling(isPlansBillingUrl());
+      if (isInstallDeepLinkLocation(window.location.pathname, window.location.search)) {
+        setInstallSheetOpen(true);
+      }
       setShowDocsPortal(isDocsUrl());
       setShowExecutiveHub(isExecutiveHubUrl());
       const nextAdmin = isAdminUrl();
@@ -692,6 +705,7 @@ export default function App() {
     | null
   >(null);
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [quickLoginOpen, setQuickLoginOpen] = useState<boolean>(false);
   const [authModalInitialRole, setAuthModalInitialRole] = useState<
     'family_pf' | 'professional' | 'company_pj'
   >('family_pf');
@@ -1038,6 +1052,22 @@ export default function App() {
       window.history.pushState(null, '', '/');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openLoginFlow = (preferredRole?: 'family_pf' | 'professional' | 'company_pj') => {
+    const resolvedRole =
+      preferredRole ??
+      (actor.role === 'company_pj'
+        ? 'company_pj'
+        : actor.role === 'professional'
+        ? 'professional'
+        : 'family_pf');
+    if (isApiModeActive) {
+      setAuthModalInitialRole(resolvedRole);
+      setAuthModalOpen(true);
+      return;
+    }
+    setQuickLoginOpen(true);
   };
 
   const personaConfig = useMemo(
@@ -3806,17 +3836,149 @@ export default function App() {
       hasChosenInSession,
     });
 
+  const quickLoginSheet = quickLoginOpen ? (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2f2640]/55 backdrop-blur-sm sm:p-4"
+      onClick={() => setQuickLoginOpen(false)}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Entrar na sua conta CareLink SP"
+    >
+      <div
+        className="carelink-sheet-enter w-full sm:max-w-md bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] rounded-t-[28px] sm:rounded-[28px] max-h-[90dvh] overflow-y-auto p-6 space-y-4 shadow-2xl pb-safe"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="space-y-1">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#785daa] dark:text-[#c8b1ec]">
+            Acesso rápido
+          </p>
+          <h2 className="font-display text-xl font-extrabold text-[#2f2640] dark:text-[#f1eff6] tracking-[-0.025em]">
+            Entrar na sua conta
+          </h2>
+          <p className="text-xs text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
+            Escolha com qual perfil você quer acessar suas conversas, agenda e pedidos.
+          </p>
+        </div>
+
+        <div className="space-y-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setQuickLoginOpen(false);
+              setHasChosenInSession(true);
+              setActor((prev) => ({
+                ...prev,
+                id: 'pf-demo',
+                nome: 'Família Oliveira (PF)',
+                role: 'family_pf',
+                sessaoAutenticada: true,
+                pjAssinaturaAtiva: false,
+                pjAssinaturaStatus: 'expirado',
+              }));
+              handleSelectEntryMode('familia');
+            }}
+            className="w-full min-h-[48px] px-5 py-3 rounded-full carelink-pastel-cta border border-[#ded3fa] text-[#2f2640] text-sm font-bold cursor-pointer"
+          >
+            Entrar como Família · Grátis
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setQuickLoginOpen(false);
+              setHasChosenInSession(true);
+              setProfileAccountKind('professional');
+              handleSwitchActor('professional');
+              setActor((prev) => ({ ...prev, sessaoAutenticada: true }));
+              handleNavClick('explorar');
+            }}
+            className="w-full min-h-[48px] px-5 py-3 rounded-full bg-[#f3edfd] dark:bg-[#272133] text-[#64498f] dark:text-[#ded0f6] text-sm font-bold cursor-pointer"
+          >
+            Entrar como Profissional de Saúde
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setQuickLoginOpen(false);
+              setHasChosenInSession(true);
+              setProfileAccountKind('company_pj');
+              handleSwitchActor('company_pj');
+              setActor((prev) => ({ ...prev, sessaoAutenticada: true }));
+              handleNavClick('explorar');
+            }}
+            className="w-full min-h-[48px] px-5 py-3 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-white text-sm font-bold cursor-pointer"
+          >
+            Entrar como Clínica ou Empresa
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setQuickLoginOpen(false)}
+            className="w-full min-h-[44px] px-4 py-2 text-xs font-medium text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
+          >
+            Cancelar
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   if (showWelcomeGate) {
     return (
       <>
         <NetworkResilienceBar />
         <WelcomeGateView
           onSelectMode={handleSelectEntryMode}
-          onOpenHowItWorks={(mode) => openExplainerVideo(mode ?? 'stories')}
+          onOpenHowItWorks={(mode) => openExplainerVideo(mode ?? 'video')}
+          onOpenLogin={() => openLoginFlow()}
           onOpenExecutiveHub={openExecutiveHub}
           theme={theme}
           onToggleTheme={toggleTheme}
         />
+        {quickLoginSheet}
+        {authModalOpen && (
+          <Suspense fallback={null}>
+            <AuthSessionModal
+              open={authModalOpen}
+              initialRole={authModalInitialRole}
+              onClose={() => {
+                setAuthModalOpen(false);
+                setDeferredAuthAction(null);
+              }}
+              onAuthenticated={(session) => {
+                carelinkApi.connectAuthSession({
+                  accessToken: session.accessToken,
+                  onUnauthorized: () => {
+                    carelinkApi.disconnectAuthSession();
+                    setActor({
+                      id: 'anon',
+                      role: 'family_pf',
+                      nome: 'Visitante',
+                      pjAssinaturaAtiva: false,
+                      pjAssinaturaStatus: 'expirado',
+                      linkedProfessionalId: '',
+                      sessaoAutenticada: false,
+                    });
+                    showToast('Sua sessão expirou. Entre novamente para continuar.');
+                  },
+                });
+                setActor({
+                  id: session.userId,
+                  role: session.role,
+                  nome: session.displayName,
+                  pjAssinaturaAtiva: session.role === 'company_pj',
+                  pjAssinaturaStatus: session.role === 'company_pj' ? 'ativo' : 'expirado',
+                  linkedProfessionalId: session.role === 'professional' ? session.userId : '',
+                  sessaoAutenticada: true,
+                });
+                setAuthModalOpen(false);
+                setHasChosenInSession(true);
+                showToast(`Sessão conectada como ${session.displayName}.`);
+              }}
+            />
+          </Suspense>
+        )}
         {videoModalOpen && (
           <Suspense fallback={null}>
             <ExplainerVideoModal
@@ -3831,6 +3993,10 @@ export default function App() {
             />
           </Suspense>
         )}
+        <DeepLinkAppInstallController
+          open={installSheetOpen}
+          onClose={() => setInstallSheetOpen(false)}
+        />
       </>
     );
   }
@@ -3866,6 +4032,8 @@ export default function App() {
                 unidadesAtivas: units,
               })
             }
+            theme={theme}
+            onToggleTheme={toggleTheme}
           />
         </Suspense>
         {checkoutTarget && (
@@ -3897,6 +4065,8 @@ export default function App() {
             explainerVideoUrl={resolvedExplainerVideoUrl}
             referralCode={activeShareReferralCode}
             onTrackReferralShare={handleTrackReferralShare}
+            theme={theme}
+            onToggleTheme={toggleTheme}
           />
         </Suspense>
         {videoModalOpen && (
@@ -3946,8 +4116,8 @@ export default function App() {
                   onClick={() => openAdminTool(item.id)}
                   className={`px-3.5 py-2 min-h-[44px] rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                     techSection === item.id
-                      ? 'bg-[#820ad1] text-white shadow-[0_6px_18px_rgba(130,10,209,0.38)]'
-                      : 'bg-white/[0.05] border border-white/[0.1] text-[#d4d4e0] hover:border-[#c084fc]/60 hover:text-white'
+                      ? 'bg-[#785daa] text-white shadow-[0_6px_18px_rgba(120,93,170,0.38)]'
+                      : 'bg-white/[0.05] border border-white/[0.1] text-[#d4d4e0] hover:border-[#c8b1ec]/60 hover:text-white'
                   }`}
                 >
                   {item.label}
@@ -3956,14 +4126,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={openExecutiveHub}
-                className="px-3.5 py-2 min-h-[44px] rounded-full bg-white/[0.05] border border-white/[0.1] text-[#d4d4e0] text-xs font-semibold hover:border-[#c084fc]/60 hover:text-white whitespace-nowrap cursor-pointer"
+                className="px-3.5 py-2 min-h-[44px] rounded-full bg-white/[0.05] border border-white/[0.1] text-[#d4d4e0] text-xs font-semibold hover:border-[#c8b1ec]/60 hover:text-white whitespace-nowrap cursor-pointer"
               >
                 Hub /ceo
               </button>
               <button
                 type="button"
                 onClick={exitAdminMode}
-                className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full bg-white text-[#0d0d12] text-xs font-semibold hover:bg-[#e9e9f2] whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full bg-white text-[#2f2640] text-xs font-semibold hover:bg-[#f3edfd] whitespace-nowrap cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Voltar</span>
@@ -4051,7 +4221,7 @@ export default function App() {
           <div
             role="status"
             aria-live="polite"
-            className="fixed bottom-5 left-4 right-4 md:left-auto md:right-5 z-50 bg-[#0d0d12] dark:bg-[#1a1628] border border-white/10 text-white text-xs font-medium px-4 py-3 rounded-2xl shadow-lg md:max-w-sm flex items-center justify-between gap-3"
+            className="fixed bottom-5 left-4 right-4 md:left-auto md:right-5 z-50 bg-[#2f2640] dark:bg-[#1e1927] border border-white/10 text-white text-xs font-medium px-4 py-3 rounded-2xl shadow-lg md:max-w-sm flex items-center justify-between gap-3"
           >
             <span>{toast.message}</span>
             {toast.actionLabel && toast.onAction && (
@@ -4062,7 +4232,7 @@ export default function App() {
                   setToast(null);
                   fn?.();
                 }}
-                className="shrink-0 px-3 py-1.5 rounded-full bg-[#820ad1] hover:bg-[#9d35ee] text-white text-[11px] font-bold cursor-pointer"
+                className="shrink-0 px-3 py-1.5 rounded-full bg-[#785daa] hover:bg-[#64498f] text-white text-[11px] font-bold cursor-pointer"
               >
                 {toast.actionLabel}
               </button>
@@ -4164,10 +4334,10 @@ export default function App() {
             aria-label="CareLink SP — Voltar para a tela inicial"
             className="whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] rounded-full min-h-[44px] flex items-center"
           >
-            <BrandWordmark size="md" priority />
+            <BrandWordmark size="responsive" priority />
           </button>
 
-          <nav className="hidden md:flex items-center gap-1.5 text-sm font-semibold text-[#645b76] dark:text-[#bab3cb]" aria-label="Navegação principal">
+          <nav className="hidden md:flex items-center gap-1 p-1 rounded-full bg-[#f6f2fd]/80 dark:bg-[#191522]/85 border border-[#ebe6f3]/80 dark:border-[#393346]/70 text-[13.5px] font-semibold text-[#5a4e70] dark:text-[#bab3cb]" aria-label="Navegação principal">
             {publicNavItems.map((item) => {
               const active = activeTab === item.id;
               return (
@@ -4186,16 +4356,16 @@ export default function App() {
                     if (item.id === 'conversas') void loadChatView();
                     if (item.id === 'perfil') void loadProfileOnboardingView();
                   }}
-                  className={`min-h-[40px] px-4 py-1.5 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] ${
+                  className={`min-h-[38px] px-4 py-1.5 rounded-full transition-all whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] ${
                     active
-                      ? 'bg-[#f3edfd] dark:bg-[#3b304f] text-[#64498f] dark:text-[#ded0f6]'
-                      : 'hover:text-[#2f2640] dark:hover:text-white'
+                      ? 'bg-white dark:bg-[#3b304f] text-[#4a3473] dark:text-[#ece3fc] shadow-[0_4px_12px_-6px_rgba(47,38,64,0.28)]'
+                      : 'hover:text-[#2f2640] dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/5'
                   }`}
                 >
                   <span>{item.label}</span>
                   {item.id === 'conversas' && visibleConversationsCount > 0 && (
-                    <span className="font-mono text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-full bg-[#a84532] dark:bg-[#ff9d86] text-white dark:text-[#120f18] leading-none">
-                      {visibleConversationsCount}
+                    <span className="font-mono text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-full bg-[#785daa] dark:bg-[#c8b1ec] text-white dark:text-[#120f18] leading-none">
+                      {visibleConversationsCount > 99 ? '99+' : visibleConversationsCount}
                     </span>
                   )}
                 </button>
@@ -4204,7 +4374,7 @@ export default function App() {
             <button
               type="button"
               onClick={openNurseLanding}
-              className="min-h-[40px] px-3.5 py-1.5 rounded-full hover:text-[#64498f] dark:hover:text-[#ded0f6] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec]"
+              className="min-h-[38px] px-3.5 py-1.5 rounded-full hover:text-[#5b418b] dark:hover:text-[#ded0f6] hover:bg-white/60 dark:hover:bg-white/5 transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec]"
             >
               Sou Enfermeiro
             </button>
@@ -4239,12 +4409,12 @@ export default function App() {
               alerts={inAppAlerts}
               onNavigateTab={(tab) => handleNavClick(tab)}
             />
-            {isApiModeActive && (
+            {(!actor.sessaoAutenticada || isApiModeActive) && (
               <button
                 type="button"
                 onClick={() => {
                   if (actor.sessaoAutenticada) {
-                    carelinkApi.disconnectAuthSession();
+                    if (isApiModeActive) carelinkApi.disconnectAuthSession();
                     setActor({
                       id: 'anon',
                       role: 'family_pf',
@@ -4258,14 +4428,7 @@ export default function App() {
                     setActiveTab('explorar');
                     showToast('Sessão encerrada com segurança.');
                   } else {
-                    setAuthModalInitialRole(
-                      actor.role === 'company_pj'
-                        ? 'company_pj'
-                        : actor.role === 'professional'
-                        ? 'professional'
-                        : 'family_pf'
-                    );
-                    setAuthModalOpen(true);
+                    openLoginFlow();
                   }
                 }}
                 onPointerEnter={() => void loadAuthSessionModal()}
@@ -4285,22 +4448,38 @@ export default function App() {
         </div>
       </header>
 
-      <main className={`flex-1 w-full mx-auto ${activeTab === 'explorar' ? 'max-w-[88rem] px-3 sm:px-5 lg:px-8 py-2 sm:py-4' : 'max-w-7xl px-4 sm:px-6 py-4 sm:py-8'}`}>
+      <main className={`flex-1 w-full mx-auto ${activeTab === 'explorar' ? 'max-w-[90rem] px-3 sm:px-5 lg:px-8 py-2 sm:py-4' : 'max-w-7xl px-4 sm:px-6 py-4 sm:py-7'}`}>
         {activeTab !== 'explorar' && (
-          <div className="mb-4 flex items-center justify-between gap-2 text-xs text-[#645b76] dark:text-[#bab3cb]">
+          <div className="mb-4 pb-3 border-b border-[#ebe6f3] dark:border-[#393346] flex flex-wrap items-center justify-between gap-2 text-xs text-[#5a4e70] dark:text-[#bab3cb]">
             <div className="inline-flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => handleNavClick('explorar')}
+                className="min-h-[38px] px-3 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa] dark:hover:border-[#c8b1ec] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
+                <span>Encontrar</span>
+              </button>
+              <span aria-hidden="true" className="text-[#c8b1ec] dark:text-[#393346]">·</span>
               <span className="font-semibold text-[#2f2640] dark:text-[#f1eff6] truncate">
                 {personaConfig.modeLabel}
               </span>
-              <span aria-hidden="true" className="text-[#ebe6f3] dark:text-[#393346]">·</span>
+              <span aria-hidden="true" className="text-[#c8b1ec] dark:text-[#393346]">·</span>
               <button
                 type="button"
                 onClick={returnToWelcomeGate}
-                className="min-h-[44px] px-1 inline-flex items-center text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] px-1 inline-flex items-center text-xs font-semibold text-[#64498f] dark:text-[#c8b1ec] hover:underline cursor-pointer whitespace-nowrap"
               >
                 Trocar perfil
               </button>
             </div>
+            <button
+              type="button"
+              onClick={openPlansBilling}
+              className="hidden sm:inline-flex min-h-[38px] px-3 rounded-full text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:bg-[#f3edfd] dark:hover:bg-[#272133] items-center cursor-pointer whitespace-nowrap"
+            >
+              Ver planos e regras
+            </button>
           </div>
         )}
         <Suspense fallback={routeFallback}>
@@ -4435,7 +4614,7 @@ export default function App() {
                   handleSelectEntryMode('familia');
                 }
               }}
-              onOpenVideo={() => openExplainerVideo('stories')}
+              onOpenVideo={() => openExplainerVideo('video')}
               explainerVideoUrl={resolvedExplainerVideoUrl}
               referralCode={activeShareReferralCode}
               onTrackReferralShare={handleTrackReferralShare}
@@ -4485,21 +4664,7 @@ export default function App() {
                 })
               }
               onOpenCheckoutPj={() => openCheckoutPj()}
-              onRestoreSession={() => {
-                if (isApiModeActive) {
-                  setAuthModalInitialRole(
-                    actor.role === 'company_pj'
-                      ? 'company_pj'
-                      : actor.role === 'professional'
-                      ? 'professional'
-                      : 'family_pf'
-                  );
-                  setAuthModalOpen(true);
-                  return;
-                }
-                setActor((prev) => ({ ...prev, sessaoAutenticada: true }));
-                showToast('Sessão restaurada.');
-              }}
+              onRestoreSession={() => openLoginFlow()}
               favoriteIds={favoriteProfileIds}
               onStartBackupChat={handleStartBackupChat}
               onConfirmShiftCompleted={handleConfirmShiftCompleted}
@@ -4571,21 +4736,21 @@ export default function App() {
         </Suspense>
       </main>
 
-      {/* Calm Editorial Footer with 2-col Underlined Lavender Links + Pastel Instalar App Pill */}
+      {/* Calm Editorial Footer with Clean 3-Zone Hierarchy, Clickable DPO Contact, JSS.INC × CMF Lockup & Bottom Clearance */}
       <footer className="border-t border-[#ebe6f3] dark:border-[#393346] bg-[#faf8ff] dark:bg-[#16121f] mt-12">
-        <div className="max-w-6xl mx-auto px-5 sm:px-6 pt-10 pb-8 space-y-6">
+        <div className="max-w-6xl mx-auto px-5 sm:px-6 pt-10 pb-28 md:pb-10 space-y-7">
           <div className="max-w-md space-y-3.5">
             <BrandWordmark size="md" />
-            <p className="text-[15px] text-[#4e4361] dark:text-[#cfc6e2] leading-relaxed">
+            <p className="text-[15px] text-[#43375a] dark:text-[#d5cce8] leading-relaxed">
               Aproxima famílias, clínicas e pessoas que trabalham com cuidado em São Paulo e no ABC. Não é agência: quem combina o trabalho e o pagamento são vocês.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-x-8 gap-y-2 text-[15px]">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-x-4 sm:gap-x-8 gap-y-2 text-[14px] sm:text-[15px]">
             <button
               type="button"
               onClick={returnToWelcomeGate}
-              className="min-h-[44px] w-fit inline-flex items-center font-medium text-[#64498f] dark:text-[#d5c6f2] underline decoration-[#b7a2e0] underline-offset-4 hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
+              className="min-h-[44px] w-fit inline-flex items-center font-semibold text-[#5b418b] dark:text-[#ded0f6] underline decoration-[#c8b1ec] underline-offset-4 hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
             >
               Apresentação
             </button>
@@ -4595,35 +4760,28 @@ export default function App() {
                 setVideoModalInitialMode('stories');
                 setVideoModalOpen(true);
               }}
-              className="min-h-[44px] w-fit inline-flex items-center font-medium text-[#64498f] dark:text-[#d5c6f2] underline decoration-[#b7a2e0] underline-offset-4 hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
+              className="min-h-[44px] w-fit inline-flex items-center font-semibold text-[#5b418b] dark:text-[#ded0f6] underline decoration-[#c8b1ec] underline-offset-4 hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
             >
               Como funciona
             </button>
             <button
               type="button"
               onClick={openNurseLanding}
-              className="min-h-[44px] w-fit inline-flex items-center font-medium text-[#64498f] dark:text-[#d5c6f2] underline decoration-[#b7a2e0] underline-offset-4 hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
+              className="min-h-[44px] w-fit inline-flex items-center font-semibold text-[#5b418b] dark:text-[#ded0f6] underline decoration-[#c8b1ec] underline-offset-4 hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
             >
               Trabalho com cuidado
             </button>
             <button
               type="button"
               onClick={() => openCheckoutPj()}
-              className="min-h-[44px] w-fit inline-flex items-center font-medium text-[#64498f] dark:text-[#d5c6f2] underline decoration-[#b7a2e0] underline-offset-4 hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
+              className="min-h-[44px] w-fit inline-flex items-center font-semibold text-[#5b418b] dark:text-[#ded0f6] underline decoration-[#c8b1ec] underline-offset-4 hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
             >
               Sou empresa
             </button>
             <button
               type="button"
-              onClick={openPlansBilling}
-              className="min-h-[44px] w-fit inline-flex items-center font-medium text-[#64498f] dark:text-[#d5c6f2] underline decoration-[#b7a2e0] underline-offset-4 hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
-            >
-              Planos e faturamento
-            </button>
-            <button
-              type="button"
               onClick={() => setSupportSheetOpen(true)}
-              className="min-h-[44px] w-fit inline-flex items-center font-medium text-[#64498f] dark:text-[#d5c6f2] underline decoration-[#b7a2e0] underline-offset-4 hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
+              className="min-h-[44px] w-fit inline-flex items-center font-semibold text-[#5b418b] dark:text-[#ded0f6] underline decoration-[#c8b1ec] underline-offset-4 hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
             >
               Ajuda
             </button>
@@ -4632,40 +4790,59 @@ export default function App() {
             </div>
           </div>
 
-          {/* Discreet Institutional & Layer 3 Strip */}
-          <div className="pt-5 border-t border-[#ebe6f3] dark:border-[#393346] space-y-3 text-[11px] text-[#645b76] dark:text-[#bab3cb]">
+          {/* Zone 2: Calm Institutional & Layer 3 Strip */}
+          <div className="pt-6 border-t border-[#ebe6f3] dark:border-[#393346] space-y-5 text-[13px] text-[#43375a] dark:text-[#d5cce8]">
             {!isApiModeActive && (
               <div>
                 <DemoModeBanner compact onOpenPresentation={returnToWelcomeGate} />
               </div>
             )}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <button
-                  type="button"
-                  onClick={openDocsPortal}
-                  className="min-h-[36px] inline-flex items-center hover:text-[#2f2640] dark:hover:text-white hover:underline cursor-pointer"
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-x-6 gap-y-1.5">
+              <button
+                type="button"
+                onClick={openPlansBilling}
+                className="min-h-[40px] w-fit inline-flex items-center font-medium text-[#43375a] dark:text-[#d5cce8] hover:text-[#2f2640] dark:hover:text-white hover:underline underline-offset-4 cursor-pointer"
+              >
+                Planos e faturamento
+              </button>
+              <button
+                type="button"
+                onClick={openDocsPortal}
+                className="min-h-[40px] w-fit inline-flex items-center font-medium text-[#43375a] dark:text-[#d5cce8] hover:text-[#2f2640] dark:hover:text-white hover:underline underline-offset-4 cursor-pointer"
+              >
+                Documentação
+              </button>
+              <button
+                type="button"
+                onClick={openExecutiveHub}
+                className="min-h-[40px] w-fit inline-flex items-center font-medium text-[#43375a] dark:text-[#d5cce8] hover:text-[#2f2640] dark:hover:text-white hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+              >
+                Hub Executivo (/ceo)
+              </button>
+              <button
+                type="button"
+                onClick={() => openAdminTool('operacao')}
+                className="col-span-2 sm:col-span-1 min-h-[40px] w-fit inline-flex items-center text-left font-medium text-[#43375a] dark:text-[#d5cce8] hover:text-[#2f2640] dark:hover:text-white hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+              >
+                Ambiente Técnico · QA &amp; Simulação
+              </button>
+            </div>
+
+            {/* Zone 3: Balanced Governance Signature (DPO on Left · JSS.INC × CMF on Right) */}
+            <div className="pt-5 border-t border-[#ebe6f3]/80 dark:border-[#393346] flex flex-col md:flex-row md:items-end justify-between gap-5">
+              <div className="space-y-1">
+                <span className="block text-[11px] font-medium text-[#645b76] dark:text-[#bab3cb]">
+                  Encarregado de Dados (DPO) · São Paulo &amp; Grande ABC
+                </span>
+                <a
+                  href={`mailto:${DPO_INSTITUTIONAL_EMAIL}`}
+                  className="inline-block text-[13.5px] font-semibold text-[#2f2640] dark:text-white underline decoration-[#c8b1ec] underline-offset-4 hover:text-[#5b418b] dark:hover:text-[#ded0f6]"
                 >
-                  Documentação
-                </button>
-                <button
-                  type="button"
-                  onClick={openExecutiveHub}
-                  className="min-h-[36px] inline-flex items-center hover:text-[#2f2640] dark:hover:text-white hover:underline cursor-pointer whitespace-nowrap"
-                >
-                  Hub Executivo (/ceo)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openAdminTool('operacao')}
-                  className="min-h-[36px] inline-flex items-center hover:text-[#2f2640] dark:hover:text-white hover:underline cursor-pointer whitespace-nowrap"
-                >
-                  Ambiente Técnico · QA &amp; Simulação
-                </button>
+                  {DPO_INSTITUTIONAL_EMAIL}
+                </a>
               </div>
-              <span className="shrink-0">
-                Encarregado de Dados (DPO): <strong className="font-medium text-[#2f2640] dark:text-[#f1eff6]">[EMAIL_REDACTADO]</strong>
-              </span>
+
+              <JssincCmfPartnerBadge align="end" />
             </div>
           </div>
         </div>
@@ -4674,12 +4851,12 @@ export default function App() {
       {/* Mobile Floating Frosted Pill Capsule Navigation (Encontrar | Conversas | Conta) */}
       <nav
         aria-label="Navegação rápida mobile"
-        className="md:hidden fixed bottom-3 inset-x-3 mx-auto max-w-[26rem] z-40 rounded-full carelink-nav-pill px-1.5 py-1 pb-safe"
+        className="md:hidden fixed bottom-3 left-3 right-3 mx-auto max-w-[24.5rem] z-40 rounded-full carelink-nav-pill px-1.5 py-1 pb-safe"
       >
         <div className="grid grid-cols-3 items-stretch gap-1">
           {publicNavItems.map((tab) => {
             const Icon =
-              tab.id === 'explorar' ? Compass : tab.id === 'conversas' ? MessageSquare : UserRound;
+              tab.id === 'explorar' ? Search : tab.id === 'conversas' ? MessageSquare : UserRound;
             const active = activeTab === tab.id;
             const shortLabel =
               tab.id === 'explorar'
@@ -4696,8 +4873,8 @@ export default function App() {
                 onClick={() => handleNavClick(tab.id)}
                 className={`relative min-h-[54px] px-2 py-1.5 rounded-full flex flex-col items-center justify-center gap-0.5 active:scale-[0.96] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] transition-colors ${
                   active
-                    ? 'bg-[#ede6fa] dark:bg-[#3b304f] text-[#64498f] dark:text-[#ded0f6]'
-                    : 'text-[#5c5172] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
+                    ? 'bg-[#ede6fa] dark:bg-[#3b304f] text-[#5b418b] dark:text-[#ece3fc]'
+                    : 'text-[#4e4361] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
                 }`}
               >
                 <div className="relative">
@@ -4705,9 +4882,9 @@ export default function App() {
                   {tab.id === 'conversas' && visibleConversationsCount > 0 && (
                     <span
                       aria-label={`${visibleConversationsCount} conversas`}
-                      className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#785daa] dark:bg-[#c8b1ec] text-white dark:text-[#120f18] font-mono text-[9px] font-bold tabular-nums flex items-center justify-center leading-none shadow-[0_2px_6px_rgba(120,93,170,0.45)]"
+                      className="absolute -top-1.5 -right-3 min-w-[18px] h-[18px] px-1 rounded-full bg-[#785daa] dark:bg-[#c8b1ec] text-white dark:text-[#120f18] ring-2 ring-white dark:ring-[#1e1927] font-mono text-[10px] font-bold tabular-nums flex items-center justify-center leading-none shadow-[0_2px_6px_rgba(120,93,170,0.45)]"
                     >
-                      {visibleConversationsCount}
+                      {visibleConversationsCount > 99 ? '99+' : visibleConversationsCount}
                     </span>
                   )}
                 </div>
@@ -4726,6 +4903,25 @@ export default function App() {
             profile={selectedPublicProfile}
             onClose={() => setSelectedProfileId(null)}
             onStartChat={handleStartChat}
+            onStartVideo={(pro) => {
+              if (!actor.sessaoAutenticada) {
+                handleStartChat(pro);
+                return;
+              }
+              handleQuickVideoIntro({
+                profile: pro,
+                dataIso: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+                horarioInicio: '14:00',
+              });
+            }}
+            onRequestShift={(pro) =>
+              handleQuickShiftInvite({
+                profile: pro,
+                areaId: pro.areaPrincipalId,
+                shift: 'diurno',
+                specialtyId: pro.especialidadesIds[0] || 'acompanhamento_domiciliar',
+              })
+            }
             onReportProfile={handleReportProfile}
             remainingPfQuota={actor.role === 'family_pf' ? Math.max(0, 5 - pfChatsUsed24h) : null}
             isFavorite={Boolean(selectedPublicProfile && favoriteProfileIds.includes(selectedPublicProfile.id))}
@@ -4930,6 +5126,8 @@ export default function App() {
         </Suspense>
       )}
 
+      {quickLoginSheet}
+
       {videoModalOpen && (
         <Suspense fallback={null}>
           <ExplainerVideoModal
@@ -4978,6 +5176,11 @@ export default function App() {
           />
         </Suspense>
       )}
+
+      <DeepLinkAppInstallController
+        open={installSheetOpen}
+        onClose={() => setInstallSheetOpen(false)}
+      />
 
       <OfflineIndicator />
 

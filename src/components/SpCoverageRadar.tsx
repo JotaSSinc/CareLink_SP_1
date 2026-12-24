@@ -4,6 +4,8 @@ import {
   Building2,
   Clock,
   Compass,
+  ExternalLink,
+  LocateFixed,
   MapPin,
   Minus,
   Plus,
@@ -12,6 +14,7 @@ import {
   Sparkles,
   Star,
   WifiOff,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -59,6 +62,7 @@ interface SpCoverageRadarProps {
   onOpenPjAccess?: () => void;
   stageMode?: boolean;
   stageSummaryLabel?: string;
+  onRequestClose?: () => void;
 }
 
 const DEFAULT_CENTER = { lat: -23.605, lng: -46.585 };
@@ -116,7 +120,10 @@ export function SpCoverageRadar({
   onOpenPjAccess,
   stageMode = false,
   stageSummaryLabel,
+  onRequestClose,
 }: SpCoverageRadarProps) {
+  const [geoNotice, setGeoNotice] = useState<string | null>(null);
+  const [geoLocating, setGeoLocating] = useState(false);
   const [radarLayerMode, setRadarLayerMode] = useState<'cobertura' | 'demanda_24h'>('cobertura');
   const [modalidade, setModalidade] = useState<DirectoryModalityFilter>(initialModality);
   const [localTurno, setLocalTurno] = useState<DirectoryShiftFilter>(turno ?? 'todos');
@@ -571,6 +578,57 @@ export function SpCoverageRadar({
     onSelectExpansionZone?.(zoneId);
   };
 
+  const handleLocateNearMe = () => {
+    setGeoNotice(null);
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGeoNotice('Localização automática indisponível neste navegador.');
+      return;
+    }
+    setGeoLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGeoLocating(false);
+        const { latitude, longitude } = pos.coords;
+        let closestId: RadarPoleId = (Object.keys(RADAR_POLE_LAT_LNG) as RadarPoleId[])[0];
+        let bestDist = Number.POSITIVE_INFINITY;
+        for (const [poleId, coords] of Object.entries(RADAR_POLE_LAT_LNG) as Array<
+          [RadarPoleId, { lat: number; lng: number }]
+        >) {
+          const dist = Math.hypot(coords.lat - latitude, coords.lng - longitude);
+          if (dist < bestDist) {
+            bestDist = dist;
+            closestId = poleId;
+          }
+        }
+        handlePinTap(closestId);
+      },
+      () => {
+        setGeoLocating(false);
+        setGeoNotice('Permita a localização ou toque em um bairro na lista.');
+      },
+      { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
+    );
+  };
+
+  const focusedCoords = RADAR_POLE_LAT_LNG[activePole.poleId] ?? DEFAULT_CENTER;
+  const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${focusedCoords.lat},${focusedCoords.lng}`;
+
+  const zoomedIndividualPins = useMemo(() => {
+    if (selectedPoleId === 'todas' || mapZoom < 11.8) return [];
+    const polePos = poleScreenPositions.get(selectedPoleId);
+    if (!polePos) return [];
+    const candidates = matchList.slice(0, 5);
+    return candidates.map((cand, idx) => {
+      const angle = ((idx / Math.max(1, candidates.length)) * Math.PI * 2) - Math.PI / 2;
+      const radius = 46;
+      return {
+        profile: cand.profile,
+        x: polePos.x + Math.cos(angle) * radius,
+        y: polePos.y + Math.sin(angle) * radius,
+      };
+    });
+  }, [selectedPoleId, mapZoom, poleScreenPositions, matchList]);
+
   const hasActiveRadarCrossFilters =
     modalidade !== 'todos' ||
     effectiveTurno !== 'todos' ||
@@ -653,7 +711,7 @@ export function SpCoverageRadar({
           className="absolute inset-0 w-full h-full pointer-events-none z-[2]"
         />
 
-        {/* Interactive Regional Pole Pins */}
+        {/* Interactive Regional Pole Pins + Zoomed Individual Public Pins */}
         <div className="absolute inset-0 z-[4] pointer-events-none">
           {snapshot.poles.map((pole) => {
             const pos = poleScreenPositions.get(pole.poleId);
@@ -670,7 +728,7 @@ export function SpCoverageRadar({
                 onMouseEnter={() => setHoveredPoleId(pole.poleId)}
                 onMouseLeave={() => setHoveredPoleId((curr) => (curr === pole.poleId ? null : curr))}
                 aria-pressed={isSelected || isInCluster}
-                aria-label={`${pole.label}: ${pole.totalDisponiveis} profissional(is)`}
+                aria-label={`${pole.label}: ${pole.totalDisponiveis} ${pole.totalDisponiveis === 1 ? 'pessoa' : 'pessoas'}`}
                 style={{
                   left: `${Math.round(pos.x)}px`,
                   top: `${Math.round(pos.y)}px`,
@@ -700,21 +758,65 @@ export function SpCoverageRadar({
               </button>
             );
           })}
+
+          {zoomedIndividualPins.map((pin) => (
+            <button
+              key={`pin-${pin.profile.id}`}
+              type="button"
+              onClick={() => onOpenProfile?.(pin.profile)}
+              aria-label={`Ver perfil de ${pin.profile.nomePublico}`}
+              title={`${pin.profile.nomePublico} · ${CATEGORY_LABELS[pin.profile.categoria]}`}
+              style={{
+                left: `${Math.round(pin.x)}px`,
+                top: `${Math.round(pin.y)}px`,
+                transform: 'translate(-50%, -50%)',
+              }}
+              className="pointer-events-auto absolute z-35 w-10 h-10 rounded-full bg-white dark:bg-[#1e1927] border-2 border-[#785daa] shadow-[0_8px_18px_rgba(47,38,64,0.3)] overflow-hidden flex items-center justify-center text-[11px] font-bold text-[#64498f] dark:text-[#ded0f6] hover:scale-110 transition-transform cursor-pointer"
+            >
+              {pin.profile.avatarUrl ? (
+                <img
+                  src={pin.profile.avatarUrl}
+                  alt={pin.profile.nomePublico}
+                  className="w-full h-full object-cover object-top"
+                />
+              ) : (
+                <span>{pin.profile.iniciais}</span>
+              )}
+            </button>
+          ))}
         </div>
 
-        {/* Top-Left Calm Frosted-Glass Legend Capsule */}
-        <div className="pointer-events-none absolute top-3 left-3 right-16 z-[8] flex flex-wrap items-center gap-2">
-          <span className="pointer-events-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-full carelink-floating-bar border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6]">
+        {/* Top-Left Calm Frosted-Glass Legend + Perto de mim + Ver no Google Maps */}
+        <div className="pointer-events-none absolute top-3 left-3 right-14 z-[8] flex flex-wrap items-center gap-1.5">
+          <span className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full carelink-floating-bar border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6]">
             <MapPin className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
-            <span className="truncate max-w-[240px]">
+            <span className="truncate max-w-[180px] sm:max-w-[240px]">
               {stageSummaryLabel || `${snapshot.totalActiveSpAbcPrincipal} perfis em SP e ABC`}
             </span>
           </span>
+          <button
+            type="button"
+            onClick={handleLocateNearMe}
+            disabled={geoLocating}
+            className="pointer-events-auto min-h-[36px] px-3 rounded-full carelink-floating-bar border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:border-[#785daa] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+          >
+            <LocateFixed className="w-3.5 h-3.5 shrink-0" />
+            <span>{geoLocating ? 'Buscando...' : 'Perto de mim'}</span>
+          </button>
+          <a
+            href={googleMapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="pointer-events-auto min-h-[36px] px-3 rounded-full carelink-floating-bar border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa] inline-flex items-center gap-1 whitespace-nowrap"
+          >
+            <span>Ver no Google Maps</span>
+            <ExternalLink className="w-3 h-3 shrink-0 text-[#785daa] dark:text-[#c8b1ec]" />
+          </a>
           {(selectedPoleId !== 'todas' || selectedClusterId !== 'todos') && (
             <button
               type="button"
               onClick={handleResetMetroView}
-              className="pointer-events-auto min-h-[38px] px-3 rounded-full carelink-floating-bar border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:border-[#785daa] inline-flex items-center gap-1 cursor-pointer"
+              className="pointer-events-auto min-h-[36px] px-3 rounded-full carelink-floating-bar border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:border-[#785daa] inline-flex items-center gap-1 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Ver toda SP</span>
@@ -722,45 +824,63 @@ export function SpCoverageRadar({
           )}
         </div>
 
-        {/* Floating Zoom Controls (Desktop & Tablet) */}
-        <div className="hidden sm:flex flex-col absolute top-3 right-3 z-[8] rounded-full overflow-hidden carelink-floating-bar border border-[#ebe6f3] dark:border-[#393346]">
-          <button
-            type="button"
-            aria-label="Aproximar mapa"
-            onClick={() =>
-              animateViewportTo(
-                {
-                  lat: viewportStateRef.current.lat,
-                  lng: viewportStateRef.current.lng,
-                  zoom: Math.min(MAX_ZOOM, Math.round(viewportStateRef.current.zoom) + 1),
-                },
-                220
-              )
-            }
-            disabled={Math.round(mapZoom) >= MAX_ZOOM}
-            className="w-10 h-10 flex items-center justify-center text-[#2f2640] dark:text-[#f1eff6] hover:bg-[#f3edfd] dark:hover:bg-[#3b304f] disabled:opacity-35 cursor-pointer border-b border-[#ebe6f3] dark:border-[#393346]"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            aria-label="Afastar mapa"
-            onClick={() =>
-              animateViewportTo(
-                {
-                  lat: viewportStateRef.current.lat,
-                  lng: viewportStateRef.current.lng,
-                  zoom: Math.max(MIN_ZOOM, Math.round(viewportStateRef.current.zoom) - 1),
-                },
-                220
-              )
-            }
-            disabled={Math.round(mapZoom) <= MIN_ZOOM}
-            className="w-10 h-10 flex items-center justify-center text-[#2f2640] dark:text-[#f1eff6] hover:bg-[#f3edfd] dark:hover:bg-[#3b304f] disabled:opacity-35 cursor-pointer"
-          >
-            <Minus className="w-4 h-4" />
-          </button>
+        {/* Top-Right Close (when mobile drawer) + Zoom Controls */}
+        <div className="flex flex-col items-end gap-2 absolute top-3 right-3 z-[8]">
+          {onRequestClose && (
+            <button
+              type="button"
+              onClick={onRequestClose}
+              aria-label="Fechar mapa"
+              className="w-10 h-10 rounded-full carelink-floating-bar border border-[#ebe6f3] dark:border-[#393346] flex items-center justify-center text-[#2f2640] dark:text-[#f1eff6] hover:bg-[#f3edfd] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+          <div className="hidden sm:flex flex-col rounded-full overflow-hidden carelink-floating-bar border border-[#ebe6f3] dark:border-[#393346]">
+            <button
+              type="button"
+              aria-label="Aproximar mapa"
+              onClick={() =>
+                animateViewportTo(
+                  {
+                    lat: viewportStateRef.current.lat,
+                    lng: viewportStateRef.current.lng,
+                    zoom: Math.min(MAX_ZOOM, Math.round(viewportStateRef.current.zoom) + 1),
+                  },
+                  220
+                )
+              }
+              disabled={Math.round(mapZoom) >= MAX_ZOOM}
+              className="w-10 h-10 flex items-center justify-center text-[#2f2640] dark:text-[#f1eff6] hover:bg-[#f3edfd] dark:hover:bg-[#3b304f] disabled:opacity-35 cursor-pointer border-b border-[#ebe6f3] dark:border-[#393346]"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Afastar mapa"
+              onClick={() =>
+                animateViewportTo(
+                  {
+                    lat: viewportStateRef.current.lat,
+                    lng: viewportStateRef.current.lng,
+                    zoom: Math.max(MIN_ZOOM, Math.round(viewportStateRef.current.zoom) - 1),
+                  },
+                  220
+                )
+              }
+              disabled={Math.round(mapZoom) <= MIN_ZOOM}
+              className="w-10 h-10 flex items-center justify-center text-[#2f2640] dark:text-[#f1eff6] hover:bg-[#f3edfd] dark:hover:bg-[#3b304f] disabled:opacity-35 cursor-pointer"
+            >
+              <Minus className="w-4 h-4" />
+            </button>
+          </div>
         </div>
+
+        {geoNotice && (
+          <div className="absolute bottom-11 left-3 right-3 z-[9] px-3 py-2 rounded-2xl bg-white/95 dark:bg-[#1e1927]/95 border border-[#d6c6f5] text-[11px] font-medium text-[#2f2640] dark:text-[#f1eff6] shadow-md">
+            {geoNotice}
+          </div>
+        )}
 
         {/* Privacy-First Subtle Attribution */}
         <div className="pointer-events-none hidden lg:flex items-center justify-between gap-2 absolute bottom-3 inset-x-3 z-[8]">
@@ -1129,38 +1249,60 @@ export function SpCoverageRadar({
             })}
           </div>
 
-          {/* Zoom controls (>= 44x44px) with smooth animated zoom */}
-          <div className="absolute top-3 left-3 z-[8] flex flex-col rounded-2xl overflow-hidden bg-white/95 dark:bg-[#1e1927]/95 backdrop-blur-md border border-black/10 dark:border-white/[0.15] shadow-sm">
-            <button
-              type="button"
-              aria-label="Aproximar mapa"
-              onClick={() =>
-                animateViewportTo({
-                  lat: viewportStateRef.current.lat,
-                  lng: viewportStateRef.current.lng,
-                  zoom: Math.min(MAX_ZOOM, Math.round(viewportStateRef.current.zoom) + 1),
-                }, 220)
-              }
-              disabled={Math.round(mapZoom) >= MAX_ZOOM}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#2f2640] dark:text-white hover:bg-[#f3edfd] dark:hover:bg-[#785daa]/25 hover:text-[#785daa] dark:hover:text-[#ded0f6] disabled:opacity-40 cursor-pointer border-b border-black/[0.08] dark:border-white/[0.1]"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              aria-label="Afastar mapa"
-              onClick={() =>
-                animateViewportTo({
-                  lat: viewportStateRef.current.lat,
-                  lng: viewportStateRef.current.lng,
-                  zoom: Math.max(MIN_ZOOM, Math.round(viewportStateRef.current.zoom) - 1),
-                }, 220)
-              }
-              disabled={Math.round(mapZoom) <= MIN_ZOOM}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#2f2640] dark:text-white hover:bg-[#f3edfd] dark:hover:bg-[#785daa]/25 hover:text-[#785daa] dark:hover:text-[#ded0f6] disabled:opacity-40 cursor-pointer"
-            >
-              <Minus className="w-4 h-4" />
-            </button>
+          {/* Zoom + Perto de mim + Ver no Google Maps controls (>= 44x44px) */}
+          <div className="absolute top-3 left-3 z-[8] flex items-start gap-2">
+            <div className="flex flex-col rounded-2xl overflow-hidden bg-white/95 dark:bg-[#1e1927]/95 backdrop-blur-md border border-black/10 dark:border-white/[0.15] shadow-sm">
+              <button
+                type="button"
+                aria-label="Aproximar mapa"
+                onClick={() =>
+                  animateViewportTo({
+                    lat: viewportStateRef.current.lat,
+                    lng: viewportStateRef.current.lng,
+                    zoom: Math.min(MAX_ZOOM, Math.round(viewportStateRef.current.zoom) + 1),
+                  }, 220)
+                }
+                disabled={Math.round(mapZoom) >= MAX_ZOOM}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#2f2640] dark:text-white hover:bg-[#f3edfd] dark:hover:bg-[#785daa]/25 hover:text-[#785daa] dark:hover:text-[#ded0f6] disabled:opacity-40 cursor-pointer border-b border-black/[0.08] dark:border-white/[0.1]"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Afastar mapa"
+                onClick={() =>
+                  animateViewportTo({
+                    lat: viewportStateRef.current.lat,
+                    lng: viewportStateRef.current.lng,
+                    zoom: Math.max(MIN_ZOOM, Math.round(viewportStateRef.current.zoom) - 1),
+                  }, 220)
+                }
+                disabled={Math.round(mapZoom) <= MIN_ZOOM}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#2f2640] dark:text-white hover:bg-[#f3edfd] dark:hover:bg-[#785daa]/25 hover:text-[#785daa] dark:hover:text-[#ded0f6] disabled:opacity-40 cursor-pointer"
+              >
+                <Minus className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={handleLocateNearMe}
+                disabled={geoLocating}
+                className="min-h-[40px] px-3 rounded-full bg-white/95 dark:bg-[#1e1927]/95 border border-black/10 dark:border-white/[0.15] text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] inline-flex items-center gap-1 shadow-sm cursor-pointer"
+              >
+                <LocateFixed className="w-3.5 h-3.5" />
+                <span>{geoLocating ? 'Buscando...' : 'Perto de mim'}</span>
+              </button>
+              <a
+                href={googleMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[40px] px-3 rounded-full bg-white/95 dark:bg-[#1e1927]/95 border border-black/10 dark:border-white/[0.15] text-xs font-semibold text-[#2f2640] dark:text-white inline-flex items-center gap-1 shadow-sm"
+              >
+                <span>Ver no Google Maps</span>
+                <ExternalLink className="w-3 h-3 text-[#785daa] dark:text-[#c8b1ec]" />
+              </a>
+            </div>
           </div>
 
           {/* Subtle Corridor / Demand Legend Pill */}

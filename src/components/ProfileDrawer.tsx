@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowRight,
+  Bookmark,
   CheckCircle2,
   ChevronUp,
   Clock,
@@ -12,6 +14,7 @@ import {
   Share2,
   ShieldCheck,
   Star,
+  Video,
   X,
 } from 'lucide-react';
 import { AREAS_CATALOG, SPECIALTIES_CATALOG } from '../data/seedData';
@@ -30,6 +33,10 @@ import {
   sanitizarSlugPerfil,
 } from '../lib/carelinkRules';
 import { getPublicProfileUrl, getRuntimePublicOrigin } from '../lib/cycleAndOpsEngine';
+import {
+  deriveWeeklyScheduleFromCard,
+  WEEKLY_DAY_META,
+} from '../lib/weeklyScheduleEngine';
 import type {
   AreaOption,
   PublicProfessionalCard,
@@ -42,6 +49,8 @@ interface ProfileDrawerProps {
   profile: PublicProfessionalCard | null;
   onClose: () => void;
   onStartChat: (profile: PublicProfessionalCard) => void;
+  onStartVideo?: (profile: PublicProfessionalCard) => void;
+  onRequestShift?: (profile: PublicProfessionalCard) => void;
   onReportProfile: (profile: PublicProfessionalCard, motivo: string) => void;
   remainingPfQuota: number | null;
   isFavorite?: boolean;
@@ -54,6 +63,8 @@ export function ProfileDrawer({
   profile,
   onClose,
   onStartChat,
+  onStartVideo,
+  onRequestShift,
   onReportProfile,
   remainingPfQuota,
   isFavorite = false,
@@ -109,6 +120,7 @@ export function ProfileDrawer({
   const clinicalSkillBadges = computeVerifiedClinicalSkillBadges(profile, 3);
   const available24h = isProfessionalAvailable24h(profile);
   const newlyVerifiedBoost = isNewlyVerifiedBoostEligible(profile);
+  const weeklySchedule = deriveWeeklyScheduleFromCard(profile);
   const withdrawnCount = profile.avaliacoes.filter((r) => r.retirada).length;
   const safeSlug = sanitizarSlugPerfil(profile.slug);
   const canonicalSlug = safeSlug.ok ? safeSlug.slug : 'perfil';
@@ -345,7 +357,7 @@ export function ProfileDrawer({
           </div>
 
           <div className="space-y-2.5 text-xs sm:text-sm">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[#2f2640] dark:text-[#ded0f6]">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-[#2f2640] dark:text-[#ded0f6]">
               <button
                 type="button"
                 aria-expanded={showCredentialInfo}
@@ -367,6 +379,14 @@ export function ProfileDrawer({
                     : 'Em conferência'}
                 </span>
                 <Info className="w-3 h-3 text-[#645b76] dark:text-[#bab3cb]" />
+              </button>
+              <button
+                type="button"
+                aria-expanded={showCredentialInfo}
+                onClick={() => setShowCredentialInfo((v) => !v)}
+                className="min-h-[44px] px-2 text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] underline decoration-[#cbb7f2] underline-offset-4 hover:text-[#5b418b] cursor-pointer"
+              >
+                {showCredentialInfo ? 'Fechar selo' : 'Ver o selo'}
               </button>
               {available24h && (
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2b7444] dark:text-[#6fdd97]">
@@ -447,6 +467,45 @@ export function ProfileDrawer({
                 {areasSecundarias.map((a) => a.nome).join(' · ')}
               </p>
             )}
+          </div>
+
+          <div className="space-y-2.5 pt-3 border-t border-[#ebe6f3] dark:border-[#393346]">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold text-[#2f2640] dark:text-white">
+                Quando atende
+              </h3>
+              <span className="text-[11px] font-medium text-[#645b76] dark:text-[#bab3cb]">
+                Agenda semanal
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {WEEKLY_DAY_META.map((day) => {
+                const slot = weeklySchedule[day.key];
+                const isActive = Boolean(slot?.ativo);
+                const slotText = !isActive
+                  ? 'Indisponível'
+                  : slot.modo === 'noite'
+                  ? 'Noite (19h–7h)'
+                  : slot.modo === 'dia'
+                  ? 'Dia (7h–19h)'
+                  : `${slot.inicio}–${slot.fim}`;
+                return (
+                  <div
+                    key={day.key}
+                    className={`rounded-2xl border px-3 py-2 text-xs ${
+                      isActive
+                        ? 'bg-[#f3edfd]/75 dark:bg-[#272133] border-[#d6c6f5] dark:border-[#64498f]/40 text-[#2f2640] dark:text-white'
+                        : 'bg-white/60 dark:bg-[#1a1622] border-[#ebe6f3] dark:border-[#393346]/70 text-[#645b76] dark:text-[#bab3cb] opacity-75'
+                    }`}
+                  >
+                    <p className="font-bold">{day.shortLabel}</p>
+                    <p className="text-[11px] text-[#64498f] dark:text-[#ded0f6] leading-snug mt-0.5 tabular-nums">
+                      {slotText}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           <div className="space-y-2 pt-3 border-t border-[#ebe6f3] dark:border-[#393346]">
@@ -676,25 +735,78 @@ export function ProfileDrawer({
         </div>
 
         {/* Sticky Frosted Thumb-Zone Action Footer */}
-        <div className="p-4 sm:p-6 border-t border-[#ebe6f3] dark:border-[#393346] backdrop-blur-2xl bg-[#fbfaff]/94 dark:bg-[#1e1927]/94 pb-safe flex items-center justify-between gap-3 shrink-0">
-          <div className="text-xs text-[#645b76] dark:text-[#bab3cb] min-w-0">
+        <div className="p-3.5 sm:p-5 border-t border-[#ebe6f3] dark:border-[#393346] backdrop-blur-2xl bg-[#fbfaff]/94 dark:bg-[#1e1927]/94 pb-safe space-y-2.5 shrink-0">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-[#645b76] dark:text-[#bab3cb] px-0.5">
             {remainingPfQuota !== null ? (
               <span className="tabular-nums">
-                Cota família: <strong className="text-[#2f2640] dark:text-white">{remainingPfQuota}/5</strong> hoje
+                Cota família: <strong className="text-[#2f2640] dark:text-white">{remainingPfQuota}/5</strong> novas conversas hoje
               </span>
             ) : (
               <span>Chat direto · sem taxa por turno</span>
             )}
+            <span className="hidden sm:inline font-medium text-[#64498f] dark:text-[#c8b1ec]">
+              Sem vínculo nem comissão
+            </span>
           </div>
-          <button
-            type="button"
-            disabled={isProfileUnavailable}
-            onClick={() => !isProfileUnavailable && onStartChat(profile)}
-            className="min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full carelink-pastel-cta text-sm font-bold active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <MessageSquare className="w-4 h-4" />
-            {isProfileUnavailable ? 'Indisponível' : 'Conversar'}
-          </button>
+
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <div className="grid grid-cols-3 sm:flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={isProfileUnavailable}
+                onClick={() =>
+                  !isProfileUnavailable &&
+                  (onStartVideo ? onStartVideo(profile) : onStartChat(profile))
+                }
+                className="min-h-[44px] px-2.5 sm:px-3.5 rounded-full bg-white dark:bg-[#272133] border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#2f2640] dark:text-white hover:border-[#785daa] hover:text-[#64498f] dark:hover:text-[#ded0f6] inline-flex items-center justify-center gap-1.5 disabled:opacity-45 cursor-pointer carelink-spring whitespace-nowrap"
+              >
+                <Video className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
+                <span>Vídeo</span>
+              </button>
+              <button
+                type="button"
+                disabled={isProfileUnavailable}
+                onClick={() => !isProfileUnavailable && onStartChat(profile)}
+                className="min-h-[44px] px-2.5 sm:px-3.5 rounded-full bg-white dark:bg-[#272133] border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#2f2640] dark:text-white hover:border-[#785daa] hover:text-[#64498f] dark:hover:text-[#ded0f6] inline-flex items-center justify-center gap-1.5 disabled:opacity-45 cursor-pointer carelink-spring whitespace-nowrap"
+              >
+                <MessageSquare className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
+                <span>Conversar</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={isFavorite}
+                onClick={() => onToggleFavorite?.(profile.id)}
+                disabled={!onToggleFavorite}
+                className={`min-h-[44px] px-2.5 sm:px-3.5 rounded-full border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer carelink-spring whitespace-nowrap ${
+                  isFavorite
+                    ? 'bg-[#f3edfd] dark:bg-[#3b304f] border-[#cbb7f2] dark:border-[#785daa] text-[#5b418b] dark:text-[#ded0f6]'
+                    : 'bg-white dark:bg-[#272133] border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-white hover:border-[#785daa]'
+                }`}
+              >
+                <Bookmark
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    isFavorite
+                      ? 'fill-[#785daa] text-[#785daa] dark:fill-[#c8b1ec] dark:text-[#c8b1ec]'
+                      : 'text-[#785daa] dark:text-[#c8b1ec]'
+                  }`}
+                />
+                <span>{isFavorite ? 'Guardado' : 'Guardar'}</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={isProfileUnavailable}
+              onClick={() =>
+                !isProfileUnavailable &&
+                (onRequestShift ? onRequestShift(profile) : onStartChat(profile))
+              }
+              className="min-h-[46px] w-full sm:flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full carelink-pastel-cta text-sm font-bold active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] carelink-spring whitespace-nowrap cursor-pointer"
+            >
+              <span>{isProfileUnavailable ? 'Indisponível' : 'Fazer pedido'}</span>
+              {!isProfileUnavailable && <ArrowRight className="w-4 h-4 shrink-0" />}
+            </button>
+          </div>
         </div>
       </div>
 

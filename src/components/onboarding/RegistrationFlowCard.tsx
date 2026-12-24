@@ -122,6 +122,7 @@ export interface RegistrationFlowCardProps {
   onCancelPjSubscription: () => void;
   onOpenPublicPage?: (slug: string) => void;
   onSwitchToAccountTab: () => void;
+  onSwitchToProfessional?: () => void;
   onPjValidated?: (payload: { maskedDoc: string; razaoSocial: string }) => void;
 }
 
@@ -136,6 +137,7 @@ export const RegistrationFlowCard = memo(function RegistrationFlowCard({
   onCancelPjSubscription,
   onOpenPublicPage,
   onSwitchToAccountTab,
+  onSwitchToProfessional,
   onPjValidated,
 }: RegistrationFlowCardProps) {
   const [initialDraft] = useState(() => loadSafeOnboardingDraft());
@@ -208,6 +210,7 @@ export const RegistrationFlowCard = memo(function RegistrationFlowCard({
   // PJ fields
   const [razaoSocial, setRazaoSocial] = useState('');
   const [cnpj, setCnpj] = useState('');
+  const [pjContato, setPjContato] = useState('');
   const [pjAreaId, setPjAreaId] = useState('sp-zs-moema');
   const [pjValidatedDoc, setPjValidatedDoc] = useState<string | null>(null);
 
@@ -726,10 +729,23 @@ export const RegistrationFlowCard = memo(function RegistrationFlowCard({
               </h2>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#64498f] dark:text-[#c8b1ec] tabular-nums">
-            <Clock className="w-3.5 h-3.5 shrink-0" />
-            {accountKind === 'company_pj' ? 'R$ 100/mês · Dia 1' : '60 dias grátis · 0% comissão'}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#64498f] dark:text-[#c8b1ec] tabular-nums">
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              {accountKind === 'company_pj'
+                ? 'Leva 1 minuto · R$ 100/mês'
+                : '60 dias grátis · 0% comissão'}
+            </span>
+            {accountKind === 'company_pj' && onSwitchToProfessional && (
+              <button
+                type="button"
+                onClick={onSwitchToProfessional}
+                className="min-h-[44px] px-3 rounded-full bg-[#f3edfd] dark:bg-[#272133] text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:bg-[#e6dcf9] transition-colors cursor-pointer"
+              >
+                Sou profissional
+              </button>
+            )}
+          </div>
         </div>
 
         <progress
@@ -741,7 +757,7 @@ export const RegistrationFlowCard = memo(function RegistrationFlowCard({
 
         <p className="text-xs text-[#645b76] dark:text-[#bab3cb]">
           {accountKind === 'company_pj'
-            ? 'R$ 100/mês desde o 1º dia · zero comissão por plantão · cancele em 1 clique.'
+            ? 'O valor do plano aparece antes de qualquer cobrança. R$ 100/mês desde o 1º dia · zero comissão por plantão · cancele em 1 clique.'
             : '60 dias grátis · depois R$ 25/mês · zero comissão no que você combinar · cancele quando quiser.'}
         </p>
 
@@ -902,11 +918,25 @@ export const RegistrationFlowCard = memo(function RegistrationFlowCard({
             </div>
           </div>
 
+          <div className="space-y-1.5">
+            <label htmlFor="pj-contato-input" className="text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6]">
+              E-mail ou telefone de contato da unidade (opcional)
+            </label>
+            <input
+              id="pj-contato-input"
+              type="text"
+              value={pjContato}
+              onChange={(e) => setPjContato(e.target.value)}
+              placeholder="coordenacao@clinica.com.br ou (11) 99999-0000"
+              className="w-full min-h-[46px] px-3.5 py-2.5 text-sm text-[#2f2640] dark:text-[#f1eff6] bg-[#fbfaff] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#785daa]"
+            />
+          </div>
+
           {pjProof && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#f3edfd] dark:bg-[#3b304f]/40 border border-[#ebe6f3] dark:border-[#393346] px-3.5 py-2.5 text-xs">
               <span className="inline-flex items-center gap-1.5 font-medium text-[#2f2640] dark:text-[#f1eff6]">
                 <MapPin className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
-                {pjProof.headline}
+                Encontramos {pjProof.primaryPoleVerified} profissionais verificados na região selecionada ({pjProof.headline})
               </span>
               <span className="font-mono text-[11px] font-semibold text-[#2b7444] dark:text-[#6fdd97] tabular-nums">
                 {pjProof.primaryPoleAvailable24h} livres 24h
@@ -945,7 +975,7 @@ export const RegistrationFlowCard = memo(function RegistrationFlowCard({
               className="min-h-[44px] inline-flex items-center gap-1 text-xs font-medium text-[#645b76] dark:text-[#bab3cb] hover:text-[#785daa] cursor-pointer"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              {showLgpdDetails ? 'Ocultar detalhes de privacidade' : 'Ver detalhes de privacidade e dados'}
+              {showLgpdDetails ? 'Ocultar como cuidamos dos seus dados' : 'Como cuidamos dos seus dados'}
               {showLgpdDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
 
@@ -966,6 +996,7 @@ export const RegistrationFlowCard = memo(function RegistrationFlowCard({
               onClick={() => {
                 setRazaoSocial('Residencial Sênior Jardim Sul');
                 setCnpj('11222333000181');
+                setPjContato('coordenacao@jardimsul.com.br');
                 setAceiteNaoClt(true);
                 setAceiteDadosSaude(true);
                 setFormError(null);
@@ -976,9 +1007,9 @@ export const RegistrationFlowCard = memo(function RegistrationFlowCard({
             </button>
             <button
               type="submit"
-              className="min-h-[48px] w-full sm:w-auto px-6 py-2.5 rounded-full carelink-gel-emblem text-white text-sm font-semibold active:scale-[0.98] carelink-spring cursor-pointer"
+              className="min-h-[48px] w-full sm:w-auto px-7 py-2.5 rounded-full carelink-gel-emblem text-white text-sm font-semibold active:scale-[0.98] carelink-spring cursor-pointer"
             >
-              Validar e continuar
+              Continuar
             </button>
           </div>
         </form>

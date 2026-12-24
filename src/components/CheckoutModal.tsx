@@ -430,7 +430,7 @@ export function CheckoutModal({
                           setPjUnitsOverride(preset);
                           if (phase === 'error') setPhase('idle');
                         }}
-                        className={`min-h-[36px] px-2.5 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                        className={`min-h-[44px] px-3 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
                           activeUnits === preset
                             ? 'bg-[#785daa] border-[#785daa] text-white'
                             : 'bg-white dark:bg-[#1e1927] border-black/[0.08] dark:border-white/[0.1] text-[#2f2640] dark:text-[#ded0f6] hover:border-[#785daa]/40'
@@ -529,7 +529,7 @@ export function CheckoutModal({
                 <button
                   type="button"
                   onClick={handleCopy}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:text-[#64498f] dark:hover:text-[#ded0f6] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:text-[#64498f] dark:hover:text-[#ded0f6] cursor-pointer"
                 >
                   {copiado ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   {copiado ? 'Código copiado' : 'Copiar código PIX'}

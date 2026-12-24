@@ -254,7 +254,13 @@ export function SupportHelpSheet({
                     <span>{LGPD_HEALTH_DATA_NOTICE.dpoLabel}</span>
                   </p>
                   <p className="text-[11px] leading-relaxed">
-                    {LGPD_HEALTH_DATA_NOTICE.dpoChannel}
+                    Canal institucional de privacidade ·{' '}
+                    <a
+                      href={`mailto:${LGPD_HEALTH_DATA_NOTICE.dpoEmail}`}
+                      className="font-semibold underline underline-offset-2 text-[#5b418b] dark:text-[#e9d5ff] hover:text-[#2f2640] dark:hover:text-white"
+                    >
+                      {LGPD_HEALTH_DATA_NOTICE.dpoEmail}
+                    </a>
                   </p>
                   <p className="text-[11px] font-medium text-[#64498f] dark:text-[#ded0f6]">
                     {LGPD_HEALTH_DATA_NOTICE.fullDeclarationNotice}
@@ -321,9 +327,15 @@ export function SupportHelpSheet({
                   <span>Ir direto para o WhatsApp (contexto pronto)</span>
                   <ExternalLink className="w-3.5 h-3.5 opacity-70 shrink-0" />
                 </a>
-                <p className="text-[11px] text-[#645b76] dark:text-[#8e8ea0] leading-relaxed pt-1">
+                <p className="text-[11px] text-[#4e4361] dark:text-[#bab3cb] leading-relaxed pt-1">
                   <strong className="text-[#2f2640] dark:text-[#ded0f6]">{LGPD_HEALTH_DATA_NOTICE.dpoLabel}:</strong>{' '}
-                  {LGPD_HEALTH_DATA_NOTICE.dpoChannel} · Declaração completa em até{' '}
+                  <a
+                    href={`mailto:${LGPD_HEALTH_DATA_NOTICE.dpoEmail}`}
+                    className="font-semibold underline underline-offset-2 text-[#5b418b] dark:text-[#e9d5ff] hover:text-[#2f2640] dark:hover:text-white"
+                  >
+                    {LGPD_HEALTH_DATA_NOTICE.dpoEmail}
+                  </a>{' '}
+                  · Declaração completa em até{' '}
                   {LGPD_HEALTH_DATA_NOTICE.fullDeclarationDeadlineDays} dias.
                 </p>
               </div>

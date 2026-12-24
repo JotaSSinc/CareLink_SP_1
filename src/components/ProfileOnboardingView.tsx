@@ -75,6 +75,7 @@ import { BillingCenterCard } from './BillingCenterCard';
 import { ContaFamiliaView } from './ContaFamiliaView';
 import { EconomyCalculatorCard } from './EconomyCalculatorCard';
 import { MinhaSemanaView } from './MinhaSemanaView';
+import { PWAInstallButton } from './PwaControls';
 import { ShiftPassportModal } from './ShiftPassportModal';
 import { RegistrationFlowCard } from './onboarding/RegistrationFlowCard';
 
@@ -511,6 +512,7 @@ export function ProfileOnboardingView({
           onCancelPjSubscription={onCancelPjSubscription}
           onOpenPublicPage={onOpenPublicPage}
           onSwitchToAccountTab={handleSwitchToAccountTab}
+          onSwitchToProfessional={() => setAccountKind('professional')}
           onPjValidated={handlePjValidated}
         />
       ) : (
@@ -573,11 +575,32 @@ export function ProfileOnboardingView({
                             Operação contínua de escalas para clínicas, ILPIs e home care com comissão zero.
                           </p>
                         </div>
-                        <span className="font-mono text-xs font-bold text-[#64498f] dark:text-[#ded0f6] tabular-nums shrink-0">
-                          {formatBRL(pjLedger.monthlyTotalBrl)}/mês · {pjLedger.activeUnitsCount}{' '}
-                          {pjLedger.activeUnitsCount === 1 ? 'unidade' : 'unidades'}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <span className="font-mono text-xs font-bold text-[#64498f] dark:text-[#ded0f6] tabular-nums">
+                            {formatBRL(pjLedger.monthlyTotalBrl)}/mês · {pjLedger.activeUnitsCount}{' '}
+                            {pjLedger.activeUnitsCount === 1 ? 'unidade' : 'unidades'}
+                          </span>
+                          <PWAInstallButton compact showFallbackPill />
+                        </div>
                       </div>
+
+                      <BillingCenterCard
+                        role="company_pj"
+                        status={actor.pjAssinaturaStatus ?? (actor.pjAssinaturaAtiva ? 'ativo' : 'expirado')}
+                        pjActiveUnits={pjLedger.activeUnitsCount}
+                        onOpenCheckout={() =>
+                          onOpenCheckoutPj({
+                            nome: pjSummary?.razaoSocial || actor.nome,
+                            unidadesAtivas: pjLedger.activeUnitsCount,
+                          })
+                        }
+                        onOpenPlans={onOpenPlans}
+                        onCancelOneClick={
+                          actor.pjAssinaturaAtiva && actor.pjAssinaturaStatus !== 'past_due'
+                            ? onCancelPjSubscription
+                            : undefined
+                        }
+                      />
 
                       <AccountStatusBanner
                         banner={resolveHumanSubscriptionBanner({
@@ -732,7 +755,7 @@ export function ProfileOnboardingView({
                                 setCopiedReceiptId(tx.id);
                                 window.setTimeout(() => setCopiedReceiptId((cur) => (cur === tx.id ? null : cur)), 1800);
                               }}
-                              className="min-h-[36px] inline-flex items-center gap-1 text-[11px] font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer"
+                              className="min-h-[44px] inline-flex items-center gap-1 text-[11px] font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer"
                             >
                               <Copy className="w-3 h-3" />
                               {copiedReceiptId === tx.id ? 'Comprovante copiado' : 'Copiar recibo RPS'}
@@ -768,7 +791,7 @@ export function ProfileOnboardingView({
             );
           })() : (
           <>
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 space-y-1">
               <h2 className="font-display text-lg font-bold text-[#2f2640] dark:text-white">
                 Vitrine, assinatura e dados
@@ -777,22 +800,25 @@ export function ProfileOnboardingView({
                 Atualize sua apresentação, disponibilidade e regiões sem perder avaliações.
               </p>
             </div>
-            {myManagedPro && !myManagedPro.anonimizadoLgpd && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditBio(myManagedPro.bio);
-                  setEditDisp(myManagedPro.disponibilidadeTexto);
-                  setEditAreasSec(myManagedPro.areasSecundariasIds);
-                  setEditSpecs(myManagedPro.especialidadesIds);
-                  setEditError(null);
-                  setEditMode((v) => !v);
-                }}
-                className="min-h-[44px] px-2 text-xs font-semibold text-[#785daa] hover:underline whitespace-nowrap cursor-pointer shrink-0"
-              >
-                {editMode ? 'Cancelar' : 'Editar perfil'}
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <PWAInstallButton compact showFallbackPill />
+              {myManagedPro && !myManagedPro.anonimizadoLgpd && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditBio(myManagedPro.bio);
+                    setEditDisp(myManagedPro.disponibilidadeTexto);
+                    setEditAreasSec(myManagedPro.areasSecundariasIds);
+                    setEditSpecs(myManagedPro.especialidadesIds);
+                    setEditError(null);
+                    setEditMode((v) => !v);
+                  }}
+                  className="min-h-[44px] px-2 text-xs font-semibold text-[#785daa] hover:underline whitespace-nowrap cursor-pointer shrink-0"
+                >
+                  {editMode ? 'Cancelar' : 'Editar perfil'}
+                </button>
+              )}
+            </div>
           </div>
 
           {myManagedPro && (() => {
@@ -1106,7 +1132,8 @@ export function ProfileOnboardingView({
                         setPauseFeedback(paused.message);
                       }}
                       onCancelOneClick={
-                        myManagedPro.assinaturaStatus === 'ativo'
+                        myManagedPro.assinaturaStatus !== 'past_due' &&
+                        myManagedPro.assinaturaStatus !== 'expirado'
                           ? () => onCancelSubscription(myManagedPro.id)
                           : undefined
                       }
@@ -2106,7 +2133,12 @@ export function ProfileOnboardingView({
                   </p>
                   <p>
                     <strong>{LGPD_HEALTH_DATA_NOTICE.dpoLabel}:</strong>{' '}
-                    {LGPD_HEALTH_DATA_NOTICE.dpoChannel}
+                    <a
+                      href={`mailto:${LGPD_HEALTH_DATA_NOTICE.dpoEmail}`}
+                      className="font-mono font-semibold text-[#5b418b] dark:text-[#decbf9] underline underline-offset-2 hover:text-[#3b2762] dark:hover:text-white"
+                    >
+                      {LGPD_HEALTH_DATA_NOTICE.dpoEmail}
+                    </a>
                   </p>
                 </div>
 

@@ -120,10 +120,12 @@ OFFICIAL_PLAN_PRICES_BRL = {
 | `past_due` | Falha/atraso no pagamento. Entra em **carência de até 5 dias** (`GRACE_PERIOD_MAX_DAYS = 5`). | `evaluateSubscriptionGraceLifecycle` contabiliza dias restantes (`carenciaDiasRestantes`) e alerta o titular antes do bloqueio. |
 | `expirado` | Fim do trial sem pagamento ou encerramento da carência (`+6 dias` no simulador técnico). | Paywall ativo; reativação via checkout oficial (`PIX` ou cartão). |
 
-- **Cancelamento em 1 clique:** `cancelSubscriptionOneClick` / `POST /api/assinatura/ciclo` (`cancelar_um_clique`).
+- **Card Completo na Conta (`BillingCenterCard.tsx` + `buildAccountBillingDetails` em `src/lib/billingJourneyEngine.ts`):** exibe plano atual, selo de status (`trialing`, `active`, `past_due`, `canceled`), valor mensal travado (`R$ 25` Pro / `R$ 100 × unidades` PJ), próxima data (`dd/mm/aaaa`), comissão **`R$ 0` por plantão**, aviso âmbar de carência de até **`5 dias`** e trilha planejada em 4 tabelas para Trilha Crítica (`billing_customers`, `subscriptions`, `invoices`, `webhook_events` com `provider_event_id`, HMAC e RLS — somente especificação, sem SQL aplicado nesta rodada).
+- **Cancelamento em 1 clique mantendo acesso até o fim do ciclo:** `cancelSubscriptionOneClick` / `POST /api/assinatura/ciclo` (`cancelar_um_clique`), com confirmação simples inline na tela sem bloquear imediatamente durante dias pagos ou período de teste restante.
 - **Disputa e Arrependimento CDC 7 dias (Ponto 1):** `POST /api/assinatura/disputa` registra contestação/desistência em até 7 dias (CDC Art. 49) com trilha auditável e status sem cobrança duplicada.
 - **Multi-Unidade PJ:** cada unidade/filial clínica adicional cobra **`R$ 100/mês`** (sem trial, `GET/POST /api/pj/unidades`), mantendo isolamento de escala e favoritos por unidade.
 - **Recibo / NFSe SP:** `buildNfseReceiptPayload` gera payload LC 116 item `01.05`, município `3550308` (São Paulo).
+- **Apresentação 4 Etapas (`ExplainerVideoModal.tsx`) & Link Direto de Download (`carelinkRules.ts` + `PwaControls.tsx`):** modo `Passo a passo` em lavanda claro (`01/04` a `04/04`, avanço manual com `Play/Pausar` opcional e código `08 10`) preservando `Vídeo (31s)` intacto; pílula **Instalar app** no rodapé (grade 2×3 igual à captura) e na aba *Conta* abrindo guia com link copiável `?instalar=1`, compartilhamento WhatsApp e autoabertura em `/baixar`, `/download` e `/instalar`.
 
 ---
 

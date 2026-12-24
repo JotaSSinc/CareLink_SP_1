@@ -1017,3 +1017,77 @@ export interface EncounterWalletSummary {
   confirmadoMutuamente: boolean;
 }
 
+// ============================================================================
+// CONTRATOS PLANEJADOS — TRILHA DE FATURAMENTO (ESPECIFICAÇÃO PARA TRILHA CRÍTICA)
+// ============================================================================
+
+export type BillingPlanCode = 'professional_25' | 'company_pj_100';
+
+export type BillingLifecycleState = 'trialing' | 'active' | 'past_due' | 'canceled';
+
+export interface BillingCustomerRecord {
+  id: string;
+  actorId: string;
+  role: 'professional' | 'company_pj';
+  providerCustomerId: string;
+  /** Hash determinístico de CPF + WhatsApp (ou CNPJ) para travar 1 teste grátis por titular. */
+  documentHashSha256: string;
+  trialUsedAtIso: string | null;
+  rlsOwnerColumn: 'user_id' | 'org_id';
+}
+
+export interface SubscriptionRecord {
+  id: string;
+  customerId: string;
+  planCode: BillingPlanCode;
+  lifecycleState: BillingLifecycleState;
+  activeUnits: number;
+  monthlyAmountBrl: number;
+  trialEndsAtIso: string | null;
+  currentPeriodEndIso: string;
+  graceEndsAtIso: string | null;
+  cancelAtPeriodEnd: boolean;
+  canceledAtIso: string | null;
+}
+
+export interface InvoiceRecord {
+  id: string;
+  subscriptionId: string;
+  competencia: string;
+  amountBrl: number;
+  method: 'pix' | 'cartao';
+  status: 'open' | 'paid' | 'past_due' | 'void';
+  paidAtIso: string | null;
+  nfseRpsNumber: string | null;
+}
+
+export interface WebhookEventRecord {
+  id: string;
+  providerEventId: string;
+  eventType:
+    | 'PAYMENT_CONFIRMED'
+    | 'PAYMENT_OVERDUE'
+    | 'SUBSCRIPTION_CANCELED'
+    | 'PAYMENT_REFUNDED';
+  hmacVerified: boolean;
+  receivedAtIso: string;
+  processedAtIso: string | null;
+  idempotencyStatus: 'processed' | 'duplicate_ignored' | 'rejected_invalid_hmac';
+}
+
+export interface AccountBillingSummary {
+  planCode: BillingPlanCode;
+  planLabel: string;
+  lifecycleState: BillingLifecycleState;
+  statusLabel: string;
+  monthlyAmountBrl: number;
+  commissionBrl: 0;
+  dateLabelTitle: string;
+  nextDateFormatted: string;
+  isGracePeriod: boolean;
+  graceDaysRemaining: number;
+  graceWarningText: string | null;
+  cancelConfirmationText: string;
+  canCancelOneClick: boolean;
+}
+

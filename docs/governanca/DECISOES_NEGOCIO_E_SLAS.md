@@ -36,7 +36,7 @@
 | **Contestação / estorno de cobrança** | `S3` | Triagem em **48 horas úteis** | CDC 7d (1ª contratação), cobrança duplicada ou pós-cancelamento |
 | **Direitos do Titular LGPD / Declaração completa** | Legal | Até **15 dias** (`LGPD Art. 19, II`) | Exportação JSON, revogação Art. 11, anonimização e DPO |
 
-- **Canal oficial do Encarregado (DPO · Res. CD/ANPD 18/2024):** `[EMAIL_REDACTADO]` — **`PENDENTE (`D4`)`** definição do e-mail institucional definitivo antes do Go-Live.
+- **Canal oficial do Encarregado (DPO · Res. CD/ANPD 18/2024):** **`jstracci.inc@gmail.com`** — canal oficial ativo nos rodapés e telas LGPD; revisão jurídica final dos termos e registros antes do Go-Live em **`D4`**.
 
 ---
 

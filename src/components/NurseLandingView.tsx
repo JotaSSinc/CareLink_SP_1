@@ -6,29 +6,32 @@ import {
   ChevronDown,
   Copy,
   MessageCircle,
-  Pause,
+  Moon,
   Play,
   Star,
+  Sun,
 } from 'lucide-react';
 import {
   buildExplainerVideoWhatsAppShareUrl,
   buildReferralCode,
   buildWhatsAppReferralShareUrl,
+  DPO_INSTITUTIONAL_EMAIL,
   PROFESSIONAL_ECONOMY_PROOF,
   validateExplainerVideoUrl,
 } from '../lib/carelinkRules';
 import { getRuntimePublicOrigin } from '../lib/cycleAndOpsEngine';
-import { BrandLogoMark, BrandWordmark } from './BrandLogo';
+import nurseHeroPhoto from '../assets/images/nurse_invite_hero_1797698667468.webp';
+import { BrandLogoMark, BrandWordmark, JssincCmfPartnerBadge } from './BrandLogo';
 import { EconomyCalculatorCard } from './EconomyCalculatorCard';
 import { ExplainerVideoTrigger } from './ExplainerVideoModal';
 import { CareLinkMotionCarousel } from './marketing/CareLinkMotionCarousel';
 import { PrivacyShieldCanvas } from './PrivacyShieldCanvas';
 
-const NURSE_HERO_URL = '/src/assets/images/nurse_invite_hero_1797698667468.webp';
-const NURSE_SCENE_VIDEO_URL = '/assets/aistudio/gemini_generated_video_733b87ca_679182d8.mp4';
 const OG_PREVIEW_URL = '/assets/og-carelink-sp.jpg';
 
 interface NurseLandingViewProps {
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
   onStartOnboarding: () => void;
   onExploreDirectory: () => void;
   onReturnWelcome?: () => void;
@@ -63,6 +66,8 @@ const FAQ_ITEMS = [
 ] as const;
 
 export function NurseLandingView({
+  theme = 'light',
+  onToggleTheme,
   onStartOnboarding,
   onExploreDirectory,
   onReturnWelcome,
@@ -73,8 +78,6 @@ export function NurseLandingView({
   onTrackReferralShare,
 }: NurseLandingViewProps) {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
-  const [heroScenePlaying, setHeroScenePlaying] = useState(false);
-  const [heroSceneVideoFailed, setHeroSceneVideoFailed] = useState(false);
   const [ogImgFailed, setOgImgFailed] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(null);
@@ -84,7 +87,6 @@ export function NurseLandingView({
 
   const heroCtaRef = useRef<HTMLDivElement | null>(null);
   const closingCtaRef = useRef<HTMLDivElement | null>(null);
-  const heroVideoRef = useRef<HTMLVideoElement | null>(null);
 
   // Lightweight IntersectionObserver to avoid duplicating sticky bottom CTA when Hero or Closing CTA is visible
   useEffect(() => {
@@ -237,6 +239,21 @@ export function NurseLandingView({
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {onToggleTheme && (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-label={theme === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
+                title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}
+                className="w-11 h-11 rounded-full bg-white dark:bg-[#1e1927] border border-[#e7e2f1] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa] inline-flex items-center justify-center active:scale-[0.96] carelink-spring shrink-0 cursor-pointer"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="w-[18px] h-[18px] text-[#ded0f6]" />
+                ) : (
+                  <Moon className="w-[18px] h-[18px] text-[#64498f]" />
+                )}
+              </button>
+            )}
             {onReturnWelcome && (
               <button
                 type="button"
@@ -320,55 +337,16 @@ export function NurseLandingView({
             </div>
           </div>
 
-          <div className="lg:col-span-5 relative rounded-[28px] overflow-hidden bg-[#2f2640] min-h-[260px] sm:min-h-[340px] shadow-[0_18px_44px_-24px_rgba(47,38,64,0.28)] carelink-surface">
-            {!heroSceneVideoFailed ? (
-              <>
-                <video
-                  ref={heroVideoRef}
-                  src={NURSE_SCENE_VIDEO_URL}
-                  poster={NURSE_HERO_URL}
-                  muted
-                  loop
-                  playsInline
-                  preload="metadata"
-                  onPlaying={() => setHeroScenePlaying(true)}
-                  onPause={() => setHeroScenePlaying(false)}
-                  onError={() => setHeroSceneVideoFailed(true)}
-                  aria-label="Cena animada de enfermeira conferindo contatos diretos"
-                  className="w-full h-full object-cover object-top"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const el = heroVideoRef.current;
-                    if (!el) return;
-                    if (heroScenePlaying) {
-                      el.pause();
-                      setHeroScenePlaying(false);
-                    } else {
-                      el.play().catch(() => {});
-                      setHeroScenePlaying(true);
-                    }
-                  }}
-                  aria-label={heroScenePlaying ? 'Pausar cena animada' : 'Continuar cena animada'}
-                  className="absolute top-3 right-3 z-10 w-11 h-11 rounded-full bg-[#120f18]/70 backdrop-blur-md border border-white/20 text-white flex items-center justify-center hover:bg-[#120f18]/90 cursor-pointer"
-                >
-                  {heroScenePlaying ? (
-                    <Pause className="w-4 h-4" />
-                  ) : (
-                    <Play className="w-4 h-4 translate-x-[1px]" />
-                  )}
-                </button>
-              </>
-            ) : !heroImgFailed ? (
+          <div className="lg:col-span-5 relative rounded-[28px] overflow-hidden bg-[#efe9fc] dark:bg-[#241c33] min-h-[260px] sm:min-h-[340px] shadow-[0_18px_44px_-24px_rgba(47,38,64,0.28)] carelink-surface">
+            {!heroImgFailed ? (
               <img
-                src={NURSE_HERO_URL}
+                src={nurseHeroPhoto}
                 alt="Enfermeira brasileira sorrindo em apartamento ensolarado em São Paulo conferindo contatos diretos no celular"
                 fetchPriority="high"
                 decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setHeroImgFailed(true)}
-                className="w-full h-full object-cover object-top carelink-ambient-breathe"
+                className="w-full h-full object-cover object-top"
               />
             ) : (
               <div className="w-full h-full flex items-end p-8 bg-[#2f2640]">
@@ -377,7 +355,18 @@ export function NurseLandingView({
                 </p>
               </div>
             )}
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#120f18]/92 via-[#120f18]/50 to-transparent p-5 sm:p-7">
+            {onOpenVideo && (
+              <button
+                type="button"
+                onClick={() => onOpenVideo('video')}
+                aria-label="Assistir apresentação em vídeo"
+                title="Assistir apresentação em vídeo"
+                className="absolute top-3.5 right-3.5 z-10 w-11 h-11 rounded-full bg-white/94 dark:bg-[#1e1927]/90 backdrop-blur-md text-[#2f2640] dark:text-[#f1eff6] hover:bg-white flex items-center justify-center shadow-[0_8px_20px_-10px_rgba(47,38,64,0.28)] active:scale-[0.95] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa]"
+              >
+                <Play className="w-4 h-4 translate-x-[1px] text-[#64498f] dark:text-[#c8b1ec] fill-current" />
+              </button>
+            )}
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#120f18]/88 via-[#120f18]/45 to-transparent p-5 sm:p-7">
               <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[#ded0f6]">
                 Privacidade por padrão
               </p>
@@ -815,6 +804,21 @@ export function NurseLandingView({
             </button>
           </div>
         </section>
+
+        <footer className="pt-6 pb-24 md:pb-8 border-t border-[#e7e0f2] dark:border-[#342e44] flex flex-col md:flex-row md:items-end justify-between gap-5 text-[13px] text-[#43375a] dark:text-[#d5cce8]">
+          <div className="space-y-1">
+            <span className="block text-[11px] font-medium text-[#645b76] dark:text-[#bab3cb]">
+              Encarregado de Dados (DPO) · São Paulo &amp; Grande ABC
+            </span>
+            <a
+              href={`mailto:${DPO_INSTITUTIONAL_EMAIL}`}
+              className="inline-block text-[13.5px] font-semibold text-[#2f2640] dark:text-white underline decoration-[#c8b1ec] underline-offset-4 hover:text-[#5b418b] dark:hover:text-[#ded0f6]"
+            >
+              {DPO_INSTITUTIONAL_EMAIL}
+            </a>
+          </div>
+          <JssincCmfPartnerBadge align="end" />
+        </footer>
       </main>
 
       {/* Mobile-only Sticky Bottom CTA — auto-hidden via IntersectionObserver whenever Hero or Closing CTA is visible */}

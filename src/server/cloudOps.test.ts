@@ -6429,7 +6429,7 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         };
         assert.equal(consentJson.code, 'HEALTH_CONSENT_RECORDED');
         assert.equal(consentJson.fullDeclarationDeadlineDays, 15);
-        assert.ok(consentJson.dpoChannel.includes('[EMAIL_REDACTADO]'));
+        assert.ok(consentJson.dpoChannel.includes('jstracci.inc@gmail.com'));
 
         const revokeRes = await dispatchWorkerHttpRequest(
           new Request('https://app.carelinksp.com.br/api/lgpd/privacidade', {
@@ -6472,7 +6472,7 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         };
         assert.equal(exportJson.code, 'EXPORT_READY');
         assert.equal(exportJson.fullDeclarationDeadlineDays, 15);
-        assert.ok(exportJson.dpoChannel.includes('[EMAIL_REDACTADO]'));
+        assert.ok(exportJson.dpoChannel.includes('jstracci.inc@gmail.com'));
       },
     },
     {
@@ -11209,14 +11209,16 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.equal(appTsx.includes('Minha semana'), true);
         assert.equal(appTsx.includes('Equipes e conta'), true);
         assert.equal(appTsx.includes('videoModalInitialMode'), true);
-        assert.equal(welcomeView.includes('HERO_AMBIENT_VIDEO'), true);
+        assert.equal(welcomeView.includes('welcomeCaregiverPortrait'), true);
+        assert.equal(/<video[\s>]/i.test(welcomeView), false, 'WelcomeGateView must not embed dark promo video behind headline');
         assert.equal(welcomeView.includes("onOpenHowItWorks('stories')"), true);
         assert.equal(welcomeView.includes("onOpenHowItWorks('video')"), true);
         assert.equal(videoModal.includes('STORY_SCENES'), true);
         assert.equal(videoModal.includes('carelink-story-bar'), true);
         assert.equal(videoModal.includes('carelink-wallet-flip'), true);
         assert.equal(shieldCanvas.includes('carelink-shield-pill'), true);
-        assert.equal(nurseView.includes('NURSE_SCENE_VIDEO_URL'), true);
+        assert.equal(nurseView.includes('nurseHeroPhoto'), true);
+        assert.equal(/<video[\s>]/i.test(nurseView), false, 'NurseLandingView must not embed dark promo video in hero box');
         assert.equal(demoBanner.includes('Ver a apresentação'), true);
       },
     },
@@ -11475,8 +11477,9 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
       name: 'R-159a: WelcomeGate portrait pausado + mini-card split Ver o vídeo, rota /planos, BillingCenterCard, agendador de vídeo 15 min e Simulador MRR Layer 3',
       fn: () => {
         const welcome = readFileSync('src/components/WelcomeGateView.tsx', 'utf8');
-        assert.equal(welcome.includes('useState(false)'), true, 'WelcomeGate ambient portrait must start paused by default');
-        assert.equal(welcome.includes('h-[48dvh] max-h-[430px]'), true, 'Mobile portrait must stay framed above the headline');
+        assert.equal(welcome.includes('welcomeCaregiverPortrait'), true, 'WelcomeGate must use clean daylight caregiver portrait');
+        assert.equal(/<video[\s>]/i.test(welcome), false, 'WelcomeGate must never render dark promo <video> behind headline');
+        assert.equal(welcome.includes('h-[50dvh]'), true, 'Mobile portrait must stay framed above the headline');
         assert.equal(welcome.includes('Quem cuida, perto de quem precisa.'), true, 'Split video preview mini-card copy required');
         assert.equal(welcome.includes('Ver o vídeo'), true);
 
@@ -11521,6 +11524,383 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
           const src = readFileSync(file, 'utf8');
           assert.equal(/<svg[\s>]/i.test(src), false, `Inline <svg> forbidden in ${file}`);
           assert.equal(legacyHexRe.test(src), false, `Legacy hex forbidden in ${file}`);
+          const withoutComments = src
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/^\s*\/\/.*$/gm, '');
+          assert.equal(jargonRe.test(withoutComments), false, `Internal jargon leaked in ${file}`);
+        }
+      },
+    },
+    {
+      name: 'R-160a: Paridade visual completa Telas 1-7 (WelcomeGate 100dvh + player 9:16, DirectoryView, SpCoverageRadar Perto de mim/Maps/pins, Calendar Voltar, ProfileDrawer 4 ações, ChatView deslogado e PJ 1 min)',
+      fn: () => {
+        const welcome = readFileSync('src/components/WelcomeGateView.tsx', 'utf8');
+        assert.equal(welcome.includes('min-h-[100dvh]'), true);
+        assert.equal(welcome.includes('lg:h-[100dvh]'), true);
+        assert.equal(welcome.includes('Ver passo a passo'), true);
+        assert.equal(welcome.includes('Já tenho conta'), true);
+        assert.equal(welcome.includes("onOpenHowItWorks('video')"), true);
+
+        const videoModal = readFileSync('src/components/ExplainerVideoModal.tsx', 'utf8');
+        assert.equal(videoModal.includes('aspect-[9/16]'), true);
+        assert.equal(videoModal.includes('Vídeo (31s)'), true);
+        assert.equal(videoModal.includes('Passo a passo'), true);
+
+        const dir = readFileSync('src/components/DirectoryView.tsx', 'utf8');
+        for (const snippet of [
+          'Buscar cuidador, enfermeiro ou bairro...',
+          'Buscar bairro ou cidade',
+          "title: 'Manhã'",
+          "sub: '7h às 12h'",
+          "title: 'Tarde'",
+          "sub: '12h às 19h'",
+          "title: 'Noite'",
+          "sub: '19h às 7h'",
+          'Definir horário específico',
+          'Viu este selo? O documento foi conferido',
+          'Seus dados ficam guardados',
+          'Você trabalha com cuidado?',
+          'Oferecer meu trabalho',
+          'Bookmark',
+        ]) {
+          assert.equal(dir.includes(snippet), true, `DirectoryView missing "${snippet}"`);
+        }
+
+        const radar = readFileSync('src/components/SpCoverageRadar.tsx', 'utf8');
+        assert.equal(radar.includes('Perto de mim'), true);
+        assert.equal(radar.includes('Ver no Google Maps'), true);
+        assert.equal(radar.includes('zoomedIndividualPins'), true);
+        assert.equal(radar.includes('onRequestClose'), true);
+
+        const cal = readFileSync('src/components/VisualDateCalendar.tsx', 'utf8');
+        assert.equal(cal.includes('Voltar'), true);
+
+        const drawer = readFileSync('src/components/ProfileDrawer.tsx', 'utf8');
+        for (const snippet of ['Ver o selo', 'Quando atende', 'Fazer pedido', 'Guardar', 'Vídeo', 'Conversar']) {
+          assert.equal(drawer.includes(snippet), true, `ProfileDrawer missing "${snippet}"`);
+        }
+
+        const chat = readFileSync('src/components/ChatView.tsx', 'utf8');
+        assert.equal(chat.includes('!actor.sessaoAutenticada'), true);
+        assert.equal(chat.includes('Mensagens, entrevistas por vídeo e pedidos ficam aqui.'), true);
+
+        const reg = readFileSync('src/components/onboarding/RegistrationFlowCard.tsx', 'utf8');
+        for (const snippet of [
+          'Leva 1 minuto',
+          'Sou profissional',
+          'O valor do plano aparece antes de qualquer cobrança',
+          'Encontramos',
+          'Como cuidamos dos seus dados',
+          'Continuar',
+        ]) {
+          assert.equal(reg.includes(snippet), true, `RegistrationFlowCard missing "${snippet}"`);
+        }
+
+        const app = readFileSync('src/App.tsx', 'utf8');
+        assert.equal(app.includes('quickLoginOpen'), true);
+        assert.equal(app.includes('onStartVideo='), true);
+        assert.equal(app.includes('onRequestShift='), true);
+      },
+    },
+    {
+      name: 'R-160b: Higiene absoluta pós-refino em 14 arquivos de Camadas 1-2 e App.tsx (zero <svg>, zero hex legado, zero jargão)',
+      fn: () => {
+        const jargonRe = /\b(?:REQ-\d+|RN-\d+|CL-17|A4|A8|PEP)\b/;
+        const legacyHexRe = /#820ad1|#0d0d12|#101018|#f6eefc/i;
+        for (const file of [
+          'src/components/DirectoryView.tsx',
+          'src/components/SpCoverageRadar.tsx',
+          'src/components/VisualDateCalendar.tsx',
+          'src/components/ExplainerVideoModal.tsx',
+          'src/components/ProfileDrawer.tsx',
+          'src/components/ChatView.tsx',
+          'src/components/onboarding/RegistrationFlowCard.tsx',
+          'src/components/ProfileOnboardingView.tsx',
+          'src/components/PlansBillingView.tsx',
+          'src/components/NurseLandingView.tsx',
+          'src/components/CheckoutModal.tsx',
+          'src/components/ContaFamiliaView.tsx',
+          'src/components/WelcomeGateView.tsx',
+          'src/App.tsx',
+        ]) {
+          assert.equal(existsSync(file), true, `Missing component ${file}`);
+          const src = readFileSync(file, 'utf8');
+          assert.equal(/<svg[\s>]/i.test(src), false, `Inline <svg> forbidden in ${file}`);
+          assert.equal(legacyHexRe.test(src), false, `Legacy hex forbidden in ${file}`);
+          const withoutComments = src
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/^\s*\/\/.*$/gm, '');
+          assert.equal(jargonRe.test(withoutComments), false, `Internal jargon leaked in ${file}`);
+        }
+      },
+    },
+    {
+      name: 'R-161a: Vídeo oficial carelink-em-pe_ef095b2e.mp4 vinculado e abertura fiel à captura enviada',
+      fn: () => {
+        const rules = readFileSync('src/lib/carelinkRules.ts', 'utf8');
+        assert.equal(
+          rules.includes("'/assets/aistudio/carelink-em-pe_ef095b2e.mp4'"),
+          true,
+          'DEFAULT_EXPLAINER_VIDEO_URL must point to carelink-em-pe_ef095b2e.mp4'
+        );
+        assert.equal(
+          existsSync('public/assets/aistudio/carelink-em-pe_ef095b2e.mp4'),
+          true,
+          'Uploaded video file must exist in public/assets/aistudio/'
+        );
+
+        const welcome = readFileSync('src/components/WelcomeGateView.tsx', 'utf8');
+        assert.equal(welcome.includes('welcomeHeroNurseFrame'), true);
+        assert.equal(welcome.includes('welcomeVideoThumbFrame'), true);
+        assert.equal(welcome.includes('size="md"'), true);
+        assert.equal(welcome.includes("onOpenHowItWorks('video')"), true);
+        assert.equal(welcome.includes('underline decoration-[#5c5073]/55'), true);
+        assert.equal(/<video[\s>]/i.test(welcome), false);
+
+        const modal = readFileSync('src/components/ExplainerVideoModal.tsx', 'utf8');
+        assert.equal(modal.includes('object-contain bg-[#f7f4fc]'), true);
+        assert.equal(modal.includes('max-h-[76dvh]'), true);
+      },
+    },
+    {
+      name: 'R-162a: Modo Passo a passo em 4 etapas lavanda claro, avanço manual com Play opcional e pareamento 08 10',
+      fn: () => {
+        const modal = readFileSync('src/components/ExplainerVideoModal.tsx', 'utf8');
+        for (const snippet of [
+          'STORY_SCENES',
+          'carelink-story-bar',
+          'carelink-wallet-flip',
+          'Vídeo (31s)',
+          'Passo a passo',
+          '01 · Encontre e confira o selo',
+          '02 · Converse e conheça por vídeo',
+          '03 · Combine dia, turno e valor',
+          '04 · Confirmação na chegada',
+          '08 10',
+          'Próxima etapa',
+          'Escolher os turnos',
+          'Aguardando',
+          'Aceito',
+          'useState(true)',
+          'bg-[#faf8ff]',
+        ]) {
+          assert.equal(modal.includes(snippet), true, `ExplainerVideoModal missing "${snippet}"`);
+        }
+        assert.equal(modal.includes('Cenas (24s)'), false);
+      },
+    },
+    {
+      name: 'R-162b: Rodapé fiel com Instalar app ao lado de Ajuda, link copiável, BillingCenterCard completo e fluxo E2E sem links mortos',
+      fn: () => {
+        const pwa = readFileSync('src/components/PwaControls.tsx', 'utf8');
+        for (const snippet of [
+          'Copiar link do app',
+          'Enviar no WhatsApp',
+          'Instalar app',
+          'AppInstallGuideModal',
+          'DeepLinkAppInstallController',
+        ]) {
+          assert.equal(pwa.includes(snippet), true, `PwaControls missing "${snippet}"`);
+        }
+
+        const app = readFileSync('src/App.tsx', 'utf8');
+        for (const snippet of [
+          'Apresentação',
+          'Como funciona',
+          'Trabalho com cuidado',
+          'Sou empresa',
+          'Ajuda',
+          '<PWAInstallButton compact showFallbackPill />',
+          'DeepLinkAppInstallController',
+          'Planos e faturamento',
+          'Ambiente Técnico · QA &amp; Simulação',
+        ]) {
+          assert.equal(app.includes(snippet), true, `App.tsx missing "${snippet}"`);
+        }
+
+        const billingCard = readFileSync('src/components/BillingCenterCard.tsx', 'utf8');
+        for (const snippet of [
+          'buildAccountBillingDetails',
+          'Plano atual',
+          'Mensalidade',
+          'Cancelar em 1 clique',
+          'Confirmar cancelamento',
+          'Manter plano',
+        ]) {
+          assert.equal(billingCard.includes(snippet), true, `BillingCenterCard missing "${snippet}"`);
+        }
+
+        const familiaConta = readFileSync('src/components/ContaFamiliaView.tsx', 'utf8');
+        assert.equal(familiaConta.includes('<PWAInstallButton compact showFallbackPill />'), true);
+
+        const proConta = readFileSync('src/components/ProfileOnboardingView.tsx', 'utf8');
+        assert.equal(proConta.includes('<BillingCenterCard'), true);
+        assert.equal(proConta.includes('<PWAInstallButton compact showFallbackPill />'), true);
+
+        const manifest = readFileSync('public/manifest.webmanifest', 'utf8');
+        assert.equal(manifest.includes('#785daa'), true);
+        assert.equal(manifest.includes('#faf8ff'), true);
+      },
+    },
+    {
+      name: 'R-163a: DPO oficial jstracci.inc@gmail.com clicável em todas as superfícies e selo JSS.INC × CMF Analytics presente nos rodapés',
+      fn: () => {
+        const brand = readFileSync('src/components/BrandLogo.tsx', 'utf8');
+        for (const snippet of [
+          'CMF_ANALYTICS_LOGO_SRC',
+          '/assets/aistudio/image_4b14916e.png',
+          'CMF_ANALYTICS_SITE_URL',
+          'https://cmf-analytics.com.br/',
+          'JssincCmfPartnerBadge',
+          'carelink-partner-plate',
+          'JSS',
+          'INC',
+        ]) {
+          assert.equal(brand.includes(snippet), true, `BrandLogo missing "${snippet}"`);
+        }
+        assert.equal(
+          existsSync('public/assets/aistudio/image_4b14916e.png'),
+          true,
+          'CMF logo asset must exist in public/assets/aistudio/'
+        );
+        const css = readFileSync('src/index.css', 'utf8');
+        assert.equal(css.includes('.carelink-partner-plate'), true);
+        assert.equal(css.includes('#11111b'), true);
+
+        for (const file of [
+          'src/App.tsx',
+          'src/components/PlansBillingView.tsx',
+          'src/components/NurseLandingView.tsx',
+        ]) {
+          const content = readFileSync(file, 'utf8');
+          assert.equal(
+            content.includes('JssincCmfPartnerBadge'),
+            true,
+            `${file} must render JssincCmfPartnerBadge`
+          );
+          assert.equal(
+            content.includes('mailto:'),
+            true,
+            `${file} must expose clickable mailto: DPO link`
+          );
+        }
+
+        for (const file of [
+          'src/App.tsx',
+          'src/components/SupportHelpSheet.tsx',
+          'src/components/PlansBillingView.tsx',
+          'src/components/NurseLandingView.tsx',
+          'src/components/ProfileOnboardingView.tsx',
+          'src/components/ContaFamiliaView.tsx',
+          'src/lib/carelinkRules.ts',
+        ]) {
+          const content = readFileSync(file, 'utf8');
+          assert.equal(
+            content.includes('EMAIL_REDACTADO'),
+            false,
+            `${file} still contains stale EMAIL_REDACTADO placeholder`
+          );
+        }
+
+        const rules = readFileSync('src/lib/carelinkRules.ts', 'utf8');
+        assert.equal(rules.includes("'jstracci.inc@gmail.com'"), true);
+        const help = readFileSync('src/components/SupportHelpSheet.tsx', 'utf8');
+        assert.equal(help.includes('mailto:'), true);
+        const onboarding = readFileSync('src/components/ProfileOnboardingView.tsx', 'utf8');
+        assert.equal(onboarding.includes('mailto:'), true);
+        const familia = readFileSync('src/components/ContaFamiliaView.tsx', 'utf8');
+        assert.equal(familia.includes('mailto:'), true);
+      },
+    },
+    {
+      name: 'R-163b: Correções de contraste no rodapé, clearance da barra mobile, badge sem corte e elevação Web/App estilo editorial CMF',
+      fn: () => {
+        const app = readFileSync('src/App.tsx', 'utf8');
+        for (const snippet of [
+          'pb-28 md:pb-10',
+          'text-[#43375a] dark:text-[#d5cce8]',
+          '-top-1.5 -right-3',
+          'personaConfig.modeLabel',
+          'Trocar perfil',
+          'Ver planos e regras',
+          "> 99 ? '99+'",
+        ]) {
+          assert.equal(app.includes(snippet), true, `App.tsx missing Web/Mobile refinement "${snippet}"`);
+        }
+
+        const dir = readFileSync('src/components/DirectoryView.tsx', 'utf8');
+        for (const snippet of [
+          'bottom-[88px] md:bottom-6',
+          'carelink-section-line',
+          'carelink-card-lift',
+          'top-[84px]',
+        ]) {
+          assert.equal(dir.includes(snippet), true, `DirectoryView.tsx missing "${snippet}"`);
+        }
+
+        const chat = readFileSync('src/components/ChatView.tsx', 'utf8');
+        for (const snippet of [
+          'lg:h-[calc(100dvh-13.5rem)]',
+          'min-h-0',
+          'carelink-section-line',
+        ]) {
+          assert.equal(chat.includes(snippet), true, `ChatView.tsx missing "${snippet}"`);
+        }
+
+        const banner = readFileSync('src/components/DemoModeBanner.tsx', 'utf8');
+        assert.equal(banner.includes('bg-[#f3edfd] dark:bg-[#1e1927]'), true);
+
+        const css = readFileSync('src/index.css', 'utf8');
+        for (const snippet of [
+          '.carelink-section-line',
+          '.carelink-obsidian-card',
+          'text-wrap: balance',
+          'text-wrap: pretty',
+        ]) {
+          assert.equal(css.includes(snippet), true, `index.css missing "${snippet}"`);
+        }
+
+        for (const file of [
+          'src/components/WelcomeGateView.tsx',
+          'src/components/PlansBillingView.tsx',
+          'src/components/NurseLandingView.tsx',
+        ]) {
+          const content = readFileSync(file, 'utf8');
+          assert.equal(
+            content.includes('onToggleTheme'),
+            true,
+            `${file} must wire onToggleTheme for seamless theme switching`
+          );
+        }
+      },
+    },
+    {
+      name: 'R-163c: Higiene absoluta estendida pós-evolução Web/App em componentes públicos e utilitários UI',
+      fn: () => {
+        const jargonRe = /\b(?:REQ-\d+|RN-\d+|CL-17|A4|A8|PEP)\b/;
+        const legacyHexRe = /#820ad1|#0d0d12|#101018|#f6eefc/i;
+        for (const file of [
+          'src/components/BrandLogo.tsx',
+          'src/components/DemoModeBanner.tsx',
+          'src/components/SupportHelpSheet.tsx',
+          'src/components/PlansBillingView.tsx',
+          'src/components/NurseLandingView.tsx',
+          'src/components/ProfileOnboardingView.tsx',
+          'src/components/ContaFamiliaView.tsx',
+          'src/components/DirectoryView.tsx',
+          'src/components/ChatView.tsx',
+          'src/components/WelcomeGateView.tsx',
+          'src/App.tsx',
+        ]) {
+          assert.equal(existsSync(file), true, `Missing ${file}`);
+          const src = readFileSync(file, 'utf8');
+          assert.equal(/<svg[\s>]/i.test(src), false, `Inline <svg> forbidden in ${file}`);
+          assert.equal(legacyHexRe.test(src), false, `Legacy hex forbidden in ${file}`);
+          assert.equal(
+            /dangerouslySetInnerHTML|window\.(alert|open|confirm)\s*\(/.test(src),
+            false,
+            `Unsafe DOM call forbidden in ${file}`
+          );
           const withoutComments = src
             .replace(/\/\*[\s\S]*?\*\//g, '')
             .replace(/^\s*\/\/.*$/gm, '');
