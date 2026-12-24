@@ -5,17 +5,17 @@ import {
   BellPlus,
   Building2,
   Calculator,
-  Calendar,
   Check,
   ChevronDown,
+  ChevronRight,
   Clock,
   Columns3,
   Heart,
-  Info,
   List,
   Map as MapIcon,
   MapPin,
   MessageSquare,
+  Play,
   PlayCircle,
   Search,
   ShieldCheck,
@@ -34,12 +34,9 @@ import {
   COMPARE_MAX_PROFILES,
   computeMetrics,
   computePjPrePaywallLiquidityProof,
-  computeVerifiedClinicalSkillBadges,
   filterDirectoryProfessionals,
   getNeighboringZones,
   getWeeklyShiftFlags,
-  isNewlyVerifiedBoostEligible,
-  isProfessionalAvailable24h,
   matchQuickShiftRequest,
   MODALITY_FILTER_OPTIONS,
   parseDirectoryQuery,
@@ -89,12 +86,16 @@ import {
   resolvePersonaFeedConfig,
   type PersonaFeedConfig,
 } from '../lib/qualityMetrics';
-import { O3_ASSETS } from '../assets/o3Assets';
+import { CLAY_ICONS, O3_ASSETS } from '../assets/o3Assets';
 import { CareMatchPanel } from './CareMatchPanel';
 import { ComparisonDrawer } from './ComparisonDrawer';
 import { EconomyCalculatorCard } from './EconomyCalculatorCard';
 import { PjRosterBatchPanel } from './PjRosterBatchPanel';
 import { SpCoverageRadar } from './SpCoverageRadar';
+import { VisualDateCalendar } from './VisualDateCalendar';
+
+const CARE_HOME_PHOTO = '/src/assets/images/hero_carelink_sp_1797696362497.webp';
+const NURSE_CARE_PHOTO = '/src/assets/images/nurse_invite_hero_1797698667468.webp';
 
 interface DirectoryViewProps {
   professionals: PublicProfessionalCard[];
@@ -141,6 +142,7 @@ interface DirectoryViewProps {
     excludedCaregiversCount: number;
   }) => void;
   onOpenConversation?: (conversationId: string) => void;
+  onOpenConversationsTab?: () => void;
   onOpenCheckoutPj?: (areaId?: string) => void;
   pjUnits?: PjOrganizationUnit[];
   onPjUnitsChange?: (nextUnits: PjOrganizationUnit[]) => void;
@@ -151,228 +153,6 @@ function buildResponsiveAvatarSrcSet(url?: string): string | undefined {
   const match = url.match(/^(\/src\/assets\/images\/[^?]+)\.webp$/);
   if (!match || match[1].endsWith('_400w')) return undefined;
   return `${match[1]}_400w.webp 400w, ${url} 800w`;
-}
-
-function EditorialCardMedia({
-  pro,
-  notaMedia,
-  totalAvaliacoes,
-  isFavorite,
-  onToggleFavorite,
-  credentialPopoverOpen,
-  onToggleCredentialPopover,
-  isPriority = false,
-}: {
-  pro: PublicProfessionalCard;
-  notaMedia: number;
-  totalAvaliacoes: number;
-  isFavorite: boolean;
-  onToggleFavorite?: () => void;
-  credentialPopoverOpen: boolean;
-  onToggleCredentialPopover: () => void;
-  isPriority?: boolean;
-}) {
-  const imgRef = useRef<HTMLImageElement | null>(null);
-  const [imgFailed, setImgFailed] = useState(false);
-  const [imgLoaded, setImgLoaded] = useState(false);
-  const [disableSrcSet, setDisableSrcSet] = useState(false);
-  const availableToday = isProfessionalAvailable24h(pro);
-  const fastReply = pro.tempoRespostaMin <= 20;
-  const visualFallback = resolveCardVisualFallback(pro);
-  const showPhoto = visualFallback.hasValidAvatar && !imgFailed;
-  const avatarSrcSet =
-    showPhoto && !disableSrcSet ? buildResponsiveAvatarSrcSet(pro.avatarUrl) : undefined;
-
-  useEffect(() => {
-    setImgFailed(false);
-    setDisableSrcSet(false);
-    const el = imgRef.current;
-    if (el && el.complete && el.naturalWidth > 0) {
-      setImgLoaded(true);
-    } else {
-      setImgLoaded(false);
-    }
-  }, [pro.avatarUrl]);
-
-  return (
-    <div
-      className={`relative aspect-[4/3] w-full overflow-hidden ${
-        showPhoto ? 'bg-[#2f2640]' : 'bg-[#f3edfd] dark:bg-[#272133]'
-      }`}
-    >
-      {showPhoto ? (
-        <>
-          {!imgLoaded && (
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 carelink-shimmer bg-[#ebe6f3] dark:bg-[#272133]"
-            />
-          )}
-          <img
-            ref={imgRef}
-            src={pro.avatarUrl}
-            srcSet={avatarSrcSet}
-            sizes={avatarSrcSet ? '(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 400px' : undefined}
-            alt={pro.nomePublico}
-            loading={isPriority ? 'eager' : 'lazy'}
-            fetchPriority={isPriority ? 'high' : 'auto'}
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onLoad={() => setImgLoaded(true)}
-            onError={() => {
-              if (avatarSrcSet) {
-                setDisableSrcSet(true);
-                setImgLoaded(false);
-                return;
-              }
-              setImgFailed(true);
-            }}
-            className={`w-full h-full object-cover object-top transition-all duration-500 ease-out group-hover:scale-[1.04] ${
-              imgLoaded ? 'opacity-100' : 'opacity-0'
-            }`}
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-[#2f2640]/45 via-[#2f2640]/15 to-transparent"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#1e1927]/92 via-[#1e1927]/42 to-transparent"
-          />
-        </>
-      ) : (
-        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#f3edfd] via-[#fbfaff] to-white dark:from-[#272133] dark:via-[#1e1927] dark:to-[#120f18] text-[#2f2640] dark:text-[#f1eff6] px-4">
-          <div className="w-16 h-16 rounded-2xl border border-[#785daa]/25 dark:border-[#c8b1ec]/30 bg-white dark:bg-[#1e1927] shadow-[0_10px_24px_rgba(120,93,170,0.18)] flex items-center justify-center font-display text-2xl font-extrabold text-[#785daa] dark:text-[#c8b1ec] tracking-tight">
-            {visualFallback.iniciais}
-          </div>
-          <span className="mt-2.5 text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6]">
-            {visualFallback.categoriaLabel}
-          </span>
-          <span className="mt-0.5 text-[11px] font-medium text-[#64498f] dark:text-[#c8b1ec]">
-            {visualFallback.credentialLabel}
-          </span>
-        </div>
-      )}
-
-      {/* Top-left: Frosted Glass Rating */}
-      <div
-        className={`absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full backdrop-blur-md text-xs font-semibold tabular-nums ${
-          showPhoto
-            ? 'bg-[#2f2640]/65 border border-white/18 text-white'
-            : 'bg-white/92 dark:bg-[#1e1927]/92 border border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6]'
-        }`}
-      >
-        {totalAvaliacoes > 0 ? (
-          <>
-            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-            <span>{notaMedia.toFixed(1)}</span>
-            <span className={showPhoto ? 'text-white/75 font-normal' : 'text-[#645b76] dark:text-[#bab3cb] font-normal'}>
-              ({totalAvaliacoes})
-            </span>
-          </>
-        ) : (
-          <span>Novo</span>
-        )}
-      </div>
-
-      {/* Top-right: Favorite Heart (44x44 touch target) */}
-      {onToggleFavorite && (
-        <button
-          type="button"
-          aria-pressed={isFavorite}
-          aria-label={
-            isFavorite
-              ? `Remover ${pro.nomePublico} dos favoritos`
-              : `Favoritar ${pro.nomePublico}`
-          }
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleFavorite();
-          }}
-          className={`absolute top-2 right-2 w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-md active:scale-[0.92] carelink-spring cursor-pointer ${
-            isFavorite
-              ? 'bg-white text-[#785daa] border border-[#d6c6f5] shadow-[0_4px_14px_rgba(120,93,170,0.28)]'
-              : showPhoto
-              ? 'bg-[#2f2640]/60 border border-white/18 text-white hover:bg-[#2f2640]/85'
-              : 'bg-white/92 dark:bg-[#1e1927]/92 text-[#2f2640] dark:text-[#ded0f6] border border-[#ebe6f3] dark:border-[#393346] hover:text-[#785daa]'
-          }`}
-        >
-          <Heart className={`w-4 h-4 ${isFavorite ? 'fill-[#785daa] carelink-heart-pop' : ''}`} />
-        </button>
-      )}
-
-      {/* Bottom Editorial Veil Identity: subtle availability + discreet credential trigger */}
-      <div className="absolute inset-x-3 bottom-2.5 flex items-center justify-between gap-2">
-        {(availableToday || fastReply) ? (
-          <div
-            className={`inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-tight ${
-              showPhoto ? 'text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]' : 'text-[#2f2640] dark:text-[#f1eff6]'
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className={`w-2 h-2 rounded-full ${
-                availableToday
-                  ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]'
-                  : 'bg-[#c8b1ec] shadow-[0_0_8px_rgba(200,177,236,0.85)]'
-              }`}
-            />
-            <span>{availableToday ? 'Disponível hoje' : 'Resposta rápida'}</span>
-          </div>
-        ) : (
-          <span />
-        )}
-
-        <button
-          type="button"
-          aria-expanded={credentialPopoverOpen}
-          aria-label={`Ver detalhes da credencial de ${pro.nomePublico}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleCredentialPopover();
-          }}
-          className={`relative min-h-[28px] inline-flex items-center gap-1 px-2.5 py-1 rounded-full backdrop-blur-md text-[11px] font-semibold transition-colors cursor-pointer after:content-[''] after:absolute after:-inset-2 ${
-            showPhoto
-              ? 'bg-white/16 border border-white/22 text-white hover:bg-white/26'
-              : 'bg-white/95 dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-[#64498f] dark:text-[#ded0f6] hover:bg-[#f3edfd]'
-          }`}
-        >
-          <span>{visualFallback.credentialLabel}</span>
-          <Info className={`w-3 h-3 ${showPhoto ? 'text-[#ded0f6]' : 'text-[#785daa] dark:text-[#c8b1ec]'}`} />
-        </button>
-      </div>
-
-      {credentialPopoverOpen && (
-        <div
-          role="dialog"
-          aria-label="Explicação da verificação"
-          onClick={(e) => e.stopPropagation()}
-          className="absolute inset-x-3 bottom-12 z-20 rounded-2xl bg-white/98 dark:bg-[#1e1927]/98 backdrop-blur-xl border border-[#ebe6f3] dark:border-[#393346] p-3 shadow-[0_14px_34px_rgba(47,38,64,0.28)] text-[11px] text-[#645b76] dark:text-[#bab3cb] space-y-1"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-[#64498f] dark:text-[#ded0f6]">
-              {pro.categoria === 'cuidador'
-                ? 'Documento conferido pela curadoria'
-                : 'Coren-SP conferido pela curadoria'}
-            </span>
-            <button
-              type="button"
-              onClick={onToggleCredentialPopover}
-              aria-label="Fechar explicação"
-              className="min-w-[44px] min-h-[44px] -mr-2 -my-2 rounded-full flex items-center justify-center text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd] dark:hover:bg-white/10 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-          <p className="leading-snug">
-            {pro.categoria === 'cuidador'
-              ? 'Certificado de curso ou experiência validado em cofre privado. Nenhum documento pessoal fica público.'
-              : 'Registro profissional ativo conferido pela curadoria. O número literal do Coren e CPF ficam ocultos pela LGPD.'}
-          </p>
-        </div>
-      )}
-    </div>
-  );
 }
 
 export function DirectoryView({
@@ -386,6 +166,7 @@ export function DirectoryView({
   onSelectProfile,
   onStartChat,
   onQuickShiftInvite,
+  onOpenNurseLanding,
   onGoToOnboarding,
   onOpenVideo,
   pjReferralBonusActive = false,
@@ -398,6 +179,7 @@ export function DirectoryView({
   onToggleRosterMember,
   onDispatchBatchInvite,
   onOpenConversation,
+  onOpenConversationsTab,
   onOpenCheckoutPj,
   pjUnits,
   onPjUnitsChange,
@@ -444,7 +226,6 @@ export function DirectoryView({
   const [quickSpecialtyId, setQuickSpecialtyId] = useState<string>(
     SPECIALTIES_CATALOG[0]?.id ?? 'home_care_nead'
   );
-  const [openCredentialPopoverId, setOpenCredentialPopoverId] = useState<string | null>(null);
   const [selectedPoleId, setSelectedPoleId] = useState<RadarPoleId | 'todas'>('todas');
   const [activePresetId, setActivePresetId] = useState<CareMatchScenarioPreset['id'] | null>(null);
   const [careMatchBriefing, setCareMatchBriefing] = useState<CareMatchBriefing>({
@@ -493,15 +274,69 @@ export function DirectoryView({
 
   const quickCareTiles = useMemo(
     () => [
-      { id: 'proc_banho_assistido', label: 'Banho e higiene', careSub: 'Sem Coren obrigatório' },
-      { id: 'companhia_rotina', label: 'Companhia e rotina', careSub: 'Idosos e recuperação' },
-      { id: 'curativos_complexos', label: 'Curativos', careSub: 'Coren ativo' },
-      { id: 'proc_administracao_medicamentos', label: 'Aplicar medicação', careSub: 'Coren ativo' },
-      { id: 'pos_op_cirurgia', label: 'Pós-operatório', careSub: 'Coren ativo' },
-      { id: 'alzheimer_demencia', label: 'Alzheimer e memória', careSub: 'Acompanhamento' },
+      {
+        id: 'proc_banho_assistido',
+        label: 'Banho com ajuda',
+        careSub: 'Sem Coren obrigatório',
+        img: CLAY_ICONS.banheira,
+      },
+      {
+        id: 'companhia_rotina',
+        label: 'Companhia no hospital',
+        careSub: 'Apoio e presença',
+        img: CLAY_ICONS.clinicaPastel,
+      },
+      {
+        id: 'pos_op_cirurgia',
+        label: 'Pós-operatório',
+        careSub: 'Coren ativo',
+        img: CLAY_ICONS.camaPosOp,
+      },
+      {
+        id: 'curativos_complexos',
+        label: 'Troca de curativo',
+        careSub: 'Coren ativo',
+        img: CLAY_ICONS.curativoGaze,
+      },
+      {
+        id: 'alzheimer_demencia',
+        label: 'Cuidados paliativos',
+        careSub: 'Acompanhamento',
+        img: CLAY_ICONS.vasoFlores,
+      },
+      {
+        id: 'proc_administracao_medicamentos',
+        label: 'Aplicação de medicação',
+        careSub: 'Coren ativo',
+        img: CLAY_ICONS.seringaFrasco,
+      },
     ],
     []
   );
+
+  const liveActivityHighlights = useMemo(() => {
+    const acceptedConv = conversations.find((c) =>
+      c.mensagens.some((m) => m.propostaStatus === 'aceita')
+    );
+    const activeMessageConv = conversations.find(
+      (c) => c.id !== acceptedConv?.id && c.mensagens.length > 0
+    );
+    const fallbackAccepted = acceptedConv ?? conversations[0] ?? null;
+    const acceptedPro = fallbackAccepted
+      ? professionals.find((p) => p.id === fallbackAccepted.profissionalId)
+      : null;
+    const messagePro = activeMessageConv
+      ? professionals.find((p) => p.id === activeMessageConv.profissionalId)
+      : null;
+    const latestMsg = activeMessageConv?.mensagens[activeMessageConv.mensagens.length - 1];
+    return {
+      acceptedConv: acceptedConv ?? null,
+      acceptedFirstName: acceptedPro?.nomePublico.split(' ')[0] ?? 'Profissional',
+      messageConv: activeMessageConv ?? null,
+      messageFirstName: messagePro?.nomePublico.split(' ')[0] ?? 'Contato',
+      latestMsgPreview: latestMsg?.texto?.slice(0, 42) ?? 'Veja sua conversa ativa',
+    };
+  }, [conversations, professionals]);
 
   const quickShiftResult = useMemo(
     () =>
@@ -534,17 +369,16 @@ export function DirectoryView({
   }, []);
 
   useEffect(() => {
-    if (!showFilterSheet && !showCompareSheet && !openCredentialPopoverId) return;
+    if (!showFilterSheet && !showCompareSheet) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setShowFilterSheet(false);
         setShowCompareSheet(false);
-        setOpenCredentialPopoverId(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showFilterSheet, showCompareSheet, openCredentialPopoverId]);
+  }, [showFilterSheet, showCompareSheet]);
 
   // Sync directory filters to URL query string (debounced 250ms) while preserving ?p= deep-link
   useEffect(() => {
@@ -1122,85 +956,164 @@ export function DirectoryView({
   };
 
   return (
-    <div className="space-y-6 sm:space-y-8">
-      {/* Quiet Luxury First Fold: Single Editorial Ribbon + Sculpted Search + Single-Row Cluster Carousel */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-3 text-xs text-[#645b76] dark:text-[#bab3cb]">
-          <div className="inline-flex items-center gap-2 min-w-0">
-            <span className="font-semibold text-[#2f2640] dark:text-[#f1eff6] truncate">
-              {effectivePersona.modeLabel}
-            </span>
-            {onSwitchEntryMode && (
-              <>
-                <span aria-hidden="true" className="text-[#ebe6f3] dark:text-[#393346]">
-                  ·
-                </span>
+    <div className="space-y-8 sm:space-y-12">
+      {/* SPLIT-STAGE ARCHITECTURE: Left Progressive Sheet + Live List | Right Sticky Full-Height Map (.pl-tela) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(440px,43%)_minmax(0,1fr)] lg:gap-7 items-start">
+        {/* Mobile Sticky Map Header (pulls seamlessly under rounded white sheet) */}
+        <div className="lg:hidden -mx-3 sm:-mx-5 h-[clamp(170px,24dvh,225px)] sticky top-[62px] z-10 overflow-hidden">
+          <SpCoverageRadar
+            professionals={filteredPros.length > 0 ? filteredPros : publishedPros}
+            conversations={conversations}
+            selectedPoleId={selectedPoleId}
+            onSelectPole={handleSelectRadarPole}
+            selectedClusterId={cluster}
+            onSelectCluster={handleSelectAnchorCluster}
+            turno={turno}
+            onSelectTurno={(nextTurno) => {
+              triggerFilterShimmer();
+              setTurno(nextTurno);
+            }}
+            stageMode
+            stageSummaryLabel={`${filteredPros.length} ${filteredPros.length === 1 ? 'pessoa' : 'pessoas'} · ${activeDiscoverySummary.whereLabel}`}
+          />
+        </div>
+
+        {/* LEFT SHEET (.pl-folha): Calm Activity Banners + 3-Step Discovery + Matched Profiles */}
+        <div className="relative z-20 -mt-5 lg:mt-0 rounded-t-[32px] lg:rounded-none bg-[#faf8ff] dark:bg-[#120f18] lg:bg-transparent lg:dark:bg-transparent pt-4 lg:pt-1 px-1 sm:px-2 lg:px-0 shadow-[0_-14px_30px_-18px_rgba(47,38,64,0.22)] lg:shadow-none space-y-5">
+          {/* 2 Compact Stacked Live Activity Banners (driven by real conversations) */}
+          {(liveActivityHighlights.acceptedConv || liveActivityHighlights.messageConv) && (
+            <div className="space-y-2" aria-label="Atividades recentes">
+              {liveActivityHighlights.acceptedConv && (
                 <button
                   type="button"
-                  onClick={onSwitchEntryMode}
-                  className="min-h-[44px] px-1 inline-flex items-center text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer whitespace-nowrap"
+                  onClick={() =>
+                    onOpenConversation?.(liveActivityHighlights.acceptedConv!.id)
+                  }
+                  className="group w-full min-h-[58px] pl-2.5 pr-4 py-2 rounded-[20px] bg-white/95 dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] shadow-[0_8px_22px_-16px_rgba(47,38,64,0.2)] flex items-center justify-between gap-3 text-left hover:border-[#785daa] transition-colors cursor-pointer active:scale-[0.99]"
                 >
-                  Trocar perfil
+                  <span className="flex items-center gap-3 min-w-0">
+                    <img
+                      src={CLAY_ICONS.calendarioCoracao}
+                      alt=""
+                      aria-hidden="true"
+                      className="carelink-o3 w-10 h-10 shrink-0"
+                    />
+                    <span className="min-w-0">
+                      <strong className="block text-[13px] font-bold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                        {liveActivityHighlights.acceptedFirstName} aceitou seu pedido
+                      </strong>
+                      <span className="block text-xs text-[#645b76] dark:text-[#bab3cb] truncate">
+                        Turno combinado · abrir detalhes
+                      </span>
+                    </span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-[#8c7ca9] shrink-0 transition-transform group-hover:translate-x-0.5" />
                 </button>
-              </>
-            )}
-          </div>
-          {onOpenVideo && (
-            <button
-              type="button"
-              onClick={onOpenVideo}
-              className="min-h-[44px] px-3.5 rounded-full carelink-gel-soft border border-[#ebe6f3] dark:border-[#393346] inline-flex items-center gap-1.5 text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:border-[#785daa] cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <PlayCircle className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
-              <span>Como funciona (24s)</span>
-            </button>
+              )}
+
+              {liveActivityHighlights.messageConv && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenConversation?.(liveActivityHighlights.messageConv!.id)
+                  }
+                  className="group w-full min-h-[58px] pl-2.5 pr-4 py-2 rounded-[20px] bg-white/95 dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] shadow-[0_8px_22px_-16px_rgba(47,38,64,0.2)] flex items-center justify-between gap-3 text-left hover:border-[#785daa] transition-colors cursor-pointer active:scale-[0.99]"
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <img
+                      src={CLAY_ICONS.chatCoracao}
+                      alt=""
+                      aria-hidden="true"
+                      className="carelink-o3 w-10 h-10 shrink-0"
+                    />
+                    <span className="min-w-0">
+                      <strong className="block text-[13px] font-bold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                        Conversa com {liveActivityHighlights.messageFirstName}
+                      </strong>
+                      <span className="block text-xs text-[#645b76] dark:text-[#bab3cb] truncate">
+                        {liveActivityHighlights.latestMsgPreview}
+                      </span>
+                    </span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-[#8c7ca9] shrink-0 transition-transform group-hover:translate-x-0.5" />
+                </button>
+              )}
+            </div>
           )}
-        </div>
 
-        <div className="space-y-2">
-          <h1 className="font-display text-[26px] sm:text-[38px] font-extrabold text-[#2f2640] dark:text-[#f1eff6] leading-[1.1] tracking-[-0.03em] text-balance">
-            {effectivePersona.heroTitle}
-          </h1>
-          <p className="text-sm sm:text-base text-[#645b76] dark:text-[#bab3cb] leading-relaxed max-w-2xl text-pretty">
-            {effectivePersona.heroSubtitle}
-          </p>
-          <p className="text-xs sm:text-sm text-[#645b76] dark:text-[#bab3cb] leading-snug">
-            <span className="font-mono font-semibold text-[#785daa] dark:text-[#c8b1ec] tabular-nums">
-              {verifiedFilteredCount}{' '}
-              {verifiedFilteredCount === 1
-                ? 'profissional verificado'
-                : 'profissionais verificados'}
-            </span>
-            {' · '}
-            <span className="font-medium text-[#2f2640] dark:text-[#f1eff6]">
-              Sem taxa escondida · você combina direto
-            </span>
-          </p>
-        </div>
+          {/* Calm Header Line */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs text-[#645b76] dark:text-[#bab3cb]">
+              <div className="inline-flex items-center gap-2 min-w-0">
+                <span className="font-semibold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                  {effectivePersona.modeLabel}
+                </span>
+                {onSwitchEntryMode && (
+                  <>
+                    <span aria-hidden="true" className="text-[#d6cde6] dark:text-[#393346]">
+                      ·
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onSwitchEntryMode}
+                      className="min-h-[36px] px-1 inline-flex items-center text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      Trocar perfil
+                    </button>
+                  </>
+                )}
+              </div>
+              {onOpenVideo && (
+                <button
+                  type="button"
+                  onClick={onOpenVideo}
+                  className="min-h-[36px] px-3 rounded-full bg-[#f3edfd] dark:bg-[#272133] inline-flex items-center gap-1.5 text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:bg-[#e4d9fb] dark:hover:bg-[#3b304f] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <PlayCircle className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
+                  <span>Como funciona</span>
+                </button>
+              )}
+            </div>
 
-        {/* Progressive Single-Step Discovery Wizard OR Collapsible 1-Line Summary Capsule */}
-        {discoveryOpen ? (
-          <section
-            aria-label="Assistente guiado em 3 passos"
-            className="carelink-panel-enter rounded-[28px] bg-white/96 dark:bg-[#1e1927]/96 border border-[#ebe6f3] dark:border-[#393346] p-4 sm:p-6 space-y-5 carelink-surface shadow-[0_18px_42px_-24px_rgba(47,38,64,0.18)]"
-          >
-            {/* Interactive 3-Step Selector Tabs + Direct List Escape */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-[#ebe6f3] dark:border-[#393346]">
+            <h1 className="font-display text-[clamp(1.65rem,2.45vw,2.25rem)] font-bold text-[#2f2640] dark:text-[#f1eff6] leading-[1.1] tracking-[-0.028em] text-balance">
+              {discoveryOpen
+                ? wizardStep === 1
+                  ? 'De que cuidado você precisa?'
+                  : wizardStep === 2
+                  ? 'Em qual bairro?'
+                  : 'Para qual dia e turno?'
+                : effectivePersona.heroTitle}
+            </h1>
+            <p className="text-sm text-[#645b76] dark:text-[#bab3cb] leading-relaxed text-pretty">
+              <span className="font-mono font-semibold text-[#64498f] dark:text-[#c8b1ec] tabular-nums">
+                {verifiedFilteredCount}
+              </span>{' '}
+              {verifiedFilteredCount === 1 ? 'profissional verificado' : 'profissionais verificados'} · combine direto, sem taxa escondida
+            </p>
+          </div>
+
+          {/* Progressive 3-Step Discovery Sheet OR Sleek 1-Line Summary Capsule */}
+          {discoveryOpen ? (
+            <section
+              aria-label="Assistente guiado em 3 passos"
+              className="carelink-panel-enter rounded-[28px] bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] p-4 sm:p-5 space-y-5 shadow-[0_14px_34px_-22px_rgba(47,38,64,0.2)]"
+            >
+              {/* Thin 3-Bar Editorial Progress Trail (.cl-etapas) */}
               <div
                 role="tablist"
                 aria-label="Passos da busca"
-                className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar"
+                className="grid grid-cols-3 gap-2"
               >
                 {(
                   [
                     {
                       step: 1 as const,
-                      title: 'Cuidado',
+                      title: '1. Cuidado',
                       done: especialidadeId !== 'todas' || categoria !== 'todas',
                     },
                     {
                       step: 2 as const,
-                      title: 'Onde',
+                      title: '2. Onde',
                       done:
                         areaId !== 'todas' ||
                         zona !== 'todas' ||
@@ -1209,7 +1122,7 @@ export function DirectoryView({
                     },
                     {
                       step: 3 as const,
-                      title: 'Quando',
+                      title: '3. Quando',
                       done: selectedDateIso !== '' || slotMode !== 'todos',
                     },
                   ] as const
@@ -1221,571 +1134,560 @@ export function DirectoryView({
                       type="button"
                       role="tab"
                       aria-selected={isCurrent}
+                      aria-current={isCurrent ? 'step' : undefined}
                       onClick={() => setWizardStep(item.step)}
-                      className={`min-h-[44px] px-3 sm:px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 carelink-spring cursor-pointer whitespace-nowrap border ${
+                      className={`min-h-[44px] pb-2 border-b-[3px] text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                         isCurrent
-                          ? 'bg-[#f3edfd] dark:bg-[#3b304f] border-[#785daa] dark:border-[#c8b1ec] text-[#64498f] dark:text-[#ded0f6]'
-                          : 'bg-transparent border-transparent text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd]/60 dark:hover:bg-[#272133]'
+                          ? 'border-[#785daa] dark:border-[#c8b1ec] text-[#64498f] dark:text-[#ded0f6] font-bold'
+                          : item.done
+                          ? 'border-[#785daa]/55 dark:border-[#c8b1ec]/55 text-[#64498f] dark:text-[#ded0f6] font-semibold'
+                          : 'border-[#ebe6f3] dark:border-[#393346] text-[#645b76] dark:text-[#bab3cb] font-medium hover:text-[#2f2640] dark:hover:text-white'
                       }`}
                     >
-                      <span
-                        className={`w-5 h-5 rounded-full font-mono text-[10px] font-bold flex items-center justify-center shrink-0 ${
-                          isCurrent || item.done
-                            ? 'carelink-gel-emblem text-white'
-                            : 'bg-[#f3edfd] dark:bg-[#272133] text-[#645b76] dark:text-[#bab3cb]'
-                        }`}
-                      >
-                        {item.done && !isCurrent ? <Check className="w-3 h-3" /> : item.step}
-                      </span>
+                      {item.done && !isCurrent && (
+                        <Check className="w-3.5 h-3.5 shrink-0 text-[#785daa] dark:text-[#c8b1ec]" />
+                      )}
                       <span>{item.title}</span>
                     </button>
                   );
                 })}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setDiscoveryOpen(false)}
-                className="min-h-[44px] px-3 rounded-full text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:bg-[#f3edfd] dark:hover:bg-[#2d2440] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                <span>Ver lista ({filteredPros.length})</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
+              {/* STEP 1 ONLY: Cuidado (.cl-pesquisar + .cl-em-casa + .cl-atalhos) */}
+              {wizardStep === 1 && (
+                <div className="carelink-panel-enter space-y-4">
+                  <form onSubmit={handlePillSearchSubmit} role="search" className="relative flex items-center">
+                    <Search className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] absolute left-4 pointer-events-none" />
+                    <input
+                      type="text"
+                      maxLength={80}
+                      value={busca}
+                      onChange={(e) => setBusca(e.target.value)}
+                      aria-label="Buscar tipo de cuidado"
+                      placeholder="Buscar tipo de cuidado"
+                      className="w-full min-h-[48px] pl-11 pr-11 rounded-full bg-[#faf8ff] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] focus:border-[#785daa] text-sm text-[#2f2640] dark:text-[#f1eff6] placeholder:text-[#645b76] dark:placeholder:text-[#bab3cb]"
+                    />
+                    {busca && (
+                      <button
+                        type="button"
+                        onClick={() => setBusca('')}
+                        aria-label="Limpar busca"
+                        className="absolute right-2 w-9 h-9 rounded-full flex items-center justify-center text-[#645b76] hover:bg-[#f3edfd] cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                  </form>
 
-            {/* STEP 1 ONLY: Cuidado */}
-            {wizardStep === 1 && (
-              <div className="carelink-panel-enter space-y-4">
-                <form onSubmit={handlePillSearchSubmit} role="search" className="relative flex items-center">
-                  <Search className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] absolute left-4 pointer-events-none" />
-                  <input
-                    type="text"
-                    maxLength={80}
-                    value={busca}
-                    onChange={(e) => setBusca(e.target.value)}
-                    aria-label="Buscar por cuidado, bairro ou profissional"
-                    placeholder="Buscar por cuidado, bairro ou nome..."
-                    className="w-full min-h-[48px] pl-11 pr-11 rounded-full bg-[#fbfaff] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] focus:border-[#785daa] text-sm text-[#2f2640] dark:text-[#f1eff6] placeholder:text-[#645b76] dark:placeholder:text-[#bab3cb]"
-                  />
-                  {busca && (
+                  {/* 2 Photographic Editorial Hero Cards with Overhanging 3D Clay Sculptures */}
+                  <div className="grid grid-cols-2 gap-3 pt-1">
                     <button
                       type="button"
-                      onClick={() => setBusca('')}
-                      aria-label="Limpar busca"
-                      className="absolute right-2 w-9 h-9 rounded-full flex items-center justify-center text-[#645b76] hover:bg-[#f3edfd] cursor-pointer"
+                      aria-label="Cuidado e companhia em casa"
+                      aria-pressed={especialidadeId === 'companhia_rotina' && categoria === 'todas'}
+                      onClick={() => {
+                        triggerFilterShimmer();
+                        const isActive = especialidadeId === 'companhia_rotina' && categoria === 'todas';
+                        setEspecialidadeId(isActive ? 'todas' : 'companhia_rotina');
+                        setCategoria('todas');
+                        if (!isActive) setWizardStep(2);
+                      }}
+                      className={`group relative rounded-[26px] text-left flex flex-col transition-all cursor-pointer active:scale-[0.98] carelink-spring bg-[#e6dcfa] dark:bg-[#2d2440] overflow-visible ${
+                        especialidadeId === 'companhia_rotina'
+                          ? 'ring-2 ring-[#785daa] dark:ring-[#c8b1ec]'
+                          : 'hover:ring-2 hover:ring-[#785daa]/60'
+                      }`}
                     >
-                      <X className="w-4 h-4" />
+                      <div className="relative h-[clamp(96px,13dvh,128px)] w-full">
+                        <div className="w-full h-full rounded-t-[26px] overflow-hidden">
+                          <img
+                            src={CARE_HOME_PHOTO}
+                            alt=""
+                            aria-hidden="true"
+                            className="w-full h-full object-cover object-[50%_24%] transition-transform duration-500 group-hover:scale-105"
+                          />
+                        </div>
+                        <img
+                          src={O3_ASSETS.familiaCuidado}
+                          alt=""
+                          aria-hidden="true"
+                          className="carelink-o3 w-[74px] h-[74px] sm:w-[82px] sm:h-[82px] absolute -bottom-5 right-1 pointer-events-none z-10"
+                        />
+                      </div>
+                      <span className="px-3.5 pt-5 pb-3.5 space-y-0.5">
+                        <strong className="block font-display text-[15px] sm:text-base font-bold text-[#2f2640] dark:text-[#f1eff6] leading-tight text-balance">
+                          Cuidador em casa
+                        </strong>
+                        <small className="block text-xs text-[#4e4361] dark:text-[#cbc2df] leading-snug">
+                          Companhia e apoio na rotina
+                        </small>
+                        <span className="sr-only">Cuidado e companhia em casa</span>
+                      </span>
                     </button>
-                  )}
-                </form>
 
-                {/* 2 Sculpted Primary Care Cards with 3D Tactile Objects */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    aria-pressed={especialidadeId === 'companhia_rotina' && categoria === 'todas'}
-                    onClick={() => {
-                      triggerFilterShimmer();
-                      const isActive = especialidadeId === 'companhia_rotina' && categoria === 'todas';
-                      setEspecialidadeId(isActive ? 'todas' : 'companhia_rotina');
-                      setCategoria('todas');
-                      if (!isActive) setWizardStep(2);
-                    }}
-                    className={`group rounded-[22px] p-3.5 sm:p-4 border text-left transition-all cursor-pointer flex items-center gap-3.5 active:scale-[0.985] carelink-spring ${
-                      especialidadeId === 'companhia_rotina'
-                        ? 'bg-[#f3edfd] dark:bg-[#3b304f] border-[#785daa] ring-2 ring-[#785daa]/25'
-                        : 'bg-[#fbfaff] dark:bg-[#191522] border-[#ebe6f3] dark:border-[#393346] hover:border-[#785daa]'
-                    }`}
-                  >
-                    <img
-                      src={O3_ASSETS.familiaCuidado}
-                      alt=""
-                      aria-hidden="true"
-                      className="carelink-o3 w-16 h-16 sm:w-[70px] sm:h-[70px] rounded-[20px] shrink-0"
-                    />
-                    <span className="min-w-0 space-y-0.5">
-                      <strong className="block font-display text-[15px] sm:text-base font-bold text-[#2f2640] dark:text-[#f1eff6] leading-snug">
-                        Cuidado e companhia em casa
-                      </strong>
-                      <small className="block text-xs text-[#645b76] dark:text-[#bab3cb] leading-snug">
-                        Banho, rotina, alimentação e apoio diário
-                      </small>
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      aria-label="Enfermagem com Coren ativo"
+                      aria-pressed={especialidadeId === 'home_care_nead' || categoria === 'enfermeiro'}
+                      onClick={() => {
+                        triggerFilterShimmer();
+                        const isActive = especialidadeId === 'home_care_nead';
+                        setEspecialidadeId(isActive ? 'todas' : 'home_care_nead');
+                        setCategoria('todas');
+                        if (!isActive) setWizardStep(2);
+                      }}
+                      className={`group relative rounded-[26px] text-left flex flex-col transition-all cursor-pointer active:scale-[0.98] carelink-spring bg-[#dcece8] dark:bg-[#1b3634] overflow-visible ${
+                        especialidadeId === 'home_care_nead'
+                          ? 'ring-2 ring-[#2b7444] dark:ring-[#6fdd97]'
+                          : 'hover:ring-2 hover:ring-[#2b7444]/60'
+                      }`}
+                    >
+                      <div className="relative h-[clamp(96px,13dvh,128px)] w-full">
+                        <div className="w-full h-full rounded-t-[26px] overflow-hidden">
+                          <img
+                            src={NURSE_CARE_PHOTO}
+                            alt=""
+                            aria-hidden="true"
+                            className="w-full h-full object-cover object-[50%_20%] transition-transform duration-500 group-hover:scale-105"
+                          />
+                        </div>
+                        <img
+                          src={O3_ASSETS.enfermagemCoren}
+                          alt=""
+                          aria-hidden="true"
+                          className="carelink-o3 w-[74px] h-[74px] sm:w-[82px] sm:h-[82px] absolute -bottom-5 right-1 pointer-events-none z-10"
+                        />
+                      </div>
+                      <span className="px-3.5 pt-5 pb-3.5 space-y-0.5">
+                        <strong className="block font-display text-[15px] sm:text-base font-bold text-[#2f2640] dark:text-[#f1eff6] leading-tight text-balance">
+                          Enfermagem em casa
+                        </strong>
+                        <small className="block text-xs text-[#3b524d] dark:text-[#b9dbd4] leading-snug">
+                          Procedimentos com quem tem Coren
+                        </small>
+                        <span className="sr-only">Enfermagem com Coren ativo</span>
+                      </span>
+                    </button>
+                  </div>
 
-                  <button
-                    type="button"
-                    aria-pressed={especialidadeId === 'home_care_nead' || categoria === 'enfermeiro'}
-                    onClick={() => {
-                      triggerFilterShimmer();
-                      const isActive = especialidadeId === 'home_care_nead';
-                      setEspecialidadeId(isActive ? 'todas' : 'home_care_nead');
-                      setCategoria('todas');
-                      if (!isActive) setWizardStep(2);
-                    }}
-                    className={`group rounded-[22px] p-3.5 sm:p-4 border text-left transition-all cursor-pointer flex items-center gap-3.5 active:scale-[0.985] carelink-spring ${
-                      especialidadeId === 'home_care_nead'
-                        ? 'bg-[#dff2ef] dark:bg-[#1b3634] border-[#2b7444] ring-2 ring-[#2b7444]/25'
-                        : 'bg-[#fbfaff] dark:bg-[#191522] border-[#ebe6f3] dark:border-[#393346] hover:border-[#2b7444]'
-                    }`}
-                  >
-                    <img
-                      src={O3_ASSETS.enfermagemCoren}
-                      alt=""
-                      aria-hidden="true"
-                      className="carelink-o3 w-16 h-16 sm:w-[70px] sm:h-[70px] rounded-[20px] shrink-0"
-                    />
-                    <span className="min-w-0 space-y-0.5">
-                      <strong className="block font-display text-[15px] sm:text-base font-bold text-[#2f2640] dark:text-[#f1eff6] leading-snug">
-                        Enfermagem com Coren ativo
-                      </strong>
-                      <small className="block text-xs text-[#645b76] dark:text-[#bab3cb] leading-snug">
-                        Curativos, medicação, sondas e pós-operatório
-                      </small>
-                    </span>
-                  </button>
-                </div>
-
-                {/* 3 Compact Shortcut Tiles + Collapsible Extra Cares */}
-                <div className="grid grid-cols-3 gap-2">
-                  {quickCareTiles.slice(0, 3).map((tile) => {
-                    const active = especialidadeId === tile.id;
-                    return (
-                      <button
-                        key={tile.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => {
-                          triggerFilterShimmer();
-                          setEspecialidadeId(active ? 'todas' : tile.id);
-                          if (!active) setWizardStep(2);
-                        }}
-                        className={`min-h-[54px] px-2.5 py-2 rounded-2xl border text-center flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#785daa] text-white border-[#785daa]'
-                            : 'bg-[#fbfaff] dark:bg-[#120f18] border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa]'
-                        }`}
-                      >
-                        <span className="text-xs font-semibold leading-tight">{tile.label}</span>
-                        <span
-                          className={`text-[10px] leading-tight ${
-                            active ? 'text-white/85' : 'text-[#645b76] dark:text-[#bab3cb]'
-                          }`}
-                        >
-                          {tile.careSub}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setShowAllCares((v) => !v)}
-                    className="min-h-[44px] px-2 text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>{showAllCares ? 'Ocultar lista completa' : 'Ver todos os cuidados'}</span>
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 transition-transform ${showAllCares ? 'rotate-180' : ''}`}
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setWizardStep(2)}
-                    className="min-h-[44px] px-5 rounded-full carelink-gel-emblem text-white text-xs font-bold inline-flex items-center gap-1.5 active:scale-[0.98] carelink-spring cursor-pointer"
-                  >
-                    <span>Escolher bairro</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {showAllCares && (
-                  <div className="pt-2 border-t border-[#ebe6f3] dark:border-[#393346] flex flex-wrap gap-2">
-                    {SPECIALTIES_CATALOG.map((spec) => {
-                      const active = especialidadeId === spec.id;
+                  {/* 3×2 Pure-White Floating 3D Clay Care Shortcut Grid */}
+                  <div className="grid grid-cols-3 gap-2.5 pt-1">
+                    {quickCareTiles.map((tile) => {
+                      const active = especialidadeId === tile.id;
                       return (
                         <button
-                          key={spec.id}
+                          key={tile.id}
                           type="button"
                           aria-pressed={active}
                           onClick={() => {
                             triggerFilterShimmer();
-                            setEspecialidadeId(active ? 'todas' : spec.id);
+                            setEspecialidadeId(active ? 'todas' : tile.id);
                             if (!active) setWizardStep(2);
                           }}
-                          className={`min-h-[44px] px-3.5 rounded-full text-xs font-medium border cursor-pointer ${
+                          className={`group carelink-clay-card min-h-[112px] px-2 py-3 text-center flex flex-col items-center justify-center gap-2 cursor-pointer active:scale-[0.97] carelink-spring ${
                             active
-                              ? 'bg-[#785daa] text-white border-[#785daa]'
-                              : 'bg-[#fbfaff] dark:bg-[#120f18] border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa]'
+                              ? '!bg-[#ede6fa] dark:!bg-[#3b304f] ring-2 ring-[#785daa] text-[#2f2640] dark:text-white'
+                              : 'border border-[#f1edf7] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6]'
                           }`}
                         >
-                          {spec.label}
+                          <img
+                            src={tile.img}
+                            alt=""
+                            aria-hidden="true"
+                            className="carelink-o3 w-14 h-14 sm:w-[60px] sm:h-[60px]"
+                          />
+                          <span className="text-xs font-bold leading-tight text-balance">
+                            {tile.label}
+                          </span>
                         </button>
                       );
                     })}
                   </div>
-                )}
-              </div>
-            )}
 
-            {/* STEP 2 ONLY: Onde (Clean Hairline-Divided Neighborhood List + Live Counts) */}
-            {wizardStep === 2 && (
-              <div className="carelink-panel-enter space-y-4">
-                <div className="relative flex items-center">
-                  <MapPin className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] absolute left-4 pointer-events-none" />
-                  <input
-                    type="text"
-                    maxLength={80}
-                    value={busca}
-                    onChange={(e) => setBusca(e.target.value)}
-                    aria-label="Filtrar bairro ou região"
-                    placeholder="Digite o bairro (ex.: Moema, Pinheiros, Santo André)..."
-                    className="w-full min-h-[48px] pl-11 pr-11 rounded-full bg-[#fbfaff] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] focus:border-[#785daa] text-sm text-[#2f2640] dark:text-[#f1eff6] placeholder:text-[#645b76] dark:placeholder:text-[#bab3cb]"
-                  />
-                  {busca && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <button
                       type="button"
-                      onClick={() => setBusca('')}
-                      aria-label="Limpar bairro"
-                      className="absolute right-2 w-9 h-9 rounded-full flex items-center justify-center text-[#645b76] hover:bg-[#f3edfd] cursor-pointer"
+                      onClick={() => setShowAllCares((v) => !v)}
+                      className="min-h-[44px] px-2 text-xs sm:text-sm font-semibold text-[#64498f] dark:text-[#c8b1ec] hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <X className="w-4 h-4" />
+                      <span>{showAllCares ? 'Menos opções' : 'Ver todos os cuidados'}</span>
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform ${showAllCares ? 'rotate-180' : ''}`}
+                      />
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setWizardStep(2)}
+                      className="min-h-[44px] px-5 rounded-full carelink-pastel-cta text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 active:scale-[0.98] carelink-spring cursor-pointer"
+                    >
+                      <span>Escolher bairro</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {showAllCares && (
+                    <div className="pt-2 border-t border-[#ebe6f3] dark:border-[#393346] flex flex-wrap gap-2">
+                      {SPECIALTIES_CATALOG.map((spec) => {
+                        const active = especialidadeId === spec.id;
+                        return (
+                          <button
+                            key={spec.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => {
+                              triggerFilterShimmer();
+                              setEspecialidadeId(active ? 'todas' : spec.id);
+                              if (!active) setWizardStep(2);
+                            }}
+                            className={`min-h-[40px] px-3.5 rounded-full text-xs font-medium border cursor-pointer ${
+                              active
+                                ? 'bg-[#785daa] text-white border-[#785daa]'
+                                : 'bg-[#fbfaff] dark:bg-[#120f18] border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa]'
+                            }`}
+                          >
+                            {spec.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
+              )}
 
-                {/* 4 Anchor Regions Row */}
-                <div
-                  role="group"
-                  aria-label="Atalhos das 4 regiões âncora"
-                  className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5"
-                >
-                  {anchorClusterMetrics.map((metric) => {
-                    const isSelected = cluster === metric.cluster.id;
-                    return (
+              {/* STEP 2 ONLY: Onde (.cl-opcoes hairline neighborhood list + Lavanda count badges) */}
+              {wizardStep === 2 && (
+                <div className="carelink-panel-enter space-y-4">
+                  <div className="relative flex items-center">
+                    <MapPin className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] absolute left-4 pointer-events-none" />
+                    <input
+                      type="text"
+                      maxLength={80}
+                      value={busca}
+                      onChange={(e) => setBusca(e.target.value)}
+                      aria-label="Filtrar bairro ou região"
+                      placeholder="Digite o bairro (Moema, Pinheiros, ABC)..."
+                      className="w-full min-h-[48px] pl-11 pr-11 rounded-full bg-[#fbfaff] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] focus:border-[#785daa] text-sm text-[#2f2640] dark:text-[#f1eff6] placeholder:text-[#645b76] dark:placeholder:text-[#bab3cb]"
+                    />
+                    {busca && (
                       <button
-                        key={metric.cluster.id}
                         type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => {
-                          handleSelectAnchorCluster(metric.cluster.id);
-                          if (!isSelected) setWizardStep(3);
-                        }}
-                        className={`shrink-0 min-h-[44px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-2 carelink-spring cursor-pointer whitespace-nowrap ${
-                          isSelected
-                            ? 'bg-[#2f2640] dark:bg-[#785daa] text-white border-[#2f2640] dark:border-[#c8b1ec]'
-                            : 'bg-[#fbfaff] dark:bg-[#120f18] text-[#2f2640] dark:text-[#f1eff6] border-[#ebe6f3] dark:border-[#393346] hover:border-[#785daa]'
-                        }`}
+                        onClick={() => setBusca('')}
+                        aria-label="Limpar bairro"
+                        className="absolute right-2 w-9 h-9 rounded-full flex items-center justify-center text-[#645b76] hover:bg-[#f3edfd] cursor-pointer"
                       >
-                        <span>{metric.cluster.label}</span>
-                        <span className="font-mono text-[11px] font-bold tabular-nums opacity-80">
-                          {metric.totalDisponiveis}
-                        </span>
+                        <X className="w-4 h-4" />
                       </button>
-                    );
-                  })}
-                </div>
+                    )}
+                  </div>
 
-                {/* Clean Hairline-Divided Neighborhood List */}
-                <div className="rounded-2xl border border-[#ebe6f3] dark:border-[#393346] bg-[#fbfaff] dark:bg-[#120f18] divide-y divide-[#ebe6f3] dark:divide-[#393346] overflow-hidden">
+                  {/* 4 Anchor Regions Row */}
+                  <div
+                    role="group"
+                    aria-label="Atalhos das 4 regiões âncora"
+                    className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5"
+                  >
+                    {anchorClusterMetrics.map((metric) => {
+                      const isSelected = cluster === metric.cluster.id;
+                      return (
+                        <button
+                          key={metric.cluster.id}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            handleSelectAnchorCluster(metric.cluster.id);
+                            if (!isSelected) setWizardStep(3);
+                          }}
+                          className={`shrink-0 min-h-[40px] px-3.5 rounded-full text-xs font-semibold border inline-flex items-center gap-2 carelink-spring cursor-pointer whitespace-nowrap ${
+                            isSelected
+                              ? 'bg-[#785daa] text-white border-[#785daa]'
+                              : 'bg-[#fbfaff] dark:bg-[#120f18] text-[#2f2640] dark:text-[#f1eff6] border-[#ebe6f3] dark:border-[#393346] hover:border-[#785daa]'
+                          }`}
+                        >
+                          <span>{metric.cluster.label}</span>
+                          <span className="font-mono text-[11px] font-bold tabular-nums opacity-80">
+                            {metric.totalDisponiveis}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Clean Hairline-Divided Neighborhood List (.cl-opcoes) */}
+                  <div className="rounded-[22px] border border-[#ebe6f3] dark:border-[#393346] bg-[#fbfaff] dark:bg-[#120f18] divide-y divide-[#ebe6f3] dark:divide-[#393346] overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerFilterShimmer();
+                        setAreaId('todas');
+                        setZona('todas');
+                        setCluster('todos');
+                        setWizardStep(3);
+                      }}
+                      className={`w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between text-left text-sm transition-colors cursor-pointer ${
+                        areaId === 'todas' && zona === 'todas' && cluster === 'todos'
+                          ? 'bg-[#f3edfd] dark:bg-[#3b304f]/60 font-bold text-[#64498f] dark:text-[#ded0f6]'
+                          : 'text-[#2f2640] dark:text-[#f1eff6] hover:bg-white dark:hover:bg-[#1e1927]'
+                      }`}
+                    >
+                      <span>Qualquer bairro de São Paulo e ABC</span>
+                      <em className="not-italic font-mono text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#ece4fc] dark:bg-[#3b304f] text-[#64498f] dark:text-[#ded0f6] tabular-nums">
+                        {publishedPros.length}
+                      </em>
+                    </button>
+                    {neighborhoodWizardList.map((area) => {
+                      const count = areaCounts.get(area.id) ?? 0;
+                      const active = areaId === area.id;
+                      return (
+                        <button
+                          key={area.id}
+                          type="button"
+                          onClick={() => {
+                            triggerFilterShimmer();
+                            setCluster('todos');
+                            setAreaId(area.id);
+                            setZona(area.zonaMacro);
+                            setBusca('');
+                            setWizardStep(3);
+                          }}
+                          className={`w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between text-left text-sm transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#f3edfd] dark:bg-[#3b304f]/60 font-bold text-[#64498f] dark:text-[#ded0f6]'
+                              : 'text-[#2f2640] dark:text-[#f1eff6] hover:bg-white dark:hover:bg-[#1e1927]'
+                          }`}
+                        >
+                          <span className="min-w-0 truncate">
+                            <strong className="font-semibold">{area.nome}</strong>
+                            <small className="block text-xs text-[#645b76] dark:text-[#bab3cb] font-normal">
+                              {area.zonaLabel}
+                            </small>
+                          </span>
+                          <em
+                            className={`not-italic font-mono text-xs font-semibold px-2.5 py-0.5 rounded-full tabular-nums shrink-0 ml-2 ${
+                              count > 0
+                                ? 'bg-[#ece4fc] dark:bg-[#3b304f] text-[#64498f] dark:text-[#ded0f6]'
+                                : 'text-[#645b76] dark:text-[#bab3cb]'
+                            }`}
+                          >
+                            {count}
+                          </em>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 3 ONLY: Quando (Visual 7-Column Calendar + 3 Tactile 3D Period Tiles + Primary CTA) */}
+              {wizardStep === 3 && (
+                <div className="carelink-panel-enter space-y-5">
+                  <VisualDateCalendar
+                    selectedDateIso={selectedDateIso}
+                    onSelectDateIso={(nextIso) => {
+                      triggerFilterShimmer();
+                      setSelectedDateIso(nextIso);
+                    }}
+                    todayIso={todayIso}
+                    tomorrowIso={tomorrowIso}
+                  />
+
+                  <fieldset className="space-y-2.5 min-w-0">
+                    <legend className="text-sm font-semibold text-[#2f2640] dark:text-[#f1eff6]">
+                      Qual período?
+                    </legend>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(
+                        [
+                          {
+                            mode: 'dia' as const,
+                            title: 'Dia',
+                            sub: '7h às 19h',
+                            img: O3_ASSETS.turnoDia,
+                          },
+                          {
+                            mode: 'noite' as const,
+                            title: 'Noite',
+                            sub: '19h às 7h',
+                            img: O3_ASSETS.turnoNoite,
+                          },
+                          {
+                            mode: 'personalizado' as const,
+                            title: 'Outro',
+                            sub: 'Hora exata',
+                            img: O3_ASSETS.horarioLivre,
+                          },
+                        ] as const
+                      ).map((period) => {
+                        const active = slotMode === period.mode;
+                        return (
+                          <button
+                            key={period.mode}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => {
+                              triggerFilterShimmer();
+                              setSlotMode(active ? 'todos' : period.mode);
+                            }}
+                            className={`group rounded-[22px] p-2.5 sm:p-3 border flex flex-col items-center text-center gap-1.5 transition-all cursor-pointer active:scale-[0.98] carelink-spring ${
+                              active
+                                ? 'bg-[#ece4fc] dark:bg-[#3b304f] border-[#785daa] ring-1 ring-[#785daa]'
+                                : 'bg-[#fbfaff] dark:bg-[#191522] border-[#ebe6f3] dark:border-[#393346] hover:bg-[#f3edfd] dark:hover:bg-[#272133]'
+                            }`}
+                          >
+                            <img
+                              src={period.img}
+                              alt=""
+                              aria-hidden="true"
+                              className="carelink-o3 w-12 h-12 rounded-[14px] shrink-0"
+                            />
+                            <span>
+                              <strong className="block font-display text-xs sm:text-sm font-bold text-[#2f2640] dark:text-[#f1eff6] leading-tight">
+                                {period.title}
+                              </strong>
+                              <small className="block text-[11px] text-[#645b76] dark:text-[#bab3cb]">
+                                {period.sub}
+                              </small>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+
+                  {slotMode === 'personalizado' && (
+                    <div className="flex flex-wrap items-center gap-2.5 rounded-2xl bg-[#fbfaff] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] p-3">
+                      <label className="text-xs font-medium text-[#645b76] dark:text-[#bab3cb] inline-flex items-center gap-1.5">
+                        <span>De</span>
+                        <input
+                          type="time"
+                          value={customStartTime}
+                          onChange={(e) => setCustomStartTime(e.target.value)}
+                          className="min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-mono text-[#2f2640] dark:text-[#f1eff6]"
+                        />
+                      </label>
+                      <label className="text-xs font-medium text-[#645b76] dark:text-[#bab3cb] inline-flex items-center gap-1.5">
+                        <span>até</span>
+                        <input
+                          type="time"
+                          value={customEndTime}
+                          onChange={(e) => setCustomEndTime(e.target.value)}
+                          className="min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-mono text-[#2f2640] dark:text-[#f1eff6]"
+                        />
+                      </label>
+                      {!customTimeValidation.valid && (
+                        <span className="text-xs text-[#a84532] dark:text-[#ff9d86]">
+                          {customTimeValidation.reason}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Single Primary Full-Width CTA (.cl-pe .e-botao) */}
                   <button
                     type="button"
                     onClick={() => {
-                      triggerFilterShimmer();
-                      setAreaId('todas');
-                      setZona('todas');
-                      setCluster('todos');
-                      setWizardStep(3);
+                      setDiscoveryOpen(false);
+                      const target = document.getElementById('diretorio');
+                      if (target && typeof window !== 'undefined') {
+                        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+                        target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+                      }
                     }}
-                    className={`w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-left text-sm transition-colors cursor-pointer ${
-                      areaId === 'todas' && zona === 'todas' && cluster === 'todos'
-                        ? 'bg-[#f3edfd] dark:bg-[#3b304f]/60 font-bold text-[#64498f] dark:text-[#ded0f6]'
-                        : 'text-[#2f2640] dark:text-[#f1eff6] hover:bg-white dark:hover:bg-[#1e1927]'
-                    }`}
+                    className="w-full min-h-[54px] px-6 rounded-full carelink-gel-emblem text-white text-[15px] font-bold inline-flex items-center justify-center gap-2 active:scale-[0.985] carelink-spring cursor-pointer"
                   >
-                    <span>Qualquer bairro de São Paulo e ABC</span>
-                    <span className="font-mono text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] tabular-nums">
-                      {publishedPros.length}
+                    <span>
+                      Ver quem atende ({filteredPros.length}{' '}
+                      {filteredPros.length === 1 ? 'pessoa' : 'pessoas'})
                     </span>
+                    <ArrowRight className="w-4 h-4" />
                   </button>
-                  {neighborhoodWizardList.map((area) => {
-                    const count = areaCounts.get(area.id) ?? 0;
-                    const active = areaId === area.id;
-                    return (
-                      <button
-                        key={area.id}
-                        type="button"
-                        onClick={() => {
-                          triggerFilterShimmer();
-                          setCluster('todos');
-                          setAreaId(area.id);
-                          setZona(area.zonaMacro);
-                          setBusca('');
-                          setWizardStep(3);
-                        }}
-                        className={`w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-left text-sm transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#f3edfd] dark:bg-[#3b304f]/60 font-bold text-[#64498f] dark:text-[#ded0f6]'
-                            : 'text-[#2f2640] dark:text-[#f1eff6] hover:bg-white dark:hover:bg-[#1e1927]'
-                        }`}
-                      >
-                        <span className="min-w-0 truncate">
-                          <strong className="font-semibold">{area.nome}</strong>{' '}
-                          <span className="text-xs text-[#645b76] dark:text-[#bab3cb]">
-                            · {area.zonaLabel}
-                          </span>
-                        </span>
-                        <span className="font-mono text-xs font-semibold text-[#645b76] dark:text-[#bab3cb] tabular-nums shrink-0 ml-2">
-                          {count} {count === 1 ? 'pessoa' : 'pessoas'}
-                        </span>
-                      </button>
-                    );
-                  })}
                 </div>
-              </div>
-            )}
-
-            {/* STEP 3 ONLY: Quando (3 Tactile 3D Period Cards + Quick Dates + Single CTA) */}
-            {wizardStep === 3 && (
-              <div className="carelink-panel-enter space-y-4">
-                <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-                  {(
-                    [
-                      {
-                        mode: 'dia' as const,
-                        title: 'Dia',
-                        sub: '7h às 19h',
-                        img: O3_ASSETS.turnoDia,
-                      },
-                      {
-                        mode: 'noite' as const,
-                        title: 'Noite',
-                        sub: '19h às 7h',
-                        img: O3_ASSETS.turnoNoite,
-                      },
-                      {
-                        mode: 'personalizado' as const,
-                        title: 'Outro horário',
-                        sub: 'Escolher hora',
-                        img: O3_ASSETS.horarioLivre,
-                      },
-                    ] as const
-                  ).map((period) => {
-                    const active = slotMode === period.mode;
-                    return (
-                      <button
-                        key={period.mode}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => {
-                          triggerFilterShimmer();
-                          setSlotMode(active ? 'todos' : period.mode);
-                        }}
-                        className={`group rounded-[22px] p-3 sm:p-4 border flex flex-col items-center text-center gap-2 transition-all cursor-pointer active:scale-[0.98] carelink-spring ${
-                          active
-                            ? 'bg-[#f3edfd] dark:bg-[#3b304f] border-[#785daa] ring-2 ring-[#785daa]/25'
-                            : 'bg-[#fbfaff] dark:bg-[#191522] border-[#ebe6f3] dark:border-[#393346] hover:border-[#785daa]'
-                        }`}
-                      >
-                        <img
-                          src={period.img}
-                          alt=""
-                          aria-hidden="true"
-                          className="carelink-o3 w-12 h-12 sm:w-14 sm:h-14 rounded-2xl shrink-0"
-                        />
-                        <span>
-                          <strong className="block font-display text-xs sm:text-sm font-bold text-[#2f2640] dark:text-[#f1eff6] leading-tight">
-                            {period.title}
-                          </strong>
-                          <small className="block text-[11px] text-[#645b76] dark:text-[#bab3cb] mt-0.5">
-                            {period.sub}
-                          </small>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {slotMode === 'personalizado' && (
-                  <div className="flex flex-wrap items-center gap-2.5 rounded-2xl bg-[#fbfaff] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] p-3">
-                    <label className="text-xs font-medium text-[#645b76] dark:text-[#bab3cb] inline-flex items-center gap-1.5">
-                      <span>De</span>
-                      <input
-                        type="time"
-                        value={customStartTime}
-                        onChange={(e) => setCustomStartTime(e.target.value)}
-                        className="min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-mono text-[#2f2640] dark:text-[#f1eff6]"
-                      />
-                    </label>
-                    <label className="text-xs font-medium text-[#645b76] dark:text-[#bab3cb] inline-flex items-center gap-1.5">
-                      <span>até</span>
-                      <input
-                        type="time"
-                        value={customEndTime}
-                        onChange={(e) => setCustomEndTime(e.target.value)}
-                        className="min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-mono text-[#2f2640] dark:text-[#f1eff6]"
-                      />
-                    </label>
-                    {!customTimeValidation.valid && (
-                      <span className="text-xs text-[#a84532] dark:text-[#ff9d86]">
-                        {customTimeValidation.reason}
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {/* Quick Date Selector */}
-                <div className="flex flex-wrap items-center gap-2">
-                  {[
-                    { label: 'Qualquer dia', value: '' },
-                    { label: 'Hoje', value: todayIso },
-                    { label: 'Amanhã', value: tomorrowIso },
-                  ].map((opt) => (
-                    <button
-                      key={opt.label}
-                      type="button"
-                      aria-pressed={selectedDateIso === opt.value}
-                      onClick={() => {
-                        triggerFilterShimmer();
-                        setSelectedDateIso(opt.value);
-                      }}
-                      className={`min-h-[44px] px-4 rounded-full text-xs font-semibold border cursor-pointer ${
-                        selectedDateIso === opt.value
-                          ? 'bg-[#2f2640] dark:bg-[#785daa] text-white border-[#2f2640] dark:border-[#785daa]'
-                          : 'bg-[#fbfaff] dark:bg-[#120f18] border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                  <input
-                    type="date"
-                    value={selectedDateIso}
-                    onChange={(e) => {
-                      triggerFilterShimmer();
-                      setSelectedDateIso(e.target.value);
-                    }}
-                    aria-label="Escolher outra data"
-                    className="min-h-[44px] px-3 rounded-full bg-[#fbfaff] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] text-xs font-medium text-[#2f2640] dark:text-[#f1eff6]"
-                  />
-                </div>
-
-                {/* Single Primary Full-Width CTA */}
+              )}
+            </section>
+          ) : (
+            /* Sleek 3-Segment Trail Summary (.cl-trilha) — puts matched profiles immediately above the fold */
+            <div className="space-y-2.5">
+              <div
+                role="group"
+                aria-label="Resumo da busca atual"
+                className="grid grid-cols-3 gap-1 p-1 rounded-[24px] bg-[#f3edfd] dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346]"
+              >
                 <button
                   type="button"
                   onClick={() => {
-                    setDiscoveryOpen(false);
-                    const target = document.getElementById('diretorio');
-                    if (target && typeof window !== 'undefined') {
-                      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-                      target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
-                    }
+                    setWizardStep(1);
+                    setDiscoveryOpen(true);
                   }}
-                  className="w-full min-h-[52px] px-6 rounded-full carelink-gel-emblem text-white text-sm font-bold inline-flex items-center justify-center gap-2 active:scale-[0.985] carelink-spring cursor-pointer"
+                  className="min-h-[52px] px-2.5 py-1.5 rounded-[19px] bg-white/90 dark:bg-[#272133] hover:bg-white dark:hover:bg-[#3b304f] text-left transition-colors cursor-pointer min-w-0"
                 >
-                  <span>
-                    Ver quem atende ({filteredPros.length}{' '}
-                    {filteredPros.length === 1 ? 'pessoa' : 'pessoas'})
-                  </span>
-                  <ArrowRight className="w-4 h-4" />
+                  <small className="block text-[10px] font-semibold text-[#785daa] dark:text-[#c8b1ec]">
+                    Cuidado
+                  </small>
+                  <strong className="block text-xs font-bold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                    {activeDiscoverySummary.careLabel}
+                  </strong>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWizardStep(2);
+                    setDiscoveryOpen(true);
+                  }}
+                  className="min-h-[52px] px-2.5 py-1.5 rounded-[19px] bg-white/90 dark:bg-[#272133] hover:bg-white dark:hover:bg-[#3b304f] text-left transition-colors cursor-pointer min-w-0"
+                >
+                  <small className="block text-[10px] font-semibold text-[#785daa] dark:text-[#c8b1ec]">
+                    Onde
+                  </small>
+                  <strong className="block text-xs font-bold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                    {activeDiscoverySummary.whereLabel}
+                  </strong>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWizardStep(3);
+                    setDiscoveryOpen(true);
+                  }}
+                  className="min-h-[52px] px-2.5 py-1.5 rounded-[19px] bg-white/90 dark:bg-[#272133] hover:bg-white dark:hover:bg-[#3b304f] text-left transition-colors cursor-pointer min-w-0"
+                >
+                  <small className="block text-[10px] font-semibold text-[#785daa] dark:text-[#c8b1ec]">
+                    Quando
+                  </small>
+                  <strong className="block text-xs font-bold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                    {activeDiscoverySummary.whenLabel}
+                  </strong>
                 </button>
               </div>
-            )}
-          </section>
-        ) : (
-          /* Sleek 1-Line Collapsible Summary Capsule (puts photo cards right above the fold) */
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-            <div
-              role="group"
-              aria-label="Resumo da busca atual"
-              className="flex flex-wrap items-center gap-1 rounded-[24px] sm:rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] p-1.5 pl-3 carelink-surface"
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setWizardStep(1);
-                  setDiscoveryOpen(true);
-                }}
-                className="min-h-[44px] px-2.5 rounded-full text-xs font-bold text-[#2f2640] dark:text-[#f1eff6] hover:bg-[#f3edfd] dark:hover:bg-[#2d2440] inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Search className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
-                <span>{activeDiscoverySummary.careLabel}</span>
-              </button>
-              <span aria-hidden="true" className="text-[#ebe6f3] dark:text-[#393346]">
-                ·
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setWizardStep(2);
-                  setDiscoveryOpen(true);
-                }}
-                className="min-h-[44px] px-2.5 rounded-full text-xs font-semibold text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd] dark:hover:bg-[#2d2440] hover:text-[#2f2640] inline-flex items-center gap-1 cursor-pointer"
-              >
-                <MapPin className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
-                <span>{activeDiscoverySummary.whereLabel}</span>
-              </button>
-              <span aria-hidden="true" className="text-[#ebe6f3] dark:text-[#393346]">
-                ·
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setWizardStep(3);
-                  setDiscoveryOpen(true);
-                }}
-                className="min-h-[44px] px-2.5 rounded-full text-xs font-semibold text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd] dark:hover:bg-[#2d2440] hover:text-[#2f2640] inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Calendar className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
-                <span>{activeDiscoverySummary.whenLabel}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setWizardStep(1);
-                  setDiscoveryOpen(true);
-                }}
-                className="min-h-[44px] px-3 rounded-full bg-[#f3edfd] dark:bg-[#3b304f] text-xs font-bold text-[#64498f] dark:text-[#ded0f6] hover:bg-[#e4d9fb] cursor-pointer ml-auto sm:ml-1"
-              >
-                Alterar
-              </button>
-            </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setUnifiedRequestTab('match');
-                  setShowQuickShiftSheet(true);
-                }}
-                className="flex-1 sm:flex-initial min-h-[44px] px-4 rounded-full bg-[#f3edfd] dark:bg-[#3b304f] border border-[#d6c6f5] dark:border-[#785daa] text-[#64498f] dark:text-[#f1eff6] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#e4d9fb] active:scale-[0.97] carelink-spring cursor-pointer whitespace-nowrap"
-              >
-                <Sparkles className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
-                <span>Pedido em 3 toques</span>
-                {isCareMatchCustomActive && (
-                  <span className="w-2 h-2 rounded-full bg-[#785daa] dark:bg-[#c8b1ec]" aria-hidden="true" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowFilterSheet(true)}
-                aria-label="Abrir filtros rápidos"
-                aria-expanded={showFilterSheet}
-                className="relative min-h-[44px] px-4 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:border-[#785daa] active:scale-[0.97] carelink-spring shrink-0 cursor-pointer whitespace-nowrap"
-              >
-                <SlidersHorizontal className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec]" />
-                <span>Filtros</span>
-                {activeAdvancedCount > 0 && (
-                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#785daa] text-white font-mono text-[10px] font-bold tabular-nums flex items-center justify-center">
-                    {activeAdvancedCount}
-                  </span>
-                )}
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUnifiedRequestTab('match');
+                    setShowQuickShiftSheet(true);
+                  }}
+                  className="flex-1 min-h-[44px] px-3.5 rounded-full bg-[#f3edfd] dark:bg-[#3b304f] text-[#64498f] dark:text-[#ded0f6] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#e4d9fb] active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
+                  <span>Pedido em 3 toques</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowFilterSheet(true)}
+                  aria-label="Abrir filtros rápidos"
+                  aria-expanded={showFilterSheet}
+                  className="min-h-[44px] px-4 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:border-[#785daa] active:scale-[0.98] carelink-spring shrink-0 cursor-pointer whitespace-nowrap"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
+                  <span>Filtros</span>
+                  {activeAdvancedCount > 0 && (
+                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#785daa] text-white font-mono text-[10px] font-bold tabular-nums flex items-center justify-center">
+                      {activeAdvancedCount}
+                    </span>
+                  )}
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
         {/* Transparent neighbor expansion banner when a 0-availability cluster expands automatically */}
         {selectedClusterMetric && selectedClusterMetric.hasZeroAvailability && expandNeighbors && (
@@ -1819,7 +1721,6 @@ export function DirectoryView({
             )}
           </div>
         )}
-      </section>
 
       {/* Pre-Paywall Real PJ Liquidity Proof (ONLY when in PJ mode without active subscription) */}
       {isCompanyPj && !actor?.pjAssinaturaAtiva && (() => {
@@ -1951,21 +1852,66 @@ export function DirectoryView({
           </section>
         )}
 
-      {/* Editorial Portrait Cards Directory */}
-      <section id="diretorio" className="space-y-4 scroll-mt-20">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-0.5">
-            <h2 className="font-display text-lg sm:text-2xl font-bold text-[#2f2640] dark:text-white tracking-[-0.025em]">
-              Profissionais perto de você
+      {/* Editorial Portrait Cards Directory — Bem recomendados */}
+      <section id="diretorio" className="space-y-4 scroll-mt-20 pt-2">
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <h2 className="font-display text-2xl sm:text-[28px] font-bold text-[#2f2640] dark:text-white tracking-[-0.025em]">
+              Bem recomendados
             </h2>
             <p
               aria-live="polite"
-              className="text-xs text-[#645b76] dark:text-[#bab3cb] tabular-nums"
+              className="text-sm text-[#645b76] dark:text-[#bab3cb] leading-snug"
             >
-              {filteredPros.length}{' '}
-              {filteredPros.length === 1 ? 'pessoa disponível' : 'pessoas disponíveis'} nesta busca
+              Documento conferido e boas avaliações. Ninguém paga para aparecer aqui.{' '}
+              <span className="font-mono text-xs text-[#785daa] dark:text-[#c8b1ec] tabular-nums">
+                ({filteredPros.length} {filteredPros.length === 1 ? 'pessoa' : 'pessoas'})
+              </span>
             </p>
           </div>
+
+          {/* 3-Option Soft Lavender Segmented Pill: Todos | Cuidadores | Enfermagem */}
+          <div
+            role="tablist"
+            aria-label="Filtrar categoria principal"
+            className="grid grid-cols-3 p-1.5 rounded-full bg-[#f3eff9] dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346]"
+          >
+            {(
+              [
+                { id: 'todas' as const, label: 'Todos' },
+                { id: 'cuidador' as const, label: 'Cuidadores' },
+                { id: 'enfermeiro' as const, label: 'Enfermagem' },
+              ] as const
+            ).map((opt) => {
+              const active =
+                opt.id === 'todas'
+                  ? categoria === 'todas'
+                  : opt.id === 'cuidador'
+                  ? categoria === 'cuidador'
+                  : categoria === 'enfermeiro' || categoria === 'tecnico';
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    triggerFilterShimmer();
+                    setCategoria(opt.id);
+                    if (opt.id !== 'todas') setEspecialidadeId('todas');
+                  }}
+                  className={`min-h-[44px] rounded-full text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-[#dfd4fa] dark:bg-[#3b304f] text-[#2f2640] dark:text-[#f6f2fe] shadow-[0_2px_8px_-4px_rgba(100,73,143,0.4)]'
+                      : 'text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
           <div
             role="group"
             aria-label="Filtros rápidos de precisão"
@@ -2362,16 +2308,16 @@ export function DirectoryView({
         )}
 
         {isShuffling ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5" aria-hidden="true">
+          <div className="space-y-3" aria-hidden="true">
             {[0, 1, 2].map((slot) => (
               <div
                 key={slot}
-                className="h-80 rounded-[26px] border border-black/[0.06] dark:border-white/[0.08] carelink-shimmer"
+                className="h-44 rounded-[28px] border border-[#ebe6f3] dark:border-[#393346] carelink-shimmer"
               />
             ))}
           </div>
         ) : filteredPros.length === 0 ? (
-          <div className="bg-white dark:bg-[#1e1927] rounded-[26px] p-6 sm:p-10 text-center space-y-4 carelink-surface">
+          <div className="bg-white dark:bg-[#1e1927] rounded-[28px] p-6 sm:p-8 text-center space-y-4 border border-[#ebe6f3] dark:border-[#393346]">
             <div className="w-12 h-12 rounded-2xl bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#785daa] dark:text-[#c8b1ec] mx-auto flex items-center justify-center">
               <Sparkles className="w-5 h-5" />
             </div>
@@ -2417,188 +2363,205 @@ export function DirectoryView({
                       disponivel24h,
                     })
                   }
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white dark:bg-[#272133] border border-black/[0.1] dark:border-white/[0.12] text-[#2f2640] dark:text-white text-xs sm:text-sm font-semibold hover:border-[#785daa] dark:hover:border-[#c8b1ec] hover:text-[#785daa] dark:hover:text-[#ded0f6] active:scale-[0.98] carelink-spring cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white dark:bg-[#272133] border border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-white text-xs sm:text-sm font-semibold hover:border-[#785daa] active:scale-[0.98] carelink-spring cursor-pointer"
                 >
                   <BellPlus className="w-4 h-4" />
-                  Salvar alerta de disponibilidade
+                  Salvar alerta
                 </button>
               )}
               <button
                 type="button"
                 onClick={resetFilters}
-                className="min-h-[44px] inline-flex items-center px-5 py-2.5 rounded-full text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white text-xs sm:text-sm font-semibold cursor-pointer"
+                className="min-h-[44px] inline-flex items-center px-4 py-2 text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white text-xs sm:text-sm font-semibold cursor-pointer"
               >
                 Ver toda São Paulo
               </button>
             </div>
           </div>
         ) : (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="space-y-4">
+            {/* Editorial Horizontal Portrait Cards (.cl-perfil) */}
+            <div className="space-y-3">
               {pagedPros.map((pro, cardIdx) => {
                 const areaPrincipal = AREAS_CATALOG.find((a) => a.id === pro.areaPrincipalId);
                 const metrics = computeMetrics(pro);
-                const matchEntry = careMatchById.get(pro.id);
                 const specLabels = pro.especialidadesIds
                   .map((sid) => SPECIALTIES_CATALOG.find((s) => s.id === sid)?.label)
                   .filter((label): label is string => Boolean(label));
-                const visibleSpecs = specLabels.slice(0, 3);
-                const extraSpecsCount = Math.max(0, specLabels.length - 3);
-                const clinicalSkillBadges = computeVerifiedClinicalSkillBadges(pro, 2);
                 const weeklySummary = formatWeeklyScheduleSummary(deriveWeeklyScheduleFromCard(pro));
+                const visualFallback = resolveCardVisualFallback(pro);
                 const isFavorite = favoriteIds.includes(pro.id);
                 const isCompared = compareIds.includes(pro.id);
 
                 return (
                   <article
                     key={pro.id}
-                    style={{ animationDelay: `${Math.min(cardIdx, 5) * 45}ms` }}
-                    onClick={() => {
-                      setOpenCredentialPopoverId(null);
-                      onSelectProfile(pro);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setOpenCredentialPopoverId(null);
-                        onSelectProfile(pro);
-                      }
-                    }}
-                    tabIndex={0}
-                    role="button"
-                    aria-label={`Abrir perfil de ${pro.nomePublico}`}
-                    className="carelink-stagger-card carelink-card-lift bg-white dark:bg-[#1e1927] rounded-[26px] overflow-hidden carelink-surface active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] cursor-pointer flex flex-col justify-between group"
+                    style={{ animationDelay: `${Math.min(cardIdx, 5) * 40}ms` }}
+                    className="carelink-stagger-card carelink-editorial-profile relative rounded-[28px] p-3.5 sm:p-4 space-y-3 border border-[#ebe6f3]/80 dark:border-[#393346]"
                   >
-                    <div>
-                      <EditorialCardMedia
-                        pro={pro}
-                        notaMedia={metrics.notaMedia}
-                        totalAvaliacoes={metrics.totalAvaliacoes}
-                        isFavorite={isFavorite}
-                        onToggleFavorite={
-                          onToggleFavorite ? () => onToggleFavorite(pro.id) : undefined
+                    {/* Favorite Heart Tucked Cleanly Top-Right (.cl-guardar) */}
+                    {onToggleFavorite && (
+                      <button
+                        type="button"
+                        aria-pressed={isFavorite}
+                        aria-label={
+                          isFavorite
+                            ? `Remover ${pro.nomePublico} dos favoritos`
+                            : `Guardar ${pro.nomePublico}`
                         }
-                        credentialPopoverOpen={openCredentialPopoverId === pro.id}
-                        onToggleCredentialPopover={() =>
-                          setOpenCredentialPopoverId((curr) => (curr === pro.id ? null : pro.id))
-                        }
-                        isPriority={cardIdx === 0}
-                      />
+                        onClick={() => onToggleFavorite(pro.id)}
+                        className={`absolute top-2.5 right-2.5 w-11 h-11 rounded-full inline-flex items-center justify-center transition-colors cursor-pointer ${
+                          isFavorite
+                            ? 'text-[#785daa] dark:text-[#c8b1ec] bg-[#ece4fc] dark:bg-[#3b304f]'
+                            : 'text-[#645b76] dark:text-[#bab3cb] hover:bg-white/80 dark:hover:bg-[#272133]'
+                        }`}
+                      >
+                        <Heart
+                          className={`w-[18px] h-[18px] ${
+                            isFavorite ? 'fill-current carelink-heart-pop' : ''
+                          }`}
+                        />
+                      </button>
+                    )}
 
-                      <div className="p-5 sm:p-6 space-y-2.5">
-                        <div className="space-y-1">
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="font-display text-[17px] sm:text-lg font-bold leading-snug text-[#2f2640] dark:text-white tracking-[-0.025em] group-hover:text-[#785daa] dark:group-hover:text-[#ded0f6] transition-colors break-words min-w-0">
-                              {pro.nomePublico}{' '}
-                              <span className="font-sans font-normal text-sm text-[#645b76] dark:text-[#bab3cb]">
-                                · {areaPrincipal?.nome || 'SP'}
-                              </span>
-                            </h3>
-                            {isCareMatchCustomActive && matchEntry && (
-                              <span className="font-mono text-xs font-bold tabular-nums px-2 py-0.5 rounded-md bg-[#f3edfd] dark:bg-[#785daa]/25 text-[#64498f] dark:text-[#ded0f6] shrink-0">
-                                {matchEntry.score}%
-                              </span>
-                            )}
+                    {/* Top Portrait + Clean Typographic Stack (.cl-pessoa) */}
+                    <button
+                      type="button"
+                      onClick={() => onSelectProfile(pro)}
+                      className="w-full text-left flex items-start gap-3.5 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] rounded-[20px]"
+                    >
+                      <div className="relative w-[84px] sm:w-[98px] aspect-[4/5] rounded-[20px] overflow-hidden shrink-0 bg-[#ece4fc] dark:bg-[#272133]">
+                        {visualFallback.hasValidAvatar ? (
+                          <img
+                            src={pro.avatarUrl}
+                            srcSet={buildResponsiveAvatarSrcSet(pro.avatarUrl)}
+                            sizes="(max-width: 640px) 84px, 98px"
+                            alt={pro.nomePublico}
+                            loading={cardIdx < 2 ? 'eager' : 'lazy'}
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.04]"
+                          />
+                        ) : (
+                          <div className="w-full h-full carelink-gel-emblem text-white flex items-center justify-center font-display text-2xl font-bold">
+                            {visualFallback.iniciais}
                           </div>
+                        )}
+                      </div>
 
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                            <span className="font-medium text-[#2f2640] dark:text-[#ded0f6]">
-                              {CATEGORY_LABELS[pro.categoria]}
-                            </span>
-                            {metrics.seloRecomendacao && (
-                              <span className="inline-flex items-center gap-1 font-semibold text-[#785daa] dark:text-[#ded0f6]">
-                                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                                <span>Selo Recomendado</span>
-                              </span>
-                            )}
-                            {!metrics.seloRecomendacao && isNewlyVerifiedBoostEligible(pro) && (
-                              <span className="font-semibold text-[#64498f] dark:text-[#c8b1ec]">
-                                · Verificado
-                              </span>
-                            )}
-                          </div>
-                        </div>
+                      <div className="min-w-0 flex-1 pt-0.5 space-y-1 pr-10">
+                        <h3 className="font-display text-[17px] sm:text-[18px] font-bold text-[#2f2640] dark:text-[#f1eff6] leading-tight tracking-[-0.015em] group-hover:text-[#64498f] dark:group-hover:text-[#ded0f6] transition-colors flex items-center gap-1.5 flex-wrap">
+                          <span className="truncate">{pro.nomePublico}</span>
+                          {pro.statusVerificacao === 'verificado' && (
+                            <ShieldCheck
+                              className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0"
+                              aria-label="Registro conferido"
+                            />
+                          )}
+                        </h3>
 
-                        {/* Real Weekly Availability Line */}
-                        <p className="text-xs font-medium text-[#64498f] dark:text-[#ded0f6] inline-flex items-center gap-1.5">
-                          <Calendar className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
-                          <span className="truncate">{weeklySummary}</span>
+                        <p className="text-[13px] font-medium text-[#2f2640]/85 dark:text-[#ded0f6] leading-snug">
+                          {CATEGORY_LABELS[pro.categoria]}
+                          {metrics.seloRecomendacao ? ' · Recomendado' : ''}
                         </p>
 
-                        {/* Clean Editorial Specialties Line */}
-                        {visibleSpecs.length > 0 && (
-                          <p className="text-[13px] text-[#645b76] dark:text-[#bab3cb] leading-relaxed line-clamp-2">
-                            {visibleSpecs.join(' · ')}
-                            {extraSpecsCount > 0 && (
-                              <span className="font-mono text-[11px] font-semibold text-[#785daa] dark:text-[#c8b1ec] ml-1.5 tabular-nums">
-                                +{extraSpecsCount}
+                        <p className="text-[13px] text-[#2f2640] dark:text-[#f1eff6] flex items-center gap-2 flex-wrap tabular-nums">
+                          {metrics.totalAvaliacoes > 0 ? (
+                            <span className="inline-flex items-center gap-1 font-semibold">
+                              <Star className="w-3.5 h-3.5 fill-[#e0a63a] text-[#b07a16]" />
+                              <span>{metrics.notaMedia.toFixed(1)}</span>
+                              <span className="text-[#645b76] dark:text-[#bab3cb] font-normal">
+                                ({metrics.totalAvaliacoes})
                               </span>
-                            )}
-                          </p>
-                        )}
+                            </span>
+                          ) : (
+                            <span className="text-[#64498f] dark:text-[#c8b1ec] font-medium">
+                              Novo na rede
+                            </span>
+                          )}
+                          <span aria-hidden="true" className="text-[#d6cde6] dark:text-[#393346]">
+                            ·
+                          </span>
+                          <span className="text-[#645b76] dark:text-[#bab3cb]">
+                            ~{pro.tempoRespostaMin} min
+                          </span>
+                        </p>
 
-                        {clinicalSkillBadges.length > 0 && (
-                          <p
-                            className="text-[11px] text-[#645b76] dark:text-[#bab3cb] leading-relaxed pt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1"
-                            aria-label="Habilidades confirmadas em avaliações"
-                          >
-                            {clinicalSkillBadges.map((badge, idx) => (
-                              <span key={badge.id} className="inline-flex items-center gap-1">
-                                {idx > 0 && (
-                                  <span aria-hidden="true" className="text-[#ebe6f3] dark:text-[#393346] mr-1">
-                                    ·
-                                  </span>
-                                )}
-                                <Check className="w-3 h-3 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
-                                <span className="font-medium text-[#2f2640] dark:text-[#ded0f6]">
-                                  {badge.label}
-                                </span>
-                                <span className="font-mono text-[#64498f] dark:text-[#ded0f6] tabular-nums">
-                                  ({badge.count})
-                                </span>
-                              </span>
-                            ))}
-                          </p>
-                        )}
+                        <p className="text-xs text-[#645b76] dark:text-[#bab3cb] flex items-center gap-1 leading-snug truncate">
+                          <MapPin className="w-3.5 h-3.5 shrink-0 text-[#785daa] dark:text-[#c8b1ec]" />
+                          <span className="truncate">
+                            {areaPrincipal?.nome || 'São Paulo'} · {weeklySummary}
+                          </span>
+                        </p>
                       </div>
-                    </div>
+                    </button>
 
-                    <div className="px-5 sm:px-6 pb-5 pt-3.5 border-t border-[#ebe6f3] dark:border-[#393346] flex items-center justify-between gap-2 text-xs">
-                      <span className="text-[#645b76] dark:text-[#bab3cb] font-mono tabular-nums inline-flex items-center gap-1.5 shrink-0">
-                        <Clock className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
-                        <span>~{pro.tempoRespostaMin} min</span>
-                      </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                    {/* Clean Collapsible Care Specialties (.cl-tecnicas) — zero badge soup */}
+                    {specLabels.length > 0 && (
+                      <details className="text-xs text-[#645b76] dark:text-[#bab3cb] px-1">
+                        <summary className="min-h-[36px] inline-flex items-center gap-1.5 font-medium hover:text-[#2f2640] dark:hover:text-white cursor-pointer list-none">
+                          <span>Cuidados que atende ({specLabels.length})</span>
+                          <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                        </summary>
+                        <ul className="flex flex-wrap gap-1.5 pt-2 pb-1">
+                          {specLabels.map((label) => (
+                            <li
+                              key={label}
+                              className="px-2.5 py-1 rounded-full bg-white dark:bg-[#272133] text-[#2f2640] dark:text-[#f1eff6] text-xs font-medium"
+                            >
+                              {label}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+
+                    {/* Calm 2-Button Action Row (.cl-acoes) + Subtle Compare Toggle */}
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onSelectProfile(pro)}
+                        className="flex-1 min-h-[44px] px-3 rounded-full bg-white dark:bg-[#272133] border border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6] text-xs sm:text-sm font-semibold hover:border-[#785daa] active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
+                      >
+                        Ver perfil
+                      </button>
+                      {onStartChat ? (
                         <button
                           type="button"
-                          aria-pressed={isCompared}
-                          aria-label={
-                            isCompared
-                              ? `Remover ${pro.nomePublico} da comparação`
-                              : `Comparar ${pro.nomePublico}`
-                          }
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleCompareProfile(pro);
-                          }}
-                          className={`min-h-[44px] px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 active:scale-[0.96] carelink-spring cursor-pointer whitespace-nowrap ${
-                            isCompared
-                              ? 'bg-[#f3edfd] dark:bg-[#3b304f] text-[#64498f] dark:text-[#ded0f6]'
-                              : 'text-[#645b76] dark:text-[#bab3cb] hover:bg-[#f3edfd] dark:hover:bg-[#272133] hover:text-[#2f2640] dark:hover:text-white'
-                          }`}
+                          onClick={() => onStartChat(pro)}
+                          className="flex-[1.35] min-h-[44px] px-4 rounded-full carelink-gel-emblem text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
                         >
-                          {isCompared ? (
-                            <Check className="w-3.5 h-3.5" />
-                          ) : (
-                            <Columns3 className="w-3.5 h-3.5" />
-                          )}
-                          <span>{isCompared ? 'Salvo' : 'Comparar'}</span>
+                          <MessageSquare className="w-4 h-4 shrink-0" />
+                          <span>Conversar</span>
                         </button>
-                        <span className="min-h-[44px] px-4 py-1.5 rounded-full carelink-gel-emblem text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-transform group-hover:scale-[1.02]">
-                          <span>Ver perfil</span>
-                          <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
-                        </span>
-                      </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onSelectProfile(pro)}
+                          className="flex-[1.35] min-h-[44px] px-4 rounded-full carelink-gel-emblem text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
+                        >
+                          <span>Abrir ficha</span>
+                          <ArrowRight className="w-4 h-4 shrink-0" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        aria-pressed={isCompared}
+                        aria-label={
+                          isCompared
+                            ? `Remover ${pro.nomePublico} da comparação`
+                            : `Comparar ${pro.nomePublico}`
+                        }
+                        title={isCompared ? 'Remover da comparação' : 'Comparar lado a lado'}
+                        onClick={() => toggleCompareProfile(pro)}
+                        className={`w-11 h-11 rounded-full shrink-0 inline-flex items-center justify-center border transition-colors cursor-pointer ${
+                          isCompared
+                            ? 'bg-[#ece4fc] dark:bg-[#3b304f] border-[#785daa] text-[#64498f] dark:text-[#ded0f6]'
+                            : 'bg-white dark:bg-[#272133] border-[#ebe6f3] dark:border-[#393346] text-[#645b76] dark:text-[#bab3cb] hover:border-[#785daa]'
+                        }`}
+                      >
+                        {isCompared ? <Check className="w-4 h-4" /> : <Columns3 className="w-4 h-4" />}
+                      </button>
                     </div>
                   </article>
                 );
@@ -2606,7 +2569,7 @@ export function DirectoryView({
             </div>
 
             {filteredPros.length > 0 && (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
                 <p className="text-xs font-mono text-[#645b76] dark:text-[#bab3cb] tabular-nums">
                   {pagedPros.length} de {filteredPros.length} exibidos
                 </p>
@@ -2614,7 +2577,7 @@ export function DirectoryView({
                   <button
                     type="button"
                     onClick={() => setVisibleLimit((n) => n + 6)}
-                    className="min-h-[44px] px-6 py-2.5 rounded-full bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.12] text-sm font-semibold text-[#2f2640] dark:text-white hover:border-[#785daa] dark:hover:border-[#c8b1ec] hover:text-[#785daa] dark:hover:text-[#ded0f6] active:scale-[0.98] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa]"
+                    className="min-h-[44px] px-6 py-2.5 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-sm font-semibold text-[#2f2640] dark:text-white hover:border-[#785daa] active:scale-[0.98] carelink-spring cursor-pointer"
                   >
                     Carregar mais ({filteredPros.length - pagedPros.length})
                   </button>
@@ -2699,75 +2662,181 @@ export function DirectoryView({
           </section>
         )}
       </section>
+        </div>
 
-      {/* Quick jump to on-demand Map view from bottom of list */}
-      {viewMode === 'lista' && (
-        <section className="bg-white dark:bg-[#1e1927] rounded-[24px] overflow-hidden carelink-surface">
-          <button
-            type="button"
-            onClick={() => {
-              setViewMode('mapa');
-              const target = document.getElementById('diretorio');
-              if (target && typeof window !== 'undefined') {
-                const reduced =
-                  typeof window.matchMedia === 'function' &&
-                  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
-              }
+        {/* RIGHT STICKY LIVE MAP STAGE (.pl-palco — Desktop >= 1024px) */}
+        <aside
+          aria-label="Mapa ao vivo de cobertura"
+          className="hidden lg:block sticky top-[76px] h-[calc(100dvh-5.75rem)] rounded-[32px] overflow-hidden border border-[#ebe6f3] dark:border-[#393346] shadow-[0_20px_50px_-28px_rgba(47,38,64,0.28)]"
+        >
+          <SpCoverageRadar
+            professionals={filteredPros.length > 0 ? filteredPros : publishedPros}
+            conversations={conversations}
+            selectedPoleId={selectedPoleId}
+            onSelectPole={handleSelectRadarPole}
+            selectedClusterId={cluster}
+            onSelectCluster={handleSelectAnchorCluster}
+            turno={turno}
+            onSelectTurno={(nextTurno) => {
+              triggerFilterShimmer();
+              setTurno(nextTurno);
             }}
-            className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f3edfd] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-10 h-10 rounded-2xl bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#785daa] dark:text-[#c8b1ec] flex items-center justify-center shrink-0">
-                <MapPin className="w-4 h-4" />
+            stageMode
+            stageSummaryLabel={`${filteredPros.length} ${filteredPros.length === 1 ? 'pessoa livre' : 'pessoas livres'} · ${activeDiscoverySummary.whereLabel}`}
+          />
+        </aside>
+      </div>
+
+      {/* BELOW-THE-FOLD EDITORIAL STORY: Do primeiro oi até o combinado + Cinema */}
+      <div className="max-w-6xl mx-auto space-y-8 pt-6 border-t border-[#ebe6f3] dark:border-[#393346]">
+        <section aria-label="Do primeiro oi até o combinado" className="space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="space-y-1.5 max-w-xl">
+              <h2 className="font-display text-2xl sm:text-[30px] font-bold text-[#2f2640] dark:text-[#f1eff6] tracking-[-0.028em] leading-[1.12] text-balance">
+                Do primeiro oi até o combinado
+              </h2>
+              <p className="text-sm text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
+                Cada passo pensado para dar calma antes de abrir a porta de casa.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (onOpenConversationsTab) {
+                  onOpenConversationsTab();
+                } else if (conversations[0] && onOpenConversation) {
+                  onOpenConversation(conversations[0].id);
+                } else {
+                  onGoToOnboarding();
+                }
+              }}
+              className="min-h-[46px] px-5 rounded-full carelink-pastel-cta text-sm font-bold inline-flex items-center gap-2 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
+            >
+              <span>Ver minhas conversas</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            {(
+              [
+                {
+                  img: CLAY_ICONS.chatCoracao,
+                  title: 'Converse antes de combinar',
+                  desc: 'Tire dúvidas de rotina e horário direto no app, sem expor seu telefone.',
+                },
+                {
+                  img: CLAY_ICONS.videoCelular,
+                  title: 'Conheça por vídeo em 15 min',
+                  desc: 'Veja o jeito de conversar e alinhe expectativas com calma antes do turno.',
+                },
+                {
+                  img: CLAY_ICONS.calendarioCoracao,
+                  title: 'Combine o turno e confirme na porta',
+                  desc: 'Código igual nas duas telas na chegada e R$ 0 de taxa sobre o plantão.',
+                },
+              ] as const
+            ).map((step) => (
+              <div
+                key={step.title}
+                className="group carelink-clay-card border border-[#f1edf7] dark:border-[#393346] px-4 py-4 flex items-center gap-3.5"
+              >
+                <img
+                  src={step.img}
+                  alt=""
+                  aria-hidden="true"
+                  className="carelink-o3 w-16 h-16 sm:w-[70px] sm:h-[70px] shrink-0"
+                />
+                <div className="min-w-0 space-y-1">
+                  <strong className="block font-display text-[15px] font-bold text-[#2f2640] dark:text-[#f1eff6] leading-snug">
+                    {step.title}
+                  </strong>
+                  <p className="text-xs sm:text-[13px] text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
+                    {step.desc}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {onOpenVideo && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            {/* 16:9 Editorial Cinema Card (.cl-cinema) */}
+            <button
+              type="button"
+              onClick={onOpenVideo}
+              className="group lg:col-span-7 relative rounded-[32px] overflow-hidden text-left border border-[#ebe6f3] dark:border-[#393346] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa]"
+            >
+              <img
+                src={NURSE_CARE_PHOTO}
+                alt="Veja como funciona o CareLink SP em 24 segundos"
+                loading="lazy"
+                className="w-full aspect-[16/9] object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#2f2640]/65 via-[#2f2640]/10 to-transparent"
+              />
+              <span className="absolute bottom-3.5 left-3.5 right-3.5 sm:right-auto inline-flex items-center gap-3 p-1.5 pr-5 rounded-full carelink-floating-bar border border-white/50 dark:border-[#393346]">
+                <span className="w-11 h-11 rounded-full carelink-gel-emblem text-white inline-flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+                  <Play className="w-4 h-4 fill-current translate-x-[1px]" />
+                </span>
+                <span className="min-w-0">
+                  <strong className="block font-display text-sm sm:text-base font-bold text-[#2f2640] dark:text-[#f1eff6] leading-tight">
+                    Veja como funciona em 24 segundos
+                  </strong>
+                  <small className="block text-xs text-[#645b76] dark:text-[#bab3cb]">
+                    Sem cadastro para explorar · vídeo e Carteira do Encontro
+                  </small>
+                </span>
               </span>
-              <div className="min-w-0">
-                <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#2f2640] dark:text-white break-words">
-                  Explorar no mapa · 10 polos SP &amp; ABC
-                </p>
-                <p className="text-xs text-[#645b76] dark:text-[#bab3cb] leading-snug">
-                  {cluster !== 'todos'
-                    ? `Cluster selecionado: ${getAnchorClusterDefinition(cluster).label}`
-                    : selectedPoleId !== 'todas'
-                    ? `Polo selecionado: ${getRadarPoleDefinition(selectedPoleId).label}`
-                    : 'Carrega o mapa interativo apenas quando você precisar'}
-                </p>
+            </button>
+
+            {/* Calm Signal & Economy Summary Card (.cl-sinal) */}
+            <div className="lg:col-span-5 rounded-[32px] bg-[#f6f2fd] dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] p-5 sm:p-6 flex flex-col justify-between gap-5">
+              <div className="flex items-start gap-4">
+                <img
+                  src={O3_ASSETS.enfermagemCoren}
+                  alt=""
+                  aria-hidden="true"
+                  className="carelink-o3 w-16 h-16 rounded-[20px] shrink-0"
+                />
+                <div className="space-y-1.5">
+                  <h2 className="font-display text-lg sm:text-xl font-bold text-[#2f2640] dark:text-[#f1eff6] leading-snug text-balance">
+                    Você combina direto. Sem taxa por plantão.
+                  </h2>
+                  <p className="text-sm text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
+                    Famílias usam de graça. Profissionais ficam com 100% do valor combinado e contam com 60 dias grátis para começar.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-[#ebe6f3] dark:border-[#393346]">
+                <button
+                  type="button"
+                  aria-expanded={showEconomyCalc}
+                  onClick={() => setShowEconomyCalc((v) => !v)}
+                  className="min-h-[44px] px-4 rounded-full bg-white dark:bg-[#272133] border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Calculator className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
+                  <span>{showEconomyCalc ? 'Fechar simulador' : 'Simular economia'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenNurseLanding}
+                  className="min-h-[44px] px-4 rounded-full bg-[#ece4fc] dark:bg-[#3b304f] text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:bg-[#ded0f6] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>Sou profissional</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
-            <ArrowRight className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
-          </button>
-        </section>
-      )}
-
-      {/* Free Economy Calculator Accordion (Delayed Sign-Up: accessible without login) */}
-      <section className="bg-white dark:bg-[#1e1927] rounded-[24px] overflow-hidden carelink-surface">
-        <button
-          type="button"
-          aria-expanded={showEconomyCalc}
-          onClick={() => setShowEconomyCalc((v) => !v)}
-          className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f3edfd] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-2xl bg-[#f3edfd] dark:bg-[#785daa]/20 text-[#785daa] dark:text-[#c8b1ec] flex items-center justify-center shrink-0">
-              <Calculator className="w-4 h-4" />
-            </span>
-            <div className="min-w-0">
-              <p className="font-display text-sm sm:text-base font-bold leading-snug text-[#2f2640] dark:text-white break-words">
-                Simular economia real · Comissão zero
-              </p>
-              <p className="text-xs text-[#645b76] dark:text-[#bab3cb] leading-snug">
-                Compare assinatura fixa sem comissão vs. intermediação tradicional — sem precisar de cadastro
-              </p>
-            </div>
           </div>
-          <ChevronDown
-            className={`w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0 transition-transform duration-150 ${
-              showEconomyCalc ? 'rotate-180' : ''
-            }`}
-          />
-        </button>
+        )}
+
         {showEconomyCalc && (
-          <div className="border-t border-black/[0.06] dark:border-white/[0.08] p-3 sm:p-5 bg-[#fbfaff]/60 dark:bg-[#120f18]/70">
+          <div className="carelink-panel-enter rounded-[28px] bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] p-4 sm:p-6">
             <EconomyCalculatorCard
               primaryActionLabel={
                 isCompanyPj ? 'Ativar plano PJ · R$ 100/mês' : 'Começar meus 60 dias grátis'
@@ -2782,7 +2851,7 @@ export function DirectoryView({
             />
           </div>
         )}
-      </section>
+      </div>
 
       {/* Quick Filter Bottom Sheet (Airbnb-style modal) */}
       {showFilterSheet && (

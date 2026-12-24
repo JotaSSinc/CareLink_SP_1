@@ -830,25 +830,128 @@ html.dark [class~="divide-[rgba(15,17,23,0.08)]"]:not([class*="dark:divide-"]) >
   transform: rotateY(180deg);
 }
 
-/* Sculptural 3D Tactile Object Frame (.carelink-o3 — zero inline SVG) */
+/* Sculptural 3D Tactile Clay Cutouts (.carelink-o3 — zero box, transparent PNG32, zero inline SVG) */
 .carelink-o3 {
-  border-radius: 16px;
-  background-color: #f3edfd;
-  object-fit: cover;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 8px 18px -10px rgba(100, 73, 143, 0.32);
-  transition: transform 280ms var(--salto), box-shadow 240ms ease;
+  object-fit: contain;
+  background-color: transparent;
+  border-radius: 0;
+  filter: drop-shadow(0 8px 14px rgba(47, 38, 64, 0.14));
+  transition: transform 280ms var(--salto), filter 220ms ease;
 }
 
 .dark .carelink-o3 {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 10px 22px -10px rgba(0, 0, 0, 0.55);
+  filter: brightness(0.95) contrast(1.03) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.45));
+}
+
+.carelink-o3-on-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
 }
 
 .group:hover .carelink-o3 {
-  transform: translate3d(0, -2px, 0) scale(1.04);
+  transform: translate3d(0, -3px, 0) scale(1.055);
+}
+
+/* Soft Pastel Lavender Primary Action (.carelink-pastel-cta — dark plum ink) */
+.carelink-pastel-cta {
+  background: linear-gradient(135deg, #dcd0fb 0%, #c8b6f5 100%);
+  color: #2f2640;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 12px 28px -14px rgba(100, 73, 143, 0.45);
+  transition: transform 200ms var(--mola), box-shadow 200ms ease, filter 160ms ease;
+}
+
+.carelink-pastel-cta:hover {
+  filter: brightness(0.98);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 16px 32px -14px rgba(100, 73, 143, 0.52);
+}
+
+.dark .carelink-pastel-cta {
+  background: linear-gradient(135deg, #4b3b6e 0%, #5c4985 100%);
+  color: #f6f2fe;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 14px 30px -14px rgba(0, 0, 0, 0.65);
+}
+
+/* Crisp Floating Bottom Navigation Capsule (.carelink-nav-pill) */
+.carelink-nav-pill {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(22px) saturate(1.6);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 14px 36px -14px rgba(47, 38, 64, 0.24),
+    0 0 0 1px rgba(235, 230, 243, 0.9);
+}
+
+.dark .carelink-nav-pill {
+  background: rgba(30, 25, 39, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 16px 40px -14px rgba(0, 0, 0, 0.68),
+    0 0 0 1px rgba(57, 51, 70, 0.9);
+}
+
+/* Calm Pure-White 3D Clay Shortcut & Story Card (.carelink-clay-card) */
+.carelink-clay-card {
+  background: #ffffff;
+  border-radius: 24px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 10px 26px -18px rgba(47, 38, 64, 0.22);
+  transition: transform 220ms var(--mola), box-shadow 220ms ease, background-color 180ms ease;
+}
+
+.carelink-clay-card:hover {
+  transform: translate3d(0, -2px, 0);
+  box-shadow:
+    0 0 0 1.5px rgba(120, 93, 170, 0.35),
+    0 14px 30px -16px rgba(100, 73, 143, 0.26);
+}
+
+.dark .carelink-clay-card {
+  background: #1e1927;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 12px 28px -18px rgba(0, 0, 0, 0.62);
+}
+
+/* Editorial Split-Stage Sheet + Live Map (.carelink-split-stage) */
+.carelink-floating-bar {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 10px 30px -18px rgba(47, 38, 64, 0.22);
+}
+
+.dark .carelink-floating-bar {
+  background: rgba(30, 25, 39, 0.86);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 14px 36px -16px rgba(0, 0, 0, 0.65);
+}
+
+.carelink-editorial-profile {
+  background: #f6f2fd;
+  transition: box-shadow 200ms ease, background-color 180ms ease, transform 220ms var(--mola);
+}
+
+.dark .carelink-editorial-profile {
+  background: #1e1927;
+}
+
+.carelink-editorial-profile:hover {
+  box-shadow: 0 0 0 1.5px var(--acao);
 }
 
 /* Interactive Floating Shield Glass Pills with Spring Suction Choreography */

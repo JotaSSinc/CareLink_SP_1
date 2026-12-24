@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  ChevronDown,
   Compass,
   HelpCircle,
   MessageSquare,
@@ -702,6 +703,7 @@ export default function App() {
 
   const [entryMode, setEntryMode] = useState<CareLinkEntryMode | null>(() => loadEntryMode());
   const [hasChosenInSession, setHasChosenInSession] = useState<boolean>(false);
+  const [personaMenuOpen, setPersonaMenuOpen] = useState(false);
 
   const [actor, setActor] = useState<CurrentActor>(() => {
     if (carelinkApi.isApiMode() && !carelinkApi.hasBearerToken()) {
@@ -3661,7 +3663,6 @@ export default function App() {
   if (showWelcomeGate) {
     return (
       <>
-        {!isApiModeActive && <DemoModeBanner compact />}
         <NetworkResilienceBar />
         <WelcomeGateView
           onSelectMode={handleSelectEntryMode}
@@ -3877,21 +3878,100 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-[#fbfaff] dark:bg-[#120f18] editorial-ambient-glow text-[#2f2640] dark:text-[#f1eff6] pb-24 md:pb-0">
-      {!isApiModeActive && <DemoModeBanner compact onOpenPresentation={returnToWelcomeGate} />}
+    <div className="min-h-[100dvh] flex flex-col bg-[#faf8ff] dark:bg-[#120f18] editorial-ambient-glow text-[#2f2640] dark:text-[#f1eff6] pb-24 md:pb-0">
       <NetworkResilienceBar />
-      <header className="sticky top-0 z-40 bg-[#fbfaff]/90 dark:bg-[#120f18]/90 backdrop-blur-2xl border-b border-[#e7e2f1] dark:border-[#393346]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-8">
+      {/* Ultra-slim Top Persona Strip (Perfis fictícios | Ver como família ⌄) */}
+      {!isApiModeActive && (
+        <div className="relative z-50 w-full bg-[#f4f0fb]/90 dark:bg-[#191422]/90 border-b border-[#ebe6f3]/80 dark:border-[#2c2539]">
+          <div className="max-w-[84rem] mx-auto px-4 sm:px-6 h-10 flex items-center justify-between gap-2 text-xs text-[#645b76] dark:text-[#bab3cb]">
+            <span className="truncate font-medium">Perfis fictícios</span>
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                aria-expanded={personaMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setPersonaMenuOpen((prev) => !prev)}
+                className="min-h-[36px] px-2 -mr-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#4e4361] dark:text-[#d6cee6] hover:text-[#2f2640] dark:hover:text-white cursor-pointer whitespace-nowrap"
+              >
+                <span>
+                  Ver como{' '}
+                  <strong className="font-bold underline decoration-[#9b84c7] underline-offset-4 text-[#2f2640] dark:text-white">
+                    {actor.role === 'company_pj'
+                      ? 'empresa'
+                      : actor.role === 'professional'
+                      ? 'profissional'
+                      : 'família'}
+                  </strong>
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] transition-transform ${
+                    personaMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {personaMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setPersonaMenuOpen(false)}
+                    aria-hidden="true"
+                  />
+                  <div
+                    role="menu"
+                    aria-label="Trocar visão de perfil"
+                    className="absolute right-0 mt-1.5 z-50 w-52 rounded-[20px] bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] shadow-[0_16px_38px_-14px_rgba(47,38,64,0.28)] p-1.5 space-y-0.5"
+                  >
+                    {(
+                      [
+                        { role: 'family_pf' as const, label: 'Família', desc: 'Busca gratuita · 5 chats/24h' },
+                        { role: 'professional' as const, label: 'Profissional', desc: 'Agenda e 60 dias grátis' },
+                        { role: 'company_pj' as const, label: 'Clínica ou empresa', desc: 'Escala · R$ 100/mês Dia 1' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = actor.role === opt.role;
+                      return (
+                        <button
+                          key={opt.role}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            handleSwitchActor(opt.role);
+                            setPersonaMenuOpen(false);
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-[14px] transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#ede6fa] dark:bg-[#3b304f] text-[#2f2640] dark:text-white'
+                              : 'text-[#2f2640] dark:text-[#f1eff6] hover:bg-[#f6f2fe] dark:hover:bg-[#272133]'
+                          }`}
+                        >
+                          <span className="block text-xs font-bold">{opt.label}</span>
+                          <span className="block text-[11px] text-[#645b76] dark:text-[#bab3cb]">
+                            {opt.desc}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <header className="sticky top-0 z-40 px-3 sm:px-5 pt-2.5 pb-1 pointer-events-none">
+        <div className="pointer-events-auto max-w-[84rem] mx-auto h-14 px-3.5 sm:px-5 rounded-full carelink-floating-bar border border-[#ebe6f3] dark:border-[#393346] flex items-center justify-between gap-2 md:gap-6">
           <button
             type="button"
             onClick={returnToWelcomeGate}
             aria-label="CareLink SP — Voltar para a tela inicial"
-            className="whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] rounded-xl min-h-[44px] flex items-center"
+            className="whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] rounded-full min-h-[44px] flex items-center"
           >
             <BrandWordmark size="md" priority />
           </button>
 
-          <nav className="hidden md:flex items-center gap-2 text-sm font-medium text-[#5c5172] dark:text-[#bab3cb]" aria-label="Navegação principal">
+          <nav className="hidden md:flex items-center gap-1.5 text-sm font-semibold text-[#645b76] dark:text-[#bab3cb]" aria-label="Navegação principal">
             {publicNavItems.map((item) => {
               const active = activeTab === item.id;
               return (
@@ -3910,15 +3990,15 @@ export default function App() {
                     if (item.id === 'conversas') void loadChatView();
                     if (item.id === 'perfil') void loadProfileOnboardingView();
                   }}
-                  className={`min-h-[40px] px-4 py-2 rounded-full transition-all whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] ${
+                  className={`min-h-[40px] px-4 py-1.5 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] ${
                     active
-                      ? 'bg-[#f3edfd] dark:bg-[#3b304f] text-[#64498f] dark:text-[#ded0f6] font-semibold'
-                      : 'hover:bg-[#f3edfd]/60 dark:hover:bg-[#272133] hover:text-[#2f2640] dark:hover:text-white'
+                      ? 'bg-[#f3edfd] dark:bg-[#3b304f] text-[#64498f] dark:text-[#ded0f6]'
+                      : 'hover:text-[#2f2640] dark:hover:text-white'
                   }`}
                 >
                   <span>{item.label}</span>
                   {item.id === 'conversas' && visibleConversationsCount > 0 && (
-                    <span className="font-mono text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-full bg-[#785daa] dark:bg-[#c8b1ec] text-white dark:text-[#120f18] leading-none">
+                    <span className="font-mono text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-full bg-[#a84532] dark:bg-[#ff9d86] text-white dark:text-[#120f18] leading-none">
                       {visibleConversationsCount}
                     </span>
                   )}
@@ -3928,20 +4008,20 @@ export default function App() {
             <button
               type="button"
               onClick={openNurseLanding}
-              className="min-h-[40px] px-3.5 py-2 rounded-full hover:bg-[#f3edfd]/60 dark:hover:bg-[#272133] hover:text-[#785daa] dark:hover:text-[#c8b1ec] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec]"
+              className="min-h-[40px] px-3.5 py-1.5 rounded-full hover:text-[#64498f] dark:hover:text-[#ded0f6] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec]"
             >
               Sou Enfermeiro
             </button>
           </nav>
 
-          {/* Right Controls: Calm Ghost Utilities + Single Clear Primary CTA */}
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {/* Right Controls: Calm Ghost Utilities + Single Clear Contextual CTA */}
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
               title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}
-              className="w-11 h-11 rounded-full text-[#2f2640] dark:text-[#ded0f6] hover:bg-[#f3edfd] dark:hover:bg-[#272133] inline-flex items-center justify-center active:scale-[0.95] carelink-spring shrink-0 cursor-pointer"
+              className="w-10 h-10 rounded-full text-[#2f2640] dark:text-[#ded0f6] hover:bg-[#f3edfd] dark:hover:bg-[#272133] inline-flex items-center justify-center active:scale-[0.95] carelink-spring shrink-0 cursor-pointer"
             >
               {theme === 'dark' ? (
                 <Sun className="w-[18px] h-[18px] text-[#ded0f6]" />
@@ -3954,10 +4034,10 @@ export default function App() {
               onClick={() => setSupportSheetOpen(true)}
               onPointerEnter={() => void loadSupportHelpSheet()}
               aria-label="Abrir ajuda e suporte contextual"
-              className="min-w-[44px] min-h-[44px] px-2.5 sm:px-3 rounded-full text-[#2f2640] dark:text-[#ded0f6] hover:bg-[#f3edfd] dark:hover:bg-[#272133] hover:text-[#64498f] dark:hover:text-[#ded0f6] inline-flex items-center justify-center gap-1.5 text-xs font-semibold active:scale-[0.96] carelink-spring whitespace-nowrap cursor-pointer"
+              className="hidden sm:inline-flex min-w-[40px] min-h-[40px] px-2.5 rounded-full text-[#2f2640] dark:text-[#ded0f6] hover:bg-[#f3edfd] dark:hover:bg-[#272133] hover:text-[#64498f] dark:hover:text-[#ded0f6] items-center justify-center gap-1.5 text-xs font-semibold active:scale-[0.96] carelink-spring whitespace-nowrap cursor-pointer"
             >
               <HelpCircle className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
-              <span className="hidden sm:inline">Ajuda</span>
+              <span>Ajuda</span>
             </button>
             <InAppAlertsBell
               alerts={inAppAlerts}
@@ -3993,7 +4073,7 @@ export default function App() {
                   }
                 }}
                 onPointerEnter={() => void loadAuthSessionModal()}
-                className="inline-flex min-h-[44px] items-center px-3 sm:px-4 py-2 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6] text-xs font-semibold hover:border-[#785daa] dark:hover:border-[#c8b1ec] active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex min-h-[40px] items-center px-3.5 py-1.5 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6] text-xs font-semibold hover:border-[#785daa] dark:hover:border-[#c8b1ec] active:scale-[0.98] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {actor.sessaoAutenticada ? 'Sair' : 'Entrar'}
               </button>
@@ -4001,7 +4081,7 @@ export default function App() {
             <button
               type="button"
               onClick={openUserContextArea}
-              className="hidden md:inline-flex min-h-[44px] items-center px-5 py-2 rounded-full carelink-gel-emblem text-white text-xs font-semibold active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] focus-visible:ring-offset-2 carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden md:inline-flex min-h-[40px] items-center px-4 py-1.5 rounded-full carelink-gel-emblem text-white text-xs font-semibold active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] focus-visible:ring-offset-2 carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
             >
               {userContextCtaLabel}
             </button>
@@ -4009,7 +4089,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-8">
+      <main className={`flex-1 w-full mx-auto ${activeTab === 'explorar' ? 'max-w-[88rem] px-3 sm:px-5 lg:px-8 py-2 sm:py-4' : 'max-w-7xl px-4 sm:px-6 py-4 sm:py-8'}`}>
         {activeTab !== 'explorar' && (
           <div className="mb-4 flex items-center justify-between gap-2 text-xs text-[#645b76] dark:text-[#bab3cb]">
             <div className="inline-flex items-center gap-2 min-w-0">
@@ -4179,6 +4259,7 @@ export default function App() {
                 setSelectedConversationId(convId);
                 handleNavClick('conversas');
               }}
+              onOpenConversationsTab={() => handleNavClick('conversas')}
               onOpenCheckoutPj={(selectedAreaId) =>
                 openCheckoutPj(selectedAreaId ? { areaId: selectedAreaId } : undefined)
               }
@@ -4292,110 +4373,129 @@ export default function App() {
         </Suspense>
       </main>
 
-      <footer className="border-t border-[#ebe6f3] dark:border-[#393346] bg-white/80 dark:bg-[#1e1927]/90 mt-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#645b76] dark:text-[#bab3cb]">
-          <span className="inline-flex items-center gap-2.5">
-            <BrandLogoMark size="xs" />
-            <span className="font-medium text-[#2f2640] dark:text-[#f1eff6]">
-              CareLink SP <span className="font-normal text-[#645b76] dark:text-[#bab3cb]">· Enfermagem e cuidados em São Paulo</span>
-            </span>
-          </span>
-          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
+      {/* Calm Editorial Footer with 2-col Underlined Lavender Links + Pastel Instalar App Pill */}
+      <footer className="border-t border-[#ebe6f3] dark:border-[#393346] bg-[#faf8ff] dark:bg-[#16121f] mt-12">
+        <div className="max-w-6xl mx-auto px-5 sm:px-6 pt-10 pb-8 space-y-6">
+          <div className="max-w-md space-y-3.5">
+            <BrandWordmark size="md" />
+            <p className="text-[15px] text-[#4e4361] dark:text-[#cfc6e2] leading-relaxed">
+              Aproxima famílias, clínicas e pessoas que trabalham com cuidado em São Paulo e no ABC. Não é agência: quem combina o trabalho e o pagamento são vocês.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-x-8 gap-y-2 text-[15px]">
             <button
               type="button"
-              onClick={() => handleNavClick('explorar')}
-              className="min-h-[44px] px-1 inline-flex items-center font-medium text-[#2f2640] dark:text-[#f1eff6] hover:text-[#785daa] dark:hover:text-[#c8b1ec] hover:underline cursor-pointer"
+              onClick={returnToWelcomeGate}
+              className="min-h-[44px] w-fit inline-flex items-center font-medium text-[#64498f] dark:text-[#d5c6f2] underline decoration-[#b7a2e0] underline-offset-4 hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
             >
-              Explorar profissionais
+              Apresentação
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setVideoModalInitialMode('stories');
+                setVideoModalOpen(true);
+              }}
+              className="min-h-[44px] w-fit inline-flex items-center font-medium text-[#64498f] dark:text-[#d5c6f2] underline decoration-[#b7a2e0] underline-offset-4 hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
+            >
+              Como funciona
             </button>
             <button
               type="button"
               onClick={openNurseLanding}
-              className="min-h-[44px] px-1 inline-flex items-center font-semibold text-[#785daa] dark:text-[#c8b1ec] hover:underline cursor-pointer"
+              className="min-h-[44px] w-fit inline-flex items-center font-medium text-[#64498f] dark:text-[#d5c6f2] underline decoration-[#b7a2e0] underline-offset-4 hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
             >
-              Sou Enfermeiro
+              Trabalho com cuidado
             </button>
             <button
               type="button"
-              onClick={() => handleNavClick('perfil')}
-              className="min-h-[44px] px-1 inline-flex items-center font-medium text-[#2f2640] dark:text-[#f1eff6] hover:text-[#785daa] dark:hover:text-[#c8b1ec] hover:underline cursor-pointer"
+              onClick={() => openCheckoutPj()}
+              className="min-h-[44px] w-fit inline-flex items-center font-medium text-[#64498f] dark:text-[#d5c6f2] underline decoration-[#b7a2e0] underline-offset-4 hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
             >
-              Privacidade LGPD
+              Sou empresa
             </button>
             <button
               type="button"
               onClick={() => setSupportSheetOpen(true)}
-              className="min-h-[44px] px-1 inline-flex items-center font-medium text-[#2f2640] dark:text-[#f1eff6] hover:text-[#785daa] dark:hover:text-[#c8b1ec] hover:underline cursor-pointer"
+              className="min-h-[44px] w-fit inline-flex items-center font-medium text-[#64498f] dark:text-[#d5c6f2] underline decoration-[#b7a2e0] underline-offset-4 hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
             >
               Ajuda
             </button>
-            <PWAInstallButton compact />
-            <button
-              type="button"
-              onClick={openDocsPortal}
-              className="min-h-[44px] px-1 inline-flex items-center font-medium text-[#2f2640] dark:text-[#f1eff6] hover:text-[#785daa] dark:hover:text-[#c8b1ec] hover:underline cursor-pointer"
-            >
-              Documentação
-            </button>
-            <button
-              type="button"
-              onClick={openExecutiveHub}
-              className="min-h-[44px] px-1 inline-flex items-center text-[11px] text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white hover:underline cursor-pointer whitespace-nowrap"
-            >
-              Hub Executivo (/ceo)
-            </button>
-            <button
-              type="button"
-              onClick={() => openAdminTool('operacao')}
-              className="min-h-[44px] px-1 inline-flex items-center text-[11px] text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white hover:underline cursor-pointer whitespace-nowrap"
-            >
-              Ambiente Técnico · QA &amp; Simulação
-            </button>
+            <div className="w-fit flex items-center">
+              <PWAInstallButton compact showFallbackPill />
+            </div>
           </div>
-        </div>
-        <div className="border-t border-[#ebe6f3] dark:border-[#393346] bg-[#f3edfd]/60 dark:bg-[#120f18]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row items-center justify-between gap-1 text-[11px] text-[#645b76] dark:text-[#bab3cb]">
-            <span>
-              Privacidade de dados de saúde: não solicitamos prontuários ou diagnósticos nominais no catálogo nem no chat.
-            </span>
+
+          {!isApiModeActive && (
+            <div className="pt-1">
+              <DemoModeBanner compact onOpenPresentation={returnToWelcomeGate} />
+            </div>
+          )}
+
+          {/* Discreet Institutional & Layer 3 Strip */}
+          <div className="pt-5 border-t border-[#ebe6f3] dark:border-[#393346] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[11px] text-[#645b76] dark:text-[#bab3cb]">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <button
+                type="button"
+                onClick={openDocsPortal}
+                className="min-h-[36px] inline-flex items-center hover:text-[#2f2640] dark:hover:text-white hover:underline cursor-pointer"
+              >
+                Documentação
+              </button>
+              <button
+                type="button"
+                onClick={openExecutiveHub}
+                className="min-h-[36px] inline-flex items-center hover:text-[#2f2640] dark:hover:text-white hover:underline cursor-pointer whitespace-nowrap"
+              >
+                Hub Executivo (/ceo)
+              </button>
+              <button
+                type="button"
+                onClick={() => openAdminTool('operacao')}
+                className="min-h-[36px] inline-flex items-center hover:text-[#2f2640] dark:hover:text-white hover:underline cursor-pointer whitespace-nowrap"
+              >
+                Ambiente Técnico · QA &amp; Simulação
+              </button>
+            </div>
             <span className="shrink-0">
-              Encarregado de Dados (DPO): canal institucional · <strong className="font-medium text-[#2f2640] dark:text-[#f1eff6]">[EMAIL_REDACTADO]</strong>
+              Encarregado de Dados (DPO): <strong className="font-medium text-[#2f2640] dark:text-[#f1eff6]">[EMAIL_REDACTADO]</strong>
             </span>
           </div>
         </div>
       </footer>
 
-      {/* Mobile Docked Lavanda Glass Tab Bar */}
+      {/* Mobile Floating Frosted Pill Capsule Navigation (Encontrar | Conversas | Conta) */}
       <nav
         aria-label="Navegação rápida mobile"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 backdrop-blur-2xl bg-[#fbfaff]/94 dark:bg-[#1e1927]/94 border-t border-[#e7e2f1] dark:border-[#393346] shadow-[0_-8px_28px_rgba(47,38,64,0.06)] dark:shadow-[0_-10px_36px_rgba(0,0,0,0.6)] pb-safe"
+        className="md:hidden fixed bottom-3 inset-x-3 mx-auto max-w-[26rem] z-40 rounded-full carelink-nav-pill px-1.5 py-1 pb-safe"
       >
-        <div className="grid grid-cols-3 items-stretch max-w-md mx-auto">
+        <div className="grid grid-cols-3 items-stretch gap-1">
           {publicNavItems.map((tab) => {
             const Icon =
               tab.id === 'explorar' ? Compass : tab.id === 'conversas' ? MessageSquare : UserRound;
             const active = activeTab === tab.id;
+            const shortLabel =
+              tab.id === 'explorar'
+                ? 'Encontrar'
+                : tab.id === 'conversas'
+                ? 'Conversas'
+                : 'Conta';
             return (
               <button
                 key={tab.id}
                 type="button"
                 aria-current={active ? 'page' : undefined}
+                aria-label={tab.label}
                 onClick={() => handleNavClick(tab.id)}
-                className={`relative min-h-[58px] px-2 pt-2 pb-1 flex flex-col items-center justify-center gap-1 active:scale-[0.95] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] ${
+                className={`relative min-h-[54px] px-2 py-1.5 rounded-full flex flex-col items-center justify-center gap-0.5 active:scale-[0.96] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] transition-colors ${
                   active
-                    ? 'text-[#785daa] dark:text-[#c8b1ec]'
+                    ? 'bg-[#ede6fa] dark:bg-[#3b304f] text-[#64498f] dark:text-[#ded0f6]'
                     : 'text-[#5c5172] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white'
                 }`}
               >
-                {/* Luminous top hairline indicator for active tab */}
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-[#785daa] dark:bg-[#c8b1ec] shadow-[0_2px_10px_rgba(120,93,170,0.55)]"
-                  />
-                )}
                 <div className="relative">
-                  <Icon className="w-[20px] h-[20px]" strokeWidth={active ? 2.3 : 1.8} />
+                  <Icon className="w-[20px] h-[20px]" strokeWidth={active ? 2.2 : 1.8} />
                   {tab.id === 'conversas' && visibleConversationsCount > 0 && (
                     <span
                       aria-label={`${visibleConversationsCount} conversas`}
@@ -4405,8 +4505,8 @@ export default function App() {
                     </span>
                   )}
                 </div>
-                <span className={`text-[10px] tracking-tight leading-none ${active ? 'font-bold' : 'font-medium'}`}>
-                  {tab.label}
+                <span className={`text-[11px] tracking-tight leading-none ${active ? 'font-bold' : 'font-medium'}`}>
+                  {shortLabel}
                 </span>
               </button>
             );

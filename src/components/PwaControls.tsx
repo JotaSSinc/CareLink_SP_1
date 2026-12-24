@@ -76,7 +76,13 @@ export function useOnlineStatus() {
   return isOnline;
 }
 
-export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
+export function PWAInstallButton({
+  compact = false,
+  showFallbackPill = false,
+}: {
+  compact?: boolean;
+  showFallbackPill?: boolean;
+}) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
@@ -87,45 +93,49 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
       <button
         type="button"
         onClick={() => void install()}
-        className={`min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-[#785daa] text-white font-semibold hover:bg-[#64498f] active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap ${
-          compact ? 'px-3.5 text-[11px]' : 'px-4 text-xs'
+        className={`min-h-[44px] inline-flex items-center gap-2 rounded-full carelink-pastel-cta font-bold active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap ${
+          compact ? 'px-5 text-sm' : 'px-5 text-sm'
         }`}
       >
-        <Download className="w-3.5 h-3.5 shrink-0" />
+        <Download className="w-4 h-4 shrink-0" />
         <span>Instalar app</span>
       </button>
     );
   }
 
-  if (isIOS) {
+  if (isIOS || showFallbackPill) {
     return (
       <>
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className={`min-h-[44px] inline-flex items-center gap-1.5 rounded-full border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#272133] text-[#2f2640] dark:text-white font-semibold hover:border-[#785daa] cursor-pointer whitespace-nowrap ${
-            compact ? 'px-3.5 text-[11px]' : 'px-4 text-xs'
+          className={`min-h-[44px] inline-flex items-center gap-2 rounded-full carelink-pastel-cta font-bold active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap ${
+            compact ? 'px-5 text-sm' : 'px-5 text-sm'
           }`}
         >
-          <Share2 className="w-3.5 h-3.5 shrink-0 text-[#785daa] dark:text-[#c8b1ec]" />
-          <span>Adicionar à Tela</span>
+          {isIOS ? (
+            <Share2 className="w-4 h-4 shrink-0" />
+          ) : (
+            <Download className="w-4 h-4 shrink-0" />
+          )}
+          <span>{isIOS ? 'Instalar app' : 'Instalar app'}</span>
         </button>
 
         {showIOSGuide && (
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Como instalar o CareLink SP no iPhone ou iPad"
+            aria-label="Como instalar o CareLink SP"
             onClick={() => setShowIOSGuide(false)}
             className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-[#2f2640]/60 backdrop-blur-sm p-4"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-[28px] bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] p-6 space-y-3 shadow-2xl pb-safe"
+              className="w-full max-w-sm rounded-[28px] bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] p-6 space-y-3 shadow-2xl pb-safe"
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-base font-bold text-[#2f2640] dark:text-white">
-                  Instalar no iPhone / iPad
+                  Instalar na Tela Inicial
                 </h3>
                 <button
                   type="button"
@@ -137,14 +147,24 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
                 </button>
               </div>
               <ol className="text-xs text-[#2f2640] dark:text-[#ded0f6] space-y-2 list-decimal list-inside leading-relaxed">
-                <li>Toque no ícone <strong>Compartilhar</strong> na barra do Safari.</li>
-                <li>Role para baixo e toque em <strong>Adicionar à Tela de Início</strong>.</li>
-                <li>Confirme em <strong>Adicionar</strong> para abrir em tela cheia.</li>
+                {isIOS ? (
+                  <>
+                    <li>Toque no ícone <strong>Compartilhar</strong> na barra do Safari.</li>
+                    <li>Role para baixo e toque em <strong>Adicionar à Tela de Início</strong>.</li>
+                    <li>Confirme em <strong>Adicionar</strong> para abrir em tela cheia.</li>
+                  </>
+                ) : (
+                  <>
+                    <li>Abra o menu do navegador (<strong>três pontos</strong>).</li>
+                    <li>Toque em <strong>Instalar app</strong> ou <strong>Adicionar à tela inicial</strong>.</li>
+                    <li>Confirme para abrir o CareLink SP como aplicativo.</li>
+                  </>
+                )}
               </ol>
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="w-full min-h-[44px] rounded-full bg-[#785daa] text-white text-xs font-semibold hover:bg-[#64498f] cursor-pointer"
+                className="w-full min-h-[44px] rounded-full carelink-pastel-cta text-xs font-bold cursor-pointer"
               >
                 Entendi
               </button>

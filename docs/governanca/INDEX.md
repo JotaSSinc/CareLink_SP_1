@@ -90,7 +90,7 @@ Nunca duplique regras ou tipos em locais paralelos. Cada domínio possui um úni
 │   │   ├── shiftProtocol.ts                     # Acordo, 5 Perguntas, Roteiro 6 etapas, anti-PEP, Família & Plano B
 │   │   ├── cycleAndOpsEngine.ts                 # Confirmação mútua, Alertas, Grade/Risco PJ 7d, Multi-Unidade e /p/:slug
 │   │   ├── weeklyScheduleEngine.ts              # Motor escala semanal, conflito data, cobertura vizinha, CL-XXXX e vídeo 15 min
-│   │   ├── qualityMetrics.ts                    # Single Source of Truth dos gráficos CSS e contadores (570/570)
+│   │   ├── qualityMetrics.ts                    # Single Source of Truth dos gráficos CSS e contadores (574/574)
 │   │   ├── carelinkApi.ts                       # Adapter tipado client <-> BFF (VITE_DATA_MODE, 45 rotas)
 │   │   └── qaSuite.ts                           # Suite QA determinística (runQaSuite, 354/354)
 │   ├── server/
@@ -99,7 +99,7 @@ Nunca duplique regras ou tipos em locais paralelos. Cada domínio possui um úni
 │   │   ├── webhooks.ts                          # Asaas/Meta idempotência, Outbox, NFSe, Circuit Breaker
 │   │   ├── workerAdapter.ts                     # Contratos BFF + SSR + Cron do Cloudflare Worker
 │   │   ├── workerRouter.ts                      # Despacho HTTP Edge (56 endpoints: 49 + 5 SSR + 2 dinâmicas)
-│   │   └── cloudOps.test.ts                     # Testes automatizados de BFF/Edge/Webhooks/Router (216/216)
+│   │   └── cloudOps.test.ts                     # Testes automatizados de BFF/Edge/Webhooks/Router (220/220)
 │   ├── components/                              # Views e modais (incl. /familia/:token, /ceo, PWA, zero SVG novo)
 │   └── App.tsx                                  # Orquestração SPA + persistência + hooks API
 ├── infra/

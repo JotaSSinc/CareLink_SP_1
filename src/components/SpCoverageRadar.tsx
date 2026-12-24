@@ -57,6 +57,8 @@ interface SpCoverageRadarProps {
   initialExigeCoren?: boolean;
   showPjSupplyPreview?: boolean;
   onOpenPjAccess?: () => void;
+  stageMode?: boolean;
+  stageSummaryLabel?: string;
 }
 
 const DEFAULT_CENTER = { lat: -23.605, lng: -46.585 };
@@ -112,6 +114,8 @@ export function SpCoverageRadar({
   initialExigeCoren = false,
   showPjSupplyPreview = false,
   onOpenPjAccess,
+  stageMode = false,
+  stageSummaryLabel,
 }: SpCoverageRadarProps) {
   const [radarLayerMode, setRadarLayerMode] = useState<'cobertura' | 'demanda_24h'>('cobertura');
   const [modalidade, setModalidade] = useState<DirectoryModalityFilter>(initialModality);
@@ -579,6 +583,197 @@ export function SpCoverageRadar({
     setExigeCoren(false);
     handleSelectTurno('todos');
   };
+
+  if (stageMode) {
+    return (
+      <div
+        ref={mapHostRef}
+        role="region"
+        aria-label="Mapa ao vivo de São Paulo e Grande ABC"
+        onPointerDown={(e) => {
+          if ((e.target as HTMLElement).closest('button, a')) return;
+          cancelMapAnimation();
+          dragRef.current = {
+            active: true,
+            startX: e.clientX,
+            startY: e.clientY,
+            originWorldX: centerWorld.x,
+            originWorldY: centerWorld.y,
+          };
+        }}
+        onPointerMove={(e) => {
+          if (!dragRef.current.active) return;
+          const dx = e.clientX - dragRef.current.startX;
+          const dy = e.clientY - dragRef.current.startY;
+          const next = unprojectWorldPxToLatLng(
+            dragRef.current.originWorldX - dx,
+            dragRef.current.originWorldY - dy,
+            mapZoom
+          );
+          setMapCenter({
+            lat: Math.max(-24.2, Math.min(-22.7, next.lat)),
+            lng: Math.max(-47.4, Math.min(-45.9, next.lng)),
+          });
+        }}
+        onPointerUp={() => {
+          dragRef.current.active = false;
+        }}
+        onPointerLeave={() => {
+          dragRef.current.active = false;
+        }}
+        className="relative w-full h-full min-h-[190px] lg:min-h-[calc(100dvh-6.25rem)] overflow-hidden bg-[#efeaf8] dark:bg-[#191522] select-none touch-pan-y cursor-grab active:cursor-grabbing"
+      >
+        {/* Street Tile Layer (CARTO Positron -> OSM fallback) */}
+        <div aria-hidden="true" className="absolute inset-0 overflow-hidden pointer-events-none dark:opacity-75 dark:saturate-75">
+          {visibleTiles.map((tile) => (
+            <img
+              key={tile.key}
+              src={tile.url}
+              alt=""
+              width={TILE_SIZE}
+              height={TILE_SIZE}
+              loading="lazy"
+              draggable={false}
+              onError={handleTileError}
+              className="absolute max-w-none select-none"
+              style={{
+                left: `${tile.left}px`,
+                top: `${tile.top}px`,
+                width: `${tile.size}px`,
+                height: `${tile.size}px`,
+              }}
+            />
+          ))}
+        </div>
+
+        {/* HTML5 Canvas arterial corridors & focus halo */}
+        <canvas
+          ref={canvasRef}
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full pointer-events-none z-[2]"
+        />
+
+        {/* Interactive Regional Pole Pins */}
+        <div className="absolute inset-0 z-[4] pointer-events-none">
+          {snapshot.poles.map((pole) => {
+            const pos = poleScreenPositions.get(pole.poleId);
+            if (!pos) return null;
+            const isSelected = selectedPoleId === pole.poleId;
+            const isInCluster = clusterPoleSet.has(pole.poleId);
+            const isHovered = hoveredPoleId === pole.poleId;
+            const isEmpty = pole.hasZeroAvailability;
+            return (
+              <button
+                key={pole.poleId}
+                type="button"
+                onClick={() => handlePinTap(pole.poleId)}
+                onMouseEnter={() => setHoveredPoleId(pole.poleId)}
+                onMouseLeave={() => setHoveredPoleId((curr) => (curr === pole.poleId ? null : curr))}
+                aria-pressed={isSelected || isInCluster}
+                aria-label={`${pole.label}: ${pole.totalDisponiveis} profissional(is)`}
+                style={{
+                  left: `${Math.round(pos.x)}px`,
+                  top: `${Math.round(pos.y)}px`,
+                  transform:
+                    isHovered && !isSelected
+                      ? 'translate(-50%, -50%) scale(1.06)'
+                      : 'translate(-50%, -50%)',
+                }}
+                className={`pointer-events-auto absolute min-h-[38px] px-3 py-1.5 rounded-full inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer text-[11px] font-display font-bold leading-none carelink-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] ${
+                  isSelected || isInCluster
+                    ? 'z-30 bg-[#785daa] text-white shadow-[0_10px_24px_rgba(120,93,170,0.4)] ring-2 ring-white/80'
+                    : isEmpty
+                    ? 'z-10 bg-white/90 dark:bg-[#1e1927]/90 text-[#645b76] dark:text-[#bab3cb] border border-dashed border-[#9388aa]/45 shadow-xs'
+                    : 'z-15 bg-white/94 dark:bg-[#1e1927]/94 text-[#2f2640] dark:text-[#f1eff6] border border-[#ebe6f3] dark:border-[#393346] shadow-[0_6px_18px_-8px_rgba(47,38,64,0.28)] hover:border-[#785daa]'
+                }`}
+              >
+                <span>{pole.shortLabel}</span>
+                <span
+                  className={`font-mono text-[11px] font-extrabold tabular-nums px-1.5 py-0.5 rounded-full ${
+                    isSelected || isInCluster
+                      ? 'bg-white/22 text-white'
+                      : 'bg-[#f3edfd] dark:bg-[#3b304f] text-[#64498f] dark:text-[#ded0f6]'
+                  }`}
+                >
+                  {pole.totalDisponiveis}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Top-Left Calm Frosted-Glass Legend Capsule */}
+        <div className="pointer-events-none absolute top-3 left-3 right-16 z-[8] flex flex-wrap items-center gap-2">
+          <span className="pointer-events-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-full carelink-floating-bar border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6]">
+            <MapPin className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
+            <span className="truncate max-w-[240px]">
+              {stageSummaryLabel || `${snapshot.totalActiveSpAbcPrincipal} perfis em SP e ABC`}
+            </span>
+          </span>
+          {(selectedPoleId !== 'todas' || selectedClusterId !== 'todos') && (
+            <button
+              type="button"
+              onClick={handleResetMetroView}
+              className="pointer-events-auto min-h-[38px] px-3 rounded-full carelink-floating-bar border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:border-[#785daa] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Ver toda SP</span>
+            </button>
+          )}
+        </div>
+
+        {/* Floating Zoom Controls (Desktop & Tablet) */}
+        <div className="hidden sm:flex flex-col absolute top-3 right-3 z-[8] rounded-full overflow-hidden carelink-floating-bar border border-[#ebe6f3] dark:border-[#393346]">
+          <button
+            type="button"
+            aria-label="Aproximar mapa"
+            onClick={() =>
+              animateViewportTo(
+                {
+                  lat: viewportStateRef.current.lat,
+                  lng: viewportStateRef.current.lng,
+                  zoom: Math.min(MAX_ZOOM, Math.round(viewportStateRef.current.zoom) + 1),
+                },
+                220
+              )
+            }
+            disabled={Math.round(mapZoom) >= MAX_ZOOM}
+            className="w-10 h-10 flex items-center justify-center text-[#2f2640] dark:text-[#f1eff6] hover:bg-[#f3edfd] dark:hover:bg-[#3b304f] disabled:opacity-35 cursor-pointer border-b border-[#ebe6f3] dark:border-[#393346]"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Afastar mapa"
+            onClick={() =>
+              animateViewportTo(
+                {
+                  lat: viewportStateRef.current.lat,
+                  lng: viewportStateRef.current.lng,
+                  zoom: Math.max(MIN_ZOOM, Math.round(viewportStateRef.current.zoom) - 1),
+                },
+                220
+              )
+            }
+            disabled={Math.round(mapZoom) <= MIN_ZOOM}
+            className="w-10 h-10 flex items-center justify-center text-[#2f2640] dark:text-[#f1eff6] hover:bg-[#f3edfd] dark:hover:bg-[#3b304f] disabled:opacity-35 cursor-pointer"
+          >
+            <Minus className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Privacy-First Subtle Attribution */}
+        <div className="pointer-events-none hidden lg:flex items-center justify-between gap-2 absolute bottom-3 inset-x-3 z-[8]">
+          <span className="px-3 py-1 rounded-full bg-white/85 dark:bg-[#1e1927]/85 backdrop-blur-sm text-[11px] font-medium text-[#645b76] dark:text-[#bab3cb]">
+            Região aproximada · sem endereço residencial
+          </span>
+          <span className="px-2.5 py-1 rounded-full bg-white/85 dark:bg-[#1e1927]/85 backdrop-blur-sm text-[10px] text-[#645b76] dark:text-[#bab3cb]">
+            © OpenStreetMap · © CARTO
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <section

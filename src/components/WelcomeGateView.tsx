@@ -75,15 +75,15 @@ export function WelcomeGateView({
   };
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-[#fbfaff] dark:bg-[#120f18] editorial-ambient-glow text-[#2f2640] dark:text-[#f1eff6]">
-      {/* Full-Viewport Serene Lavanda Editorial Presentation */}
-      <section className="relative isolate overflow-hidden min-h-[min(92dvh,840px)] flex flex-col justify-between px-4 sm:px-8 lg:px-14 pt-4 pb-10 sm:py-9 border-b border-[#ebe6f3] dark:border-[#393346]">
-        {/* Ambient Nurse Video Backdrop with Right Masking */}
+    <div className="min-h-[100dvh] flex flex-col bg-[#faf8ff] dark:bg-[#120f18] editorial-ambient-glow text-[#2f2640] dark:text-[#f1eff6]">
+      {/* Full-Viewport Luminous Daylight Opening Hero */}
+      <section className="relative isolate overflow-hidden min-h-[100dvh] flex flex-col justify-between px-4 sm:px-8 lg:px-14 pt-4 pb-8 sm:py-9 border-b border-[#ebe6f3] dark:border-[#393346]">
+        {/* Ambient Nurse Video Backdrop fading brightly into #faf8ff */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
         >
-          <div className="absolute inset-y-0 right-0 w-full lg:w-[66%] h-full lg:[mask-image:linear-gradient(90deg,transparent,black_32%)] lg:[-webkit-mask-image:linear-gradient(90deg,transparent,black_32%)]">
+          <div className="absolute inset-y-0 right-0 w-full lg:w-[66%] h-full lg:[mask-image:linear-gradient(90deg,transparent,black_30%)] lg:[-webkit-mask-image:linear-gradient(90deg,transparent,black_30%)]">
             {!ambientFailed ? (
               <video
                 ref={videoRef}
@@ -100,7 +100,7 @@ export function WelcomeGateView({
                 onPause={() => setAmbientPlaying(false)}
                 onEnded={() => setAmbientEnded(true)}
                 onError={() => setAmbientFailed(true)}
-                className="w-full h-full object-cover object-[50%_20%] opacity-85 dark:opacity-55"
+                className="w-full h-full object-cover object-[52%_14%] opacity-95 dark:opacity-55"
               />
             ) : (
               <img
@@ -108,18 +108,18 @@ export function WelcomeGateView({
                 alt=""
                 decoding="async"
                 fetchPriority="high"
-                className="w-full h-full object-cover object-[50%_20%] opacity-85 dark:opacity-55 carelink-ambient-breathe"
+                className="w-full h-full object-cover object-[52%_14%] opacity-95 dark:opacity-55 carelink-ambient-breathe"
               />
             )}
           </div>
 
-          {/* Portrait Soft Lavanda Veil */}
-          <div className="lg:hidden absolute inset-0 bg-gradient-to-b from-[#fbfaff]/75 via-[#fbfaff]/42 to-[#fbfaff] dark:from-[#120f18]/82 dark:via-[#120f18]/62 dark:to-[#120f18]" />
-          <div className="lg:hidden absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-[#fbfaff] via-[#fbfaff]/96 to-transparent dark:from-[#120f18] dark:via-[#120f18]/96 dark:to-transparent" />
+          {/* Luminous Portrait Soft Lavender-White Veil (zero muddy dark wash) */}
+          <div className="lg:hidden absolute inset-0 bg-gradient-to-b from-[#faf8ff]/28 via-[#faf8ff]/18 to-[#faf8ff] dark:from-[#120f18]/58 dark:via-[#120f18]/44 dark:to-[#120f18]" />
+          <div className="lg:hidden absolute inset-x-0 bottom-0 h-[58%] bg-gradient-to-t from-[#faf8ff] via-[#faf8ff]/95 to-transparent dark:from-[#120f18] dark:via-[#120f18]/94 dark:to-transparent" />
 
-          {/* Desktop Horizontal Soft Lavanda Veil */}
-          <div className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#fbfaff] via-[#fbfaff]/90 to-transparent dark:from-[#120f18] dark:via-[#120f18]/90 dark:to-transparent" />
-          <div className="hidden lg:block absolute inset-0 bg-[radial-gradient(ellipse_55%_60%_at_18%_45%,rgba(251,250,255,0.92),transparent_78%)] dark:bg-[radial-gradient(ellipse_55%_60%_at_18%_45%,rgba(18,15,24,0.92),transparent_78%)]" />
+          {/* Desktop Horizontal Soft Lavender-White Veil */}
+          <div className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#faf8ff] via-[#faf8ff]/92 to-transparent dark:from-[#120f18] dark:via-[#120f18]/90 dark:to-transparent" />
+          <div className="hidden lg:block absolute inset-0 bg-[radial-gradient(ellipse_52%_58%_at_18%_45%,rgba(250,248,255,0.92),transparent_78%)] dark:bg-[radial-gradient(ellipse_52%_58%_at_18%_45%,rgba(18,15,24,0.92),transparent_78%)]" />
         </div>
 
         {/* Minimalist Floating Top Controls */}
@@ -179,137 +179,134 @@ export function WelcomeGateView({
           </div>
         </header>
 
-        {/* Sculptural Display Headline + 3 Tactile 3D Entry Doors */}
-        <div className="max-w-7xl w-full mx-auto my-auto pt-20 sm:pt-14 lg:py-10">
-          <div className="max-w-[36rem] space-y-7">
-            <div className="space-y-3.5">
-              <p className="text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec]">
-                São Paulo e Grande ABC · Cuidado direto com você
-              </p>
-              <h1 className="carelink-title-arrive font-display text-[clamp(2.2rem,4.6vw,3.85rem)] font-extrabold text-[#2f2640] dark:text-[#f1eff6] leading-[1.03] tracking-[-0.03em] text-balance">
+        {/* Sculptural Display Headline + 3 Floating Clay Entry Doors */}
+        <div className="max-w-7xl w-full mx-auto mt-auto pt-28 sm:pt-16 lg:my-auto lg:py-8">
+          <div className="max-w-[34rem] space-y-6 sm:space-y-7">
+            <div className="space-y-3">
+              <h1 className="carelink-title-arrive font-display text-[clamp(2.35rem,4.7vw,3.95rem)] font-extrabold text-[#2f2640] dark:text-[#f1eff6] leading-[1.03] tracking-[-0.038em] text-balance">
                 Encontre cuidado{' '}
-                <span className="text-[#64498f] dark:text-[#c8b1ec]">perto de você.</span>
+                <span className="block text-[#7c5fb2] dark:text-[#c8b1ec]">perto de você.</span>
               </h1>
-              <p className="text-base sm:text-[19px] text-[#2f2640]/88 dark:text-[#f1eff6]/88 leading-relaxed text-pretty max-w-[32rem]">
-                Cuidadores e enfermagem para sua família ou clínica. Converse, conheça por vídeo em 15 min e combine sem taxa escondida.
+              <p className="text-[15px] sm:text-[18px] text-[#4e4361] dark:text-[#d6cee6] leading-relaxed text-pretty max-w-[30rem]">
+                Cuidadores e enfermagem em São Paulo e no ABC. Converse, conheça por vídeo em 15 min e combine direto — sem taxa escondida.
               </p>
             </div>
 
-            {/* 3 Tactile 3D Entry Doors (.e-portas geometry) */}
+            {/* 3 Soft Pastel Pill Entry Doors with Borderless Floating 3D Clay Sculptures */}
             <div
               role="group"
               aria-label="Escolha como você quer entrar"
               className="grid grid-cols-2 gap-3"
             >
-              {/* Primary Full-Width Tactile Door */}
+              {/* Primary Soft Pastel Lavender Pillow Door */}
               <button
                 type="button"
                 onClick={() => onSelectMode('familia')}
-                className="group col-span-2 min-h-[84px] px-4 sm:px-5 py-3.5 rounded-[28px] carelink-gel-emblem text-white flex items-center justify-between gap-4 text-left active:scale-[0.985] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] focus-visible:ring-offset-2"
+                className="group col-span-2 min-h-[82px] px-4 sm:px-5 py-3 rounded-[28px] carelink-pastel-cta flex items-center justify-between gap-3.5 text-left active:scale-[0.985] carelink-spring cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] focus-visible:ring-offset-2"
               >
                 <span className="flex items-center gap-3.5 min-w-0">
-                  <img
-                    src={O3_ASSETS.familiaCuidado}
-                    alt=""
-                    aria-hidden="true"
-                    className="carelink-o3 w-[54px] h-[54px] rounded-[18px] shrink-0 ring-1 ring-white/30"
-                  />
+                  <span className="carelink-o3-on-dark shrink-0 -my-1">
+                    <img
+                      src={O3_ASSETS.familiaCuidado}
+                      alt=""
+                      aria-hidden="true"
+                      className="carelink-o3 w-14 h-14 sm:w-[60px] sm:h-[60px]"
+                    />
+                  </span>
                   <span className="min-w-0">
-                    <strong className="block font-display text-lg sm:text-[21px] font-bold leading-tight">
+                    <strong className="block font-display text-[18px] sm:text-[21px] font-bold leading-tight text-[#2f2640] dark:text-[#f6f2fe]">
                       Preciso de cuidado
                     </strong>
-                    <span className="block text-xs sm:text-[13px] text-white/90 truncate mt-0.5">
-                      Famílias grátis · escolha cuidado, bairro e turno em 3 toques
+                    <span className="block text-xs sm:text-[13px] text-[#4e4361] dark:text-[#dfd6f5] truncate mt-0.5">
+                      Grátis para famílias · escolha em 3 toques
                     </span>
                   </span>
                 </span>
-                <ArrowRight className="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:translate-x-1" />
+                <ArrowRight className="w-5 h-5 shrink-0 text-[#4c3870] dark:text-[#f6f2fe] transition-transform duration-200 group-hover:translate-x-1" />
               </button>
 
-              {/* Left Secondary Tactile Door: Profissional */}
+              {/* Left Secondary Frosted White Pill Door: Profissional */}
               <button
                 type="button"
                 onClick={() => onSelectMode('profissional')}
-                className="group min-h-[80px] px-3.5 sm:px-4 py-3.5 rounded-[24px] bg-white/92 dark:bg-[#1e1927]/92 backdrop-blur-md border border-[#ebe6f3] dark:border-[#393346] hover:border-[#785daa] hover:bg-[#f3edfd] dark:hover:bg-[#2d2440] text-left flex items-center gap-3 shadow-[0_12px_30px_-16px_rgba(47,38,64,0.18)] active:scale-[0.98] carelink-spring cursor-pointer"
+                className="group min-h-[78px] px-3 sm:px-4 py-3 rounded-[24px] bg-white/92 dark:bg-[#1e1927]/92 backdrop-blur-md border border-[#ebe6f3] dark:border-[#393346] hover:border-[#785daa] hover:bg-[#f6f2fe] dark:hover:bg-[#2d2440] text-left flex items-center gap-2.5 sm:gap-3 shadow-[0_12px_28px_-18px_rgba(47,38,64,0.22)] active:scale-[0.98] carelink-spring cursor-pointer"
               >
                 <img
                   src={O3_ASSETS.enfermagemCoren}
                   alt=""
                   aria-hidden="true"
-                  className="carelink-o3 w-11 h-11 sm:w-12 sm:h-12 rounded-2xl shrink-0"
+                  className="carelink-o3 w-11 h-11 sm:w-12 sm:h-12 shrink-0"
                 />
                 <span className="min-w-0">
-                  <strong className="block text-xs sm:text-[15px] font-bold text-[#2f2640] dark:text-[#f1eff6] leading-tight">
+                  <strong className="block text-[13px] sm:text-[15px] font-bold text-[#2f2640] dark:text-[#f1eff6] leading-tight">
                     Trabalho com cuidado
                   </strong>
                   <span className="block text-[11px] sm:text-xs text-[#645b76] dark:text-[#bab3cb] truncate mt-0.5">
-                    60 dias grátis · R$ 0 taxa
+                    60 dias grátis
                   </span>
                 </span>
               </button>
 
-              {/* Right Secondary Tactile Door: Clínica / Empresa */}
+              {/* Right Secondary Frosted White Pill Door: Clínica / Empresa */}
               <button
                 type="button"
                 onClick={() => onSelectMode('pj')}
-                className="group min-h-[80px] px-3.5 sm:px-4 py-3.5 rounded-[24px] bg-white/92 dark:bg-[#1e1927]/92 backdrop-blur-md border border-[#ebe6f3] dark:border-[#393346] hover:border-[#785daa] hover:bg-[#f3edfd] dark:hover:bg-[#2d2440] text-left flex items-center gap-3 shadow-[0_12px_30px_-16px_rgba(47,38,64,0.18)] active:scale-[0.98] carelink-spring cursor-pointer"
+                className="group min-h-[78px] px-3 sm:px-4 py-3 rounded-[24px] bg-white/92 dark:bg-[#1e1927]/92 backdrop-blur-md border border-[#ebe6f3] dark:border-[#393346] hover:border-[#785daa] hover:bg-[#f6f2fe] dark:hover:bg-[#2d2440] text-left flex items-center gap-2.5 sm:gap-3 shadow-[0_12px_28px_-18px_rgba(47,38,64,0.22)] active:scale-[0.98] carelink-spring cursor-pointer"
               >
                 <img
                   src={O3_ASSETS.clinicaEquipe}
                   alt=""
                   aria-hidden="true"
-                  className="carelink-o3 w-11 h-11 sm:w-12 sm:h-12 rounded-2xl shrink-0"
+                  className="carelink-o3 w-11 h-11 sm:w-12 sm:h-12 shrink-0"
                 />
                 <span className="min-w-0">
-                  <strong className="block text-xs sm:text-[15px] font-bold text-[#2f2640] dark:text-[#f1eff6] leading-tight">
+                  <strong className="block text-[13px] sm:text-[15px] font-bold text-[#2f2640] dark:text-[#f1eff6] leading-tight">
                     Clínica ou empresa
                   </strong>
                   <span className="block text-[11px] sm:text-xs text-[#645b76] dark:text-[#bab3cb] truncate mt-0.5">
-                    Escala · R$ 100/mês Dia 1
+                    R$ 100/mês Dia 1
                   </span>
                 </span>
               </button>
             </div>
 
-            {/* Unified Story & Video Bar + Calm Direct Entry */}
-            <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex items-center gap-1.5 p-1.5 pr-2.5 rounded-full bg-white/92 dark:bg-[#1e1927]/92 backdrop-blur-md border border-[#ebe6f3] dark:border-[#393346] shadow-[0_10px_28px_-14px_rgba(47,38,64,0.2)]">
+            {/* Compact Story Preview Card & Video Trigger */}
+            <div className="pt-0.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="inline-flex items-center gap-2 p-1.5 pr-3 rounded-full bg-white/92 dark:bg-[#1e1927]/92 backdrop-blur-md border border-[#ebe6f3] dark:border-[#393346] shadow-[0_10px_28px_-16px_rgba(47,38,64,0.2)]">
                 <button
                   type="button"
                   onClick={() => onOpenHowItWorks('stories')}
-                  className="group min-h-[44px] inline-flex items-center gap-2.5 pl-1 pr-2.5 rounded-full text-xs sm:text-sm font-bold text-[#2f2640] dark:text-[#f1eff6] hover:text-[#64498f] dark:hover:text-[#ded0f6] cursor-pointer"
+                  className="group min-h-[44px] inline-flex items-center gap-2.5 pl-1 pr-2 rounded-full text-xs sm:text-sm font-bold text-[#2f2640] dark:text-[#f1eff6] hover:text-[#64498f] dark:hover:text-[#ded0f6] cursor-pointer"
                 >
-                  <span className="relative w-12 h-8 rounded-full overflow-hidden bg-[#2f2640] ring-2 ring-[#ebe6f3] dark:ring-[#393346] flex items-center justify-center shrink-0">
+                  <span className="relative w-12 h-9 rounded-full overflow-hidden bg-[#2f2640] ring-2 ring-[#ebe6f3] dark:ring-[#393346] flex items-center justify-center shrink-0">
                     <img
                       src={HERO_NURSE_POSTER}
                       alt=""
                       aria-hidden="true"
-                      className="absolute inset-0 w-full h-full object-cover object-top opacity-85"
+                      className="absolute inset-0 w-full h-full object-cover object-top opacity-90"
                     />
-                    <span className="relative w-6 h-6 rounded-full carelink-gel-emblem text-white flex items-center justify-center shadow group-hover:scale-105 transition-transform">
-                      <Play className="w-2.5 h-2.5 translate-x-[1px] fill-current" />
+                    <span className="relative w-6 h-6 rounded-full bg-white/92 text-[#64498f] flex items-center justify-center shadow group-hover:scale-105 transition-transform">
+                      <Play className="w-2.5 h-2.5 translate-x-[0.5px] fill-current" />
                     </span>
                   </span>
-                  <span>Como funciona (24s)</span>
-                </button>
-                <span aria-hidden="true" className="h-5 w-px bg-[#ebe6f3] dark:bg-[#393346]" />
-                <button
-                  type="button"
-                  onClick={() => onOpenHowItWorks('video')}
-                  className="min-h-[44px] px-3 rounded-full text-xs font-semibold text-[#64498f] dark:text-[#c8b1ec] hover:bg-[#f3edfd] dark:hover:bg-[#2d2440] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  <Video className="w-3.5 h-3.5 shrink-0" />
-                  <span>Vídeo</span>
+                  <span className="text-left leading-tight">
+                    <span className="block text-xs font-bold text-[#2f2640] dark:text-[#f1eff6]">
+                      Quem cuida, perto de quem precisa.
+                    </span>
+                    <span className="block text-[11px] font-medium text-[#645b76] dark:text-[#bab3cb]">
+                      Como funciona em 24s
+                    </span>
+                  </span>
                 </button>
               </div>
 
               <button
                 type="button"
-                onClick={() => onSelectMode('familia')}
-                className="min-h-[44px] px-2 text-sm font-semibold text-[#64498f] dark:text-[#c8b1ec] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                onClick={() => onOpenHowItWorks('video')}
+                className="min-h-[44px] px-3.5 rounded-full text-xs sm:text-sm font-semibold text-[#64498f] dark:text-[#c8b1ec] hover:bg-[#f3edfd] dark:hover:bg-[#2d2440] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
-                <span>Ver lista direto</span>
-                <ArrowRight className="w-4 h-4" />
+                <Video className="w-4 h-4 shrink-0" />
+                <span>Ver o vídeo</span>
               </button>
             </div>
           </div>
@@ -450,7 +447,7 @@ export function WelcomeGateView({
             <button
               type="button"
               onClick={() => onSelectMode('familia')}
-              className="min-h-[48px] px-6 rounded-full carelink-gel-emblem text-white text-sm font-bold inline-flex items-center gap-2 active:scale-[0.98] carelink-spring cursor-pointer"
+              className="min-h-[48px] px-6 rounded-full carelink-pastel-cta text-sm font-bold inline-flex items-center gap-2 active:scale-[0.98] carelink-spring cursor-pointer"
             >
               <span>Começar agora</span>
               <ArrowRight className="w-4 h-4" />

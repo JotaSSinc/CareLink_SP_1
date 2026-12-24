@@ -11353,6 +11353,124 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.equal(reg.includes('carelink-o3'), true);
       },
     },
+    {
+      name: 'R-157a: vitrine Split-Stage tem mapa fixo stageMode, calendário 7 colunas VisualDateCalendar, cards 4:5 editoriais e cinema 16:9',
+      fn: () => {
+        const dir = readFileSync('src/components/DirectoryView.tsx', 'utf8');
+        assert.equal(dir.includes('stageMode'), true, 'DirectoryView must render sticky SpCoverageRadar stageMode');
+        assert.equal(dir.includes('<VisualDateCalendar'), true, 'DirectoryView must use VisualDateCalendar in step 3');
+        assert.equal(dir.includes('carelink-editorial-profile'), true, 'DirectoryView must render horizontal 4:5 editorial cards');
+        assert.equal(dir.includes('aspect-[4/5]'), true, 'DirectoryView profile cards must use 4:5 portrait framing');
+        assert.equal(dir.includes('aspect-[16/9]'), true, 'DirectoryView must include 16:9 cinema video card');
+        assert.equal(dir.includes('<details'), true, 'DirectoryView must fold extra specialties into progressive <details>');
+
+        const radar = readFileSync('src/components/SpCoverageRadar.tsx', 'utf8');
+        assert.equal(radar.includes('stageMode?: boolean'), true, 'SpCoverageRadar must expose stageMode prop');
+        assert.equal(radar.includes('stageSummaryLabel?: string'), true, 'SpCoverageRadar must expose stageSummaryLabel prop');
+
+        const cal = readFileSync('src/components/VisualDateCalendar.tsx', 'utf8');
+        assert.equal(cal.includes('grid-cols-7'), true, 'VisualDateCalendar must render 7-column month grid');
+        assert.equal(/<svg[\s>]/i.test(cal), false, 'VisualDateCalendar must not use inline <svg>');
+        assert.equal(/#820ad1|#0d0d12|#101018|#f6eefc/i.test(cal), false, 'VisualDateCalendar must not use legacy pre-Lavanda hex');
+      },
+    },
+    {
+      name: 'R-157b: casca flutuante translúcida, abertura 100dvh sem faixa acima do vídeo, ProfileDrawer 4:5 e ChatView Lavanda serena',
+      fn: () => {
+        const css = readFileSync('src/index.css', 'utf8');
+        assert.equal(css.includes('.carelink-floating-bar'), true, 'index.css must define .carelink-floating-bar');
+        assert.equal(css.includes('.carelink-editorial-profile'), true, 'index.css must define .carelink-editorial-profile');
+        assert.equal(css.includes('.carelink-o3-on-dark'), true, 'index.css must define .carelink-o3-on-dark');
+
+        const app = readFileSync('src/App.tsx', 'utf8');
+        assert.equal(app.includes('carelink-floating-bar'), true, 'App header must use .carelink-floating-bar capsule');
+
+        const welcome = readFileSync('src/components/WelcomeGateView.tsx', 'utf8');
+        assert.equal(welcome.includes('min-h-[100dvh]'), true, 'WelcomeGateView hero must span true 100dvh');
+        assert.equal(welcome.includes('carelink-o3-on-dark'), true, 'WelcomeGateView primary button must frame 3D object with .carelink-o3-on-dark');
+
+        const drawer = readFileSync('src/components/ProfileDrawer.tsx', 'utf8');
+        assert.equal(drawer.includes('aspect-[4/5]'), true, 'ProfileDrawer must render 4:5 portrait lockup');
+
+        const chat = readFileSync('src/components/ChatView.tsx', 'utf8');
+        assert.equal(chat.includes('bg-[#f6f2fe]'), true, 'ChatView must use soft-Lavanda conversation canvas');
+        assert.equal(chat.includes('bg-[#e4d9fb]'), true, 'ChatView must use soft-Lavanda outgoing bubbles');
+      },
+    },
+    {
+      name: 'R-158a: 11 recortes 3D clay PNG transparentes em src/assets/clay/ exportados via CLAY_ICONS e usados na grade 3×2, cards sobrepostos e bloco Do primeiro oi',
+      fn: () => {
+        const expectedFiles = [
+          'casa_coracao.png',
+          'esteto_lavanda.png',
+          'clinica_pastel.png',
+          'chat_coracao.png',
+          'video_celular.png',
+          'calendario_coracao.png',
+          'banheira.png',
+          'cama_posop.png',
+          'curativo_gaze.png',
+          'vaso_flores.png',
+          'seringa_frasco.png',
+        ];
+        for (const name of expectedFiles) {
+          assert.equal(existsSync(`src/assets/clay/${name}`), true, `Missing clay PNG cutout: ${name}`);
+        }
+        const barrel = readFileSync('src/assets/o3Assets.ts', 'utf8');
+        assert.equal(barrel.includes('export const CLAY_ICONS'), true, 'o3Assets.ts must export CLAY_ICONS');
+        for (const key of [
+          'casaCoracao',
+          'estetoLavanda',
+          'clinicaPastel',
+          'chatCoracao',
+          'videoCelular',
+          'calendarioCoracao',
+          'banheira',
+          'camaPosOp',
+          'curativoGaze',
+          'vasoFlores',
+          'seringaFrasco',
+        ]) {
+          assert.equal(barrel.includes(key), true, `CLAY_ICONS must export ${key}`);
+        }
+        const dir = readFileSync('src/components/DirectoryView.tsx', 'utf8');
+        assert.equal(dir.includes('CLAY_ICONS.banheira'), true);
+        assert.equal(dir.includes('CLAY_ICONS.camaPosOp'), true);
+        assert.equal(dir.includes('CLAY_ICONS.curativoGaze'), true);
+        assert.equal(dir.includes('CLAY_ICONS.vasoFlores'), true);
+        assert.equal(dir.includes('CLAY_ICONS.seringaFrasco'), true);
+        assert.equal(dir.includes('Do primeiro oi até o combinado'), true);
+        assert.equal(dir.includes('Bem recomendados'), true);
+        assert.equal(dir.includes('carelink-clay-card'), true);
+        assert.equal(dir.includes('-bottom-5 right-1'), true);
+        assert.equal(/<svg[\s>]/i.test(dir), false, 'DirectoryView must not use inline <svg>');
+      },
+    },
+    {
+      name: 'R-158b: tokens pastel lavanda (.carelink-pastel-cta, .carelink-nav-pill), barra Perfis fictícios, nav pílula flutuante e lista ChatView Turno combinado',
+      fn: () => {
+        const css = readFileSync('src/index.css', 'utf8');
+        assert.equal(css.includes('.carelink-pastel-cta'), true);
+        assert.equal(css.includes('.carelink-nav-pill'), true);
+        assert.equal(css.includes('.carelink-clay-card'), true);
+
+        const app = readFileSync('src/App.tsx', 'utf8');
+        assert.equal(app.includes('Perfis fictícios'), true);
+        assert.equal(app.includes('carelink-nav-pill'), true);
+        assert.equal(app.includes('onOpenConversationsTab'), true);
+        assert.equal(app.includes('showFallbackPill'), true);
+
+        const welcome = readFileSync('src/components/WelcomeGateView.tsx', 'utf8');
+        assert.equal(welcome.includes('Encontre cuidado'), true);
+        assert.equal(welcome.includes('carelink-pastel-cta'), true);
+        assert.equal(welcome.includes('O3_ASSETS.familiaCuidado'), true);
+
+        const chat = readFileSync('src/components/ChatView.tsx', 'utf8');
+        assert.equal(chat.includes('bg-[#f2ecfb]'), true);
+        assert.equal(chat.includes('Turno combinado'), true);
+        assert.equal(chat.includes('Hoje você ainda pode abrir'), true);
+      },
+    },
   ];
 
   let passed = 0;

@@ -1,10 +1,10 @@
 # Plano de Ataque CareLink SP — Paridade Total e Superação Estratégica
 
 - **Criado em:** `2026-12-23`
-- **Status:** **EXECUTADO EM TRILHA PADRÃO (`Ondas 1–5 + Polimento Integral Lavanda` concluídos · `570/570` verdes)** — pronto para sincronização GitHub (`show_aistudio_action`)
+- **Status:** **EXECUTADO EM TRILHA PADRÃO (`Ondas 1–5 + Polimento Integral Lavanda` concluídos · `574/574` verdes)** — pronto para sincronização GitHub (`show_aistudio_action`)
 - **Trilha:** **Trilha Padrão** (`src/**`, `index.html`, `docs/**`, `HANDOFF.md`, `README.md`) · **Trilha Crítica (`TRAVADA`)**
 - **Benchmark Auditado:** `https://carelink.cmf-materiais.pages.dev/` (versão refatorada pelo Christian)
-- **Verificação Final Pós-Execução (`Gate E5`):** **`570/570`** (`354/354` QA + `216/216` CloudOps, `FAIL=0`)
+- **Verificação Final Pós-Execução (`Gate E5`):** **`574/574`** (`354/354` QA + `220/220` CloudOps, `FAIL=0`)
 
 ---
 
@@ -42,7 +42,7 @@ Tudo o que a versão do Christian faz bem será incorporado nativamente — e su
 | **3. Confiança visual em 2 segundos** | Escudo interativo (*Fica guardado* vs. *Aparece na lista*). | **Escudo Interativo em Canvas + Espelho Ao Vivo no Cadastro:** animação fluida sem SVG na entrada **e** no último passo do cadastro, onde o profissional vê CPF/WhatsApp/Coren trancarem atrás do escudo enquanto seu cartão público aparece limpo. |
 | **4. Dia do atendimento sem ansiedade** | *"Número do encontro"* exibido para conferência na chegada. | **Carteira do Encontro Unificada:** combina o *Número do encontro* mútuo + nosso Passaporte do Plantão (imagem PNG sem dados privados) + Link ao vivo da Família (revogável em 1 clique) num único cartão de tranquilidade. |
 | **5. Valor financeiro transparente** | Página *"Seu trabalho, no seu tempo"* enxuta e direta. | **Visão "Quanto fica no seu bolso"** discreta na página profissional e em *Minha semana*: mostra em reais o total dos turnos confirmados sem comissão (`R$ 0`) comparado ao desconto típico de agências (20%–30%), mantendo o visual sereno. |
-| **6. Engenharia de produção real** | Fluxo enxuto de front-end estático. | **Backbone Completo Preservado:** 568 asserções automatizadas (`354 QA + 216 CloudOps`), 18 controles de segurança, multiunidade PJ (`1..50`), recibos fiscais, proteção antifraude no chat, Camada 3 (Admin/CEO/Docs) isolada no rodapé e higiene total de metadados (sem URLs temporárias vazadas). |
+| **6. Engenharia de produção real** | Fluxo enxuto de front-end estático. | **Backbone Completo Preservado:** 568 asserções automatizadas (`354 QA + 220 CloudOps`), 18 controles de segurança, multiunidade PJ (`1..50`), recibos fiscais, proteção antifraude no chat, Camada 3 (Admin/CEO/Docs) isolada no rodapé e higiene total de metadados (sem URLs temporárias vazadas). |
 
 ---
 
@@ -104,7 +104,7 @@ Tudo o que a versão do Christian faz bem será incorporado nativamente — e su
 2. `[x]` **Onda 2 — Motor Real de Escala Semanal + Trilha Guiada em 3 Passos + Comparação Lado a Lado:** horários estruturados em `src/lib/weeklyScheduleEngine.ts` (Dia 7h–19h, Noite 19h–7h, personalizado virando a noite), busca guiada por data/hora real e alternativas de bairros vizinhos (`DirectoryView.tsx`) e comparador lado a lado (`ComparisonDrawer.tsx`).
 3. `[x]` **Onda 3 — Guia do Profissional em 4 Passos + Minha Semana + Conta da Família:** cadastro leve em 4 passos com espelho ao vivo e escudo (`RegistrationFlowCard.tsx`), tela inicial `MinhaSemanaView.tsx` e hub `ContaFamiliaView.tsx` ligados em `ProfileOnboardingView.tsx`.
 4. `[x]` **Onda 4 — Pedido Estruturado, Vídeo-Conhecimento 15 min, Carteira do Encontro & Equipes PJ:** `CarteiraDoEncontroModal.tsx` (*Número do encontro `CL-XXXX`* + Passaporte PNG + Link Família), convite de vídeo 15 min e horário exato em `ChatView.tsx`, banner urgente *"Faltou alguém hoje"* em `PjRosterBatchPanel.tsx` e navegação dinâmica por persona em `App.tsx`.
-5. `[x]` **Onda 5 + Polimento Integral Lavanda — Página Profissional Concisa, Carteira 3D, Chat/ProfileDrawer, Suíte `570/570` & Documentação:** `NurseLandingView.tsx` em Lavanda com 3 passos + `<PrivacyShieldCanvas />`, varredura completa das 23 telas/componentes das Camadas 1–2 (`#fbfaff`/`#785daa`), `CarteiraDoEncontroModal.tsx` 3D com inclinação e giro no verso, `ChatView.tsx` & `ProfileDrawer.tsx` polidos com `.carelink-gel-emblem`/`.carelink-gel-soft`, `QA-347..QA-354` (`354/354`) e `R-155a..R-155e` (`216/216`) totalizando **`570/570` (`FAIL=0`)**, auditoria zero-jargão/zero-SVG/zero-segredos e sincronização documental completa.
+5. `[x]` **Onda 5 + Polimento Integral Lavanda — Página Profissional Concisa, Carteira 3D, Chat/ProfileDrawer, Suíte `574/574` & Documentação:** `NurseLandingView.tsx` em Lavanda com 3 passos + `<PrivacyShieldCanvas />`, varredura completa das 23 telas/componentes das Camadas 1–2 (`#fbfaff`/`#785daa`), `CarteiraDoEncontroModal.tsx` 3D com inclinação e giro no verso, `ChatView.tsx` & `ProfileDrawer.tsx` polidos com `.carelink-gel-emblem`/`.carelink-gel-soft`, `QA-347..QA-354` (`354/354`) e `R-155a..R-155e` (`220/220`) totalizando **`574/574` (`FAIL=0`)**, auditoria zero-jargão/zero-SVG/zero-segredos e sincronização documental completa.
 
 ### Decisão 2 — Zero `<svg>` Inline nas Camadas Públicas (Canvas + CSS Puro + Ícones Padronizados)
 - Escudo Interativo de Privacidade, ilustrações das cenas e indicadores visuais construídos com HTML5 Canvas e CSS puro, apoiados pela biblioteca de ícones já instalada.
