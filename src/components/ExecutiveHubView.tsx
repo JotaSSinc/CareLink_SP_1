@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -9,6 +10,11 @@ import {
   SlidersHorizontal,
   TrendingUp,
 } from 'lucide-react';
+import {
+  BILLING_GOLIVE_PLAYBOOK_STEPS,
+  computeExecutiveMrrProjection,
+} from '../lib/billingJourneyEngine';
+import { formatBRL } from '../lib/carelinkRules';
 import { getBaselineVerificationTotals } from '../lib/qualityMetrics';
 import { BrandLogoMark } from './BrandLogo';
 
@@ -35,6 +41,21 @@ export function ExecutiveHubView({
   openReportsCount,
 }: ExecutiveHubViewProps) {
   const verificationTotals = getBaselineVerificationTotals();
+  const [simPayingPros, setSimPayingPros] = useState(300);
+  const [simPjClinics, setSimPjClinics] = useState(25);
+  const [simUnitsPerClinic, setSimUnitsPerClinic] = useState(2);
+  const [simPixSharePct, setSimPixSharePct] = useState(70);
+  const [simChurnPct, setSimChurnPct] = useState(5);
+
+  const mrr = computeExecutiveMrrProjection({
+    payingPros: simPayingPros,
+    pjClinics: simPjClinics,
+    avgUnitsPerClinic: simUnitsPerClinic,
+    pixSharePct: simPixSharePct,
+    monthlyChurnPct: simChurnPct,
+    cloudInfraBrl: 450,
+    taxRatePct: 6,
+  });
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-[#0a0b0f] obsidian-boardroom-glow text-[#f5f5f8]">
@@ -197,6 +218,201 @@ export function ExecutiveHubView({
                 <code className="text-[#e9d5ff]">dist/</code>.
               </p>
             </article>
+          </div>
+        </section>
+
+        {/* Trilha Comercial & Simulador de Faturamento (MRR · Premissa / Simulação · CSS puro) */}
+        <section
+          aria-label="Trilha Comercial e Simulador de Faturamento"
+          className="rounded-[28px] obsidian-glass-panel p-6 sm:p-8 space-y-6"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <div className="space-y-1">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#e9d5ff]">
+                Trilha de Faturamento · Premissa / Simulação · Gateway Real: NÃO EXECUTADO
+              </p>
+              <h2 className="font-display text-lg sm:text-2xl font-bold text-white tracking-[-0.03em]">
+                Simulador Comercial MRR, Margem Líquida e Prontidão Go-Live
+              </h2>
+            </div>
+            <span className="font-mono text-[11px] text-emerald-300 tabular-nums">
+              Pro R$ 25/mês · PJ R$ 100/unidade · R$ 0 comissão
+            </span>
+          </div>
+
+          {/* Interactive Controls */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <label className="rounded-2xl bg-white/[0.04] border border-white/[0.1] p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#c2c4d4]">
+                <span>Profissionais pagantes</span>
+                <span className="font-mono font-bold text-white tabular-nums">{simPayingPros}</span>
+              </div>
+              <input
+                type="range"
+                min={20}
+                max={2000}
+                step={20}
+                value={simPayingPros}
+                onChange={(e) => setSimPayingPros(Number(e.target.value))}
+                className="w-full accent-[#c084fc] cursor-pointer"
+              />
+            </label>
+
+            <label className="rounded-2xl bg-white/[0.04] border border-white/[0.1] p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#c2c4d4]">
+                <span>Clínicas PJ</span>
+                <span className="font-mono font-bold text-white tabular-nums">{simPjClinics}</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={300}
+                step={5}
+                value={simPjClinics}
+                onChange={(e) => setSimPjClinics(Number(e.target.value))}
+                className="w-full accent-[#c084fc] cursor-pointer"
+              />
+            </label>
+
+            <label className="rounded-2xl bg-white/[0.04] border border-white/[0.1] p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#c2c4d4]">
+                <span>Unidades médias/PJ</span>
+                <span className="font-mono font-bold text-white tabular-nums">{simUnitsPerClinic}</span>
+              </div>
+              <input
+                type="range"
+                min={1}
+                max={10}
+                step={1}
+                value={simUnitsPerClinic}
+                onChange={(e) => setSimUnitsPerClinic(Number(e.target.value))}
+                className="w-full accent-[#c084fc] cursor-pointer"
+              />
+            </label>
+
+            <label className="rounded-2xl bg-white/[0.04] border border-white/[0.1] p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#c2c4d4]">
+                <span>Mix Pix vs Cartão</span>
+                <span className="font-mono font-bold text-white tabular-nums">{simPixSharePct}% Pix</span>
+              </div>
+              <input
+                type="range"
+                min={10}
+                max={100}
+                step={5}
+                value={simPixSharePct}
+                onChange={(e) => setSimPixSharePct(Number(e.target.value))}
+                className="w-full accent-[#c084fc] cursor-pointer"
+              />
+            </label>
+
+            <label className="rounded-2xl bg-white/[0.04] border border-white/[0.1] p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#c2c4d4]">
+                <span>Churn mensal</span>
+                <span className="font-mono font-bold text-white tabular-nums">{simChurnPct}%</span>
+              </div>
+              <input
+                type="range"
+                min={2}
+                max={15}
+                step={1}
+                value={simChurnPct}
+                onChange={(e) => setSimChurnPct(Number(e.target.value))}
+                className="w-full accent-[#c084fc] cursor-pointer"
+              />
+            </label>
+          </div>
+
+          {/* KPI Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-2xl bg-white/[0.05] border border-white/[0.1] p-4 space-y-1">
+              <p className="text-[11px] text-[#c2c4d4]">MRR Bruto Estimado</p>
+              <p className="font-display text-xl sm:text-2xl font-extrabold text-white tabular-nums">
+                {formatBRL(mrr.grossMrrBrl)}
+              </p>
+              <p className="font-mono text-[11px] text-[#e9d5ff] tabular-nums">
+                ARR {formatBRL(mrr.grossArrBrl)}
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-white/[0.05] border border-white/[0.1] p-4 space-y-1">
+              <p className="text-[11px] text-[#c2c4d4]">Margem Líquida Mensal</p>
+              <p className="font-display text-xl sm:text-2xl font-extrabold text-emerald-300 tabular-nums">
+                {formatBRL(mrr.netMonthlyProfitBrl)}
+              </p>
+              <p className="font-mono text-[11px] text-[#c2c4d4] tabular-nums">
+                {mrr.netMarginPct.toFixed(1)}% após gateway, ISS/Simples e cloud
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-white/[0.05] border border-white/[0.1] p-4 space-y-1">
+              <p className="text-[11px] text-[#c2c4d4]">Deduções Mensais (Premissa)</p>
+              <p className="font-mono text-sm font-bold text-white tabular-nums mt-1">
+                Gateway {formatBRL(mrr.gatewayFeeBrl)}
+              </p>
+              <p className="font-mono text-[11px] text-[#c2c4d4] tabular-nums">
+                Imposto 6%: {formatBRL(mrr.estimatedTaxBrl)} · Infra: {formatBRL(mrr.cloudInfraBrl)}
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-white/[0.05] border border-white/[0.1] p-4 space-y-1">
+              <p className="text-[11px] text-[#c2c4d4]">Ponto de Equilíbrio Cloud</p>
+              <p className="font-mono text-sm font-bold text-white tabular-nums mt-1">
+                {mrr.breakEvenProsOnly} Pros ou {mrr.breakEvenPjUnitsOnly} unid. PJ
+              </p>
+              <p className="font-mono text-[11px] text-[#e9d5ff] tabular-nums">
+                LTV Pro {formatBRL(mrr.estimatedLtvProBrl)} · PJ {formatBRL(mrr.estimatedLtvPjBrl)}
+              </p>
+            </div>
+          </div>
+
+          {/* Pure CSS Proportional Composition Bar (Zero SVG / Zero Mermaid) */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#c2c4d4] font-mono tabular-nums">
+              <span>
+                Profissionais ({simPayingPros} × R$ 25): <strong className="text-white">{formatBRL(mrr.proMrrBrl)} ({mrr.proSharePct}%)</strong>
+              </span>
+              <span>
+                Empresas PJ ({mrr.totalPjUnits} unid. × R$ 100): <strong className="text-white">{formatBRL(mrr.pjMrrBrl)} ({mrr.pjSharePct}%)</strong>
+              </span>
+            </div>
+            <div className="h-3 w-full rounded-full overflow-hidden bg-white/[0.08] flex">
+              <div
+                style={{ width: `${mrr.proSharePct}%` }}
+                className="h-full bg-[#a855f7] transition-all duration-300"
+              />
+              <div
+                style={{ width: `${mrr.pjSharePct}%` }}
+                className="h-full bg-emerald-400 transition-all duration-300"
+              />
+            </div>
+          </div>
+
+          {/* 5-Stage Go-Live Billing Checklist (D1-D5 · Explicit NÃO EXECUTADO) */}
+          <div className="pt-4 border-t border-white/[0.1] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-white">
+                Checklist de Ativação Real de Faturamento (Asaas + NFSe · D1–D5)
+              </h3>
+              <span className="font-mono text-[11px] text-amber-300">
+                Corte em produção: NÃO EXECUTADO
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-5 gap-2.5">
+              {BILLING_GOLIVE_PLAYBOOK_STEPS.map((step) => (
+                <div
+                  key={step.id}
+                  className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-3 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-mono text-xs font-bold text-[#e9d5ff]">{step.id}</span>
+                    <span className="font-mono text-[10px] text-amber-300">NÃO EXECUTADO</span>
+                  </div>
+                  <p className="text-xs font-bold text-white leading-snug">{step.title}</p>
+                  <p className="text-[11px] text-[#c2c4d4] leading-relaxed">{step.detail}</p>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 

@@ -8,6 +8,7 @@ import type {
   Conversation,
   PublicProfessionalCard,
 } from '../types/carelink';
+import { Avatar } from './Avatar';
 
 interface ContaFamiliaViewProps {
   favoritePros: PublicProfessionalCard[];
@@ -21,6 +22,7 @@ interface ContaFamiliaViewProps {
   onRemoveAvailabilityAlert?: (alertId: string) => void;
   onOpenConversation?: (conversationId: string) => void;
   onRevokeHealthConsent?: () => void;
+  onOpenPlans?: () => void;
 }
 
 export function ContaFamiliaView({
@@ -35,6 +37,7 @@ export function ContaFamiliaView({
   onRemoveAvailabilityAlert,
   onOpenConversation,
   onRevokeHealthConsent,
+  onOpenPlans,
 }: ContaFamiliaViewProps) {
   const remainingQuota = Math.max(0, 5 - pfChatsUsed24h);
 
@@ -55,7 +58,7 @@ export function ContaFamiliaView({
   return (
     <section
       aria-label="Minha conta da família"
-      className="rounded-[26px] border border-[#ebe6f3] dark:border-[#393346] bg-white dark:bg-[#1e1927] p-5 sm:p-7 space-y-6 carelink-surface"
+      className="rounded-[28px] bg-white dark:bg-[#1e1927] dark:border dark:border-[#393346] shadow-[0_14px_36px_-22px_rgba(47,38,64,0.18)] p-5 sm:p-7 space-y-6 carelink-surface"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#ebe6f3] dark:border-[#393346] pb-4">
         <div className="space-y-1">
@@ -69,6 +72,15 @@ export function ContaFamiliaView({
             Sem mensalidade para famílias. Você ainda pode iniciar {remainingQuota} de 5 novas conversas hoje.
           </p>
         </div>
+        {onOpenPlans && (
+          <button
+            type="button"
+            onClick={onOpenPlans}
+            className="min-h-[44px] px-4 rounded-full bg-[#f3edfd] dark:bg-[#3b304f] text-xs font-semibold text-[#5b418b] dark:text-[#ded0f6] hover:bg-[#e5d9fa] dark:hover:bg-[#4d3f69] transition-colors cursor-pointer shrink-0 self-start sm:self-center"
+          >
+            Ver planos e transparência
+          </button>
+        )}
       </div>
 
       {/* Favorites + Alerts (flat hairline rhythm, zero nested boxes) */}
@@ -94,20 +106,28 @@ export function ContaFamiliaView({
                   key={pro.id}
                   className="py-3 flex items-center justify-between gap-3"
                 >
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[#2f2640] dark:text-[#f1eff6] truncate">
-                      {pro.nomePublico}
-                    </p>
-                    <p className="text-xs text-[#645b76] dark:text-[#bab3cb] truncate">
-                      {CATEGORY_LABELS[pro.categoria]} · ~{pro.tempoRespostaMin} min
-                    </p>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Avatar
+                      src={pro.avatarUrl}
+                      alt={pro.nomePublico}
+                      initials={pro.iniciais}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                        {pro.nomePublico}
+                      </p>
+                      <p className="text-xs text-[#645b76] dark:text-[#bab3cb] truncate">
+                        {CATEGORY_LABELS[pro.categoria]} · ~{pro.tempoRespostaMin} min
+                      </p>
+                    </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {onStartChat && (
                       <button
                         type="button"
                         onClick={() => onStartChat(pro)}
-                        className="min-h-[44px] px-4 rounded-full carelink-gel-emblem text-white text-xs font-semibold hover:opacity-95 cursor-pointer"
+                        className="min-h-[44px] px-4 rounded-full carelink-pastel-cta text-xs font-semibold cursor-pointer"
                       >
                         Conversar
                       </button>

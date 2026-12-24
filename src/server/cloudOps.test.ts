@@ -11471,6 +11471,63 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.equal(chat.includes('Hoje você ainda pode abrir'), true);
       },
     },
+    {
+      name: 'R-159a: WelcomeGate portrait pausado + mini-card split Ver o vídeo, rota /planos, BillingCenterCard, agendador de vídeo 15 min e Simulador MRR Layer 3',
+      fn: () => {
+        const welcome = readFileSync('src/components/WelcomeGateView.tsx', 'utf8');
+        assert.equal(welcome.includes('useState(false)'), true, 'WelcomeGate ambient portrait must start paused by default');
+        assert.equal(welcome.includes('h-[48dvh] max-h-[430px]'), true, 'Mobile portrait must stay framed above the headline');
+        assert.equal(welcome.includes('Quem cuida, perto de quem precisa.'), true, 'Split video preview mini-card copy required');
+        assert.equal(welcome.includes('Ver o vídeo'), true);
+
+        const app = readFileSync('src/App.tsx', 'utf8');
+        assert.equal(app.includes('PlansBillingView'), true);
+        assert.equal(app.includes("path === '/planos'"), true);
+        assert.equal(app.includes('handleQuickVideoIntro'), true);
+        assert.equal(app.includes('Planos e faturamento'), true);
+
+        const dir = readFileSync('src/components/DirectoryView.tsx', 'utf8');
+        assert.equal(dir.includes('videoScheduleTarget'), true);
+        assert.equal(dir.includes('Enviar convite de vídeo (15 min)'), true);
+
+        const onboarding = readFileSync('src/components/ProfileOnboardingView.tsx', 'utf8');
+        assert.equal(onboarding.includes('BillingCenterCard'), true);
+
+        const execHub = readFileSync('src/components/ExecutiveHubView.tsx', 'utf8');
+        assert.equal(execHub.includes('computeExecutiveMrrProjection'), true);
+        assert.equal(execHub.includes('BILLING_GOLIVE_PLAYBOOK_STEPS'), true);
+        assert.equal(execHub.includes('Gateway Real: NÃO EXECUTADO'), true);
+        assert.equal(/<svg[\s>]/i.test(execHub), false, 'ExecutiveHubView MRR chart must use CSS only (zero inline <svg>)');
+      },
+    },
+    {
+      name: 'R-159b: billingJourneyEngine.ts Web Standard puro e higiene absoluta (zero <svg>, zero jargão, zero hex legado) em PlansBillingView, BillingCenterCard e telas secundárias',
+      fn: () => {
+        const billingEngine = readFileSync('src/lib/billingJourneyEngine.ts', 'utf8');
+        assert.equal(/\b(?:node:fs|node:path|express|window|document)\b/.test(billingEngine), false);
+
+        const jargonRe = /\b(?:REQ-\d+|RN-\d+|CL-17|A4|A8|PEP)\b/;
+        const legacyHexRe = /#820ad1|#0d0d12|#101018|#f6eefc/i;
+        for (const file of [
+          'src/components/PlansBillingView.tsx',
+          'src/components/BillingCenterCard.tsx',
+          'src/components/ContaFamiliaView.tsx',
+          'src/components/MinhaSemanaView.tsx',
+          'src/components/CheckoutModal.tsx',
+          'src/components/PublicSlugProfileView.tsx',
+          'src/components/WelcomeGateView.tsx',
+        ]) {
+          assert.equal(existsSync(file), true, `Missing component ${file}`);
+          const src = readFileSync(file, 'utf8');
+          assert.equal(/<svg[\s>]/i.test(src), false, `Inline <svg> forbidden in ${file}`);
+          assert.equal(legacyHexRe.test(src), false, `Legacy hex forbidden in ${file}`);
+          const withoutComments = src
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/^\s*\/\/.*$/gm, '');
+          assert.equal(jargonRe.test(withoutComments), false, `Internal jargon leaked in ${file}`);
+        }
+      },
+    },
   ];
 
   let passed = 0;

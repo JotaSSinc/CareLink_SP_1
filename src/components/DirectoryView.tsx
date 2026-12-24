@@ -88,6 +88,7 @@ import {
   type PersonaFeedConfig,
 } from '../lib/qualityMetrics';
 import { CLAY_ICONS, O3_ASSETS } from '../assets/o3Assets';
+import { Avatar } from './Avatar';
 import { CareMatchPanel } from './CareMatchPanel';
 import { ComparisonDrawer } from './ComparisonDrawer';
 import { EconomyCalculatorCard } from './EconomyCalculatorCard';
@@ -117,6 +118,12 @@ interface DirectoryViewProps {
     areaId: string;
     shift: QuickShiftSlot;
     specialtyId: string;
+  }) => void;
+  onQuickVideoIntro?: (params: {
+    profile: PublicProfessionalCard;
+    dataIso: string;
+    horarioInicio: string;
+    observacoes?: string;
   }) => void;
   onOpenNurseLanding: () => void;
   onGoToOnboarding: () => void;
@@ -167,6 +174,7 @@ export function DirectoryView({
   onSelectProfile,
   onStartChat,
   onQuickShiftInvite,
+  onQuickVideoIntro,
   onOpenNurseLanding,
   onGoToOnboarding,
   onOpenVideo,
@@ -196,6 +204,10 @@ export function DirectoryView({
     () => parseDirectoryQuery(typeof window !== 'undefined' ? window.location.search : ''),
     []
   );
+  const [videoScheduleTarget, setVideoScheduleTarget] = useState<PublicProfessionalCard | null>(null);
+  const [videoScheduleDayOffset, setVideoScheduleDayOffset] = useState<0 | 1 | 2>(1);
+  const [videoScheduleTime, setVideoScheduleTime] = useState<'10:00' | '15:00' | '19:00'>('15:00');
+  const [videoScheduleNote, setVideoScheduleNote] = useState('');
   const [zona, setZona] = useState<'todas' | MacroZoneId>(initialQuery.zona);
   const [areaId, setAreaId] = useState<string>(initialQuery.areaId);
   const [cluster, setCluster] = useState<'todos' | AnchorClusterId>(initialQuery.cluster);
@@ -2563,11 +2575,16 @@ export function DirectoryView({
                           <span>Ver perfil</span>
                         </button>
                       )}
-                      {onOpenVideo && (
+                      {(onQuickVideoIntro || onOpenVideo) && (
                         <button
                           type="button"
-                          onClick={() => onSelectProfile(pro)}
-                          aria-label={`Conhecer ${pro.nomePublico} por vídeo`}
+                          onClick={() => {
+                            setVideoScheduleTarget(pro);
+                            setVideoScheduleDayOffset(1);
+                            setVideoScheduleTime('15:00');
+                            setVideoScheduleNote('');
+                          }}
+                          aria-label={`Agendar vídeo de 15 min com ${pro.nomePublico}`}
                           title="Agendar vídeo de 15 min"
                           className="w-12 h-12 rounded-full shrink-0 bg-[#efe9fc] dark:bg-[#322845] text-[#4a386e] dark:text-[#ded0f6] hover:bg-[#e3d7fa] dark:hover:bg-[#3f3258] inline-flex items-center justify-center active:scale-[0.96] carelink-spring cursor-pointer"
                         >
@@ -3560,6 +3577,160 @@ export function DirectoryView({
             </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* 15-Minute Video Interview Quick Scheduler Sheet */}
+      {videoScheduleTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#120f18]/55 backdrop-blur-sm sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Agendar vídeo rápido com ${videoScheduleTarget.nomePublico}`}
+          onClick={() => setVideoScheduleTarget(null)}
+        >
+          <div
+            className="carelink-sheet-enter w-full sm:max-w-md bg-white dark:bg-[#1e1927] rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 space-y-5 shadow-[0_24px_60px_-20px_rgba(47,38,64,0.35)] pb-safe"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <Avatar
+                  src={videoScheduleTarget.avatarUrl}
+                  alt={videoScheduleTarget.nomePublico}
+                  initials={videoScheduleTarget.iniciais}
+                  size="md"
+                />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#785daa] dark:text-[#c8b1ec]">
+                    Vídeo rápido · 15 min
+                  </p>
+                  <h3 className="font-display text-lg font-bold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                    Conhecer {videoScheduleTarget.nomePublico}
+                  </h3>
+                  <p className="text-xs text-[#645b76] dark:text-[#bab3cb] truncate">
+                    {CATEGORY_LABELS[videoScheduleTarget.categoria]} · ~{videoScheduleTarget.tempoRespostaMin} min para responder
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVideoScheduleTarget(null)}
+                aria-label="Fechar agendamento de vídeo"
+                className="w-11 h-11 rounded-full bg-[#f3edfd] dark:bg-[#322845] text-[#4a386e] dark:text-[#ded0f6] flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <p className="text-xs font-bold text-[#2f2640] dark:text-[#f1eff6]">
+                1. Escolha o melhor dia
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { offset: 0 as const, label: 'Hoje' },
+                    { offset: 1 as const, label: 'Amanhã' },
+                    { offset: 2 as const, label: 'Em 2 dias' },
+                  ] as const
+                ).map((dayOpt) => (
+                  <button
+                    key={dayOpt.offset}
+                    type="button"
+                    aria-pressed={videoScheduleDayOffset === dayOpt.offset}
+                    onClick={() => setVideoScheduleDayOffset(dayOpt.offset)}
+                    className={`min-h-[44px] px-3 rounded-2xl text-xs font-semibold transition-colors cursor-pointer ${
+                      videoScheduleDayOffset === dayOpt.offset
+                        ? 'bg-[#e3d7fa] dark:bg-[#4d3f69] text-[#2f2640] dark:text-white ring-1 ring-[#9d83cf]'
+                        : 'bg-[#faf8ff] dark:bg-[#272133] text-[#5a4e70] dark:text-[#cfc6e2]'
+                    }`}
+                  >
+                    {dayOpt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <p className="text-xs font-bold text-[#2f2640] dark:text-[#f1eff6]">
+                2. Escolha o horário (15 min)
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { time: '10:00' as const, label: 'Manhã · 10h' },
+                    { time: '15:00' as const, label: 'Tarde · 15h' },
+                    { time: '19:00' as const, label: 'Noite · 19h' },
+                  ] as const
+                ).map((slotOpt) => (
+                  <button
+                    key={slotOpt.time}
+                    type="button"
+                    aria-pressed={videoScheduleTime === slotOpt.time}
+                    onClick={() => setVideoScheduleTime(slotOpt.time)}
+                    className={`min-h-[44px] px-2.5 rounded-2xl text-xs font-semibold transition-colors cursor-pointer ${
+                      videoScheduleTime === slotOpt.time
+                        ? 'bg-[#e3d7fa] dark:bg-[#4d3f69] text-[#2f2640] dark:text-white ring-1 ring-[#9d83cf]'
+                        : 'bg-[#faf8ff] dark:bg-[#272133] text-[#5a4e70] dark:text-[#cfc6e2]'
+                    }`}
+                  >
+                    {slotOpt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="video-schedule-note"
+                className="text-xs font-bold text-[#2f2640] dark:text-[#f1eff6]"
+              >
+                3. Recado opcional (sem telefone ou endereço)
+              </label>
+              <input
+                id="video-schedule-note"
+                type="text"
+                maxLength={140}
+                value={videoScheduleNote}
+                onChange={(e) => setVideoScheduleNote(e.target.value)}
+                placeholder="Ex.: Conversa rápida para apresentar a rotina da família"
+                className="w-full min-h-[44px] px-3.5 rounded-2xl bg-[#faf8ff] dark:bg-[#272133] border border-[#ebe6f3] dark:border-[#393346] text-xs text-[#2f2640] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#785daa]"
+              />
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const targetDate = new Date(
+                    Date.now() + videoScheduleDayOffset * 24 * 60 * 60 * 1000
+                  )
+                    .toISOString()
+                    .slice(0, 10);
+                  const chosen = videoScheduleTarget;
+                  setVideoScheduleTarget(null);
+                  if (onQuickVideoIntro) {
+                    onQuickVideoIntro({
+                      profile: chosen,
+                      dataIso: targetDate,
+                      horarioInicio: videoScheduleTime,
+                      observacoes: videoScheduleNote.trim() || undefined,
+                    });
+                  } else {
+                    onSelectProfile(chosen);
+                  }
+                }}
+                className="w-full min-h-[48px] px-5 rounded-full carelink-pastel-cta text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Video className="w-4 h-4" />
+                <span>Enviar convite de vídeo (15 min)</span>
+              </button>
+              <p className="text-[11px] text-center text-[#645b76] dark:text-[#bab3cb]">
+                Gratuito e sem compromisso · seu telefone continua protegido no chat.
+              </p>
+            </div>
           </div>
         </div>
       )}

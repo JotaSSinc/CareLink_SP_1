@@ -1,0 +1,195 @@
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  CreditCard,
+  Gift,
+  PauseCircle,
+  ShieldCheck,
+  XCircle,
+} from 'lucide-react';
+import {
+  buildSubscriptionLifecycleSteps,
+  evaluateTrialCountdownNudge,
+} from '../lib/billingJourneyEngine';
+import { formatBRL, OFFICIAL_PLAN_PRICES_BRL } from '../lib/carelinkRules';
+import type { SubscriptionStatus } from '../types/carelink';
+
+interface BillingCenterCardProps {
+  role: 'professional' | 'company_pj';
+  status: SubscriptionStatus;
+  trialDaysLeft?: number;
+  graceDaysLeft?: number;
+  pauseActive?: boolean;
+  pjActiveUnits?: number;
+  referralBonusDays?: number;
+  onOpenCheckout: () => void;
+  onOpenPlans?: () => void;
+  onPause30Days?: () => void;
+  onCancelOneClick?: () => void;
+}
+
+export function BillingCenterCard({
+  role,
+  status,
+  trialDaysLeft = 60,
+  graceDaysLeft = 5,
+  pauseActive = false,
+  pjActiveUnits = 1,
+  referralBonusDays = 0,
+  onOpenCheckout,
+  onOpenPlans,
+  onPause30Days,
+  onCancelOneClick,
+}: BillingCenterCardProps) {
+  const nudge = evaluateTrialCountdownNudge({
+    role,
+    status,
+    trialDaysLeft,
+    graceDaysLeft,
+  });
+
+  const steps = buildSubscriptionLifecycleSteps({
+    role,
+    status,
+    trialDaysLeft,
+    graceDaysLeft,
+    pauseActive,
+  });
+
+  const monthlyAmount =
+    role === 'company_pj'
+      ? Math.max(1, pjActiveUnits) * OFFICIAL_PLAN_PRICES_BRL.company_pj
+      : OFFICIAL_PLAN_PRICES_BRL.professional;
+
+  const bannerToneClass =
+    nudge.tone === 'amber'
+      ? 'bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30'
+      : nudge.tone === 'rose'
+      ? 'bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30'
+      : 'bg-[#f3edfd]/80 dark:bg-[#272133]';
+
+  return (
+    <section
+      aria-label="Central de assinatura e faturamento"
+      className="rounded-[24px] bg-white dark:bg-[#1e1927] dark:border dark:border-[#393346] shadow-[0_12px_32px_-20px_rgba(47,38,64,0.16)] p-4 sm:p-5 space-y-4"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-0.5">
+          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#785daa] dark:text-[#c8b1ec]">
+            Central de assinatura
+          </p>
+          <h3 className="font-display text-base sm:text-lg font-bold text-[#2f2640] dark:text-[#f1eff6]">
+            {role === 'company_pj'
+              ? `Plano Empresa PJ · ${formatBRL(monthlyAmount)}/mês`
+              : `Plano Profissional · ${formatBRL(monthlyAmount)}/mês`}
+          </h3>
+        </div>
+        {onOpenPlans && (
+          <button
+            type="button"
+            onClick={onOpenPlans}
+            className="min-h-[40px] px-3.5 rounded-full bg-[#f3edfd] dark:bg-[#3b304f] text-xs font-semibold text-[#5b418b] dark:text-[#ded0f6] hover:bg-[#e5d9fa] cursor-pointer"
+          >
+            Comparar planos
+          </button>
+        )}
+      </div>
+
+      {/* Live Trial / Grace Countdown Nudge */}
+      <div className={`rounded-2xl p-4 space-y-3 ${bannerToneClass}`}>
+        <div className="flex items-start gap-2.5">
+          {nudge.tone === 'amber' || nudge.tone === 'rose' ? (
+            <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+          ) : (
+            <ShieldCheck className="w-4 h-4 text-[#785daa] dark:text-[#c8b1ec] shrink-0 mt-0.5" />
+          )}
+          <div className="space-y-1 min-w-0">
+            <p className="text-xs sm:text-sm font-bold text-[#2f2640] dark:text-[#f1eff6]">
+              {nudge.headline}
+            </p>
+            <p className="text-xs text-[#5a4e70] dark:text-[#cfc6e2] leading-relaxed">
+              {nudge.body}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenCheckout}
+            className="min-h-[44px] px-4 rounded-full carelink-pastel-cta text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <CreditCard className="w-3.5 h-3.5" />
+            <span>{nudge.ctaLabel}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+
+          {role === 'professional' && onPause30Days && !pauseActive && (
+            <button
+              type="button"
+              onClick={onPause30Days}
+              className="min-h-[44px] px-3.5 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <PauseCircle className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec]" />
+              <span>Pausar 30 dias</span>
+            </button>
+          )}
+
+          {status === 'ativo' && onCancelOneClick && (
+            <button
+              type="button"
+              onClick={onCancelOneClick}
+              className="min-h-[44px] px-3.5 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#a84532] dark:text-rose-300 hover:border-rose-300 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <XCircle className="w-3.5 h-3.5" />
+              <span>Cancelar em 1 clique</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Deterministic 4-Step Subscription Lifecycle Timeline */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        {steps.map((step) => {
+          const isCurrent = step.state === 'current';
+          const isAlert = step.state === 'alert';
+          const isDone = step.state === 'completed';
+          return (
+            <div
+              key={step.id}
+              className={`rounded-2xl p-3 space-y-1 transition-colors ${
+                isAlert
+                  ? 'bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/40'
+                  : isCurrent
+                  ? 'bg-[#f3edfd] dark:bg-[#322845] ring-1 ring-[#b7a2e0] dark:ring-[#9d83cf]'
+                  : 'bg-[#faf8ff] dark:bg-[#16121f]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <p className="text-xs font-bold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                  {step.label}
+                </p>
+                {isDone && (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#2b7444] dark:text-[#6fdd97] shrink-0" />
+                )}
+              </div>
+              <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb] leading-snug">
+                {step.caption}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+
+      {referralBonusDays > 0 && (
+        <div className="rounded-xl bg-[#e6f5eb] dark:bg-[#1a3124] px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-[#2b7444] dark:text-[#6fdd97]">
+          <Gift className="w-4 h-4 shrink-0" />
+          <span>
+            Você acumula +{referralBonusDays} dias de bônus por indicações confirmadas.
+          </span>
+        </div>
+      )}
+    </section>
+  );
+}

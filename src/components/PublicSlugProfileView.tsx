@@ -182,9 +182,9 @@ export function PublicSlugProfileView({
   }
 
   return (
-    <div className="min-h-[100dvh] bg-[#f3edfd] dark:bg-[#09090d] editorial-ambient-glow text-[#2f2640] dark:text-[#f5f5f8] pb-24 sm:pb-12">
+    <div className="min-h-[100dvh] bg-[#faf8ff] dark:bg-[#120f18] editorial-ambient-glow text-[#2f2640] dark:text-[#f5f5f8] pb-24 sm:pb-12">
       {/* Editorial Header with Official BrandLogoMark */}
-      <header className="sticky top-0 z-40 bg-[#f3edfd]/90 dark:bg-[#09090d]/90 backdrop-blur-xl border-b border-black/[0.06] dark:border-white/[0.08]">
+      <header className="sticky top-0 z-40 bg-[#faf8ff]/90 dark:bg-[#120f18]/90 backdrop-blur-xl border-b border-[#ebe6f3] dark:border-[#393346]">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
           <button
             type="button"
@@ -198,7 +198,7 @@ export function PublicSlugProfileView({
           <button
             type="button"
             onClick={onExploreDirectory}
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white dark:bg-[#1e1927] border border-black/[0.08] dark:border-white/[0.1] text-xs font-semibold text-[#2f2640] dark:text-[#ded0f6] hover:border-[#785daa]/40 dark:hover:border-[#c8b1ec]/50 hover:text-[#64498f] dark:hover:text-[#ded0f6] cursor-pointer"
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#2f2640] dark:text-[#ded0f6] hover:border-[#785daa]/40 dark:hover:border-[#c8b1ec]/50 hover:text-[#64498f] dark:hover:text-[#ded0f6] cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Ver outros perfis</span>
@@ -208,7 +208,7 @@ export function PublicSlugProfileView({
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
         {/* Hero Conversion Card — Single Primary CTA Above the Fold */}
-        <section className="carelink-hero-aura bg-white dark:bg-[#1e1927] rounded-[28px] border border-black/[0.06] dark:border-white/[0.08] shadow-[0_14px_40px_rgba(13,13,18,0.06)] dark:shadow-[0_18px_48px_rgba(0,0,0,0.45)] p-5 sm:p-8 space-y-6">
+        <section className="carelink-hero-aura bg-white dark:bg-[#1e1927] rounded-[28px] dark:border dark:border-[#393346] shadow-[0_14px_38px_-20px_rgba(47,38,64,0.18)] p-5 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-5">
             <div className="flex items-start gap-4 min-w-0">
               <Avatar
@@ -289,7 +289,7 @@ export function PublicSlugProfileView({
             <button
               type="button"
               onClick={() => onSendProposal(model.publicCard)}
-              className="min-h-[48px] flex-1 inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#785daa] text-white text-sm font-bold hover:bg-[#64498f] active:scale-[0.98] carelink-spring shadow-[0_10px_24px_rgba(120,93,170,0.24)] cursor-pointer"
+              className="min-h-[48px] flex-1 inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full carelink-pastel-cta text-sm font-bold active:scale-[0.98] carelink-spring cursor-pointer"
             >
               <MessageSquare className="w-4 h-4" />
               <span>Enviar proposta de plantão</span>
@@ -479,11 +479,11 @@ export function PublicSlugProfileView({
       </main>
 
       {/* Mobile Sticky CTA */}
-      <div className="sm:hidden fixed inset-x-0 bottom-0 z-40 bg-white/95 dark:bg-[#0c0c14]/95 backdrop-blur-md border-t border-black/[0.06] dark:border-white/[0.08] px-4 py-2.5 pb-safe">
+      <div className="sm:hidden fixed inset-x-0 bottom-0 z-40 bg-[#faf8ff]/95 dark:bg-[#120f18]/95 backdrop-blur-md border-t border-[#ebe6f3] dark:border-[#393346] px-4 py-2.5 pb-safe">
         <button
           type="button"
           onClick={() => onSendProposal(model.publicCard)}
-          className="w-full min-h-[48px] rounded-full bg-[#785daa] text-white text-sm font-bold hover:bg-[#64498f] active:scale-[0.98] carelink-spring flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full min-h-[48px] rounded-full carelink-pastel-cta text-sm font-bold active:scale-[0.98] carelink-spring flex items-center justify-center gap-2 cursor-pointer"
         >
           <MessageSquare className="w-4 h-4" />
           <span>Enviar proposta de plantão</span>

@@ -277,13 +277,20 @@ export function CheckoutModal({
                   {comprovanteCopiado ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   {comprovanteCopiado ? 'Protocolo copiado' : 'Copiar protocolo do recibo'}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => window.print?.()}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold text-[#645b76] dark:text-[#bab3cb] hover:text-[#2f2640] dark:hover:text-white cursor-pointer"
+                >
+                  Imprimir recibo
+                </button>
               </div>
             </div>
 
             <button
               type="button"
               onClick={onClose}
-              className="w-full min-h-[48px] py-3 rounded-full carelink-gel-emblem text-white text-sm font-semibold hover:opacity-95 active:scale-[0.98] carelink-spring cursor-pointer"
+              className="w-full min-h-[48px] py-3 rounded-full carelink-pastel-cta text-sm font-semibold active:scale-[0.98] carelink-spring cursor-pointer"
             >
               Concluir e voltar
             </button>
@@ -560,7 +567,7 @@ export function CheckoutModal({
                 type="button"
                 onClick={handleSubmitPayment}
                 disabled={phase === 'processing' || !checkoutEnabled || !targetCheck.ok}
-                className="w-full min-h-[48px] py-3 rounded-full carelink-gel-emblem text-white text-sm font-semibold hover:opacity-95 disabled:opacity-55 disabled:cursor-not-allowed transition-opacity flex items-center justify-center gap-2 cursor-pointer shadow-[0_6px_20px_rgba(120,93,170,0.28)]"
+                className="w-full min-h-[48px] py-3 rounded-full carelink-pastel-cta text-sm font-semibold disabled:opacity-55 disabled:cursor-not-allowed transition-opacity flex items-center justify-center gap-2 cursor-pointer"
               >
                 {phase === 'processing' && <Loader2 className="w-4 h-4 animate-spin" />}
                 {phase === 'processing'

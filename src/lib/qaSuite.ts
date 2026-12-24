@@ -72,6 +72,12 @@ import {
 } from './shiftProtocol';
 import { formatThreePartToast, HUMAN_TOAST_PRESETS } from './toastMessages';
 import {
+  BILLING_GOLIVE_PLAYBOOK_STEPS,
+  buildSubscriptionLifecycleSteps,
+  computeExecutiveMrrProjection,
+  evaluateTrialCountdownNudge,
+} from './billingJourneyEngine';
+import {
   applyMutualShiftConfirmation,
   attachMutualCompletedShiftsCount,
   buildBillingReceiptSummary,
@@ -4996,19 +5002,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 220 CloudOps)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 222 CloudOps)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 220 &&
+    CLOUDOPS_TOTAL_COUNT === 222 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 220 &&
+    post225Metrics.combinedPassed === results.length + 222 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
     'Single Source / Coerência Fatia 30–37 & Trilha Crítica',
-    'qualityMetrics reflete exatos 220 testes CloudOps + suíte QA ao vivo sem drift',
+    'qualityMetrics reflete exatos 222 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -7642,17 +7648,17 @@ export function runQaSuite(): QaTestCase[] {
     badgeStrictA8Ok
   );
 
-  // QA-298: Governança J5 — Verificação SSoT Coordenada (354 QA + 220 CloudOps = 574)
+  // QA-298: Governança J5 — Verificação SSoT Coordenada (358 QA + 222 CloudOps = 580)
   const totals298 = getBaselineVerificationTotals();
   const ssoFinalOk =
-    totals298.qaTotal === 354 &&
-    totals298.serverTotal === 220 &&
-    totals298.combinedTotal === 574;
+    totals298.qaTotal === 358 &&
+    totals298.serverTotal === 222 &&
+    totals298.combinedTotal === 580;
   push(
     'QA-298',
     'QA Crítico',
-    'Governança J5 / SSoT Final Sincronizado (574/574)',
-    'qualityMetrics SSoT reflete exatamente 354 QA + 220 CloudOps = 574 testes verdes',
+    'Governança J5 / SSoT Final Sincronizado (580/580)',
+    'qualityMetrics SSoT reflete exatamente 358 QA + 222 CloudOps = 580 testes verdes',
     'true',
     String(ssoFinalOk),
     ssoFinalOk
@@ -9812,24 +9818,157 @@ export function runQaSuite(): QaTestCase[] {
     qa354Pass
   );
 
-  // QA-295: Governança J5 / Zero-Drift SSoT Final (354 QA + 220 CloudOps = 574)
+  // QA-355: Motor de Trilha de Faturamento — Nudges de Trial 60d (D45/D55/D59) e Carência 5d
+  const nudgeD45 = evaluateTrialCountdownNudge({
+    role: 'professional',
+    status: 'trial',
+    trialDaysLeft: 14,
+  });
+  const nudgeD55 = evaluateTrialCountdownNudge({
+    role: 'professional',
+    status: 'trial',
+    trialDaysLeft: 4,
+  });
+  const nudgeD59 = evaluateTrialCountdownNudge({
+    role: 'professional',
+    status: 'trial',
+    trialDaysLeft: 1,
+  });
+  const nudgeGrace = evaluateTrialCountdownNudge({
+    role: 'professional',
+    status: 'past_due',
+    graceDaysLeft: 3,
+  });
+  const nudgePj = evaluateTrialCountdownNudge({
+    role: 'company_pj',
+    status: 'ativo',
+  });
+  const qa355Pass =
+    nudgeD45.stage === 'd45_info' &&
+    nudgeD55.stage === 'd55_warning' &&
+    nudgeD59.stage === 'd59_urgent' &&
+    nudgeGrace.stage === 'grace_5d' &&
+    nudgeGrace.daysLeft === 3 &&
+    nudgePj.stage === 'none';
+  push(
+    'QA-355',
+    'Implementador',
+    'Faturamento / Nudges Determinísticos Trial 60d & Carência 5d',
+    'evaluateTrialCountdownNudge classifica D45/D55/D59, carência de 5 dias e acesso PJ sem trial',
+    'true',
+    String(qa355Pass),
+    qa355Pass
+  );
+
+  // QA-356: Motor de Trilha de Faturamento — Linha do Tempo FSM Pro vs PJ
+  const stepsProTrial = buildSubscriptionLifecycleSteps({
+    role: 'professional',
+    status: 'trial',
+    trialDaysLeft: 45,
+  });
+  const stepsProPaused = buildSubscriptionLifecycleSteps({
+    role: 'professional',
+    status: 'ativo',
+    pauseActive: true,
+  });
+  const stepsPjPastDue = buildSubscriptionLifecycleSteps({
+    role: 'company_pj',
+    status: 'past_due',
+    graceDaysLeft: 2,
+  });
+  const qa356Pass =
+    stepsProTrial.length === 4 &&
+    stepsProTrial[0].state === 'current' &&
+    stepsProPaused[3].state === 'alert' &&
+    stepsPjPastDue[0].caption.includes('sem trial') &&
+    stepsPjPastDue[2].state === 'alert';
+  push(
+    'QA-356',
+    'Arquiteto & Decompositor',
+    'Faturamento / Linha do Tempo FSM (Pro 60d vs PJ Dia 1)',
+    'buildSubscriptionLifecycleSteps modela estados de trial, ativo, carência 5d, pausa 30d e PJ sem trial',
+    'true',
+    String(qa356Pass),
+    qa356Pass
+  );
+
+  // QA-357: Simulador Comercial MRR/ARR & Margem Líquida (Invariantes R$ 25 Pro / R$ 100 PJ)
+  const mrrSample = computeExecutiveMrrProjection({
+    payingPros: 400,
+    pjClinics: 20,
+    avgUnitsPerClinic: 2,
+    pixSharePct: 70,
+    monthlyChurnPct: 5,
+    cloudInfraBrl: 450,
+    taxRatePct: 6,
+  });
+  const mrrClamped = computeExecutiveMrrProjection({
+    payingPros: -50,
+    pjClinics: -10,
+    avgUnitsPerClinic: 999,
+    pixSharePct: 150,
+    monthlyChurnPct: 0,
+    cloudInfraBrl: -100,
+    taxRatePct: 90,
+  });
+  const qa357Pass =
+    mrrSample.proUnitPriceBrl === 25 &&
+    mrrSample.pjUnitPriceBrl === 100 &&
+    mrrSample.proMrrBrl === 10_000 &&
+    mrrSample.pjMrrBrl === 4_000 &&
+    mrrSample.grossMrrBrl === 14_000 &&
+    mrrSample.grossArrBrl === 168_000 &&
+    mrrSample.netMonthlyProfitBrl > 0 &&
+    mrrSample.netMonthlyProfitBrl < mrrSample.grossMrrBrl &&
+    mrrSample.breakEvenProsOnly > 0 &&
+    mrrSample.proSharePct + mrrSample.pjSharePct === 100 &&
+    mrrClamped.grossMrrBrl === 0 &&
+    mrrClamped.netMonthlyProfitBrl === 0;
+  push(
+    'QA-357',
+    'Arquiteto & Decompositor',
+    'Comercial / Simulador MRR, Margem Líquida & Break-even',
+    'computeExecutiveMrrProjection respeita R$ 25/Pro e R$ 100/unidade PJ, calcula margem líquida e blinda extremos',
+    'true',
+    String(qa357Pass),
+    qa357Pass
+  );
+
+  // QA-358: Prontidão Go-Live Faturamento (D1–D5 Zero-Bluff) & Rota Direta /planos
+  const qa358Pass =
+    BILLING_GOLIVE_PLAYBOOK_STEPS.length === 5 &&
+    BILLING_GOLIVE_PLAYBOOK_STEPS.every((s) => s.status === 'NAO_EXECUTADO') &&
+    isBypassWelcomeRoute('/planos') &&
+    isBypassWelcomeRoute('/', '?page=planos');
+  push(
+    'QA-358',
+    'Validador Segurança & LGPD',
+    'Faturamento / Checklist Go-Live D1–D5 Zero-Bluff & Rota /planos',
+    'BILLING_GOLIVE_PLAYBOOK_STEPS mantém D1–D5 como NAO_EXECUTADO e /planos entra direto sem Welcome Gate',
+    'true',
+    String(qa358Pass),
+    qa358Pass
+  );
+
+  // QA-295: Governança J5 / Zero-Drift SSoT Final (358 QA + 222 CloudOps = 580)
   const baselineTotals295 = getBaselineVerificationTotals();
   const routeBypasses295 =
     isBypassWelcomeRoute('/operacao') &&
     isBypassWelcomeRoute('/simulador') &&
     isBypassWelcomeRoute('/ceo/') &&
-    isBypassWelcomeRoute('/docs');
+    isBypassWelcomeRoute('/docs') &&
+    isBypassWelcomeRoute('/planos');
   const zeroDriftPass295 =
     BASELINE_QA_COUNT === results.length + 1 &&
-    baselineTotals295.qaTotal === 354 &&
-    baselineTotals295.serverTotal === 220 &&
-    baselineTotals295.combinedTotal === 574 &&
+    baselineTotals295.qaTotal === 358 &&
+    baselineTotals295.serverTotal === 222 &&
+    baselineTotals295.combinedTotal === 580 &&
     routeBypasses295;
   push(
     'QA-295',
     'QA Crítico',
-    'Governança J5 / Zero-Drift SSoT Final (574/574)',
-    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador) permanecem sincronizados em 574',
+    'Governança J5 / Zero-Drift SSoT Final (580/580)',
+    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador, /planos) permanecem sincronizados em 580',
     'true',
     String(zeroDriftPass295),
     zeroDriftPass295

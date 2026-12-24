@@ -1,24 +1,24 @@
 # 05 — QA, Evidências e Critérios de Qualidade (CareLink SP)
 
-> **Status consolidado (`2026-12-23` · Ondas 1–5 + Polimento Integral Lavanda Acolhedora concluídos):**
-> - **Suíte de Domínio, UX e LGPD (`src/lib/qaSuite.ts`):** **`354/354` aprovados (`FAIL=0`)**
-> - **Suíte CloudOps, BFF e Segurança Edge (`src/server/cloudOps.test.ts`):** **`220/220` aprovados (`FAIL=0`)**
-> - **Total Combinado:** **`574/574` aprovados (`FAIL=0`)**
+> **Status consolidado (`2026-12-24` · Abertura Calma Pausada, Refino Secundário Lavanda, Agendador Vídeo 15 min & Trilha Completa de Faturamento `/planos`):**
+> - **Suíte de Domínio, UX e LGPD (`src/lib/qaSuite.ts`):** **`358/358` aprovados (`FAIL=0`)**
+> - **Suíte CloudOps, BFF e Segurança Edge (`src/server/cloudOps.test.ts`):** **`222/222` aprovados (`FAIL=0`)**
+> - **Total Combinado:** **`580/580` aprovados (`FAIL=0`)**
 > - **TypeScript / Lint (`tsc --noEmit`):** **`0` erros**
 > - **Build estrito (`ALLOW_DEMO_RESET=false VITE_ALLOW_DEMO_RESET=false npm run build`):** **verde (`SERVER_SECRETS_IN_BUNDLE=0`, `dist/docs/` copiado sem `.md`)**
 
 ---
 
-## 1. Distribuição SSoT Auditada (`computeUnifiedQualityMetrics` — `574/574`)
+## 1. Distribuição SSoT Auditada (`computeUnifiedQualityMetrics` — `580/580`)
 
 | Grupo (`agente`) | Quantidade | Participação | Escopo Validado |
 | :--- | :---: | :---: | :--- |
-| **CloudOps, BFF, JWT & Supabase Store** | **`220/220`** | **`38,3%`** | Roteador Edge (`56` endpoints: `49` + `5` SSR + `2` dinâmicos), BFF, **Higiene, Paridade & Polimento Lavanda + Carteira 3D (`R-155a..R-155e` + `R-154a`)**, **Faturamento Multiunidade PJ + Loop E2E Sandbox Worker (`R-152a..R-152c`)**, **Certificação de Segurança 18 Pontos (`R-148a..R-148j`)**, JWT Web Crypto fail-closed, `supabaseStore.ts` RLS + guarda PostgREST/SSRF/CSRF/CORS, URLs assinadas (`TTL <= 180s`), F2-A/F2-B/F3-C, massa sintética Web Standard (`R-147l`), webhooks HMAC e Outbox/DLQ. |
-| **Validador Segurança & LGPD** | **`146/146`** | **`25,7%`** | Projeção pública `A8`, **Carteira do Encontro `CL-XXXX` zero PII (`QA-351`)**, **Cobertura vizinha `RN-09` (`QA-350`)**, **URL canônica limpa sem preview leak (`QA-354`)**, bloqueio PII/autoindicação `?ref=` (`QA-340`), ponte Bearer em memória (`QA-336..QA-338`), massa sintética `C12` zero PII real (`QA-325`), anti-PEP/CID-10 Art. 11 (`QA-305`), `/familia/:token` e `/passagem/:token` SHA-256 + `410 Gone`, `collectsCriminalRecord = false`, magic bytes `5 MB`, sanitização `A4`, cota PF `5/24h` e retenção `30d/7d/0d`. |
-| **QA Crítico (cenários limite)** | **`90/90`** | **`15,8%`** | Fronteira `CL-17` (`469` vs. `470 bps`), **multiunidade PJ + NFSe `LC 116 · 01.05` (`QA-339`)**, SSoT Zero-Drift (`QA-295`/`QA-298`), polos zerados (`Diadema`/`Mauá`), unicidade de trial pós-anonimização, `RN-09` nas 5 perguntas pré-plantão, disputa CDC 7d, Plano B `5/24h`, carência `5d`, escalonamento S2 e idempotência. |
-| **Implementador (fluxos & UX)** | **`96/96`** | **`16,9%`** | **Motor Escala Semanal `weeklyScheduleEngine`, virada 19h–7h, conflito de data, Vídeo 15 min `R$ 0` (`QA-347..QA-349`, `QA-352`)**, **Onboarding 4 passos enxuto (`QA-346`)**, **Valor real no trial Pro & anti-2º-trial (`QA-341`)**, **Ledger PJ multiunidade + banner carência (`QA-342`)**, **Paridade sandbox checkout (`QA-343`)**, demanda 24h (`QA-331`), bairros livres (`QA-332`), agenda futura (`QA-333`), lembretes no sino (`QA-334`), massa sintética stress `80` pros, `Lista | Mapa`, fotos WebP, PWA zero-dep, Hub `/ceo` e Cockpit `/admin`. |
-| **Arquiteto & Decompositor** | **`22/22`** | **`3,9%`** | Contratos SSoT, **derivação automática de escala semanal & ISO dia (`QA-353`)**, integridade de estado local, coordenadas macro-regionais `RADAR_POLE_GEO_COORDS`, paridade `carelinkApi` (**`45` rotas**), `qualityMetrics.ts` Zero Drift, requisitos `11/11` em `'detalhado'` e portabilidade Web Standard (`src/server/*`). |
-| **Total Combinado** | **`574/574`** | **`100,0%`** | **100% aprovado, zero regressões.** |
+| **CloudOps, BFF, JWT & Supabase Store** | **`222/222`** | **`38,3%`** | Roteador Edge (`56` endpoints: `49` + `5` SSR + `2` dinâmicos), BFF, **Abertura Pausada, `/planos`, `BillingCenterCard`, Agendador Vídeo 15 min, Simulador MRR & Web Standard `billingJourneyEngine.ts` (`R-159a..R-159b`)**, **Paridade & Polimento Lavanda (`R-155a..R-158b`)**, **Faturamento Multiunidade PJ + Loop E2E Sandbox Worker (`R-152a..R-152c`)**, **Certificação de Segurança 18 Pontos (`R-148a..R-148j`)**, JWT Web Crypto fail-closed, `supabaseStore.ts` RLS, URLs assinadas (`TTL <= 180s`), webhooks HMAC e Outbox/DLQ. |
+| **Validador Segurança & LGPD** | **`147/147`** | **`25,3%`** | Projeção pública `A8`, **Checklist Go-Live Faturamento `D1–D5` Zero-Bluff (`QA-358`)**, **Carteira do Encontro `CL-XXXX` zero PII (`QA-351`)**, **Cobertura vizinha `RN-09` (`QA-350`)**, **URL canônica limpa (`QA-354`)**, bloqueio PII/autoindicação `?ref=` (`QA-340`), ponte Bearer em memória (`QA-336..QA-338`), massa sintética `C12` zero PII real (`QA-325`), anti-PEP/CID-10 Art. 11 (`QA-305`), `/familia/:token` e `/passagem/:token` SHA-256 + `410 Gone`, `collectsCriminalRecord = false`, magic bytes `5 MB`, sanitização `A4`, cota PF `5/24h` e retenção `30d/7d/0d`. |
+| **QA Crítico (cenários limite)** | **`90/90`** | **`15,5%`** | Fronteira `CL-17` (`469` vs. `470 bps`), **multiunidade PJ + NFSe `LC 116 · 01.05` (`QA-339`)**, SSoT Zero-Drift (`QA-295`/`QA-298`), polos zerados (`Diadema`/`Mauá`), unicidade de trial pós-anonimização, `RN-09` nas 5 perguntas pré-plantão, disputa CDC 7d, Plano B `5/24h`, carência `5d`, escalonamento S2 e idempotência. |
+| **Implementador (fluxos & UX)** | **`97/97`** | **`16,7%`** | **Régua Trial `D45/D55/D59/carência 5d` & Jornada 4 Etapas `billingJourneyEngine.ts` (`QA-355`, `QA-356`)**, **Motor Escala Semanal `weeklyScheduleEngine`, virada 19h–7h, conflito de data, Vídeo 15 min `R$ 0` (`QA-347..QA-349`, `QA-352`)**, **Onboarding 4 passos enxuto (`QA-346`)**, **Valor real no trial Pro & anti-2º-trial (`QA-341`)**, **Ledger PJ multiunidade + banner carência (`QA-342`)**, demanda 24h (`QA-331`), bairros livres (`QA-332`), agenda futura (`QA-333`), lembretes no sino (`QA-334`), massa sintética stress `80` pros, PWA zero-dep, Hub `/ceo` e Cockpit `/admin`. |
+| **Arquiteto & Decompositor** | **`24/24`** | **`4,1%`** | Contratos SSoT, **Simulador MRR Executivo `computeExecutiveMrrProjection` (`QA-357`)**, **rota pública `/planos` em `isBypassWelcomeRoute` (`QA-358`)**, **derivação automática de escala semanal & ISO dia (`QA-353`)**, paridade `carelinkApi` (**`45` rotas**), `qualityMetrics.ts` Zero Drift, requisitos `11/11` em `'detalhado'` e portabilidade Web Standard (`src/server/*`). |
+| **Total Combinado** | **`580/580`** | **`100,0%`** | **100% aprovado, zero regressões.** |
 
 ---
 
@@ -30,7 +30,7 @@
 
 ---
 
-## 3. Verificações Estruturais Confirmadas (Gate `E5` Local — `2026-12-23`)
+## 3. Verificações Estruturais Confirmadas (Gate `E5` Local — `2026-12-24`)
 
 - `JARGON_HITS=0`: zero jargão técnico (`REQ-*`, `RN-09`, `CL-17`, `A4`, `A8`, `DTO`, `bps`, `kill switch`) nas Camadas 1 e 2.
 - `NEW_VISUALS_SVG_MERMAID=0`: `docs/index.html`, `docs/apresentacao-ceo.html`, `PrivacyShieldCanvas.tsx`, `SpCoverageRadar.tsx`, `ExecutiveChartsSection.tsx`, `PublicFamilyAccompanimentView.tsx` e demais componentes das Camadas 1–2 sem `<svg>` inline e sem Mermaid.
@@ -51,7 +51,7 @@
 ## 5. Critérios Objetivos para Liberar Ida para Produção (Go-Live)
 
 1. Sincronização final no GitHub (`JotaSSInc/CareLink_SP_1`) com pipeline de CI verde no GitHub Actions.
-2. `tsc --noEmit`, `qaSuite` (`>= 354`), `cloudOps` (`>= 214`) e build estrito (`ALLOW_DEMO_RESET=false`, `SERVER_SECRETS_IN_BUNDLE=0`) aprovados no mesmo SHA.
+2. `tsc --noEmit`, `qaSuite` (`>= 358`), `cloudOps` (`>= 222`) e build estrito (`ALLOW_DEMO_RESET=false`, `SERVER_SECRETS_IN_BUNDLE=0`) aprovados no mesmo SHA.
 3. Migrations `0001`–`0007` + seed aplicados no **Supabase Pro (`sa-east-1`)** de produção, `tabela_aberta.sql` limpo e `pgTAP` verde.
 4. Bucket privado `evidencias` validado em produção (`TTL <= 180s`, expurgo `30d/7d/0d`).
 5. **Cloudflare Worker** promovido para produção oficial com `worker/index.ts`, `wrangler.toml`, JWT Supabase, Cron (`*/5 * * * *`), DNS/TLS, Turnstile e secrets fora do código.

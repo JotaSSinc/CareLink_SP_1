@@ -37,6 +37,7 @@ interface MinhaSemanaViewProps {
   ) => void;
   onOpenConversation?: (conversationId: string) => void;
   onOpenCheckoutPro?: (pro: ProfessionalProfile) => void;
+  onOpenPlans?: () => void;
 }
 
 export function MinhaSemanaView({
@@ -46,6 +47,7 @@ export function MinhaSemanaView({
   onQuickUpdateAvailability,
   onOpenConversation,
   onOpenCheckoutPro,
+  onOpenPlans,
 }: MinhaSemanaViewProps) {
   const [schedule, setSchedule] = useState<WeeklyScheduleMap>(() =>
     deriveWeeklyScheduleFromCard(pro)
@@ -144,7 +146,7 @@ export function MinhaSemanaView({
   return (
     <section
       aria-label="Minha semana do profissional"
-      className="rounded-[26px] border border-[#ebe6f3] dark:border-[#393346] bg-white dark:bg-[#1e1927] p-5 sm:p-7 space-y-6 carelink-surface"
+      className="rounded-[28px] bg-white dark:bg-[#1e1927] dark:border dark:border-[#393346] shadow-[0_14px_36px_-22px_rgba(47,38,64,0.18)] p-5 sm:p-7 space-y-6 carelink-surface"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#ebe6f3] dark:border-[#393346] pb-4">
         <div className="space-y-1">
@@ -223,7 +225,7 @@ export function MinhaSemanaView({
                       <button
                         type="button"
                         onClick={() => onOpenConversation(conv.id)}
-                        className="min-h-[44px] px-4 rounded-full carelink-gel-emblem text-white text-xs font-semibold hover:opacity-95 cursor-pointer shrink-0"
+                        className="min-h-[44px] px-4 rounded-full carelink-pastel-cta text-xs font-semibold cursor-pointer shrink-0"
                       >
                         Abrir
                       </button>
@@ -392,15 +394,26 @@ export function MinhaSemanaView({
             <span>60 dias grátis · depois R$ 25/mês · cancele em 1 toque</span>
           </p>
         </div>
-        {onOpenCheckoutPro && (
-          <button
-            type="button"
-            onClick={() => onOpenCheckoutPro(pro)}
-            className="min-h-[44px] px-5 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa] cursor-pointer shrink-0"
-          >
-            Ver meu plano
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onOpenPlans && (
+            <button
+              type="button"
+              onClick={onOpenPlans}
+              className="min-h-[44px] px-4 rounded-full bg-[#e9dffb] dark:bg-[#3b304f] text-xs font-semibold text-[#5b418b] dark:text-[#ded0f6] hover:bg-[#ddd0f8] cursor-pointer"
+            >
+              Ver planos
+            </button>
+          )}
+          {onOpenCheckoutPro && (
+            <button
+              type="button"
+              onClick={() => onOpenCheckoutPro(pro)}
+              className="min-h-[44px] px-5 rounded-full bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] text-xs font-semibold text-[#2f2640] dark:text-[#f1eff6] hover:border-[#785daa] cursor-pointer"
+            >
+              Ver meu plano
+            </button>
+          )}
+        </div>
       </div>
     </section>
   );

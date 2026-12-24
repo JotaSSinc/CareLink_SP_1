@@ -33,6 +33,7 @@ interface NurseLandingViewProps {
   onExploreDirectory: () => void;
   onReturnWelcome?: () => void;
   onOpenVideo?: (initialMode?: 'stories' | 'video') => void;
+  onOpenPlans?: () => void;
   explainerVideoUrl?: string;
   referralCode?: string;
   onTrackReferralShare?: () => void;
@@ -66,12 +67,13 @@ export function NurseLandingView({
   onExploreDirectory,
   onReturnWelcome,
   onOpenVideo,
+  onOpenPlans,
   explainerVideoUrl,
   referralCode,
   onTrackReferralShare,
 }: NurseLandingViewProps) {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
-  const [heroScenePlaying, setHeroScenePlaying] = useState(true);
+  const [heroScenePlaying, setHeroScenePlaying] = useState(false);
   const [heroSceneVideoFailed, setHeroSceneVideoFailed] = useState(false);
   const [ogImgFailed, setOgImgFailed] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -216,6 +218,15 @@ export function NurseLandingView({
             <a href="#beneficios" className="min-h-[44px] inline-flex items-center hover:text-[#2f2640] dark:hover:text-[#f1eff6] transition-colors whitespace-nowrap shrink-0">
               Benefícios
             </a>
+            {onOpenPlans && (
+              <button
+                type="button"
+                onClick={onOpenPlans}
+                className="min-h-[44px] hover:text-[#785daa] dark:hover:text-[#c8b1ec] transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1"
+              >
+                Planos
+              </button>
+            )}
             <button
               type="button"
               onClick={onExploreDirectory}
@@ -239,7 +250,7 @@ export function NurseLandingView({
             <button
               type="button"
               onClick={onStartOnboarding}
-              className="min-h-[44px] px-3 sm:px-5 py-2 rounded-full bg-[#785daa] dark:bg-[#c8b1ec] text-white dark:text-[#120f18] text-xs font-semibold hover:bg-[#664b96] dark:hover:bg-[#ded0f6] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] focus-visible:ring-offset-2 carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] px-3.5 sm:px-5 py-2 rounded-full carelink-pastel-cta text-xs font-semibold active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] focus-visible:ring-offset-2 carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span className="sm:hidden">Criar perfil</span>
               <span className="hidden sm:inline">Criar perfil grátis (60d)</span>
@@ -270,7 +281,7 @@ export function NurseLandingView({
                 <button
                   type="button"
                   onClick={onStartOnboarding}
-                  className="min-h-[48px] w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#785daa] dark:bg-[#c8b1ec] text-white dark:text-[#120f18] text-sm font-bold hover:bg-[#664b96] dark:hover:bg-[#ded0f6] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] focus-visible:ring-offset-2 carelink-spring whitespace-nowrap cursor-pointer"
+                  className="min-h-[48px] w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full carelink-pastel-cta text-sm font-bold active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] focus-visible:ring-offset-2 carelink-spring whitespace-nowrap cursor-pointer"
                 >
                   Criar perfil grátis (60 dias)
                   <ArrowRight className="w-4 h-4" />
@@ -284,9 +295,20 @@ export function NurseLandingView({
                 </button>
               </div>
               <div className="pt-3 border-t border-[#e7e2f1] dark:border-[#393346] flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs font-medium text-[#635975] dark:text-[#bab3cb] tabular-nums">
-                  60 dias grátis · depois R$ 25/mês · cancele em 1 toque
-                </p>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <p className="text-xs font-medium text-[#635975] dark:text-[#bab3cb] tabular-nums">
+                    60 dias grátis · depois R$ 25/mês · cancele em 1 toque
+                  </p>
+                  {onOpenPlans && (
+                    <button
+                      type="button"
+                      onClick={onOpenPlans}
+                      className="text-xs font-semibold text-[#785daa] dark:text-[#c8b1ec] underline underline-offset-4 hover:text-[#5b418b] cursor-pointer"
+                    >
+                      Ver tabela de planos
+                    </button>
+                  )}
+                </div>
                 {onOpenVideo && (
                   <ExplainerVideoTrigger
                     onClick={(mode) => onOpenVideo(mode)}
@@ -298,7 +320,7 @@ export function NurseLandingView({
             </div>
           </div>
 
-          <div className="lg:col-span-5 relative rounded-[28px] overflow-hidden bg-[#2f2640] min-h-[260px] sm:min-h-[340px] border border-[#e7e2f1] dark:border-[#393346] carelink-surface">
+          <div className="lg:col-span-5 relative rounded-[28px] overflow-hidden bg-[#2f2640] min-h-[260px] sm:min-h-[340px] shadow-[0_18px_44px_-24px_rgba(47,38,64,0.28)] carelink-surface">
             {!heroSceneVideoFailed ? (
               <>
                 <video
@@ -307,7 +329,6 @@ export function NurseLandingView({
                   poster={NURSE_HERO_URL}
                   muted
                   loop
-                  autoPlay
                   playsInline
                   preload="metadata"
                   onPlaying={() => setHeroScenePlaying(true)}
@@ -809,7 +830,7 @@ export function NurseLandingView({
           type="button"
           tabIndex={showStickyBottomCta ? 0 : -1}
           onClick={onStartOnboarding}
-          className="w-full min-h-[48px] py-2.5 rounded-full bg-[#785daa] dark:bg-[#c8b1ec] text-white dark:text-[#120f18] text-sm font-bold hover:bg-[#664b96] dark:hover:bg-[#ded0f6] active:scale-[0.98] carelink-spring flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full min-h-[48px] py-2.5 rounded-full carelink-pastel-cta text-sm font-bold active:scale-[0.98] carelink-spring flex items-center justify-center gap-2 cursor-pointer"
         >
           Criar perfil grátis (60d)
           <ArrowRight className="w-4 h-4" />

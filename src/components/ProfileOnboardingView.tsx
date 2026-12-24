@@ -71,6 +71,7 @@ import {
   resolveHumanSubscriptionBanner,
 } from '../lib/cycleAndOpsEngine';
 import { AccountStatusBanner } from './AccountStatusBanner';
+import { BillingCenterCard } from './BillingCenterCard';
 import { ContaFamiliaView } from './ContaFamiliaView';
 import { EconomyCalculatorCard } from './EconomyCalculatorCard';
 import { MinhaSemanaView } from './MinhaSemanaView';
@@ -132,6 +133,7 @@ interface ProfileOnboardingViewProps {
   onRevokeHealthConsent?: (targetProfileId?: string) => void;
   futureAvailabilitySlots?: ProFutureAvailabilitySlot[];
   onSaveFutureAvailabilitySlot?: (slot: ProFutureAvailabilitySlot) => void;
+  onOpenPlans?: () => void;
 }
 
 export function ProfileOnboardingView({
@@ -172,6 +174,7 @@ export function ProfileOnboardingView({
   onRevokeHealthConsent,
   futureAvailabilitySlots = [],
   onSaveFutureAvailabilitySlot,
+  onOpenPlans,
 }: ProfileOnboardingViewProps) {
   const [pageMode, setPageMode] = useState<'register' | 'account'>(
     initialPageMode ?? (actor.role === 'family_pf' ? 'account' : 'register')
@@ -525,6 +528,7 @@ export function ProfileOnboardingView({
             onRemoveAvailabilityAlert={onRemoveAvailabilityAlert}
             onOpenConversation={onOpenConversation}
             onRevokeHealthConsent={onRevokeHealthConsent ? () => onRevokeHealthConsent() : undefined}
+            onOpenPlans={onOpenPlans}
           />
         ) : (
           <>
@@ -536,6 +540,7 @@ export function ProfileOnboardingView({
               onQuickUpdateAvailability={onQuickUpdateAvailability}
               onOpenConversation={onOpenConversation}
               onOpenCheckoutPro={onOpenCheckoutPro}
+              onOpenPlans={onOpenPlans}
             />
           )}
           {/* Managed Profile Controls: Contexto Profissional ou Empresa PJ */}
@@ -1073,7 +1078,39 @@ export function ProfileOnboardingView({
                   transactions,
                 });
                 return (
-                  <div className="space-y-3">
+                  <div className="space-y-4">
+                    <BillingCenterCard
+                      role="professional"
+                      status={myManagedPro.assinaturaStatus}
+                      trialDaysLeft={myManagedPro.trialDiasRestantes}
+                      graceDaysLeft={myManagedPro.carenciaDiasRestantes}
+                      pauseActive={Boolean(pausedUntilIsoByPro[myManagedPro.id]) || !myManagedPro.publicado}
+                      referralBonusDays={(referralState?.proQualifiedCount ?? 0) * 30}
+                      onOpenCheckout={() => onOpenCheckoutPro(myManagedPro)}
+                      onOpenPlans={onOpenPlans}
+                      onPause30Days={async () => {
+                        const paused = pauseSubscription30Days({
+                          profileId: myManagedPro.id,
+                          currentStatus: myManagedPro.assinaturaStatus,
+                          alreadyPausedUntilIso: pausedUntilIsoByPro[myManagedPro.id],
+                        });
+                        if (!paused.ok) {
+                          setPauseFeedback(paused.reason);
+                          return;
+                        }
+                        await carelinkApi.pauseSubscription30d({ profileId: myManagedPro.id });
+                        setPausedUntilIsoByPro((prev) => ({
+                          ...prev,
+                          [myManagedPro.id]: paused.pausaAteIso,
+                        }));
+                        setPauseFeedback(paused.message);
+                      }}
+                      onCancelOneClick={
+                        myManagedPro.assinaturaStatus === 'ativo'
+                          ? () => onCancelSubscription(myManagedPro.id)
+                          : undefined
+                      }
+                    />
                     <AccountStatusBanner
                       banner={proBanner}
                       compact
@@ -1122,26 +1159,45 @@ export function ProfileOnboardingView({
               })()}
 
               {managedTab === 'plano' && actor.role === 'company_pj' && (
-                <AccountStatusBanner
-                  banner={resolveHumanSubscriptionBanner({
-                    role: 'company_pj',
-                    status: actor.pjAssinaturaStatus,
-                    pjAssinaturaAtiva: actor.pjAssinaturaAtiva,
-                    pjActiveUnitsCount: Math.max(1, pjUnits.filter((u) => u.ativa).length),
-                  })}
-                  compact
-                  onPrimaryAction={() =>
-                    onOpenCheckoutPj({
-                      nome: actor.nome,
-                      unidadesAtivas: Math.max(1, pjUnits.filter((u) => u.ativa).length),
-                    })
-                  }
-                  onSecondaryAction={
-                    actor.pjAssinaturaAtiva && actor.pjAssinaturaStatus !== 'past_due'
-                      ? onCancelPjSubscription
-                      : undefined
-                  }
-                />
+                <div className="space-y-4">
+                  <BillingCenterCard
+                    role="company_pj"
+                    status={actor.pjAssinaturaStatus ?? (actor.pjAssinaturaAtiva ? 'ativo' : 'expirado')}
+                    pjActiveUnits={Math.max(1, pjUnits.filter((u) => u.ativa).length)}
+                    onOpenCheckout={() =>
+                      onOpenCheckoutPj({
+                        nome: actor.nome,
+                        unidadesAtivas: Math.max(1, pjUnits.filter((u) => u.ativa).length),
+                      })
+                    }
+                    onOpenPlans={onOpenPlans}
+                    onCancelOneClick={
+                      actor.pjAssinaturaAtiva && actor.pjAssinaturaStatus !== 'past_due'
+                        ? onCancelPjSubscription
+                        : undefined
+                    }
+                  />
+                  <AccountStatusBanner
+                    banner={resolveHumanSubscriptionBanner({
+                      role: 'company_pj',
+                      status: actor.pjAssinaturaStatus,
+                      pjAssinaturaAtiva: actor.pjAssinaturaAtiva,
+                      pjActiveUnitsCount: Math.max(1, pjUnits.filter((u) => u.ativa).length),
+                    })}
+                    compact
+                    onPrimaryAction={() =>
+                      onOpenCheckoutPj({
+                        nome: actor.nome,
+                        unidadesAtivas: Math.max(1, pjUnits.filter((u) => u.ativa).length),
+                      })
+                    }
+                    onSecondaryAction={
+                      actor.pjAssinaturaAtiva && actor.pjAssinaturaStatus !== 'past_due'
+                        ? onCancelPjSubscription
+                        : undefined
+                    }
+                  />
+                </div>
               )}
 
               {managedTab === 'plano' && actor.role === 'family_pf' && (

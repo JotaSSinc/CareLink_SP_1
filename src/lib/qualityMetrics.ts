@@ -124,6 +124,7 @@ export function isBypassWelcomeRoute(
   const directRoutes = new Set([
     '/convite',
     '/sou-enfermeiro',
+    '/planos',
     '/admin',
     '/dev',
     '/engenharia',
@@ -135,6 +136,7 @@ export function isBypassWelcomeRoute(
   const directPageParams = new Set([
     'convite',
     'sou-enfermeiro',
+    'planos',
     'admin',
     'dev',
     'engenharia',
@@ -363,8 +365,8 @@ export function resolveCardVisualFallback(
 // 2. SINGLE SOURCE OF TRUTH — MÉTRICAS UNIFICADAS & 4 GRÁFICOS EXECUTIVOS (ZERO SVG)
 // ============================================================================
 
-export const BASELINE_QA_COUNT = 354;
-export const CLOUDOPS_TOTAL_COUNT = 220;
+export const BASELINE_QA_COUNT = 358;
+export const CLOUDOPS_TOTAL_COUNT = 222;
 
 export function getBaselineVerificationTotals(): {
   qaTotal: number;
