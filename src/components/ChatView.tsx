@@ -981,7 +981,7 @@ export function ChatView({
       {/* Clean Split Workspace — Unified Pure-White Conversation List Card */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-[540px]">
         <aside
-          className={`lg:col-span-4 bg-white dark:bg-[#1e1927] rounded-[28px] shadow-[0_12px_32px_-20px_rgba(47,38,64,0.22)] border border-[#f1edf7] dark:border-[#342e44] overflow-hidden flex flex-col ${
+          className={`lg:col-span-4 bg-white dark:bg-[#1e1927] rounded-[30px] shadow-[0_14px_36px_-20px_rgba(47,38,64,0.2)] dark:border dark:border-[#342e44] overflow-hidden flex flex-col ${
             mobileShowThread && activeConv ? 'hidden lg:flex' : 'flex'
           }`}
         >

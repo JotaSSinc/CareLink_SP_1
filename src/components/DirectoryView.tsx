@@ -22,6 +22,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Star,
+  Video,
   X,
 } from 'lucide-react';
 import {
@@ -219,6 +220,7 @@ export function DirectoryView({
   const [showQuickShiftSheet, setShowQuickShiftSheet] = useState(false);
   const [unifiedRequestTab, setUnifiedRequestTab] = useState<'match' | 'rapido'>('match');
   const [viewMode, setViewMode] = useState<'lista' | 'mapa'>('lista');
+  const [showMobileMap, setShowMobileMap] = useState(false);
   const [showEconomyCalc, setShowEconomyCalc] = useState(false);
   const [showPjBatchAccordion, setShowPjBatchAccordion] = useState(false);
   const [quickAreaId, setQuickAreaId] = useState<string>(AREAS_CATALOG[0]?.id ?? 'moema');
@@ -959,55 +961,57 @@ export function DirectoryView({
     <div className="space-y-8 sm:space-y-12">
       {/* SPLIT-STAGE ARCHITECTURE: Left Progressive Sheet + Live List | Right Sticky Full-Height Map (.pl-tela) */}
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(440px,43%)_minmax(0,1fr)] lg:gap-7 items-start">
-        {/* Mobile Sticky Map Header (pulls seamlessly under rounded white sheet) */}
-        <div className="lg:hidden -mx-3 sm:-mx-5 h-[clamp(170px,24dvh,225px)] sticky top-[62px] z-10 overflow-hidden">
-          <SpCoverageRadar
-            professionals={filteredPros.length > 0 ? filteredPros : publishedPros}
-            conversations={conversations}
-            selectedPoleId={selectedPoleId}
-            onSelectPole={handleSelectRadarPole}
-            selectedClusterId={cluster}
-            onSelectCluster={handleSelectAnchorCluster}
-            turno={turno}
-            onSelectTurno={(nextTurno) => {
-              triggerFilterShimmer();
-              setTurno(nextTurno);
-            }}
-            stageMode
-            stageSummaryLabel={`${filteredPros.length} ${filteredPros.length === 1 ? 'pessoa' : 'pessoas'} · ${activeDiscoverySummary.whereLabel}`}
-          />
-        </div>
+        {/* Optional Mobile Map Drawer (hidden by default so mobile fold opens serene like reference) */}
+        {showMobileMap && (
+          <div className="lg:hidden mb-3 h-[240px] rounded-[28px] overflow-hidden shadow-[0_14px_34px_-18px_rgba(47,38,64,0.22)]">
+            <SpCoverageRadar
+              professionals={filteredPros.length > 0 ? filteredPros : publishedPros}
+              conversations={conversations}
+              selectedPoleId={selectedPoleId}
+              onSelectPole={handleSelectRadarPole}
+              selectedClusterId={cluster}
+              onSelectCluster={handleSelectAnchorCluster}
+              turno={turno}
+              onSelectTurno={(nextTurno) => {
+                triggerFilterShimmer();
+                setTurno(nextTurno);
+              }}
+              stageMode
+              stageSummaryLabel={`${filteredPros.length} ${filteredPros.length === 1 ? 'pessoa' : 'pessoas'} · ${activeDiscoverySummary.whereLabel}`}
+            />
+          </div>
+        )}
 
-        {/* LEFT SHEET (.pl-folha): Calm Activity Banners + 3-Step Discovery + Matched Profiles */}
-        <div className="relative z-20 -mt-5 lg:mt-0 rounded-t-[32px] lg:rounded-none bg-[#faf8ff] dark:bg-[#120f18] lg:bg-transparent lg:dark:bg-transparent pt-4 lg:pt-1 px-1 sm:px-2 lg:px-0 shadow-[0_-14px_30px_-18px_rgba(47,38,64,0.22)] lg:shadow-none space-y-5">
-          {/* 2 Compact Stacked Live Activity Banners (driven by real conversations) */}
+        {/* LEFT SHEET (.pl-folha): Pastel Activity Banners + Open Discovery + Matched Profiles */}
+        <div className="relative z-20 lg:pt-1 space-y-5">
+          {/* 2 Borderless Soft-Lavender Activity Pills (matching screenshot 041643) */}
           {(liveActivityHighlights.acceptedConv || liveActivityHighlights.messageConv) && (
-            <div className="space-y-2" aria-label="Atividades recentes">
+            <div className="space-y-2.5" aria-label="Atividades recentes">
               {liveActivityHighlights.acceptedConv && (
                 <button
                   type="button"
                   onClick={() =>
                     onOpenConversation?.(liveActivityHighlights.acceptedConv!.id)
                   }
-                  className="group w-full min-h-[58px] pl-2.5 pr-4 py-2 rounded-[20px] bg-white/95 dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] shadow-[0_8px_22px_-16px_rgba(47,38,64,0.2)] flex items-center justify-between gap-3 text-left hover:border-[#785daa] transition-colors cursor-pointer active:scale-[0.99]"
+                  className="group w-full min-h-[60px] pl-2.5 pr-4 py-2 rounded-[28px] bg-[#efe9fc] dark:bg-[#2a223a] hover:bg-[#e7ddf9] dark:hover:bg-[#352b48] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer active:scale-[0.99]"
                 >
                   <span className="flex items-center gap-3 min-w-0">
                     <img
                       src={CLAY_ICONS.calendarioCoracao}
                       alt=""
                       aria-hidden="true"
-                      className="carelink-o3 w-10 h-10 shrink-0"
+                      className="carelink-o3 w-11 h-11 shrink-0"
                     />
                     <span className="min-w-0">
-                      <strong className="block text-[13px] font-bold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                      <strong className="block text-[14px] font-bold text-[#2f2640] dark:text-[#f1eff6] truncate leading-tight">
                         {liveActivityHighlights.acceptedFirstName} aceitou seu pedido
                       </strong>
-                      <span className="block text-xs text-[#645b76] dark:text-[#bab3cb] truncate">
+                      <span className="block text-xs text-[#5d5172] dark:text-[#cbc2df] truncate mt-0.5">
                         Turno combinado · abrir detalhes
                       </span>
                     </span>
                   </span>
-                  <ChevronRight className="w-4 h-4 text-[#8c7ca9] shrink-0 transition-transform group-hover:translate-x-0.5" />
+                  <ChevronRight className="w-4 h-4 text-[#7c6a9e] shrink-0 transition-transform group-hover:translate-x-0.5" />
                 </button>
               )}
 
@@ -1017,32 +1021,32 @@ export function DirectoryView({
                   onClick={() =>
                     onOpenConversation?.(liveActivityHighlights.messageConv!.id)
                   }
-                  className="group w-full min-h-[58px] pl-2.5 pr-4 py-2 rounded-[20px] bg-white/95 dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] shadow-[0_8px_22px_-16px_rgba(47,38,64,0.2)] flex items-center justify-between gap-3 text-left hover:border-[#785daa] transition-colors cursor-pointer active:scale-[0.99]"
+                  className="group w-full min-h-[60px] pl-2.5 pr-4 py-2 rounded-[28px] bg-[#efe9fc] dark:bg-[#2a223a] hover:bg-[#e7ddf9] dark:hover:bg-[#352b48] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer active:scale-[0.99]"
                 >
                   <span className="flex items-center gap-3 min-w-0">
                     <img
                       src={CLAY_ICONS.chatCoracao}
                       alt=""
                       aria-hidden="true"
-                      className="carelink-o3 w-10 h-10 shrink-0"
+                      className="carelink-o3 w-11 h-11 shrink-0"
                     />
                     <span className="min-w-0">
-                      <strong className="block text-[13px] font-bold text-[#2f2640] dark:text-[#f1eff6] truncate">
+                      <strong className="block text-[14px] font-bold text-[#2f2640] dark:text-[#f1eff6] truncate leading-tight">
                         Conversa com {liveActivityHighlights.messageFirstName}
                       </strong>
-                      <span className="block text-xs text-[#645b76] dark:text-[#bab3cb] truncate">
+                      <span className="block text-xs text-[#5d5172] dark:text-[#cbc2df] truncate mt-0.5">
                         {liveActivityHighlights.latestMsgPreview}
                       </span>
                     </span>
                   </span>
-                  <ChevronRight className="w-4 h-4 text-[#8c7ca9] shrink-0 transition-transform group-hover:translate-x-0.5" />
+                  <ChevronRight className="w-4 h-4 text-[#7c6a9e] shrink-0 transition-transform group-hover:translate-x-0.5" />
                 </button>
               )}
             </div>
           )}
 
-          {/* Calm Header Line */}
-          <div className="space-y-2">
+          {/* Open Calm Heading Line */}
+          <div className="space-y-1.5 pt-1">
             <div className="flex items-center justify-between gap-2 text-xs text-[#645b76] dark:text-[#bab3cb]">
               <div className="inline-flex items-center gap-2 min-w-0">
                 <span className="font-semibold text-[#2f2640] dark:text-[#f1eff6] truncate">
@@ -1063,19 +1067,34 @@ export function DirectoryView({
                   </>
                 )}
               </div>
-              {onOpenVideo && (
+              <div className="inline-flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={onOpenVideo}
-                  className="min-h-[36px] px-3 rounded-full bg-[#f3edfd] dark:bg-[#272133] inline-flex items-center gap-1.5 text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:bg-[#e4d9fb] dark:hover:bg-[#3b304f] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                  aria-pressed={showMobileMap}
+                  onClick={() => setShowMobileMap((v) => !v)}
+                  className={`lg:hidden min-h-[36px] px-3 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                    showMobileMap
+                      ? 'bg-[#dfd4fa] text-[#2f2640]'
+                      : 'bg-[#f3edfd] dark:bg-[#272133] text-[#64498f] dark:text-[#ded0f6]'
+                  }`}
                 >
-                  <PlayCircle className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
-                  <span>Como funciona</span>
+                  <MapPin className="w-3.5 h-3.5 shrink-0" />
+                  <span>{showMobileMap ? 'Fechar mapa' : 'Mapa'}</span>
                 </button>
-              )}
+                {onOpenVideo && (
+                  <button
+                    type="button"
+                    onClick={onOpenVideo}
+                    className="hidden sm:inline-flex min-h-[36px] px-3 rounded-full bg-[#f3edfd] dark:bg-[#272133] items-center gap-1.5 text-xs font-semibold text-[#64498f] dark:text-[#ded0f6] hover:bg-[#e4d9fb] dark:hover:bg-[#3b304f] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <PlayCircle className="w-3.5 h-3.5 text-[#785daa] dark:text-[#c8b1ec] shrink-0" />
+                    <span>Como funciona</span>
+                  </button>
+                )}
+              </div>
             </div>
 
-            <h1 className="font-display text-[clamp(1.65rem,2.45vw,2.25rem)] font-bold text-[#2f2640] dark:text-[#f1eff6] leading-[1.1] tracking-[-0.028em] text-balance">
+            <h1 className="font-display text-[clamp(1.75rem,2.6vw,2.25rem)] font-bold text-[#2f2640] dark:text-[#f1eff6] leading-[1.08] tracking-[-0.03em] text-balance">
               {discoveryOpen
                 ? wizardStep === 1
                   ? 'De que cuidado você precisa?'
@@ -1084,25 +1103,31 @@ export function DirectoryView({
                   : 'Para qual dia e turno?'
                 : effectivePersona.heroTitle}
             </h1>
-            <p className="text-sm text-[#645b76] dark:text-[#bab3cb] leading-relaxed text-pretty">
-              <span className="font-mono font-semibold text-[#64498f] dark:text-[#c8b1ec] tabular-nums">
-                {verifiedFilteredCount}
-              </span>{' '}
-              {verifiedFilteredCount === 1 ? 'profissional verificado' : 'profissionais verificados'} · combine direto, sem taxa escondida
-            </p>
+            {(!discoveryOpen || wizardStep >= 2) && (
+              <p className="text-sm text-[#645b76] dark:text-[#bab3cb] leading-relaxed text-pretty">
+                <span className="font-mono font-semibold text-[#64498f] dark:text-[#c8b1ec] tabular-nums">
+                  {verifiedFilteredCount}
+                </span>{' '}
+                {verifiedFilteredCount === 1 ? 'profissional verificado' : 'profissionais verificados'} · combine direto, sem taxa escondida
+              </p>
+            )}
           </div>
 
-          {/* Progressive 3-Step Discovery Sheet OR Sleek 1-Line Summary Capsule */}
+          {/* Open-Canvas Discovery (Step 1 directly on #faf8ff matching screenshots 041643/041648; boxed sheet for Step 2/3) */}
           {discoveryOpen ? (
             <section
               aria-label="Assistente guiado em 3 passos"
-              className="carelink-panel-enter rounded-[28px] bg-white dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346] p-4 sm:p-5 space-y-5 shadow-[0_14px_34px_-22px_rgba(47,38,64,0.2)]"
+              className={`carelink-panel-enter space-y-5 ${
+                wizardStep >= 2
+                  ? 'rounded-[28px] bg-white dark:bg-[#1e1927] p-4 sm:p-5 shadow-[0_14px_34px_-22px_rgba(47,38,64,0.2)]'
+                  : 'lg:rounded-[28px] lg:bg-white lg:dark:bg-[#1e1927] lg:p-5 lg:shadow-[0_14px_34px_-22px_rgba(47,38,64,0.16)]'
+              }`}
             >
-              {/* Thin 3-Bar Editorial Progress Trail (.cl-etapas) */}
+              {/* Thin 3-Bar Editorial Progress Trail (always on desktop or mobile Step 2+) */}
               <div
                 role="tablist"
                 aria-label="Passos da busca"
-                className="grid grid-cols-3 gap-2"
+                className={`${wizardStep === 1 ? 'hidden lg:grid' : 'grid'} grid-cols-3 gap-2`}
               >
                 {(
                   [
@@ -1153,7 +1178,7 @@ export function DirectoryView({
                 })}
               </div>
 
-              {/* STEP 1 ONLY: Cuidado (.cl-pesquisar + .cl-em-casa + .cl-atalhos) */}
+              {/* STEP 1 ONLY: Open Canvas Search Pill + 2 Overhanging Photo Cards + 3×2 Clay Grid */}
               {wizardStep === 1 && (
                 <div className="carelink-panel-enter space-y-4">
                   <form onSubmit={handlePillSearchSubmit} role="search" className="relative flex items-center">
@@ -1165,7 +1190,7 @@ export function DirectoryView({
                       onChange={(e) => setBusca(e.target.value)}
                       aria-label="Buscar tipo de cuidado"
                       placeholder="Buscar tipo de cuidado"
-                      className="w-full min-h-[48px] pl-11 pr-11 rounded-full bg-[#faf8ff] dark:bg-[#120f18] border border-[#ebe6f3] dark:border-[#393346] focus:border-[#785daa] text-sm text-[#2f2640] dark:text-[#f1eff6] placeholder:text-[#645b76] dark:placeholder:text-[#bab3cb]"
+                      className="w-full min-h-[52px] pl-11 pr-11 rounded-full bg-white dark:bg-[#1e1927] lg:bg-[#faf8ff] lg:dark:bg-[#120f18] shadow-[0_10px_28px_-18px_rgba(47,38,64,0.22)] focus:outline-none focus:ring-2 focus:ring-[#785daa] text-[15px] text-[#2f2640] dark:text-[#f1eff6] placeholder:text-[#6e6480] dark:placeholder:text-[#bab3cb]"
                     />
                     {busca && (
                       <button
@@ -1211,7 +1236,7 @@ export function DirectoryView({
                           src={O3_ASSETS.familiaCuidado}
                           alt=""
                           aria-hidden="true"
-                          className="carelink-o3 w-[74px] h-[74px] sm:w-[82px] sm:h-[82px] absolute -bottom-5 right-1 pointer-events-none z-10"
+                          className="carelink-o3 w-[80px] h-[80px] sm:w-[86px] sm:h-[86px] absolute -bottom-5 right-1 pointer-events-none z-10"
                         />
                       </div>
                       <span className="px-3.5 pt-5 pb-3.5 space-y-0.5">
@@ -1255,7 +1280,7 @@ export function DirectoryView({
                           src={O3_ASSETS.enfermagemCoren}
                           alt=""
                           aria-hidden="true"
-                          className="carelink-o3 w-[74px] h-[74px] sm:w-[82px] sm:h-[82px] absolute -bottom-5 right-1 pointer-events-none z-10"
+                          className="carelink-o3 w-[80px] h-[80px] sm:w-[86px] sm:h-[86px] absolute -bottom-5 right-1 pointer-events-none z-10"
                         />
                       </div>
                       <span className="px-3.5 pt-5 pb-3.5 space-y-0.5">
@@ -1270,8 +1295,8 @@ export function DirectoryView({
                     </button>
                   </div>
 
-                  {/* 3×2 Pure-White Floating 3D Clay Care Shortcut Grid */}
-                  <div className="grid grid-cols-3 gap-2.5 pt-1">
+                  {/* 3×2 Pure-White Borderless Floating 3D Clay Tiles (matching screenshot 041648) */}
+                  <div className="grid grid-cols-3 gap-2.5 pt-2">
                     {quickCareTiles.map((tile) => {
                       const active = especialidadeId === tile.id;
                       return (
@@ -1284,10 +1309,10 @@ export function DirectoryView({
                             setEspecialidadeId(active ? 'todas' : tile.id);
                             if (!active) setWizardStep(2);
                           }}
-                          className={`group carelink-clay-card min-h-[112px] px-2 py-3 text-center flex flex-col items-center justify-center gap-2 cursor-pointer active:scale-[0.97] carelink-spring ${
+                          className={`group carelink-clay-card min-h-[118px] px-2 py-3 text-center flex flex-col items-center justify-center gap-2 cursor-pointer active:scale-[0.97] carelink-spring ${
                             active
                               ? '!bg-[#ede6fa] dark:!bg-[#3b304f] ring-2 ring-[#785daa] text-[#2f2640] dark:text-white'
-                              : 'border border-[#f1edf7] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6]'
+                              : 'text-[#2f2640] dark:text-[#f1eff6]'
                           }`}
                         >
                           <img
@@ -1304,25 +1329,28 @@ export function DirectoryView({
                     })}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  {/* Centered Ver todos os cuidados link (exact screenshot 041648 balance) */}
+                  <div className="flex flex-col items-center justify-center gap-2 pt-1">
                     <button
                       type="button"
                       onClick={() => setShowAllCares((v) => !v)}
-                      className="min-h-[44px] px-2 text-xs sm:text-sm font-semibold text-[#64498f] dark:text-[#c8b1ec] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[44px] px-3 text-sm font-semibold text-[#4a386e] dark:text-[#ded0f6] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <span>{showAllCares ? 'Menos opções' : 'Ver todos os cuidados'}</span>
                       <ChevronDown
                         className={`w-4 h-4 transition-transform ${showAllCares ? 'rotate-180' : ''}`}
                       />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setWizardStep(2)}
-                      className="min-h-[44px] px-5 rounded-full carelink-pastel-cta text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 active:scale-[0.98] carelink-spring cursor-pointer"
-                    >
-                      <span>Escolher bairro</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
+                    {showAllCares && (
+                      <button
+                        type="button"
+                        onClick={() => setWizardStep(2)}
+                        className="min-h-[44px] px-5 rounded-full carelink-pastel-cta text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 active:scale-[0.98] carelink-spring cursor-pointer"
+                      >
+                        <span>Escolher bairro e data</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
 
                   {showAllCares && (
@@ -1870,11 +1898,11 @@ export function DirectoryView({
             </p>
           </div>
 
-          {/* 3-Option Soft Lavender Segmented Pill: Todos | Cuidadores | Enfermagem */}
+          {/* 3-Option Borderless Soft Lavender Segmented Pill: Todos | Cuidadores | Enfermagem */}
           <div
             role="tablist"
             aria-label="Filtrar categoria principal"
-            className="grid grid-cols-3 p-1.5 rounded-full bg-[#f3eff9] dark:bg-[#1e1927] border border-[#ebe6f3] dark:border-[#393346]"
+            className="grid grid-cols-3 p-1.5 rounded-full bg-[#f3eff9] dark:bg-[#1e1927]"
           >
             {(
               [
@@ -2516,32 +2544,34 @@ export function DirectoryView({
                       </details>
                     )}
 
-                    {/* Calm 2-Button Action Row (.cl-acoes) + Subtle Compare Toggle */}
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onSelectProfile(pro)}
-                        className="flex-1 min-h-[44px] px-3 rounded-full bg-white dark:bg-[#272133] border border-[#ebe6f3] dark:border-[#393346] text-[#2f2640] dark:text-[#f1eff6] text-xs sm:text-sm font-semibold hover:border-[#785daa] active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
-                      >
-                        Ver perfil
-                      </button>
+                    {/* Calm Pastel Conversar Pill + Round Video Intro Button (matching screenshot 041653) */}
+                    <div className="flex items-center gap-2.5 pt-0.5">
                       {onStartChat ? (
                         <button
                           type="button"
                           onClick={() => onStartChat(pro)}
-                          className="flex-[1.35] min-h-[44px] px-4 rounded-full carelink-gel-emblem text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
+                          className="flex-1 min-h-[48px] px-5 rounded-full carelink-pastel-cta text-[15px] font-bold inline-flex items-center justify-center gap-2 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
                         >
-                          <MessageSquare className="w-4 h-4 shrink-0" />
                           <span>Conversar</span>
                         </button>
                       ) : (
                         <button
                           type="button"
                           onClick={() => onSelectProfile(pro)}
-                          className="flex-[1.35] min-h-[44px] px-4 rounded-full carelink-gel-emblem text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
+                          className="flex-1 min-h-[48px] px-5 rounded-full carelink-pastel-cta text-[15px] font-bold inline-flex items-center justify-center gap-2 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
                         >
-                          <span>Abrir ficha</span>
-                          <ArrowRight className="w-4 h-4 shrink-0" />
+                          <span>Ver perfil</span>
+                        </button>
+                      )}
+                      {onOpenVideo && (
+                        <button
+                          type="button"
+                          onClick={() => onSelectProfile(pro)}
+                          aria-label={`Conhecer ${pro.nomePublico} por vídeo`}
+                          title="Agendar vídeo de 15 min"
+                          className="w-12 h-12 rounded-full shrink-0 bg-[#efe9fc] dark:bg-[#322845] text-[#4a386e] dark:text-[#ded0f6] hover:bg-[#e3d7fa] dark:hover:bg-[#3f3258] inline-flex items-center justify-center active:scale-[0.96] carelink-spring cursor-pointer"
+                        >
+                          <Video className="w-[18px] h-[18px]" />
                         </button>
                       )}
                       <button
@@ -2554,10 +2584,10 @@ export function DirectoryView({
                         }
                         title={isCompared ? 'Remover da comparação' : 'Comparar lado a lado'}
                         onClick={() => toggleCompareProfile(pro)}
-                        className={`w-11 h-11 rounded-full shrink-0 inline-flex items-center justify-center border transition-colors cursor-pointer ${
+                        className={`w-12 h-12 rounded-full shrink-0 inline-flex items-center justify-center transition-colors cursor-pointer ${
                           isCompared
-                            ? 'bg-[#ece4fc] dark:bg-[#3b304f] border-[#785daa] text-[#64498f] dark:text-[#ded0f6]'
-                            : 'bg-white dark:bg-[#272133] border-[#ebe6f3] dark:border-[#393346] text-[#645b76] dark:text-[#bab3cb] hover:border-[#785daa]'
+                            ? 'bg-[#dfd4fa] dark:bg-[#3b304f] text-[#4a386e] dark:text-[#ded0f6]'
+                            : 'bg-[#f6f3fb] dark:bg-[#272133] text-[#645b76] dark:text-[#bab3cb] hover:bg-[#efe9fc]'
                         }`}
                       >
                         {isCompared ? <Check className="w-4 h-4" /> : <Columns3 className="w-4 h-4" />}
@@ -2690,15 +2720,10 @@ export function DirectoryView({
       {/* BELOW-THE-FOLD EDITORIAL STORY: Do primeiro oi até o combinado + Cinema */}
       <div className="max-w-6xl mx-auto space-y-8 pt-6 border-t border-[#ebe6f3] dark:border-[#393346]">
         <section aria-label="Do primeiro oi até o combinado" className="space-y-5">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="space-y-1.5 max-w-xl">
-              <h2 className="font-display text-2xl sm:text-[30px] font-bold text-[#2f2640] dark:text-[#f1eff6] tracking-[-0.028em] leading-[1.12] text-balance">
-                Do primeiro oi até o combinado
-              </h2>
-              <p className="text-sm text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
-                Cada passo pensado para dar calma antes de abrir a porta de casa.
-              </p>
-            </div>
+          <div className="space-y-4">
+            <h2 className="font-display text-[28px] sm:text-[34px] font-bold text-[#2f2640] dark:text-[#f1eff6] tracking-[-0.03em] leading-[1.1] text-balance">
+              Do primeiro oi até o combinado
+            </h2>
             <button
               type="button"
               onClick={() => {
@@ -2710,7 +2735,7 @@ export function DirectoryView({
                   onGoToOnboarding();
                 }
               }}
-              className="min-h-[46px] px-5 rounded-full carelink-pastel-cta text-sm font-bold inline-flex items-center gap-2 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
+              className="min-h-[48px] px-5 rounded-full bg-[#eee7fb] dark:bg-[#2d2440] text-[#4a386e] dark:text-[#ded0f6] hover:bg-[#e3d7fa] text-[15px] font-bold inline-flex items-center gap-2 active:scale-[0.98] carelink-spring cursor-pointer whitespace-nowrap"
             >
               <span>Ver minhas conversas</span>
               <ArrowRight className="w-4 h-4" />
@@ -2722,36 +2747,36 @@ export function DirectoryView({
               [
                 {
                   img: CLAY_ICONS.chatCoracao,
-                  title: 'Converse antes de combinar',
-                  desc: 'Tire dúvidas de rotina e horário direto no app, sem expor seu telefone.',
+                  title: 'Converse pelo app',
+                  desc: 'Tire as dúvidas antes de decidir. Seu telefone não aparece.',
                 },
                 {
                   img: CLAY_ICONS.videoCelular,
-                  title: 'Conheça por vídeo em 15 min',
-                  desc: 'Veja o jeito de conversar e alinhe expectativas com calma antes do turno.',
+                  title: 'Conheça por vídeo',
+                  desc: 'Marque uma entrevista de 15 minutos sem sair de casa.',
                 },
                 {
                   img: CLAY_ICONS.calendarioCoracao,
-                  title: 'Combine o turno e confirme na porta',
-                  desc: 'Código igual nas duas telas na chegada e R$ 0 de taxa sobre o plantão.',
+                  title: 'Combine dia e valor',
+                  desc: 'A pessoa aceita, recusa ou propõe outro valor. O CareLink não cobra comissão.',
                 },
               ] as const
             ).map((step) => (
               <div
                 key={step.title}
-                className="group carelink-clay-card border border-[#f1edf7] dark:border-[#393346] px-4 py-4 flex items-center gap-3.5"
+                className="group carelink-clay-card px-5 py-5 flex items-center gap-4"
               >
                 <img
                   src={step.img}
                   alt=""
                   aria-hidden="true"
-                  className="carelink-o3 w-16 h-16 sm:w-[70px] sm:h-[70px] shrink-0"
+                  className="carelink-o3 w-20 h-20 shrink-0"
                 />
                 <div className="min-w-0 space-y-1">
-                  <strong className="block font-display text-[15px] font-bold text-[#2f2640] dark:text-[#f1eff6] leading-snug">
+                  <strong className="block font-display text-[17px] font-bold text-[#2f2640] dark:text-[#f1eff6] leading-snug">
                     {step.title}
                   </strong>
-                  <p className="text-xs sm:text-[13px] text-[#645b76] dark:text-[#bab3cb] leading-relaxed">
+                  <p className="text-[14px] text-[#5c5172] dark:text-[#cbc2df] leading-snug">
                     {step.desc}
                   </p>
                 </div>

@@ -690,10 +690,10 @@ export function ProfileDrawer({
             type="button"
             disabled={isProfileUnavailable}
             onClick={() => !isProfileUnavailable && onStartChat(profile)}
-            className="min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full carelink-gel-emblem text-white text-sm font-bold active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] carelink-spring whitespace-nowrap shrink-0 cursor-pointer shadow-[0_8px_22px_rgba(120,93,170,0.32)]"
+            className="min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full carelink-pastel-cta text-sm font-bold active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#785daa] dark:focus-visible:ring-[#c8b1ec] carelink-spring whitespace-nowrap shrink-0 cursor-pointer"
           >
             <MessageSquare className="w-4 h-4" />
-            {isProfileUnavailable ? 'Indisponível' : 'Iniciar conversa segura'}
+            {isProfileUnavailable ? 'Indisponível' : 'Conversar'}
           </button>
         </div>
       </div>

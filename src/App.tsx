@@ -4427,40 +4427,41 @@ export default function App() {
             </div>
           </div>
 
-          {!isApiModeActive && (
-            <div className="pt-1">
-              <DemoModeBanner compact onOpenPresentation={returnToWelcomeGate} />
-            </div>
-          )}
-
           {/* Discreet Institutional & Layer 3 Strip */}
-          <div className="pt-5 border-t border-[#ebe6f3] dark:border-[#393346] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[11px] text-[#645b76] dark:text-[#bab3cb]">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <button
-                type="button"
-                onClick={openDocsPortal}
-                className="min-h-[36px] inline-flex items-center hover:text-[#2f2640] dark:hover:text-white hover:underline cursor-pointer"
-              >
-                Documentação
-              </button>
-              <button
-                type="button"
-                onClick={openExecutiveHub}
-                className="min-h-[36px] inline-flex items-center hover:text-[#2f2640] dark:hover:text-white hover:underline cursor-pointer whitespace-nowrap"
-              >
-                Hub Executivo (/ceo)
-              </button>
-              <button
-                type="button"
-                onClick={() => openAdminTool('operacao')}
-                className="min-h-[36px] inline-flex items-center hover:text-[#2f2640] dark:hover:text-white hover:underline cursor-pointer whitespace-nowrap"
-              >
-                Ambiente Técnico · QA &amp; Simulação
-              </button>
+          <div className="pt-5 border-t border-[#ebe6f3] dark:border-[#393346] space-y-3 text-[11px] text-[#645b76] dark:text-[#bab3cb]">
+            {!isApiModeActive && (
+              <div>
+                <DemoModeBanner compact onOpenPresentation={returnToWelcomeGate} />
+              </div>
+            )}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <button
+                  type="button"
+                  onClick={openDocsPortal}
+                  className="min-h-[36px] inline-flex items-center hover:text-[#2f2640] dark:hover:text-white hover:underline cursor-pointer"
+                >
+                  Documentação
+                </button>
+                <button
+                  type="button"
+                  onClick={openExecutiveHub}
+                  className="min-h-[36px] inline-flex items-center hover:text-[#2f2640] dark:hover:text-white hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  Hub Executivo (/ceo)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openAdminTool('operacao')}
+                  className="min-h-[36px] inline-flex items-center hover:text-[#2f2640] dark:hover:text-white hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  Ambiente Técnico · QA &amp; Simulação
+                </button>
+              </div>
+              <span className="shrink-0">
+                Encarregado de Dados (DPO): <strong className="font-medium text-[#2f2640] dark:text-[#f1eff6]">[EMAIL_REDACTADO]</strong>
+              </span>
             </div>
-            <span className="shrink-0">
-              Encarregado de Dados (DPO): <strong className="font-medium text-[#2f2640] dark:text-[#f1eff6]">[EMAIL_REDACTADO]</strong>
-            </span>
           </div>
         </div>
       </footer>

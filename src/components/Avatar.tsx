@@ -46,7 +46,7 @@ export function Avatar({
         decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className={`${SIZE_CLASSES[size]} ${ringClass} rounded-2xl object-cover object-top shrink-0 bg-[#f3edfd] dark:bg-[#272133] ${className}`}
+        className={`${SIZE_CLASSES[size]} ${ringClass} rounded-full object-cover object-top shrink-0 bg-[#eee8f9] dark:bg-[#272133] ${className}`}
       />
     );
   }
@@ -54,7 +54,7 @@ export function Avatar({
   return (
     <div
       aria-label={alt}
-      className={`${SIZE_CLASSES[size]} ${ringClass} rounded-2xl shrink-0 bg-[#2f2640] text-white font-display font-bold flex items-center justify-center tracking-tight ${className}`}
+      className={`${SIZE_CLASSES[size]} ${ringClass} rounded-full shrink-0 bg-[#eee8f9] dark:bg-[#352b4a] text-[#4a3b68] dark:text-[#e6dbf9] font-display font-bold flex items-center justify-center tracking-tight ${className}`}
     >
       {initials}
     </div>
