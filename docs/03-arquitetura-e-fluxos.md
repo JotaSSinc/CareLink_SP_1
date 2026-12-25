@@ -171,8 +171,21 @@ Quando o Cloudflare Worker e o Supabase forem provisionados, o frontend deixará
 | 8 | `invoices` | Billing | `id uuid`, `subscription_id uuid`, `competence_month text`, `amount_cents integer`, `status text`, `due_at timestamptz`, `paid_at timestamptz` | `UNIQUE(subscription_id, competence_month)`, preservação fiscal RPS/NFSe | `RESTRICT` |
 | 9 | `webhook_events` | Billing | `id uuid`, `provider text`, `provider_event_id text`, `event_type text`, `hmac_verified boolean`, `processed_at timestamptz` | `UNIQUE(provider_event_id)`, `CHECK (hmac_verified = true)`, privado | `NO_CASCADE_RETENTION` |
 
+### Índices Explícitos Declarados (`CORE_3FN_INDEXES_SPEC` · `13` índices · SQL em `NÃO EXECUTADO`)
+- **B-Tree em chaves estrangeiras (`btree_fk`):** `idx_professional_profiles_account_id`, `idx_conversations_requester_created_at`, `idx_conversations_professional_profile_id`, `idx_proposals_conversation_id`, `idx_shift_logs_proposal_id`, `idx_billing_customers_account_id`, `idx_subscriptions_billing_customer_id`.
+- **Compostos por `status` (`btree_composite`):** `idx_proposals_status_shift_start`, `idx_subscriptions_status_grace`, `idx_invoices_subscription_status`, `idx_webhook_events_processed_at`.
+- **Índices parciais quentes (`partial_hot_path`):** `idx_proposals_waiting_hot` (`WHERE status = 'waiting'`) e `idx_subscriptions_past_due_hot` (`WHERE status = 'past_due'`).
+- **Retenção do bucket privado `evidencias` (`EVIDENCE_RETENTION_CONTRACT`):** URL assinada `TTL <= 180s`, `30d` (verificado), `7d` (rejeitado), `0d` (anonimizado).
+
 ## 7. Analytics & Funil de Produto (`src/lib/analytics.ts` — Compatível com PostHog, Zero PII)
 
 - Eventos rastreados sem CPF, telefone, e-mail, Coren ou nome completo: `app_opened`, `onboarding_step_completed` (`01`..`04`), `pro_profile_viewed` (ID anônimo + categoria), `conversation_started` (`pf`/`pj`), `proposal_sent` e `proposal_accepted` (faixa de valor), `paywall_viewed` (`pf`/`pj`), `subscription_started`, `subscription_past_due` e `subscription_canceled_1click`.
-- Alimenta diretamente os KPIs e funil de conversão (`7d | 30d | 90d`) do Hub Executivo (`/ceo`) em modo local/sintético seguro até aprovação do proxy PostHog server-side.
+- Alimenta diretamente os KPIs e funil de conversão (`7d | 30d | 90d`) do Hub Executivo (`/ceo`) em modo local/sintético seguro até aprovação do proxy PostHog server-side, com selo explícito *Dados sintéticos* vs. *Eventos da sessão* recalculado ao mudar o período.
 
+## 8. Observabilidade Anônima, Resiliência por Rota & Economia de Contexto
+
+- **`/REPO_MAP.md`:** Índice arquitetural obrigatório lido no Boot `E0` antes de varrer o repositório (`AGENTS.md`).
+- **`src/lib/errorLog.ts`:** Buffer circular Web Standard (`50` itens, deduplicação de `30s`) que descarta stack trace e mascara CPF, CNPJ, e-mail, telefone e tokens antes de persistir ou exportar JSON higienizado (`piiFree: true`).
+- **`src/components/ErrorBoundary.tsx`:** Barreiras independentes por grupo de rota (`ceo`, `docs`, `admin`, `explorar`, `conversas`, `perfil`) com `resetKey` automático ao navegar, mensagem humana em 3 partes e referência `CL-XXXXX`.
+- **Auditoria em `/engenharia` (`src/components/TechPersonasPanel.tsx`):** Painel Boardroom Claro (`#FAF9FC`, cards brancos `rounded-2xl`) com contagem por origem (`rota`, `interface`, `adaptador`), filtro, exportação JSON sem PII e limpeza da fila local.
+- **Trava SEO de homologação (`index.html`):** Mantém `noindex, nofollow` em preview/staging — inverter para `index, follow` apenas no cutover de produção (`NÃO EXECUTADO`).

@@ -10,7 +10,7 @@ Auditar lado a lado a experiência pública e logada do CareLink SP contra a ver
 
 | Frente | Critério da Referência (Christian) | Diferencial CareLink SP Preservado |
 | :--- | :--- | :--- |
-| **1. Abertura (`100dvh`)** | Vídeo ambiente mascarado à direita, título Commissioner amplo, 3 portas táteis com peças 3D (1 principal ampla + 2 suaves abaixo) e atalho discreto *Como funciona*. | Escolha imediata entre *História animada (24s)* e *Vídeo oficial*, + transparência comercial abaixo da dobra. |
+| **1. Abertura (`100dvh`)** | Vídeo ambiente mascarado à direita, título Commissioner amplo, 3 portas táteis com peças 3D (1 principal ampla + 2 suaves abaixo) e atalho discreto *Como funciona*. | Modal limpo **Vídeo (31s)** + guia em 4 etapas (sem *Cenas 24s*) e transparência comercial abaixo da dobra. |
 | **2. Escudo de Privacidade** | Canvas 3D interativo com 4 pílulas translúcidas que voam com mola elástica para dentro/fora do escudo ao alternar *Fica guardado* ↔ *Aparece na lista*. | Integrado à projeção pública blindada sem exposição de CPF, telefone, sobrenome ou número de registro. |
 | **3. Busca Progressiva** | 1 etapa aberta por vez (*Cuidado → Onde → Quando*), 2 cartões fotográficos com peça 3D + 3 atalhos, lista limpa de bairros com contagem e 3 cartões de turno (*Dia / Noite / Outro*). | Motor real de escala semanal (`escalaSemanal`), 10 polos de SP/ABC, Mapa interativo, Comparador (até 3), fallback de bairros vizinhos e alerta de vaga. |
 | **4. Cards da Vitrine** | Foto 4:3 limpa, nota discreta, bairro, selo verificado, agenda em 1 linha, ação primária única. | Selo Recomendado auditado, disponibilidade 24h, tempo médio de resposta e botão discreto de comparar. |

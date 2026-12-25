@@ -83,11 +83,22 @@ import {
   buildAccountBillingDetails,
   buildSubscriptionLifecycleSteps,
   computeExecutiveMrrProjection,
+  CORE_3FN_INDEXES_SPEC,
   CORE_3FN_SCHEMA_INVARIANTS,
   CORE_3FN_SCHEMA_TABLES_SPEC,
   evaluateTrialCountdownNudge,
+  EVIDENCE_RETENTION_CONTRACT,
   PLANNED_BILLING_TABLES_SPEC,
 } from './billingJourneyEngine';
+import {
+  clearAnonymousErrorLogs,
+  exportAnonymousErrorLogJson,
+  formatHumanApiError,
+  getAnonymousErrorLogs,
+  recordAnonymousError,
+  sanitizeErrorMessage,
+  summarizeAnonymousErrorLogs,
+} from './errorLog';
 import {
   applyMutualShiftConfirmation,
   attachMutualCompletedShiftsCount,
@@ -5018,19 +5029,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 234 CloudOps = 606)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 236 CloudOps = 611)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 234 &&
+    CLOUDOPS_TOTAL_COUNT === 236 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 234 &&
+    post225Metrics.combinedPassed === results.length + 236 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
     'Single Source / Coerência Fatia 30–37 & Trilha Crítica',
-    'qualityMetrics reflete exatos 234 testes CloudOps + suíte QA ao vivo sem drift',
+    'qualityMetrics reflete exatos 236 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -7666,17 +7677,17 @@ export function runQaSuite(): QaTestCase[] {
     badgeStrictA8Ok
   );
 
-  // QA-298: Governança J5 — Verificação SSoT Coordenada (372 QA + 234 CloudOps = 606)
+  // QA-298: Governança J5 — Verificação SSoT Coordenada (375 QA + 236 CloudOps = 611)
   const totals298 = getBaselineVerificationTotals();
   const ssoFinalOk =
-    totals298.qaTotal === 372 &&
-    totals298.serverTotal === 234 &&
-    totals298.combinedTotal === 606;
+    totals298.qaTotal === 375 &&
+    totals298.serverTotal === 236 &&
+    totals298.combinedTotal === 611;
   push(
     'QA-298',
     'QA Crítico',
-    'Governança J5 / SSoT Final Sincronizado (606/606)',
-    'qualityMetrics SSoT reflete exatamente 372 QA + 234 CloudOps = 606 testes verdes',
+    'Governança J5 / SSoT Final Sincronizado (611/611)',
+    'qualityMetrics SSoT reflete exatamente 375 QA + 236 CloudOps = 611 testes verdes',
     'true',
     String(ssoFinalOk),
     ssoFinalOk
@@ -10412,7 +10423,107 @@ export function runQaSuite(): QaTestCase[] {
     billingCycleOk372
   );
 
-  // QA-295: Governança J5 / Zero-Drift SSoT Final (372 QA + 234 CloudOps = 606)
+  // QA-373: Índices 3FN explícitos (FK, compostos status e parciais waiting/past_due) + retenção evidencias 30d/7d/0d
+  const fkIndexes373 = CORE_3FN_INDEXES_SPEC.filter((idx) => idx.kind === 'btree_fk');
+  const waitingPartial373 = CORE_3FN_INDEXES_SPEC.find(
+    (idx) => idx.kind === 'partial_hot_path' && idx.tableName === 'proposals' && idx.whereClause === "WHERE status = 'waiting'"
+  );
+  const pastDuePartial373 = CORE_3FN_INDEXES_SPEC.find(
+    (idx) => idx.kind === 'partial_hot_path' && idx.tableName === 'subscriptions' && idx.whereClause === "WHERE status = 'past_due'"
+  );
+  const indexesAndRetentionOk373 =
+    CORE_3FN_INDEXES_SPEC.length >= 13 &&
+    fkIndexes373.length >= 7 &&
+    Boolean(waitingPartial373) &&
+    Boolean(pastDuePartial373) &&
+    EVIDENCE_RETENTION_CONTRACT.bucketName === 'evidencias' &&
+    EVIDENCE_RETENTION_CONTRACT.visibility === 'private' &&
+    EVIDENCE_RETENTION_CONTRACT.signedUrlMaxTtlSeconds === 180 &&
+    EVIDENCE_RETENTION_CONTRACT.retentionDays.verificado === 30 &&
+    EVIDENCE_RETENTION_CONTRACT.retentionDays.rejeitado === 7 &&
+    EVIDENCE_RETENTION_CONTRACT.retentionDays.anonimizado === 0;
+  push(
+    'QA-373',
+    'QA Crítico',
+    'Database Architect / Índices 3FN (FK, Status, Parciais) & Retenção 30d/7d/0d',
+    'Declara índices B-Tree nas FKs, parciais waiting/past_due e amarra bucket privado evidencias (30d/7d/0d)',
+    'true',
+    String(indexesAndRetentionOk373),
+    indexesAndRetentionOk373
+  );
+
+  // QA-374: Sanitização zero-PII, remoção de stack trace e mensagens humanas em errorLog.ts
+  const rawSensitiveErr374 =
+    'Falha ao enviar para maria@exemplo.com.br CPF 123.456.789-01 tel (11) 98888-7777\n    at secretFn (/app/src/foo.ts:12:4)';
+  const cleanedErr374 = sanitizeErrorMessage(rawSensitiveErr374);
+  const humanNetwork374 = formatHumanApiError('TypeError: Failed to fetch');
+  const humanQuota374 = formatHumanApiError('HTTP 429 rate limit exceeded');
+  const errorSanitizerOk374 =
+    !cleanedErr374.includes('maria@exemplo.com.br') &&
+    !cleanedErr374.includes('123.456.789-01') &&
+    !cleanedErr374.includes('98888-7777') &&
+    !cleanedErr374.includes('secretFn') &&
+    cleanedErr374.includes('[redacted]') &&
+    humanNetwork374.toLowerCase().includes('conexão') &&
+    humanQuota374.toLowerCase().includes('tentativas');
+  push(
+    'QA-374',
+    'Validador Segurança & LGPD',
+    'Observabilidade Zero-PII / Sanitização & Erro Humano (errorLog.ts)',
+    'Remove e-mail, CPF, telefone e stack trace, retornando mensagens humanas em português',
+    'true',
+    String(errorSanitizerOk374),
+    errorSanitizerOk374
+  );
+
+  // QA-375: Deduplicação em 30s, ring buffer circular (50), resumo e export JSON zero-PII
+  clearAnonymousErrorLogs();
+  const baseTs375 = 1_766_600_000_000;
+  recordAnonymousError({
+    source: 'rota',
+    routeKey: 'chat',
+    error: 'Erro transitório email joao@teste.com',
+    nowMs: baseTs375,
+  });
+  recordAnonymousError({
+    source: 'rota',
+    routeKey: 'chat',
+    error: 'Erro transitório email joao@teste.com',
+    nowMs: baseTs375 + 5_000,
+  });
+  const deduped375 = getAnonymousErrorLogs();
+  for (let i = 0; i < 60; i += 1) {
+    recordAnonymousError({
+      source: i % 2 === 0 ? 'interface' : 'adaptador',
+      routeKey: `rota-${i}`,
+      error: `Falha sintética ${i}`,
+      nowMs: baseTs375 + 60_000 + i * 1_000,
+    });
+  }
+  const capped375 = getAnonymousErrorLogs();
+  const summary375 = summarizeAnonymousErrorLogs(capped375);
+  const exported375 = exportAnonymousErrorLogJson(capped375);
+  const ringBufferOk375 =
+    deduped375.length === 1 &&
+    deduped375[0].occurrences === 2 &&
+    !deduped375[0].message.includes('joao@teste.com') &&
+    capped375.length === 50 &&
+    summary375.totalEntries === 50 &&
+    summary375.totalOccurrences === 50 &&
+    exported375.includes('"piiFree": true') &&
+    !exported375.includes('joao@teste.com');
+  clearAnonymousErrorLogs();
+  push(
+    'QA-375',
+    'QA Crítico',
+    'Observabilidade Resiliente / Deduplicação 30s, Ring Buffer 50 & Export JSON',
+    'Deduplica rajadas em 30s, limita buffer em 50 itens e exporta JSON marcado piiFree=true',
+    'true',
+    String(ringBufferOk375),
+    ringBufferOk375
+  );
+
+  // QA-295: Governança J5 / Zero-Drift SSoT Final (375 QA + 236 CloudOps = 611)
   const baselineTotals295 = getBaselineVerificationTotals();
   const routeBypasses295 =
     isBypassWelcomeRoute('/operacao') &&
@@ -10422,15 +10533,15 @@ export function runQaSuite(): QaTestCase[] {
     isBypassWelcomeRoute('/planos');
   const zeroDriftPass295 =
     BASELINE_QA_COUNT === results.length + 1 &&
-    baselineTotals295.qaTotal === 372 &&
-    baselineTotals295.serverTotal === 234 &&
-    baselineTotals295.combinedTotal === 606 &&
+    baselineTotals295.qaTotal === 375 &&
+    baselineTotals295.serverTotal === 236 &&
+    baselineTotals295.combinedTotal === 611 &&
     routeBypasses295;
   push(
     'QA-295',
     'QA Crítico',
-    'Governança J5 / Zero-Drift SSoT Final (606/606)',
-    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador, /planos) permanecem sincronizados em 606',
+    'Governança J5 / Zero-Drift SSoT Final (611/611)',
+    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador, /planos) permanecem sincronizados em 611',
     'true',
     String(zeroDriftPass295),
     zeroDriftPass295

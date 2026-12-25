@@ -20,7 +20,9 @@ import {
 } from '../lib/analytics';
 import {
   BILLING_GOLIVE_PLAYBOOK_STEPS,
+  CORE_3FN_INDEXES_SPEC,
   CORE_3FN_SCHEMA_TABLES_SPEC,
+  EVIDENCE_RETENTION_CONTRACT,
   computeExecutiveMrrProjection,
 } from '../lib/billingJourneyEngine';
 import { formatBRL } from '../lib/carelinkRules';
@@ -106,19 +108,17 @@ export function ExecutiveHubView({
   });
 
   // Feed live analytics events combined with deterministic synthetic baseline when local buffer is sparse
-  const funnel = useMemo(() => {
+  const { funnel, usingSyntheticBaseline } = useMemo(() => {
     const liveEvents = getTrackedAnalyticsEvents();
-    const dataset =
-      liveEvents.length >= 6
-        ? liveEvents
-        : [...buildSyntheticFunnelBaseline(periodDays), ...liveEvents];
-    return computeFunnelMetrics(dataset, periodDays);
+    const isSynthetic = liveEvents.length < 6;
+    const dataset = isSynthetic
+      ? [...buildSyntheticFunnelBaseline(periodDays), ...liveEvents]
+      : liveEvents;
+    return {
+      funnel: computeFunnelMetrics(dataset, periodDays),
+      usingSyntheticBaseline: isSynthetic,
+    };
   }, [periodDays]);
-
-  const usingSyntheticBaseline = useMemo(
-    () => getTrackedAnalyticsEvents().length < 6,
-    []
-  );
 
   // Proposal & Revenue Pipeline summary (PF vs PJ)
   const pipeline = useMemo(() => {
@@ -457,8 +457,8 @@ export function ExecutiveHubView({
                 Decisões Pendentes da Diretoria
               </h2>
             </div>
-            <span className="text-xs font-mono text-[#645b76]">
-              Schema 3FN: {CORE_3FN_SCHEMA_TABLES_SPEC.length} tabelas especificadas
+            <span className="text-xs font-mono text-[#645b76] tabular-nums">
+              Schema 3FN: {CORE_3FN_SCHEMA_TABLES_SPEC.length} tabelas · {CORE_3FN_INDEXES_SPEC.length} índices · evidências {EVIDENCE_RETENTION_CONTRACT.policySummary}
             </span>
           </div>
 
@@ -670,6 +670,9 @@ export function ExecutiveHubView({
                 </div>
               ))}
             </div>
+            <p className="text-[11px] font-mono text-[#645b76]">
+              SEO de produção: index.html permanece com <code>noindex, nofollow</code> em homologação — inverter para <code>index, follow</code> apenas no cutover (<code>NÃO EXECUTADO</code>).
+            </p>
           </div>
         </section>
 

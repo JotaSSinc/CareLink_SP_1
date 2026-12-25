@@ -17,6 +17,7 @@ import type {
 } from './components/CheckoutModal';
 import { ApiUnavailableState } from './components/ApiUnavailableState';
 import { DemoModeBanner } from './components/DemoModeBanner';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { InAppAlertsBell } from './components/InAppAlertsBell';
 import { NetworkResilienceBar } from './components/NetworkResilienceBar';
 import {
@@ -3845,33 +3846,37 @@ export default function App() {
       (actor.pjAssinaturaStatus === 'past_due' ? 1 : 0);
     const canceledCount = professionals.filter((p) => p.assinaturaStatus === 'expirado').length;
     return (
-      <Suspense fallback={routeFallback}>
-        <ExecutiveHubView
-          onBackToApp={exitExecutiveHub}
-          onOpenAdminOperations={() => openAdminTool('operacao')}
-          onOpenFinancialSimulator={() => openAdminTool('simulador')}
-          onOpenDocsPortal={openDocsPortal}
-          onOpenEngineering={() => {
-            openAdminTool('personas');
-            if (typeof window !== 'undefined') {
-              window.history.replaceState(null, '', '/engenharia');
-            }
-          }}
-          activeProfessionalsCount={activePublicCount}
-          openReportsCount={openReportsCount}
-          conversations={conversations}
-          pastDueCount={pastDueCount}
-          canceledCount={canceledCount}
-        />
-      </Suspense>
+      <ErrorBoundary routeKey="ceo" source="rota" resetKey="executive-hub">
+        <Suspense fallback={routeFallback}>
+          <ExecutiveHubView
+            onBackToApp={exitExecutiveHub}
+            onOpenAdminOperations={() => openAdminTool('operacao')}
+            onOpenFinancialSimulator={() => openAdminTool('simulador')}
+            onOpenDocsPortal={openDocsPortal}
+            onOpenEngineering={() => {
+              openAdminTool('personas');
+              if (typeof window !== 'undefined') {
+                window.history.replaceState(null, '', '/engenharia');
+              }
+            }}
+            activeProfessionalsCount={activePublicCount}
+            openReportsCount={openReportsCount}
+            conversations={conversations}
+            pastDueCount={pastDueCount}
+            canceledCount={canceledCount}
+          />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
   if (showDocsPortal) {
     return (
-      <Suspense fallback={routeFallback}>
-        <DocsPortalView onBack={exitDocsPortal} />
-      </Suspense>
+      <ErrorBoundary routeKey="docs" source="rota" resetKey="docs-portal">
+        <Suspense fallback={routeFallback}>
+          <DocsPortalView onBack={exitDocsPortal} />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
@@ -4216,65 +4221,67 @@ export default function App() {
         </div>
 
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-9">
-          <Suspense fallback={routeFallback}>
-            {techSection === 'operacao' && (
-              <OperationsView
-                professionals={professionals}
-                conversations={conversations}
-                pjAssinaturaAtiva={actor.pjAssinaturaAtiva}
-                outbox={outbox}
-                reports={reports}
-                consentLogs={consentLogs}
-                featureFlags={featureFlags}
-                onToggleFeatureFlag={handleToggleFeatureFlag}
-                onApproveCredential={handleApproveCredential}
-                onRejectCredential={handleRejectCredential}
-                onRunOutboxBatch={handleRunOutboxBatch}
-                onSimulateOutboxFailure={handleSimulateOutboxFailure}
-                onRequeueOutboxItem={handleRequeueOutboxItem}
-                onResolveReport={handleResolveReport}
-                onSuspendFromReport={handleSuspendFromReport}
-                onWithdrawReviewCL17={handleWithdrawReviewCL17}
-                onDismissReviewContestation={handleDismissReviewContestation}
-                onResolveSuspensionAppeal={handleResolveSuspensionAppeal}
-                onPurgeExpiredEvidence={handlePurgeExpiredEvidence}
-                onActivateContingencyS1={handleActivateContingencyS1}
-                allowDemoReset={allowDemoReset}
-                onResetDemoData={handleResetDemoData}
-                syntheticMassSummary={syntheticMassSummary}
-                onGenerateSyntheticMass={handleGenerateSyntheticMass}
-              />
-            )}
-            {techSection === 'simulador' && <SimulatorView />}
-            {techSection === 'personas' && (
-              <TechPersonasPanel
-                actor={actor}
-                managedPro={managedProForAlerts || professionals[0] || null}
-                pfChatsUsed24h={pfChatsUsed24h}
-                onSwitchActor={handleSwitchActor}
-                onUpdateSubscription={handleUpdateSubscription}
-                onToggleSession={() => {
-                  setActor((prev) => ({ ...prev, sessaoAutenticada: !prev.sessaoAutenticada }));
-                  showToast(
-                    actor.sessaoAutenticada ? 'Sessão encerrada.' : 'Sessão restaurada.'
-                  );
-                }}
-                onSimulatePjInadimplente={() => {
-                  setActor((prev) => ({
-                    ...prev,
-                    pjAssinaturaAtiva: false,
-                    pjAssinaturaStatus: 'expirado',
-                  }));
-                  showToast('Assinatura PJ colocada em pendência.');
-                }}
-                onOpenCheckoutPj={() => openCheckoutPj()}
-                onAdvanceBillingCycle={handleAdvanceBillingCycle}
-                onPreviewInApp={exitAdminMode}
-                syntheticMassSummary={syntheticMassSummary}
-                onGenerateSyntheticMass={handleGenerateSyntheticMass}
-              />
-            )}
-          </Suspense>
+          <ErrorBoundary routeKey={`admin-${techSection}`} source="rota" resetKey={techSection} compact>
+            <Suspense fallback={routeFallback}>
+              {techSection === 'operacao' && (
+                <OperationsView
+                  professionals={professionals}
+                  conversations={conversations}
+                  pjAssinaturaAtiva={actor.pjAssinaturaAtiva}
+                  outbox={outbox}
+                  reports={reports}
+                  consentLogs={consentLogs}
+                  featureFlags={featureFlags}
+                  onToggleFeatureFlag={handleToggleFeatureFlag}
+                  onApproveCredential={handleApproveCredential}
+                  onRejectCredential={handleRejectCredential}
+                  onRunOutboxBatch={handleRunOutboxBatch}
+                  onSimulateOutboxFailure={handleSimulateOutboxFailure}
+                  onRequeueOutboxItem={handleRequeueOutboxItem}
+                  onResolveReport={handleResolveReport}
+                  onSuspendFromReport={handleSuspendFromReport}
+                  onWithdrawReviewCL17={handleWithdrawReviewCL17}
+                  onDismissReviewContestation={handleDismissReviewContestation}
+                  onResolveSuspensionAppeal={handleResolveSuspensionAppeal}
+                  onPurgeExpiredEvidence={handlePurgeExpiredEvidence}
+                  onActivateContingencyS1={handleActivateContingencyS1}
+                  allowDemoReset={allowDemoReset}
+                  onResetDemoData={handleResetDemoData}
+                  syntheticMassSummary={syntheticMassSummary}
+                  onGenerateSyntheticMass={handleGenerateSyntheticMass}
+                />
+              )}
+              {techSection === 'simulador' && <SimulatorView />}
+              {techSection === 'personas' && (
+                <TechPersonasPanel
+                  actor={actor}
+                  managedPro={managedProForAlerts || professionals[0] || null}
+                  pfChatsUsed24h={pfChatsUsed24h}
+                  onSwitchActor={handleSwitchActor}
+                  onUpdateSubscription={handleUpdateSubscription}
+                  onToggleSession={() => {
+                    setActor((prev) => ({ ...prev, sessaoAutenticada: !prev.sessaoAutenticada }));
+                    showToast(
+                      actor.sessaoAutenticada ? 'Sessão encerrada.' : 'Sessão restaurada.'
+                    );
+                  }}
+                  onSimulatePjInadimplente={() => {
+                    setActor((prev) => ({
+                      ...prev,
+                      pjAssinaturaAtiva: false,
+                      pjAssinaturaStatus: 'expirado',
+                    }));
+                    showToast('Assinatura PJ colocada em pendência.');
+                  }}
+                  onOpenCheckoutPj={() => openCheckoutPj()}
+                  onAdvanceBillingCycle={handleAdvanceBillingCycle}
+                  onPreviewInApp={exitAdminMode}
+                  syntheticMassSummary={syntheticMassSummary}
+                  onGenerateSyntheticMass={handleGenerateSyntheticMass}
+                />
+              )}
+            </Suspense>
+          </ErrorBoundary>
         </main>
 
         {checkoutTarget && (
@@ -4661,159 +4668,165 @@ export default function App() {
             </div>
           )}
           {activeTab === 'explorar' && (!isApiModeActive || apiDirectoryStatus === 'ready') && (
-            <DirectoryView
-              professionals={publicDirectoryCards}
-              favoriteIds={favoriteProfileIds}
-              onToggleFavorite={handleToggleFavorite}
-              availabilityAlerts={availabilityAlerts}
-              onSaveAvailabilityAlert={handleSaveAvailabilityAlert}
-              onRemoveAvailabilityAlert={handleRemoveAvailabilityAlert}
-              onNotify={showToast}
-              onSelectProfile={(pro) => {
-                trackCareLinkEvent('pro_profile_viewed', {
-                  profile_id: pro.id,
-                  category: pro.categoria,
-                });
-                setSelectedProfileId(pro.id);
-              }}
-              onStartChat={handleStartChat}
-              onQuickShiftInvite={handleQuickShiftInvite}
-              onQuickVideoIntro={handleQuickVideoIntro}
-              onOpenNurseLanding={openNurseLanding}
-              onGoToOnboarding={() => {
-                setProfileAccountKind('professional');
-                handleNavClick('perfil');
-              }}
-              onSelectJourney={(journey) => {
-                if (journey === 'profissional') {
-                  handleSelectEntryMode('profissional');
-                } else if (journey === 'instituicao') {
-                  handleSelectEntryMode('pj');
-                } else {
-                  handleSelectEntryMode('familia');
+            <ErrorBoundary routeKey="explorar" source="rota" resetKey={activeTab} compact>
+              <DirectoryView
+                professionals={publicDirectoryCards}
+                favoriteIds={favoriteProfileIds}
+                onToggleFavorite={handleToggleFavorite}
+                availabilityAlerts={availabilityAlerts}
+                onSaveAvailabilityAlert={handleSaveAvailabilityAlert}
+                onRemoveAvailabilityAlert={handleRemoveAvailabilityAlert}
+                onNotify={showToast}
+                onSelectProfile={(pro) => {
+                  trackCareLinkEvent('pro_profile_viewed', {
+                    profile_id: pro.id,
+                    category: pro.categoria,
+                  });
+                  setSelectedProfileId(pro.id);
+                }}
+                onStartChat={handleStartChat}
+                onQuickShiftInvite={handleQuickShiftInvite}
+                onQuickVideoIntro={handleQuickVideoIntro}
+                onOpenNurseLanding={openNurseLanding}
+                onGoToOnboarding={() => {
+                  setProfileAccountKind('professional');
+                  handleNavClick('perfil');
+                }}
+                onSelectJourney={(journey) => {
+                  if (journey === 'profissional') {
+                    handleSelectEntryMode('profissional');
+                  } else if (journey === 'instituicao') {
+                    handleSelectEntryMode('pj');
+                  } else {
+                    handleSelectEntryMode('familia');
+                  }
+                }}
+                onOpenVideo={() => openExplainerVideo('video')}
+                explainerVideoUrl={resolvedExplainerVideoUrl}
+                referralCode={activeShareReferralCode}
+                onTrackReferralShare={handleTrackReferralShare}
+                pjReferralBonusActive={pjReferralBenefits.fastReply15Unlocked}
+                isCompanyPj={personaConfig.isPjMode}
+                personaConfig={personaConfig}
+                onSwitchEntryMode={returnToWelcomeGate}
+                engagementAlerts={engagementAlerts}
+                onActivatePjReferralBonus={handleActivatePjReferralBonus}
+                actor={actor}
+                pjRosters={pjRosters}
+                pjUnits={pjUnits}
+                onPjUnitsChange={setPjUnits}
+                conversations={conversations}
+                onToggleRosterMember={handleToggleRosterMember}
+                onDispatchBatchInvite={handleDispatchBatchInvite}
+                onOpenConversation={(convId) => {
+                  setSelectedConversationId(convId);
+                  handleNavClick('conversas');
+                }}
+                onOpenConversationsTab={() => handleNavClick('conversas')}
+                onOpenCheckoutPj={(selectedAreaId) =>
+                  openCheckoutPj(selectedAreaId ? { areaId: selectedAreaId } : undefined)
                 }
-              }}
-              onOpenVideo={() => openExplainerVideo('video')}
-              explainerVideoUrl={resolvedExplainerVideoUrl}
-              referralCode={activeShareReferralCode}
-              onTrackReferralShare={handleTrackReferralShare}
-              pjReferralBonusActive={pjReferralBenefits.fastReply15Unlocked}
-              isCompanyPj={personaConfig.isPjMode}
-              personaConfig={personaConfig}
-              onSwitchEntryMode={returnToWelcomeGate}
-              engagementAlerts={engagementAlerts}
-              onActivatePjReferralBonus={handleActivatePjReferralBonus}
-              actor={actor}
-              pjRosters={pjRosters}
-              pjUnits={pjUnits}
-              onPjUnitsChange={setPjUnits}
-              conversations={conversations}
-              onToggleRosterMember={handleToggleRosterMember}
-              onDispatchBatchInvite={handleDispatchBatchInvite}
-              onOpenConversation={(convId) => {
-                setSelectedConversationId(convId);
-                handleNavClick('conversas');
-              }}
-              onOpenConversationsTab={() => handleNavClick('conversas')}
-              onOpenCheckoutPj={(selectedAreaId) =>
-                openCheckoutPj(selectedAreaId ? { areaId: selectedAreaId } : undefined)
-              }
-            />
+              />
+            </ErrorBoundary>
           )}
           {activeTab === 'conversas' && (
-            <ChatView
-              actor={actor}
-              professionals={professionals}
-              conversations={conversations}
-              selectedConversationId={selectedConversationId}
-              onSelectConversation={setSelectedConversationId}
-              onSendMessage={handleSendMessage}
-              onRespondShiftProposal={handleRespondShiftProposal}
-              onSubmitReview={handleSubmitReview}
-              onReportConversation={handleReportConversation}
-              pfChatsUsed24h={pfChatsUsed24h}
-              chatEnabled={featureFlags.chatEnabled}
-              rateLimitTimestamps={rateLimitTimestamps}
-              onOpenCheckoutPro={(pro) =>
-                setCheckoutTarget({
-                  tipo: 'professional',
-                  nome: pro.nomePublico,
-                  proId: pro.id,
-                  valorMensal: 25,
-                })
-              }
-              onOpenCheckoutPj={() => openCheckoutPj()}
-              onRestoreSession={() => openLoginFlow()}
-              favoriteIds={favoriteProfileIds}
-              onStartBackupChat={handleStartBackupChat}
-              onConfirmShiftCompleted={handleConfirmShiftCompleted}
-              onUpdateAgreementStatus={handleUpdateAgreementStatus}
-              healthChatConsentAcceptedAtIso={healthChatConsentAcceptedAtIso}
-              onAcceptHealthChatConsent={handleAcceptHealthChatConsent}
-              bilateralReviews={bilateralReviews}
-              onBilateralReviewSubmitted={handleBilateralReviewSubmitted}
-              onApplyCommitmentProfileUpdate={handleApplyCommitmentProfileUpdate}
-            />
+            <ErrorBoundary routeKey="conversas" source="rota" resetKey={activeTab} compact>
+              <ChatView
+                actor={actor}
+                professionals={professionals}
+                conversations={conversations}
+                selectedConversationId={selectedConversationId}
+                onSelectConversation={setSelectedConversationId}
+                onSendMessage={handleSendMessage}
+                onRespondShiftProposal={handleRespondShiftProposal}
+                onSubmitReview={handleSubmitReview}
+                onReportConversation={handleReportConversation}
+                pfChatsUsed24h={pfChatsUsed24h}
+                chatEnabled={featureFlags.chatEnabled}
+                rateLimitTimestamps={rateLimitTimestamps}
+                onOpenCheckoutPro={(pro) =>
+                  setCheckoutTarget({
+                    tipo: 'professional',
+                    nome: pro.nomePublico,
+                    proId: pro.id,
+                    valorMensal: 25,
+                  })
+                }
+                onOpenCheckoutPj={() => openCheckoutPj()}
+                onRestoreSession={() => openLoginFlow()}
+                favoriteIds={favoriteProfileIds}
+                onStartBackupChat={handleStartBackupChat}
+                onConfirmShiftCompleted={handleConfirmShiftCompleted}
+                onUpdateAgreementStatus={handleUpdateAgreementStatus}
+                healthChatConsentAcceptedAtIso={healthChatConsentAcceptedAtIso}
+                onAcceptHealthChatConsent={handleAcceptHealthChatConsent}
+                bilateralReviews={bilateralReviews}
+                onBilateralReviewSubmitted={handleBilateralReviewSubmitted}
+                onApplyCommitmentProfileUpdate={handleApplyCommitmentProfileUpdate}
+              />
+            </ErrorBoundary>
           )}
           {activeTab === 'perfil' && (
-            <ProfileOnboardingView
-              actor={actor}
-              pjUnits={pjUnits}
-              initialAccountKind={profileAccountKind}
-              initialPageMode={actor.role === 'family_pf' ? 'account' : undefined}
-              professionals={professionals}
-              conversations={conversations}
-              transactions={transactions}
-              favoriteIds={favoriteProfileIds}
-              availabilityAlerts={availabilityAlerts}
-              onToggleFavorite={handleToggleFavorite}
-              onRemoveAvailabilityAlert={handleRemoveAvailabilityAlert}
-              onOpenConversation={(convId) => {
-                setSelectedConversationId(convId);
-                handleNavClick('conversas');
-              }}
-              onStartChat={handleStartChat}
-              onCreateProfile={handleCreateProfile}
-              onSafeUpdateProfile={handleSafeUpdateProfile}
-              onResubmitEvidence={handleResubmitEvidence}
-              onReplyReview={handleReplyReview}
-              onContestReview={handleContestReview}
-              onAnonymizeProfile={handleAnonymizeProfile}
-              onExportLgpdLogged={handleExportLgpdLogged}
-              onCancelSubscription={handleCancelSubscription}
-              onCancelPjSubscription={handleCancelPjSubscription}
-              onTogglePauseProfile={handleTogglePauseProfile}
-              onSubmitSuspensionAppeal={handleSubmitSuspensionAppeal}
-              onOpenCheckoutPro={(pro) =>
-                setCheckoutTarget({
-                  tipo: 'professional',
-                  nome: pro.nomePublico,
-                  proId: pro.id,
-                  valorMensal: 25,
-                })
-              }
-              onOpenCheckoutPj={(pjContext) => openCheckoutPj(pjContext)}
-              onQuickUpdateAvailability={handleQuickUpdateAvailability}
-              referralState={referralState}
-              onTrackReferralShare={handleTrackReferralShare}
-              onActivatePjReferralBonus={handleActivatePjReferralBonus}
-              engagementAlerts={engagementAlerts}
-              onOpenPublicPage={openPublicSlugPage}
-              pfChatsUsed24h={pfChatsUsed24h}
-              healthChatConsentAcceptedAtIso={healthChatConsentAcceptedAtIso}
-              onRevokeHealthConsent={handleRevokeHealthConsent}
-              futureAvailabilitySlots={
-                futureAvailabilityByPro[
-                  (actor.role === 'professional' ? actor.linkedProfessionalId : professionals[0]?.id) ??
-                    'pro-1'
-                ] ?? []
-              }
-              onSaveFutureAvailabilitySlot={handleSaveFutureAvailabilitySlot}
-              onOpenPlans={openPlansBilling}
-              onOpenExecutiveHub={openExecutiveHub}
-              onOpenAdminOperations={() => openAdminTool('operacao')}
-              onOpenDocsPortal={openDocsPortal}
-            />
+            <ErrorBoundary routeKey="perfil" source="rota" resetKey={activeTab} compact>
+              <ProfileOnboardingView
+                actor={actor}
+                pjUnits={pjUnits}
+                initialAccountKind={profileAccountKind}
+                initialPageMode={actor.role === 'family_pf' ? 'account' : undefined}
+                professionals={professionals}
+                conversations={conversations}
+                transactions={transactions}
+                favoriteIds={favoriteProfileIds}
+                availabilityAlerts={availabilityAlerts}
+                onToggleFavorite={handleToggleFavorite}
+                onRemoveAvailabilityAlert={handleRemoveAvailabilityAlert}
+                onOpenConversation={(convId) => {
+                  setSelectedConversationId(convId);
+                  handleNavClick('conversas');
+                }}
+                onStartChat={handleStartChat}
+                onCreateProfile={handleCreateProfile}
+                onSafeUpdateProfile={handleSafeUpdateProfile}
+                onResubmitEvidence={handleResubmitEvidence}
+                onReplyReview={handleReplyReview}
+                onContestReview={handleContestReview}
+                onAnonymizeProfile={handleAnonymizeProfile}
+                onExportLgpdLogged={handleExportLgpdLogged}
+                onCancelSubscription={handleCancelSubscription}
+                onCancelPjSubscription={handleCancelPjSubscription}
+                onTogglePauseProfile={handleTogglePauseProfile}
+                onSubmitSuspensionAppeal={handleSubmitSuspensionAppeal}
+                onOpenCheckoutPro={(pro) =>
+                  setCheckoutTarget({
+                    tipo: 'professional',
+                    nome: pro.nomePublico,
+                    proId: pro.id,
+                    valorMensal: 25,
+                  })
+                }
+                onOpenCheckoutPj={(pjContext) => openCheckoutPj(pjContext)}
+                onQuickUpdateAvailability={handleQuickUpdateAvailability}
+                referralState={referralState}
+                onTrackReferralShare={handleTrackReferralShare}
+                onActivatePjReferralBonus={handleActivatePjReferralBonus}
+                engagementAlerts={engagementAlerts}
+                onOpenPublicPage={openPublicSlugPage}
+                pfChatsUsed24h={pfChatsUsed24h}
+                healthChatConsentAcceptedAtIso={healthChatConsentAcceptedAtIso}
+                onRevokeHealthConsent={handleRevokeHealthConsent}
+                futureAvailabilitySlots={
+                  futureAvailabilityByPro[
+                    (actor.role === 'professional' ? actor.linkedProfessionalId : professionals[0]?.id) ??
+                      'pro-1'
+                  ] ?? []
+                }
+                onSaveFutureAvailabilitySlot={handleSaveFutureAvailabilitySlot}
+                onOpenPlans={openPlansBilling}
+                onOpenExecutiveHub={openExecutiveHub}
+                onOpenAdminOperations={() => openAdminTool('operacao')}
+                onOpenDocsPortal={openDocsPortal}
+              />
+            </ErrorBoundary>
           )}
         </Suspense>
       </main>
@@ -4887,27 +4900,31 @@ export default function App() {
               >
                 Planos e faturamento
               </button>
-              <button
-                type="button"
-                onClick={openDocsPortal}
-                className="min-h-[40px] w-fit inline-flex items-center font-medium text-[#43375a] dark:text-[#d5cce8] hover:text-[#2f2640] dark:hover:text-white hover:underline underline-offset-4 cursor-pointer"
-              >
-                Documentação
-              </button>
-              <button
-                type="button"
-                onClick={openExecutiveHub}
-                className="min-h-[40px] w-fit inline-flex items-center font-medium text-[#43375a] dark:text-[#d5cce8] hover:text-[#2f2640] dark:hover:text-white hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
-              >
-                Hub Executivo (/ceo)
-              </button>
-              <button
-                type="button"
-                onClick={() => openAdminTool('operacao')}
-                className="col-span-2 sm:col-span-1 min-h-[40px] w-fit inline-flex items-center text-left font-medium text-[#43375a] dark:text-[#d5cce8] hover:text-[#2f2640] dark:hover:text-white hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
-              >
-                Ambiente Técnico · QA &amp; Simulação
-              </button>
+              {actor.sessaoAutenticada && (
+                <>
+                  <button
+                    type="button"
+                    onClick={openDocsPortal}
+                    className="min-h-[40px] w-fit inline-flex items-center font-medium text-[#43375a] dark:text-[#d5cce8] hover:text-[#2f2640] dark:hover:text-white hover:underline underline-offset-4 cursor-pointer"
+                  >
+                    Documentação
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openExecutiveHub}
+                    className="min-h-[40px] w-fit inline-flex items-center font-medium text-[#43375a] dark:text-[#d5cce8] hover:text-[#2f2640] dark:hover:text-white hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                  >
+                    Hub Executivo (/ceo)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openAdminTool('operacao')}
+                    className="col-span-2 sm:col-span-1 min-h-[40px] w-fit inline-flex items-center text-left font-medium text-[#43375a] dark:text-[#d5cce8] hover:text-[#2f2640] dark:hover:text-white hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                  >
+                    Ambiente Técnico · QA &amp; Simulação
+                  </button>
+                </>
+              )}
             </div>
 
             {/* Zone 3: Balanced Governance Signature (DPO on Left · JSS.INC × CMF on Right) */}

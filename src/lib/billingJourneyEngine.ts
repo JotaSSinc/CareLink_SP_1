@@ -1,4 +1,5 @@
 import {
+  EVIDENCE_RETENTION_DAYS,
   GRACE_PERIOD_MAX_DAYS,
   MAX_PJ_BILLABLE_UNITS,
   OFFICIAL_PLAN_PRICES_BRL,
@@ -265,6 +266,120 @@ export const CORE_3FN_SCHEMA_TABLES_SPEC: readonly Core3fnTableContract[] = [
     deletePolicy: 'NO_CASCADE_RETENTION',
   },
 ] as const;
+
+export interface Core3fnIndexContract {
+  indexName: string;
+  tableName: Core3fnTableName;
+  columns: readonly string[];
+  kind: 'btree_fk' | 'btree_composite' | 'partial_hot_path';
+  whereClause?: string;
+  rationale: string;
+}
+
+export const CORE_3FN_INDEXES_SPEC: readonly Core3fnIndexContract[] = [
+  {
+    indexName: 'idx_professional_profiles_account_id',
+    tableName: 'professional_profiles',
+    columns: ['account_id'],
+    kind: 'btree_fk',
+    rationale: 'Evita sequential scan em joins de titularidade e checagem RLS.',
+  },
+  {
+    indexName: 'idx_conversations_requester_created_at',
+    tableName: 'conversations',
+    columns: ['requester_account_id', 'created_at DESC'],
+    kind: 'btree_fk',
+    rationale: 'Acelera verificação server-side da cota PF de 5 novas conversas/24h.',
+  },
+  {
+    indexName: 'idx_conversations_professional_profile_id',
+    tableName: 'conversations',
+    columns: ['professional_profile_id'],
+    kind: 'btree_fk',
+    rationale: 'Acelera caixa de entrada do profissional e RLS por participante.',
+  },
+  {
+    indexName: 'idx_proposals_conversation_id',
+    tableName: 'proposals',
+    columns: ['conversation_id'],
+    kind: 'btree_fk',
+    rationale: 'Join rápido entre conversa blindada A4 e histórico de propostas.',
+  },
+  {
+    indexName: 'idx_proposals_status_shift_start',
+    tableName: 'proposals',
+    columns: ['status', 'shift_start_at'],
+    kind: 'btree_composite',
+    rationale: 'Filtra agenda e pipeline operacional PF/PJ por status e janela.',
+  },
+  {
+    indexName: 'idx_proposals_waiting_hot',
+    tableName: 'proposals',
+    columns: ['shift_start_at', 'conversation_id'],
+    kind: 'partial_hot_path',
+    whereClause: "WHERE status = 'waiting'",
+    rationale: 'Índice parcial enxuto para propostas aguardando aceite/resposta.',
+  },
+  {
+    indexName: 'idx_shift_logs_proposal_id',
+    tableName: 'shift_logs',
+    columns: ['proposal_id', 'created_at DESC'],
+    kind: 'btree_fk',
+    rationale: 'Recupera diário e código visual 08 10 por proposta sem varredura ampla.',
+  },
+  {
+    indexName: 'idx_billing_customers_account_id',
+    tableName: 'billing_customers',
+    columns: ['account_id'],
+    kind: 'btree_fk',
+    rationale: 'Lookup interno Worker/service_role para vínculo com gateway.',
+  },
+  {
+    indexName: 'idx_subscriptions_billing_customer_id',
+    tableName: 'subscriptions',
+    columns: ['billing_customer_id'],
+    kind: 'btree_fk',
+    rationale: 'Join fiscal e de elegibilidade entre cliente e assinatura.',
+  },
+  {
+    indexName: 'idx_subscriptions_status_grace',
+    tableName: 'subscriptions',
+    columns: ['status', 'grace_ends_at'],
+    kind: 'btree_composite',
+    rationale: 'Monitoramento contínuo de ciclo trialing/active/past_due/canceled.',
+  },
+  {
+    indexName: 'idx_subscriptions_past_due_hot',
+    tableName: 'subscriptions',
+    columns: ['grace_ends_at', 'billing_customer_id'],
+    kind: 'partial_hot_path',
+    whereClause: "WHERE status = 'past_due'",
+    rationale: 'Índice parcial quente para cron de carência de 5 dias antes de suspender visibilidade.',
+  },
+  {
+    indexName: 'idx_invoices_subscription_status',
+    tableName: 'invoices',
+    columns: ['subscription_id', 'status', 'due_at DESC'],
+    kind: 'btree_composite',
+    rationale: 'Histórico fiscal do titular e reconciliação de inadimplência por FK.',
+  },
+  {
+    indexName: 'idx_webhook_events_processed_at',
+    tableName: 'webhook_events',
+    columns: ['provider', 'processed_at DESC'],
+    kind: 'btree_composite',
+    rationale: 'Auditoria e inspeção de idempotência sem varredura total.',
+  },
+] as const;
+
+export const EVIDENCE_RETENTION_CONTRACT = {
+  bucketName: 'evidencias',
+  visibility: 'private' as const,
+  signedUrlMaxTtlSeconds: 180,
+  retentionDays: EVIDENCE_RETENTION_DAYS,
+  policySummary: '30d verificado / 7d rejeitado / 0d anonimizado',
+  migrationStatus: 'NAO_EXECUTADO_TRILHA_CRITICA' as const,
+} as const;
 
 export const BILLING_GOLIVE_PLAYBOOK_STEPS: readonly BillingGoLiveStep[] = [
   {

@@ -12206,6 +12206,62 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.equal(/<svg[\s>]/i.test(hubSrc), false, 'ExecutiveHubView must contain zero inline <svg>');
       },
     },
+    {
+      name: 'R-166a: REPO_MAP.md existe na raiz com mapa de camadas/domínios e regra obrigatória no topo de AGENTS.md',
+      fn: () => {
+        const repoMap = readFileSync('REPO_MAP.md', 'utf8');
+        for (const snippet of [
+          'Camada 1',
+          'Camada 2',
+          'Camada 3',
+          'billingJourneyEngine.ts',
+          'analytics.ts',
+          'errorLog.ts',
+          'carelinkRules.ts',
+          'qaSuite.ts',
+        ]) {
+          assert.equal(repoMap.includes(snippet), true, `REPO_MAP.md missing "${snippet}"`);
+        }
+        const agentsMd = readFileSync('AGENTS.md', 'utf8');
+        assert.equal(agentsMd.slice(0, 1200).includes('REPO_MAP.md'), true, 'AGENTS.md must mandate reading REPO_MAP.md at the top');
+      },
+    },
+    {
+      name: 'R-166b: ErrorBoundaries por rota com resetKey, auditoria anônima em /engenharia, rodapé L3 autenticado, Vídeo (31s) e staging noindex documentado',
+      fn: () => {
+        const errorLogSrc = readFileSync('src/lib/errorLog.ts', 'utf8');
+        assert.equal(/\b(?:node:fs|node:path|express)\b|\b(?:window|document)\./.test(errorLogSrc), false);
+        assert.equal(errorLogSrc.includes('recordAnonymousError'), true);
+        assert.equal(errorLogSrc.includes('exportAnonymousErrorLogJson'), true);
+
+        const boundarySrc = readFileSync('src/components/ErrorBoundary.tsx', 'utf8');
+        assert.equal(boundarySrc.includes('recordAnonymousError'), true);
+        assert.equal(boundarySrc.includes('resetKey'), true);
+
+        const appSrc = readFileSync('src/App.tsx', 'utf8');
+        for (const routeKey of [
+          'routeKey="ceo"',
+          'routeKey="docs"',
+          'routeKey="explorar"',
+          'routeKey="conversas"',
+          'routeKey="perfil"',
+          'actor.sessaoAutenticada &&',
+        ]) {
+          assert.equal(appSrc.includes(routeKey), true, `App.tsx missing "${routeKey}"`);
+        }
+
+        const techSrc = readFileSync('src/components/TechPersonasPanel.tsx', 'utf8');
+        assert.equal(techSrc.includes('Auditoria de erros anônimos'), true);
+        assert.equal(techSrc.includes('Exportar JSON (sem PII)'), true);
+
+        const benchmarkDoc = readFileSync('.agents/subagentes/j5/j5-paridade-benchmark.md', 'utf8');
+        assert.equal(benchmarkDoc.includes('Vídeo (31s)'), true);
+        assert.equal(benchmarkDoc.includes('História animada (24s)'), false);
+
+        const indexHtml = readFileSync('index.html', 'utf8');
+        assert.equal(indexHtml.includes('noindex, nofollow'), true);
+      },
+    },
   ];
 
   let passed = 0;
