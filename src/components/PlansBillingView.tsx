@@ -22,6 +22,7 @@ import {
   OFFICIAL_PLAN_PRICES_BRL,
 } from '../lib/carelinkRules';
 import type { Conversation } from '../types/carelink';
+import { trackCareLinkEvent } from '../lib/analytics';
 import { BrandWordmark, JssincCmfPartnerBadge } from './BrandLogo';
 import { EconomyCalculatorCard } from './EconomyCalculatorCard';
 
@@ -286,7 +287,10 @@ export function PlansBillingView({
               </button>
               <button
                 type="button"
-                onClick={onOpenCheckoutPro}
+                onClick={() => {
+                  trackCareLinkEvent('paywall_viewed', { plan_type: 'pf' });
+                  onOpenCheckoutPro();
+                }}
                 className="w-full min-h-[44px] px-4 rounded-full text-xs font-semibold text-[#64498f] dark:text-[#c8b1ec] hover:underline cursor-pointer"
               >
                 Já tenho perfil · ativar ou renovar (R$ 25/mês)
@@ -381,7 +385,10 @@ export function PlansBillingView({
 
             <button
               type="button"
-              onClick={() => onOpenCheckoutPj(pjUnits)}
+              onClick={() => {
+                trackCareLinkEvent('paywall_viewed', { plan_type: 'pj' });
+                onOpenCheckoutPj(pjUnits);
+              }}
               className="w-full min-h-[48px] px-5 rounded-full carelink-pastel-cta text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>Ativar Empresa PJ ({formatBRL(pjMonthlyTotal)})</span>

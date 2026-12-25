@@ -15,6 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AREAS_CATALOG, SPECIALTIES_CATALOG } from '../../data/seedData';
+import { trackCareLinkEvent } from '../../lib/analytics';
 import {
   CATEGORY_LABELS,
   computeOnboardingProgressAndPreview,
@@ -439,6 +440,10 @@ export const RegistrationFlowCard = memo(function RegistrationFlowCard({
         setFormError('Marque ao menos 1 dia da semana que você atende.');
         return;
       }
+    }
+    const completedCode = (`0${step}` as '01' | '02' | '03' | '04');
+    if (nextStep > step) {
+      trackCareLinkEvent('onboarding_step_completed', { step: completedCode });
     }
     setStep(nextStep);
     window.scrollTo({ top: 0, behavior: 'smooth' });

@@ -107,6 +107,165 @@ export const PLANNED_BILLING_TABLES_SPEC: readonly PlannedBillingTableContract[]
   },
 ] as const;
 
+export type Core3fnTableName =
+  | 'accounts'
+  | 'professional_profiles'
+  | 'conversations'
+  | 'proposals'
+  | 'shift_logs'
+  | 'billing_customers'
+  | 'subscriptions'
+  | 'invoices'
+  | 'webhook_events';
+
+export interface Core3fnTableContract {
+  tableName: Core3fnTableName;
+  domain: 'identity' | 'care_ops' | 'billing';
+  primaryKey: 'id uuid';
+  keyColumns: readonly string[];
+  constraints: readonly string[];
+  rlsPolicy: string;
+  deletePolicy: 'RESTRICT' | 'NO_CASCADE_RETENTION' | 'SOFT_DELETE_LGPD';
+}
+
+export const CORE_3FN_SCHEMA_INVARIANTS = {
+  normalForm: '3FN',
+  naming: 'snake_case',
+  primaryKeyType: 'uuid',
+  moneyType: 'integer_cents',
+  timestampType: 'timestamptz_utc',
+  enumStrategy: 'text_with_check',
+  forbiddenPatterns: [
+    'unnecessary_json_metadata_blob',
+    'rigid_pg_enum',
+    'cascade_delete_on_invoices_or_subscriptions',
+    'bytea_file_storage',
+  ] as const,
+  privateStorageBucket: 'evidencias',
+  migrationStatus: 'NAO_EXECUTADO_TRILHA_CRITICA',
+} as const;
+
+export const CORE_3FN_SCHEMA_TABLES_SPEC: readonly Core3fnTableContract[] = [
+  {
+    tableName: 'accounts',
+    domain: 'identity',
+    primaryKey: 'id uuid',
+    keyColumns: ['role text', 'document_hash text', 'phone_hash text', 'created_at timestamptz'],
+    constraints: [
+      "CHECK (role IN ('family_pf','professional','company_pj','admin'))",
+      'UNIQUE (document_hash)',
+      'UNIQUE (phone_hash)',
+    ],
+    rlsPolicy: 'auth.uid() = id para leitura própria; hash único antifraude validado no Worker/RPC',
+    deletePolicy: 'SOFT_DELETE_LGPD',
+  },
+  {
+    tableName: 'professional_profiles',
+    domain: 'identity',
+    primaryKey: 'id uuid',
+    keyColumns: ['account_id uuid', 'public_name text', 'category text', 'verified_badge boolean', 'published boolean', 'updated_at timestamptz'],
+    constraints: [
+      "CHECK (category IN ('cuidador','tecnico','enfermeiro'))",
+      'UNIQUE (account_id)',
+      'Projeção pública A8 sem CPF, telefone, Coren literal ou sobrenome completo',
+    ],
+    rlsPolicy: 'SELECT público apenas com published = true (view A8 sem PII); escrita apenas titular/revisão',
+    deletePolicy: 'SOFT_DELETE_LGPD',
+  },
+  {
+    tableName: 'conversations',
+    domain: 'care_ops',
+    primaryKey: 'id uuid',
+    keyColumns: ['requester_account_id uuid', 'professional_profile_id uuid', 'actor_type text', 'created_at timestamptz'],
+    constraints: [
+      "CHECK (actor_type IN ('pf','pj'))",
+      'Cota PF de 5 novas conversas por janela de 24h validada server-side',
+      'Canal blindado A4 sem vazamento direto de telefone/e-mail antes do combinado',
+    ],
+    rlsPolicy: 'Somente participantes da conversa (requester ou titular do profile)',
+    deletePolicy: 'NO_CASCADE_RETENTION',
+  },
+  {
+    tableName: 'proposals',
+    domain: 'care_ops',
+    primaryKey: 'id uuid',
+    keyColumns: ['conversation_id uuid', 'amount_cents integer', 'commission_cents integer', 'status text', 'shift_start_at timestamptz', 'updated_at timestamptz'],
+    constraints: [
+      'CHECK (amount_cents > 0)',
+      'CHECK (commission_cents = 0)',
+      "CHECK (status IN ('waiting','accepted','completed','canceled'))",
+    ],
+    rlsPolicy: 'Somente participantes da conversa vinculada; transições validadas server-side',
+    deletePolicy: 'RESTRICT',
+  },
+  {
+    tableName: 'shift_logs',
+    domain: 'care_ops',
+    primaryKey: 'id uuid',
+    keyColumns: ['proposal_id uuid', 'arrival_code_pair text', 'checked_in_at timestamptz', 'summary_note text', 'created_at timestamptz'],
+    constraints: [
+      "CHECK (arrival_code_pair ~ '^[0-9]{2} [0-9]{2}$')",
+      'Sem armazenamento de arquivos em bytea (anexos no bucket privado evidencias)',
+    ],
+    rlsPolicy: 'Somente participantes da proposta; retenção auditada LGPD Art. 11',
+    deletePolicy: 'NO_CASCADE_RETENTION',
+  },
+  {
+    tableName: 'billing_customers',
+    domain: 'billing',
+    primaryKey: 'id uuid',
+    keyColumns: ['account_id uuid', 'provider text', 'provider_customer_ref text', 'created_at timestamptz'],
+    constraints: [
+      'UNIQUE (account_id)',
+      'UNIQUE (provider_customer_ref)',
+      'Nunca exposto ao bundle/frontend público',
+    ],
+    rlsPolicy: 'Sem acesso anon/authenticated; acesso exclusivo service_role via Cloudflare Worker',
+    deletePolicy: 'RESTRICT',
+  },
+  {
+    tableName: 'subscriptions',
+    domain: 'billing',
+    primaryKey: 'id uuid',
+    keyColumns: ['billing_customer_id uuid', 'plan_code text', 'unit_price_cents integer', 'units_count integer', 'status text', 'trial_ends_at timestamptz', 'grace_ends_at timestamptz', 'canceled_at timestamptz'],
+    constraints: [
+      "CHECK (plan_code IN ('professional_25','company_pj_100'))",
+      "CHECK (status IN ('trialing','active','past_due','canceled'))",
+      'CHECK (units_count BETWEEN 1 AND 50)',
+      'CHECK (unit_price_cents IN (2500, 10000))',
+      'Sem CASCADE DELETE; carência de 5 dias via grace_ends_at',
+    ],
+    rlsPolicy: 'Titular lê status não sensível; mutação exclusiva Worker/webhook HMAC',
+    deletePolicy: 'RESTRICT',
+  },
+  {
+    tableName: 'invoices',
+    domain: 'billing',
+    primaryKey: 'id uuid',
+    keyColumns: ['subscription_id uuid', 'competence_month text', 'amount_cents integer', 'status text', 'due_at timestamptz', 'paid_at timestamptz'],
+    constraints: [
+      'CHECK (amount_cents > 0)',
+      "CHECK (status IN ('pending','paid','overdue','void'))",
+      'UNIQUE (subscription_id, competence_month)',
+      'Sem CASCADE DELETE para preservação fiscal RPS/NFSe',
+    ],
+    rlsPolicy: 'Titular lê histórico próprio; baixa apenas via webhook verificado',
+    deletePolicy: 'RESTRICT',
+  },
+  {
+    tableName: 'webhook_events',
+    domain: 'billing',
+    primaryKey: 'id uuid',
+    keyColumns: ['provider text', 'provider_event_id text', 'event_type text', 'hmac_verified boolean', 'processed_at timestamptz'],
+    constraints: [
+      'UNIQUE (provider_event_id)',
+      'CHECK (hmac_verified = true)',
+    ],
+    rlsPolicy: 'Tabela privada sem acesso público (service_role apenas no Worker Edge)',
+    deletePolicy: 'NO_CASCADE_RETENTION',
+  },
+] as const;
+
 export const BILLING_GOLIVE_PLAYBOOK_STEPS: readonly BillingGoLiveStep[] = [
   {
     id: 'D1',

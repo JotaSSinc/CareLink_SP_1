@@ -12158,6 +12158,54 @@ async function runCloudOpsTests(): Promise<{ passed: number; failed: number }> {
         assert.equal(confirmedHookCalled, true);
       },
     },
+    {
+      name: 'R-165a: analytics.ts Web Standard puro sem PII, Home Camada 1 sem links QA/Dev/CEO e Camada 3 isolada na base da aba Conta',
+      fn: () => {
+        const analyticsSrc = readFileSync('src/lib/analytics.ts', 'utf8');
+        assert.equal(
+          /\b(?:node:fs|node:path|express)\b|\b(?:window|document)\./.test(analyticsSrc),
+          false
+        );
+        assert.equal(analyticsSrc.includes('FORBIDDEN_PII_KEYS'), true);
+        assert.equal(analyticsSrc.includes('subscription_canceled_1click'), true);
+
+        const welcomeSrc = readFileSync('src/components/WelcomeGateView.tsx', 'utf8');
+        assert.equal(welcomeSrc.includes('Acesso Institucional'), false);
+        assert.equal(welcomeSrc.includes('Hub Executivo'), false);
+        assert.equal(welcomeSrc.includes('Ambiente Técnico'), false);
+
+        const familiaSrc = readFileSync('src/components/ContaFamiliaView.tsx', 'utf8');
+        assert.equal(familiaSrc.includes('/5 em 24h'), true);
+        assert.equal(familiaSrc.includes('Hub Executivo (CEO)'), true);
+        assert.equal(familiaSrc.includes('Documentação Técnica (/docs)'), true);
+
+        const onboardingSrc = readFileSync('src/components/ProfileOnboardingView.tsx', 'utf8');
+        assert.equal(onboardingSrc.includes('Hub Executivo (CEO)'), true);
+        assert.equal(onboardingSrc.includes('Documentação Técnica (/docs)'), true);
+      },
+    },
+    {
+      name: 'R-165b: ExecutiveHubView #FAF9FC com seletor 7d|30d|90d, funil analytics, pipeline PF/PJ, decisões pendentes e zero SVG',
+      fn: () => {
+        const hubSrc = readFileSync('src/components/ExecutiveHubView.tsx', 'utf8');
+        for (const snippet of [
+          'bg-[#FAF9FC]',
+          'rounded-2xl',
+          'Profissionais Verificados',
+          'MRR Projetado',
+          'Conversão do Funil',
+          'Saúde LGPD',
+          'Propostas &amp; Receita (PF vs. PJ)',
+          'Past Due 5d',
+          'Decisões Pendentes da Diretoria',
+          'CORE_3FN_SCHEMA_TABLES_SPEC',
+          'computeFunnelMetrics',
+        ]) {
+          assert.equal(hubSrc.includes(snippet), true, `ExecutiveHubView missing "${snippet}"`);
+        }
+        assert.equal(/<svg[\s>]/i.test(hubSrc), false, 'ExecutiveHubView must contain zero inline <svg>');
+      },
+    },
   ];
 
   let passed = 0;

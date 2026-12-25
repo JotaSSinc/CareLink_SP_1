@@ -72,10 +72,19 @@ import {
 } from './shiftProtocol';
 import { formatThreePartToast, HUMAN_TOAST_PRESETS } from './toastMessages';
 import {
+  buildSyntheticFunnelBaseline,
+  classifyProposalValueBand,
+  computeFunnelMetrics,
+  createLocalAnalyticsAdapter,
+  sanitizeAnalyticsProperties,
+} from './analytics';
+import {
   BILLING_GOLIVE_PLAYBOOK_STEPS,
   buildAccountBillingDetails,
   buildSubscriptionLifecycleSteps,
   computeExecutiveMrrProjection,
+  CORE_3FN_SCHEMA_INVARIANTS,
+  CORE_3FN_SCHEMA_TABLES_SPEC,
   evaluateTrialCountdownNudge,
   PLANNED_BILLING_TABLES_SPEC,
 } from './billingJourneyEngine';
@@ -5009,19 +5018,19 @@ export function runQaSuite(): QaTestCase[] {
     apiSpecsOk
   );
 
-  // QA-226: Coerência final Single Source of Truth (qaSuite + 232 CloudOps = 600)
+  // QA-226: Coerência final Single Source of Truth (qaSuite + 234 CloudOps = 606)
   const post225Metrics = computeUnifiedQualityMetrics(results, CLOUDOPS_TOTAL_COUNT);
   const fatia30SsoOk =
-    CLOUDOPS_TOTAL_COUNT === 232 &&
+    CLOUDOPS_TOTAL_COUNT === 234 &&
     post225Metrics.qaTotal === results.length &&
     post225Metrics.qaPassed === results.length &&
-    post225Metrics.combinedPassed === results.length + 232 &&
+    post225Metrics.combinedPassed === results.length + 234 &&
     post225Metrics.combinedFailed === 0;
   push(
     'QA-226',
     'Implementador',
     'Single Source / Coerência Fatia 30–37 & Trilha Crítica',
-    'qualityMetrics reflete exatos 232 testes CloudOps + suíte QA ao vivo sem drift',
+    'qualityMetrics reflete exatos 234 testes CloudOps + suíte QA ao vivo sem drift',
     'true',
     String(fatia30SsoOk),
     fatia30SsoOk
@@ -7657,17 +7666,17 @@ export function runQaSuite(): QaTestCase[] {
     badgeStrictA8Ok
   );
 
-  // QA-298: Governança J5 — Verificação SSoT Coordenada (368 QA + 232 CloudOps = 600)
+  // QA-298: Governança J5 — Verificação SSoT Coordenada (372 QA + 234 CloudOps = 606)
   const totals298 = getBaselineVerificationTotals();
   const ssoFinalOk =
-    totals298.qaTotal === 368 &&
-    totals298.serverTotal === 232 &&
-    totals298.combinedTotal === 600;
+    totals298.qaTotal === 372 &&
+    totals298.serverTotal === 234 &&
+    totals298.combinedTotal === 606;
   push(
     'QA-298',
     'QA Crítico',
-    'Governança J5 / SSoT Final Sincronizado (600/600)',
-    'qualityMetrics SSoT reflete exatamente 368 QA + 232 CloudOps = 600 testes verdes',
+    'Governança J5 / SSoT Final Sincronizado (606/606)',
+    'qualityMetrics SSoT reflete exatamente 372 QA + 234 CloudOps = 606 testes verdes',
     'true',
     String(ssoFinalOk),
     ssoFinalOk
@@ -10270,7 +10279,140 @@ export function runQaSuite(): QaTestCase[] {
     billingInvariant368Ok
   );
 
-  // QA-295: Governança J5 / Zero-Drift SSoT Final (368 QA + 232 CloudOps = 600)
+  // QA-369: Analytics LGPD-Safe remove todas as chaves de PII e mascara CPF/e-mail/telefone
+  const sanitized369 = sanitizeAnalyticsProperties({
+    origin: 'landing',
+    profile_id: 'pro-1',
+    category: 'enfermeiro',
+    cpf: '123.456.789-00',
+    email: 'maria@exemplo.com.br',
+    telefone: '11999998888',
+    nome_completo: 'Maria da Silva',
+    coren: 'COREN-SP-123456',
+    note: 'contato via joao@teste.com e 123.456.789-00',
+  });
+  const analyticsZeroPii369 =
+    sanitized369.origin === 'landing' &&
+    sanitized369.profile_id === 'pro-1' &&
+    !('cpf' in sanitized369) &&
+    !('email' in sanitized369) &&
+    !('telefone' in sanitized369) &&
+    !('nome_completo' in sanitized369) &&
+    !('coren' in sanitized369) &&
+    typeof sanitized369.note === 'string' &&
+    !sanitized369.note.includes('joao@teste.com') &&
+    !sanitized369.note.includes('123.456.789-00');
+  push(
+    'QA-369',
+    'Validador Segurança & LGPD',
+    'Analytics LGPD-Safe / Remoção e Redação Estrita de PII',
+    'sanitizeAnalyticsProperties descarta chaves PII (CPF, e-mail, telefone, nome, Coren) e mascara padrões sensíveis em texto',
+    'true',
+    String(analyticsZeroPii369),
+    analyticsZeroPii369
+  );
+
+  // QA-370: Funil de Analytics (10 eventos · janelas 7d | 30d | 90d)
+  const localAdapter370 = createLocalAnalyticsAdapter({
+    persist: false,
+    seedEvents: buildSyntheticFunnelBaseline(30, '2026-12-24T17:00:00.000Z'),
+  });
+  const events370 = localAdapter370.getEvents();
+  const funnel7 = computeFunnelMetrics(events370, 7, '2026-12-24T17:00:00.000Z');
+  const funnel30 = computeFunnelMetrics(events370, 30, '2026-12-24T17:00:00.000Z');
+  const funnel90 = computeFunnelMetrics(events370, 90, '2026-12-24T17:00:00.000Z');
+  const funnelEventsOk370 =
+    funnel30.appOpened > 0 &&
+    funnel30.onboardingCompleted > 0 &&
+    funnel30.proProfileViewed > 0 &&
+    funnel30.conversationStarted > 0 &&
+    funnel30.proposalSent > 0 &&
+    funnel30.proposalAccepted > 0 &&
+    funnel30.paywallViewed > 0 &&
+    funnel30.subscriptionStarted > 0 &&
+    funnel30.subscriptionPastDue > 0 &&
+    funnel30.subscriptionCanceled1Click > 0 &&
+    funnel90.totalEvents >= funnel30.totalEvents &&
+    funnel30.totalEvents >= funnel7.totalEvents &&
+    classifyProposalValueBand(180) === 'ate_200' &&
+    classifyProposalValueBand(280) === '200_350' &&
+    classifyProposalValueBand(420) === '350_500' &&
+    classifyProposalValueBand(650) === 'acima_500';
+  push(
+    'QA-370',
+    'QA Crítico',
+    'Analytics / Funil de Produto 10 Eventos & Janelas 7d/30d/90d',
+    'computeFunnelMetrics consolida os 10 eventos LGPD-safe e faixas de valor de proposta nas janelas 7d, 30d e 90d',
+    'true',
+    String(funnelEventsOk370),
+    funnelEventsOk370
+  );
+
+  // QA-371: Contrato Database Architect 3FN (9 tabelas essenciais · zero anti-patterns)
+  const expected3fnTables = [
+    'accounts',
+    'professional_profiles',
+    'conversations',
+    'proposals',
+    'shift_logs',
+    'billing_customers',
+    'subscriptions',
+    'invoices',
+    'webhook_events',
+  ];
+  const actual3fnTables = CORE_3FN_SCHEMA_TABLES_SPEC.map((t) => t.tableName);
+  const schema3fnOk371 =
+    CORE_3FN_SCHEMA_INVARIANTS.normalForm === '3FN' &&
+    CORE_3FN_SCHEMA_INVARIANTS.moneyType === 'integer_cents' &&
+    CORE_3FN_SCHEMA_INVARIANTS.enumStrategy === 'text_with_check' &&
+    CORE_3FN_SCHEMA_INVARIANTS.privateStorageBucket === 'evidencias' &&
+    CORE_3FN_SCHEMA_TABLES_SPEC.length === 9 &&
+    expected3fnTables.every((name) => actual3fnTables.includes(name as (typeof actual3fnTables)[number])) &&
+    CORE_3FN_SCHEMA_TABLES_SPEC.filter(
+      (t) => t.tableName === 'invoices' || t.tableName === 'subscriptions'
+    ).every((t) => t.deletePolicy === 'RESTRICT');
+  push(
+    'QA-371',
+    'Arquiteto & Decompositor',
+    'Banco 3FN / 9 Tabelas Essenciais, integer_cents, text+CHECK e Zero CASCADE',
+    'CORE_3FN_SCHEMA_TABLES_SPEC documenta as 9 tabelas canônicas em 3FN com RESTRICT em faturas/assinaturas e bucket privado evidencias',
+    'true',
+    String(schema3fnOk371),
+    schema3fnOk371
+  );
+
+  // QA-372: Ciclo completo de faturamento (past_due 5d, cancelamento 1 clique, PJ Dia 1) e cota PF 5/24h
+  const proPastDue372 = buildAccountBillingDetails({
+    role: 'professional',
+    status: 'past_due',
+    graceDaysLeft: 5,
+    referenceDateIso: '2026-12-24T12:00:00.000Z',
+  });
+  const pjDayOne372 = buildAccountBillingDetails({
+    role: 'company_pj',
+    status: 'ativo',
+    pjActiveUnits: 3,
+    referenceDateIso: '2026-12-24T12:00:00.000Z',
+  });
+  const billingCycleOk372 =
+    proPastDue372.lifecycleState === 'past_due' &&
+    proPastDue372.isGracePeriod &&
+    proPastDue372.graceDaysRemaining === 5 &&
+    pjDayOne372.lifecycleState === 'active' &&
+    pjDayOne372.monthlyAmountBrl === 300 &&
+    pjDayOne372.commissionBrl === 0 &&
+    pjDayOne372.canCancelOneClick;
+  push(
+    'QA-372',
+    'QA Crítico',
+    'Paywall & Cota / Past Due 5d, PJ Dia 1 Sem Trial e Zero Comissão',
+    'Ciclo trialing -> active -> past_due (5d) -> canceled preserva transparência R$ 25 Pro / R$ 100 PJ e comissão R$ 0',
+    'true',
+    String(billingCycleOk372),
+    billingCycleOk372
+  );
+
+  // QA-295: Governança J5 / Zero-Drift SSoT Final (372 QA + 234 CloudOps = 606)
   const baselineTotals295 = getBaselineVerificationTotals();
   const routeBypasses295 =
     isBypassWelcomeRoute('/operacao') &&
@@ -10280,15 +10422,15 @@ export function runQaSuite(): QaTestCase[] {
     isBypassWelcomeRoute('/planos');
   const zeroDriftPass295 =
     BASELINE_QA_COUNT === results.length + 1 &&
-    baselineTotals295.qaTotal === 368 &&
-    baselineTotals295.serverTotal === 232 &&
-    baselineTotals295.combinedTotal === 600 &&
+    baselineTotals295.qaTotal === 372 &&
+    baselineTotals295.serverTotal === 234 &&
+    baselineTotals295.combinedTotal === 606 &&
     routeBypasses295;
   push(
     'QA-295',
     'QA Crítico',
-    'Governança J5 / Zero-Drift SSoT Final (600/600)',
-    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador, /planos) permanecem sincronizados em 600',
+    'Governança J5 / Zero-Drift SSoT Final (606/606)',
+    'BASELINE_QA_COUNT, getBaselineVerificationTotals e rotas de bypass (/ceo/, /docs, /operacao, /simulador, /planos) permanecem sincronizados em 606',
     'true',
     String(zeroDriftPass295),
     zeroDriftPass295

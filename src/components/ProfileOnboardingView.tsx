@@ -135,6 +135,9 @@ interface ProfileOnboardingViewProps {
   futureAvailabilitySlots?: ProFutureAvailabilitySlot[];
   onSaveFutureAvailabilitySlot?: (slot: ProFutureAvailabilitySlot) => void;
   onOpenPlans?: () => void;
+  onOpenExecutiveHub?: () => void;
+  onOpenAdminOperations?: () => void;
+  onOpenDocsPortal?: () => void;
 }
 
 export function ProfileOnboardingView({
@@ -176,6 +179,9 @@ export function ProfileOnboardingView({
   futureAvailabilitySlots = [],
   onSaveFutureAvailabilitySlot,
   onOpenPlans,
+  onOpenExecutiveHub,
+  onOpenAdminOperations,
+  onOpenDocsPortal,
 }: ProfileOnboardingViewProps) {
   const [pageMode, setPageMode] = useState<'register' | 'account'>(
     initialPageMode ?? (actor.role === 'family_pf' ? 'account' : 'register')
@@ -531,6 +537,9 @@ export function ProfileOnboardingView({
             onOpenConversation={onOpenConversation}
             onRevokeHealthConsent={onRevokeHealthConsent ? () => onRevokeHealthConsent() : undefined}
             onOpenPlans={onOpenPlans}
+            onOpenExecutiveHub={onOpenExecutiveHub}
+            onOpenAdminOperations={onOpenAdminOperations}
+            onOpenDocsPortal={onOpenDocsPortal}
           />
         ) : (
           <>
@@ -2305,6 +2314,41 @@ export function ProfileOnboardingView({
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
           />
+        )}
+
+        {(onOpenExecutiveHub || onOpenAdminOperations || onOpenDocsPortal) && (
+          <div className="pt-4 border-t border-[#ebe6f3] dark:border-[#393346] flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-[#645b76] dark:text-[#bab3cb]">
+            <span className="font-semibold text-[#43375a] dark:text-[#d5cce8]">
+              Governança interna:
+            </span>
+            {onOpenExecutiveHub && (
+              <button
+                type="button"
+                onClick={onOpenExecutiveHub}
+                className="min-h-[36px] hover:text-[#2f2640] dark:hover:text-white underline underline-offset-4 cursor-pointer"
+              >
+                Hub Executivo (CEO)
+              </button>
+            )}
+            {onOpenAdminOperations && (
+              <button
+                type="button"
+                onClick={onOpenAdminOperations}
+                className="min-h-[36px] hover:text-[#2f2640] dark:hover:text-white underline underline-offset-4 cursor-pointer"
+              >
+                Ambiente Técnico · QA &amp; Simulação
+              </button>
+            )}
+            {onOpenDocsPortal && (
+              <button
+                type="button"
+                onClick={onOpenDocsPortal}
+                className="min-h-[36px] hover:text-[#2f2640] dark:hover:text-white underline underline-offset-4 cursor-pointer"
+              >
+                Documentação Técnica (/docs)
+              </button>
+            )}
+          </div>
         )}
           </>
         )}

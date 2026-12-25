@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   XCircle,
 } from 'lucide-react';
+import { trackCareLinkEvent } from '../lib/analytics';
 import {
   buildAccountBillingDetails,
   buildSubscriptionLifecycleSteps,
@@ -171,7 +172,12 @@ export function BillingCenterCard({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={onOpenCheckout}
+            onClick={() => {
+              trackCareLinkEvent('paywall_viewed', {
+                plan_type: role === 'company_pj' ? 'pj' : 'pf',
+              });
+              onOpenCheckout();
+            }}
             className="min-h-[44px] px-4 rounded-full carelink-pastel-cta text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <CreditCard className="w-3.5 h-3.5" />
@@ -216,6 +222,9 @@ export function BillingCenterCard({
               <button
                 type="button"
                 onClick={() => {
+                  trackCareLinkEvent('subscription_canceled_1click', {
+                    plan_type: role === 'company_pj' ? 'pj' : 'pf',
+                  });
                   setConfirmCancelOpen(false);
                   onCancelOneClick();
                 }}

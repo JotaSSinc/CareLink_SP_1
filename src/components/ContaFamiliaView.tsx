@@ -24,6 +24,9 @@ interface ContaFamiliaViewProps {
   onOpenConversation?: (conversationId: string) => void;
   onRevokeHealthConsent?: () => void;
   onOpenPlans?: () => void;
+  onOpenExecutiveHub?: () => void;
+  onOpenAdminOperations?: () => void;
+  onOpenDocsPortal?: () => void;
 }
 
 export function ContaFamiliaView({
@@ -39,8 +42,13 @@ export function ContaFamiliaView({
   onOpenConversation,
   onRevokeHealthConsent,
   onOpenPlans,
+  onOpenExecutiveHub,
+  onOpenAdminOperations,
+  onOpenDocsPortal,
 }: ContaFamiliaViewProps) {
   const remainingQuota = Math.max(0, 5 - pfChatsUsed24h);
+  const quotaUsedPct = Math.min(100, Math.round((Math.min(5, pfChatsUsed24h) / 5) * 100));
+  const quotaNearLimit = remainingQuota <= 1;
 
   const familyWallets = useMemo(() => {
     return conversations
@@ -85,6 +93,47 @@ export function ContaFamiliaView({
             </button>
           )}
         </div>
+      </div>
+
+      {/* Preventive Daily Conversation Quota Bar (5/24h · PF Free) */}
+      <div
+        className={`rounded-2xl p-4 space-y-2 border ${
+          quotaNearLimit
+            ? 'bg-amber-50/90 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/35'
+            : 'bg-[#faf8ff] dark:bg-[#16121f] border-[#ebe6f3] dark:border-[#393346]'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-[#2f2640] dark:text-[#f1eff6]">
+            {quotaNearLimit
+              ? remainingQuota === 0
+                ? 'Limite diário de 5 novas conversas atingido'
+                : 'Atenção: resta apenas 1 nova conversa hoje'
+              : 'Cota diária gratuita de novas conversas'}
+          </span>
+          <span
+            className={`font-mono font-bold tabular-nums ${
+              quotaNearLimit
+                ? 'text-amber-800 dark:text-amber-300'
+                : 'text-[#64498f] dark:text-[#c8b1ec]'
+            }`}
+          >
+            {Math.min(5, pfChatsUsed24h)}/5 em 24h
+          </span>
+        </div>
+        <div className="h-2 w-full rounded-full bg-[#ebe6f3] dark:bg-[#2c2539] overflow-hidden">
+          <div
+            style={{ width: `${quotaUsedPct}%` }}
+            className={`h-full rounded-full transition-all duration-300 ${
+              quotaNearLimit ? 'bg-amber-500' : 'bg-[#785daa] dark:bg-[#c8b1ec]'
+            }`}
+          />
+        </div>
+        <p className="text-[11px] text-[#645b76] dark:text-[#bab3cb]">
+          {remainingQuota === 0
+            ? 'Conversas já abertas continuam livres. Novas aberturas voltam automaticamente ao completar 24 horas.'
+            : 'Suas conversas já iniciadas não descontam da cota diária.'}
+        </p>
       </div>
 
       {/* Favorites + Alerts (flat hairline rhythm, zero nested boxes) */}
@@ -275,6 +324,42 @@ export function ContaFamiliaView({
           </button>
         )}
       </div>
+
+      {/* Layer 3 Governance Strip — Isolated at the bottom of authenticated Account view */}
+      {(onOpenExecutiveHub || onOpenAdminOperations || onOpenDocsPortal) && (
+        <div className="pt-4 border-t border-[#ebe6f3] dark:border-[#393346] flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-[#645b76] dark:text-[#bab3cb]">
+          <span className="font-semibold text-[#43375a] dark:text-[#d5cce8]">
+            Governança interna:
+          </span>
+          {onOpenExecutiveHub && (
+            <button
+              type="button"
+              onClick={onOpenExecutiveHub}
+              className="min-h-[36px] hover:text-[#2f2640] dark:hover:text-white underline underline-offset-4 cursor-pointer"
+            >
+              Hub Executivo (CEO)
+            </button>
+          )}
+          {onOpenAdminOperations && (
+            <button
+              type="button"
+              onClick={onOpenAdminOperations}
+              className="min-h-[36px] hover:text-[#2f2640] dark:hover:text-white underline underline-offset-4 cursor-pointer"
+            >
+              Ambiente Técnico · QA &amp; Simulação
+            </button>
+          )}
+          {onOpenDocsPortal && (
+            <button
+              type="button"
+              onClick={onOpenDocsPortal}
+              className="min-h-[36px] hover:text-[#2f2640] dark:hover:text-white underline underline-offset-4 cursor-pointer"
+            >
+              Documentação Técnica (/docs)
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

@@ -152,3 +152,27 @@ Quando o Cloudflare Worker e o Supabase forem provisionados, o frontend deixará
 | **Mensageria WhatsApp** | `GET/POST /webhooks/whatsapp` (`/api/webhooks/meta`), `POST /api/cron/outbox` | Meta WhatsApp Cloud API + Cron Trigger (`*/5 * * * *`) |
 | **LGPD, Suporte & Crescimento** | `POST /api/lgpd/privacidade`, `/api/suporte/ticket`, `/api/indicacao/registrar`, `/api/indicacao/credito-verificado` | PostgreSQL + expurgo de anexos + hashes determinísticos |
 | **Admin & Contingência** | `GET /api/admin/resumo`, `/api/admin/contingencia`, `POST /api/admin/credencial/revisar`, `/api/admin/credencial-checklist`, `/api/admin/evidencias/expurgar` | RBAC `admin` (`ADMIN_EMAIL_ALLOWLIST`) + PITR |
+
+---
+
+## 6. Contrato Canônico 3FN (9 Tabelas Essenciais — Documentado em `src/lib/billingJourneyEngine.ts`, SQL em `NÃO EXECUTADO`)
+
+> Padrões obrigatórios: `3FN`, `snake_case`, PK `uuid`, valores monetários em `integer` (centavos), datas em `timestamptz` UTC, `text` + `CHECK` (proibido `ENUM` rígido), zero `CASCADE DELETE` em `invoices`/`subscriptions` e zero arquivos em `bytea` (usar bucket privado `evidencias`).
+
+| # | Tabela | Domínio | Chave / Colunas Essenciais | Restrições & RLS | Exclusão |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | `accounts` | Identidade | `id uuid`, `role text`, `document_hash text`, `phone_hash text`, `created_at timestamptz` | `UNIQUE(document_hash)`, `UNIQUE(phone_hash)` (anti-fraude trial 60d) | `SOFT_DELETE_LGPD` |
+| 2 | `professional_profiles` | Identidade | `id uuid`, `account_id uuid`, `public_name text`, `category text`, `verified_badge boolean`, `published boolean` | Projeção pública `A8` sem CPF, telefone, Coren literal ou sobrenome completo | `SOFT_DELETE_LGPD` |
+| 3 | `conversations` | Operação | `id uuid`, `requester_account_id uuid`, `professional_profile_id uuid`, `actor_type text` | Canal `A4`, cota PF `5` novas conversas/24h validada server-side | `NO_CASCADE_RETENTION` |
+| 4 | `proposals` | Operação | `id uuid`, `conversation_id uuid`, `amount_cents integer`, `commission_cents integer`, `status text` | `commission_cents = 0`, `waiting -> accepted -> completed -> canceled` | `RESTRICT` |
+| 5 | `shift_logs` | Operação | `id uuid`, `proposal_id uuid`, `arrival_code_pair text`, `checked_in_at timestamptz`, `summary_note text` | Pareamento visual `08 10` (`^[0-9]{2} [0-9]{2}$`), anexos em `evidencias` | `NO_CASCADE_RETENTION` |
+| 6 | `billing_customers` | Billing | `id uuid`, `account_id uuid`, `provider text`, `provider_customer_ref text` | Nunca exposto ao front; acesso exclusivo `service_role` no Worker | `RESTRICT` |
+| 7 | `subscriptions` | Billing | `id uuid`, `billing_customer_id uuid`, `plan_code text`, `unit_price_cents integer`, `units_count integer`, `status text`, `trial_ends_at timestamptz`, `grace_ends_at timestamptz`, `canceled_at timestamptz` | `trialing -> active -> past_due (5d) -> canceled`, `units_count 1..50` | `RESTRICT` |
+| 8 | `invoices` | Billing | `id uuid`, `subscription_id uuid`, `competence_month text`, `amount_cents integer`, `status text`, `due_at timestamptz`, `paid_at timestamptz` | `UNIQUE(subscription_id, competence_month)`, preservação fiscal RPS/NFSe | `RESTRICT` |
+| 9 | `webhook_events` | Billing | `id uuid`, `provider text`, `provider_event_id text`, `event_type text`, `hmac_verified boolean`, `processed_at timestamptz` | `UNIQUE(provider_event_id)`, `CHECK (hmac_verified = true)`, privado | `NO_CASCADE_RETENTION` |
+
+## 7. Analytics & Funil de Produto (`src/lib/analytics.ts` — Compatível com PostHog, Zero PII)
+
+- Eventos rastreados sem CPF, telefone, e-mail, Coren ou nome completo: `app_opened`, `onboarding_step_completed` (`01`..`04`), `pro_profile_viewed` (ID anônimo + categoria), `conversation_started` (`pf`/`pj`), `proposal_sent` e `proposal_accepted` (faixa de valor), `paywall_viewed` (`pf`/`pj`), `subscription_started`, `subscription_past_due` e `subscription_canceled_1click`.
+- Alimenta diretamente os KPIs e funil de conversão (`7d | 30d | 90d`) do Hub Executivo (`/ceo`) em modo local/sintético seguro até aprovação do proxy PostHog server-side.
+

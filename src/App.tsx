@@ -121,6 +121,7 @@ import {
   summarizeSyntheticMass,
   type SyntheticMassPreset,
 } from './data/syntheticMassGenerator';
+import { classifyProposalValueBand, trackCareLinkEvent } from './lib/analytics';
 import { carelinkApi, executeWithOptimisticRollback } from './lib/carelinkApi';
 import {
   advanceOutboxFailure,
@@ -1047,6 +1048,7 @@ export default function App() {
   };
 
   const handleSelectEntryMode = (mode: CareLinkEntryMode) => {
+    trackCareLinkEvent('app_opened', { origin: 'landing' });
     saveEntryMode(mode);
     setEntryMode(mode);
     setHasChosenInSession(true);
@@ -1171,6 +1173,9 @@ export default function App() {
     setSelectedConversationId(newConvId);
     setSelectedProfileId(null);
     setActiveTab('conversas');
+    trackCareLinkEvent('conversation_started', {
+      actor_type: effectiveRole === 'company_pj' ? 'pj' : 'pf',
+    });
     showToast(`Conversa segura aberta com ${profile.nomePublico}.`);
   };
 
@@ -1525,6 +1530,11 @@ export default function App() {
               : c
           )
         );
+        if (propostaPlantao) {
+          trackCareLinkEvent('proposal_sent', {
+            value_band: classifyProposalValueBand(propostaPlantao.valorReferenciaBrl),
+          });
+        }
         if (pro && actor.role !== 'professional') {
           setOutbox((prev) => {
             if (prev.some((o) => o.chaveIdempotencia === idempKey)) return prev;
@@ -1790,6 +1800,13 @@ export default function App() {
               : c
           )
         );
+        if (decision === 'aceita') {
+          const acceptedMsg = conv.mensagens.find((m) => m.id === messageId);
+          const acceptedVal = acceptedMsg?.propostaPlantao?.valorReferenciaBrl ?? 0;
+          trackCareLinkEvent('proposal_accepted', {
+            value_band: classifyProposalValueBand(acceptedVal),
+          });
+        }
         if (pro && actor.role !== 'professional') {
           const idempKey = `chat:${conversaId}:${Math.floor(Date.now() / 300000)}`;
           setOutbox((prev) => {
@@ -2323,6 +2340,7 @@ export default function App() {
       actor.nome,
       `Cancelamento em 1 clique da recorrência PJ (${activeUnitsCount} unidade(s) · R$ ${monthlyTotalBrl}/mês); acesso preservado até o fim da carência.`
     );
+    trackCareLinkEvent('subscription_past_due', { plan_type: 'pj' });
     showToast('Recorrência PJ cancelada em 1 clique. Acesso mantido até o fim da carência.');
   };
 
@@ -2454,6 +2472,11 @@ export default function App() {
       }
     }
 
+    if (result.status === 'confirmado') {
+      trackCareLinkEvent('subscription_started', {
+        plan_type: target.tipo === 'company_pj' ? 'pj' : 'pf',
+      });
+    }
     const nfse =
       result.status === 'confirmado'
         ? carelinkApi.sandbox.buildNfseReceipt({
@@ -3817,6 +3840,10 @@ export default function App() {
       (p) => p.publicado && !p.suspensoPreventivo && !p.anonimizadoLgpd
     ).length;
     const openReportsCount = reports.filter((r) => r.status === 'aberta').length;
+    const pastDueCount =
+      professionals.filter((p) => p.assinaturaStatus === 'past_due').length +
+      (actor.pjAssinaturaStatus === 'past_due' ? 1 : 0);
+    const canceledCount = professionals.filter((p) => p.assinaturaStatus === 'expirado').length;
     return (
       <Suspense fallback={routeFallback}>
         <ExecutiveHubView
@@ -3832,6 +3859,9 @@ export default function App() {
           }}
           activeProfessionalsCount={activePublicCount}
           openReportsCount={openReportsCount}
+          conversations={conversations}
+          pastDueCount={pastDueCount}
+          canceledCount={canceledCount}
         />
       </Suspense>
     );
@@ -3959,7 +3989,6 @@ export default function App() {
           onSelectMode={handleSelectEntryMode}
           onOpenHowItWorks={(mode) => openExplainerVideo(mode ?? 'video')}
           onOpenLogin={() => openLoginFlow()}
-          onOpenExecutiveHub={openExecutiveHub}
           theme={theme}
           onToggleTheme={toggleTheme}
         />
@@ -4640,7 +4669,13 @@ export default function App() {
               onSaveAvailabilityAlert={handleSaveAvailabilityAlert}
               onRemoveAvailabilityAlert={handleRemoveAvailabilityAlert}
               onNotify={showToast}
-              onSelectProfile={(pro) => setSelectedProfileId(pro.id)}
+              onSelectProfile={(pro) => {
+                trackCareLinkEvent('pro_profile_viewed', {
+                  profile_id: pro.id,
+                  category: pro.categoria,
+                });
+                setSelectedProfileId(pro.id);
+              }}
               onStartChat={handleStartChat}
               onQuickShiftInvite={handleQuickShiftInvite}
               onQuickVideoIntro={handleQuickVideoIntro}
@@ -4775,6 +4810,9 @@ export default function App() {
               }
               onSaveFutureAvailabilitySlot={handleSaveFutureAvailabilitySlot}
               onOpenPlans={openPlansBilling}
+              onOpenExecutiveHub={openExecutiveHub}
+              onOpenAdminOperations={() => openAdminTool('operacao')}
+              onOpenDocsPortal={openDocsPortal}
             />
           )}
         </Suspense>

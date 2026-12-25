@@ -17,7 +17,6 @@ interface WelcomeGateViewProps {
   onSelectMode: (mode: CareLinkEntryMode) => void;
   onOpenHowItWorks: (initialMode?: 'stories' | 'video') => void;
   onOpenLogin?: () => void;
-  onOpenExecutiveHub?: () => void;
   theme?: 'light' | 'dark';
   onToggleTheme?: () => void;
 }
@@ -26,7 +25,6 @@ export function WelcomeGateView({
   onSelectMode,
   onOpenHowItWorks,
   onOpenLogin,
-  onOpenExecutiveHub,
   theme = 'light',
   onToggleTheme,
 }: WelcomeGateViewProps) {
@@ -269,7 +267,7 @@ export function WelcomeGateView({
           </div>
         </div>
 
-        {/* Desktop-only subtle bottom links so mobile 100dvh stays 100% pure & uncluttered like reference */}
+        {/* Desktop-only subtle bottom link so Layer 1 Home stays 100% pure with zero QA/Dev/CEO links */}
         <footer className="hidden sm:flex max-w-7xl w-full mx-auto pt-2 pb-safe items-center justify-between gap-3 text-[11px] text-[#645b76] dark:text-[#bab3cb] shrink-0">
           <button
             type="button"
@@ -278,15 +276,9 @@ export function WelcomeGateView({
           >
             Ver passo a passo
           </button>
-          {onOpenExecutiveHub && (
-            <button
-              type="button"
-              onClick={onOpenExecutiveHub}
-              className="min-h-[36px] inline-flex items-center hover:text-[#2f2640] dark:hover:text-white hover:underline cursor-pointer whitespace-nowrap"
-            >
-              Acesso Institucional &amp; Governança
-            </button>
-          )}
+          <span className="text-[11px] text-[#645b76]/85 dark:text-[#bab3cb]/80">
+            São Paulo &amp; Grande ABC · Pagamento direto sem comissão
+          </span>
         </footer>
       </section>
     </div>
